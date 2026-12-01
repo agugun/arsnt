@@ -12,6 +12,9 @@
 #                      otherwise Claude Code asks once per server at its first start
 #   NO_DEFAULT=1       don't make it the default workspace (~/.config/opmagent/opmagent.toml links to its config, so
 #                      opmagent works on it from any folder; set only when no default exists yet)
+#   NO_OPWS=1          don't add the workspace variables to your shell's startup file (~/.bashrc, or ~/.zshrc for
+#                      zsh): OPWS (the workspace) and OPWS_FILES, OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS,
+#                      OPWS_DECKS, for clean commands (cd $OPWS_RUNS). An OPWS pointing elsewhere is left as it is.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +27,51 @@ step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
+# OPWS: the workspace and its busiest folders as shell variables, kept between marker lines in the shell's startup
+# file: OPWS, OPWS_FILES, OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS, OPWS_DECKS (all derived from OPWS)
+OPWS_BEGIN="# >>> opmagent workspace (tools/create_workspace.sh) >>>"
+OPWS_END="# <<< opmagent workspace <<<"
+opws_block() {   # $1 workspace, $2 its file store
+  local files="$2"
+  case "$files" in "$1"/*) files="\$OPWS${files#"$1"}" ;; esac
+  printf '%s\n' "$OPWS_BEGIN" \
+    "export OPWS=\"$1\"" \
+    "export OPWS_FILES=\"$files\"" \
+    'export OPWS_INBOX="$OPWS_FILES/inbox"       # files for the data manager' \
+    'export OPWS_STUDIES="$OPWS_FILES/studies"   # one folder per study, its inbox inside' \
+    'export OPWS_QC="$OPWS_FILES/qc"             # QC reports' \
+    'export OPWS_RUNS="$OPWS_FILES/runs"         # simulation runs' \
+    'export OPWS_DECKS="$OPWS_FILES/decks"       # built decks' \
+    "$OPWS_END"
+}
+register_opws() {
+  [ -z "${NO_OPWS:-}" ] || return 0
+  local ws="$1" rc="${OPWS_RC:-}" files current
+  if [ -z "$rc" ]; then
+    case "$(basename "${SHELL:-bash}")" in zsh) rc="$HOME/.zshrc" ;; *) rc="$HOME/.bashrc" ;; esac
+  fi
+  files=$(sed -n 's/^file_store *= *"\(.*\)"/\1/p' "$ws/opmagent.toml" | tail -1)
+  files="${files:-$ws/data/files}"
+  current=""
+  [ -f "$rc" ] && current=$(sed -n 's/^export OPWS="\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$rc" | tail -1)
+  if [ -n "$current" ] && [ "$current" != "$ws" ]; then
+    printf '     OPWS unchanged: %s sets it to %s (to point it here, edit that line to %s)\n' "$rc" "$current" "$ws"
+  elif [ -n "$current" ] && ! grep -qxF "$OPWS_BEGIN" "$rc"; then
+    ok "OPWS=$ws (set in $rc by hand; the folder variables are not added)"
+  elif [ -n "$current" ]; then          # ours: rewrite the block, so an older one gains the folder variables
+    local tmp
+    tmp=$(mktemp)
+    awk -v b="$OPWS_BEGIN" -v e="$OPWS_END" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$rc" > "$tmp"
+    opws_block "$ws" "$files" >> "$tmp"
+    cat "$tmp" > "$rc" && rm -f "$tmp"
+    ok "OPWS=$ws and its folders (OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS, OPWS_DECKS) in $rc"
+  else
+    { printf '\n'; opws_block "$ws" "$files"; } >> "$rc"
+    ok "OPWS=$ws and its folders (OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS, OPWS_DECKS) added to $rc:"
+    printf '     open a new terminal (or: source %s), then e.g. cd $OPWS, ls $OPWS_RUNS\n' "$rc"
+  fi
+}
+
 # always this repo's environment, so the workspace's MCP servers run this repo's code
 [ -x "$REPO/.venv/bin/opmagent" ] || die "opmagent isn't installed in $REPO/.venv: run $REPO/tools/install.sh first"
 # shellcheck disable=SC1091
@@ -33,6 +81,7 @@ if [ -n "$UPDATE" ]; then
   step "Update workspace: $WS"
   opmagent setup "$WS"                       # keeps opmagent.toml (and so the database and data)
   export OPMAGENT_CONFIG="$WS/opmagent.toml"
+  register_opws "$WS"
   step "Check (opmagent doctor)"
   opmagent doctor || true
   printf '\nWorkspace updated: %s (agents, skills, MCP servers, CLAUDE.md; opmagent.toml and the data kept).\n' "$WS"
@@ -80,6 +129,7 @@ if [ -z "${NO_DEFAULT:-}" ]; then
   fi
 fi
 export OPMAGENT_CONFIG="$TOML"
+register_opws "$WS"
 
 step "Check (opmagent doctor)"
 opmagent doctor || true
