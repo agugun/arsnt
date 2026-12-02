@@ -1,6 +1,6 @@
 """Geo, res and well validator rules on a small box model (the hello defaults)."""
-from opmagent.core import models
-from opmagent.core.db import connect
+from arsnt.core import models
+from arsnt.core.db import connect
 
 GEO_HDR = dict(unit_system="METRIC", grid_type="cartesian", nx=10, ny=10, nz=3, dx=100, dy=100, dz=10, tops=2000)
 
@@ -78,7 +78,7 @@ def test_geo_failures(cfg, tmp_path):
     g = make_geo(con)
     bad = tmp_path / "poro.inc"
     bad.write_text("PORO\n 299*0.2 1.4 /\n")  # 300 values, one > 1
-    from opmagent.core.files import register_file
+    from arsnt.core.files import register_file
     fid = register_file(con, bad, "property")
     con.execute("UPDATE geo_properties SET const_value=NULL, file_id=? WHERE version_id=? AND keyword='PORO'", (fid, g))
     ok, r = rules(con, "geo", g)
@@ -92,7 +92,7 @@ def test_res_failures(cfg, tmp_path):
     con.execute("UPDATE swof SET krow=0.5 WHERE version_id=? AND sw=1.0", (r_,))
     bad = tmp_path / "satnum.inc"
     bad.write_text("SATNUM\n 200*1 /\n")          # 200 values on a 300-cell grid
-    from opmagent.core.files import register_file
+    from arsnt.core.files import register_file
     models.write_tables(con, "res", r_, "res_properties", [dict(keyword="SATNUM", file_id=register_file(con, bad, "property"))])
     ok, r = rules(con, "res", r_)
     assert not ok and {"swof_end", "swof_krow", "array_length"} <= r

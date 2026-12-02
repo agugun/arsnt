@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from opmagent.deck.import_pipeline import import_to_drafts, verify
-from opmagent.hello.run import hello, latest_demo
-from opmagent.servers.data_server import DataService
+from arsnt.deck.import_pipeline import import_to_drafts, verify
+from arsnt.hello.run import hello, latest_demo
+from arsnt.servers.data_server import DataService
 
 pytest.importorskip("opm.simulators")
 
@@ -53,8 +53,8 @@ def test_open_decks_roundtrip(cfg, deck, name, mode):
     assert r["schedule_mode"] == mode
 
 
-@pytest.mark.skipif(not (OPM_TESTS and os.environ.get("OPMAGENT_SLOW")),
-                    reason="Norne runs Flow twice (~10 min): set OPM_TESTS_DIR and OPMAGENT_SLOW=1")
+@pytest.mark.skipif(not (OPM_TESTS and os.environ.get("ARSNT_SLOW")),
+                    reason="Norne runs Flow twice (~10 min): set OPM_TESTS_DIR and ARSNT_SLOW=1")
 def test_norne_roundtrip_is_bit_exact(cfg):
     # injectors declared 'OIL', hysteresis end-points left defaulted, arithmetic-only values (SGU = 1 - SWL)
     r, v = roundtrip(cfg, str(Path(OPM_TESTS) / "norne/NORNE_ATW2013.DATA"), "NORNE")
@@ -85,7 +85,7 @@ def test_injector_declared_oil_in_welspecs(cfg, tmp_path):
 def test_endpoint_cells_left_unset():
     # Norne: COPY 'SWL' 'ISWL' only for layers 5-22; the other cells must stay defaulted (from the table)
     from opm.io.parser import Parser
-    from opmagent.deck.importer import _assigned_cells
+    from arsnt.deck.importer import _assigned_cells
     deck = Parser().parse_string("""RUNSPEC
 DIMENS
  2 2 3 /
@@ -115,7 +115,7 @@ EQUALS
 
 def test_exact_tokens_round_trip_through_opm():
     import numpy as np
-    from opmagent.deck.importer import MD_TO_SI, _opm_read, exact_tokens
+    from arsnt.deck.importer import MD_TO_SI, _opm_read, exact_tokens
     perm_si = np.array([213.478149, 0.004 * 96.0, 2759.0376]) * MD_TO_SI
     tok, bad, read = exact_tokens(perm_si, MD_TO_SI)
     assert bad == 0 and np.array_equal(_opm_read(tok) * MD_TO_SI, perm_si) and np.array_equal(read, perm_si)
@@ -128,7 +128,7 @@ def test_replay_makes_arithmetic_values_exact():
     # Norne: SGU = 1 - SWL through COPY/MULTIPLY/ADD; OPM cannot read 1 - 0.07 from text, so the ops are replayed
     import numpy as np
     from opm.io.parser import Parser
-    from opmagent.deck.importer import _replay_ops
+    from arsnt.deck.importer import _replay_ops
     deck = Parser().parse_string("""RUNSPEC
 DIMENS
  2 1 1 /
@@ -188,7 +188,7 @@ def test_import_is_all_or_nothing(cfg, tmp_path):
 
 def test_review_cli_refuses_decided_models_without_prompting(cfg, monkeypatch, capsys):
     import argparse
-    from opmagent import cli
+    from arsnt import cli
     r, _ = roundtrip(cfg, hello_deck(cfg), "CLIHI")          # all three CLIHI models are approved
     monkeypatch.setattr(cli.cfgmod, "load", lambda _path: cfg)
     monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not prompt for a decided model"))

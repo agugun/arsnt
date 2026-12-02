@@ -5,11 +5,11 @@ import json
 import nbformat
 import pytest
 
-from opmagent.fluid.excel import read_lab_report
-from opmagent.fluid.pipeline import build_fluid_model
-from opmagent.notebooks import qc_lib
-from opmagent.servers.data_server import DataService, wrap
-from opmagent.servers.pvt_server import PVTService
+from arsnt.fluid.excel import read_lab_report
+from arsnt.fluid.pipeline import build_fluid_model
+from arsnt.notebooks import qc_lib
+from arsnt.servers.data_server import DataService, wrap
+from arsnt.servers.pvt_server import PVTService
 from tests.conftest import fluid_rows
 from tests.test_fluid_pipeline import lab_workbook, truth  # noqa: F401  (fixture)
 
@@ -51,7 +51,7 @@ def test_notebook_qc_report_rerun_and_investigation(tmp_path, cfg, pvt, truth): 
     inv = call(fl, "create_investigation_notebook", version_id=vid, purpose="C7+ MW sensitivity")
     assert inv["ok"] and inv["path"].endswith("01_C7_MW_sensitivity.ipynb")
     nb = nbformat.read(inv["path"], as_version=4)
-    nb.cells[4].source = "from opmagent.pvt import engine\nprint('PSAT', round(engine.saturation_pressure(spec), 1))"
+    nb.cells[4].source = "from arsnt.pvt import engine\nprint('PSAT', round(engine.saturation_pressure(spec), 1))"
     nbformat.write(nb, inv["path"])
     out = call(fl, "run_investigation_notebook", path=inv["path"])
     assert out["ok"] and out["ran_clean"], out
@@ -64,7 +64,7 @@ def test_notebook_qc_report_rerun_and_investigation(tmp_path, cfg, pvt, truth): 
 
 
 def test_failing_notebook_keeps_the_draft(tmp_path, cfg, pvt, truth, monkeypatch):  # noqa: F811
-    from opmagent.notebooks import runner
+    from arsnt.notebooks import runner
     bad = tmp_path / "bad.ipynb"
     nb = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("x = 1", metadata={"tags": ["parameters"]}),
                                          nbformat.v4.new_code_cell("raise RuntimeError('boom')")])
@@ -123,7 +123,7 @@ def _kernel_children() -> list[int]:
 @pytest.mark.parametrize("fail", [False, True])
 def test_no_kernel_left_running(tmp_path, fail):
     """Each notebook run shuts its kernel down, passed or failed (a leak ran long sessions out of memory)."""
-    from opmagent.notebooks import runner
+    from arsnt.notebooks import runner
     nb = nbformat.v4.new_notebook()
     nb.cells = [nbformat.v4.new_code_cell("x = 1" if not fail else "raise ValueError('boom')")]
     src = tmp_path / "t.ipynb"
@@ -143,12 +143,12 @@ def test_notebook_kernel_talks_over_ipc(tmp_path, capfd):
 
     import nbformat
 
-    from opmagent.notebooks import runner
+    from arsnt.notebooks import runner
     if os.name != "posix":
         pytest.skip("IPC transport is POSIX only")
     km = runner._kernel_manager()
-    assert km.transport == "ipc" and oct(km._opmagent_socket_dir.stat().st_mode & 0o777) == "0o700"
-    km._opmagent_socket_dir.rmdir()
+    assert km.transport == "ipc" and oct(km._arsnt_socket_dir.stat().st_mode & 0o777) == "0o700"
+    km._arsnt_socket_dir.rmdir()
     nb = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("print('IPC', 6 * 7)")])
     src = tmp_path / "t.ipynb"
     nbformat.write(nb, src)
@@ -157,4 +157,4 @@ def test_notebook_kernel_talks_over_ipc(tmp_path, capfd):
     assert r["ok"], r
     assert "IPC 42" in (tmp_path / "out" / "t.ipynb").read_text()
     assert "without encryption" not in capfd.readouterr().err
-    assert not {d for d in set(os.listdir(tempfile.gettempdir())) - before if d.startswith("opmagent-kernel-")}
+    assert not {d for d in set(os.listdir(tempfile.gettempdir())) - before if d.startswith("arsnt-kernel-")}

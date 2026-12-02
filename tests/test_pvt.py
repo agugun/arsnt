@@ -1,10 +1,10 @@
 """PVT engine: generated tables pass the fluid validator; tuning; lab simulations."""
 import pytest
 
-from opmagent.servers.data_server import DataService
-from opmagent.servers.data_server import wrap as dwrap
-from opmagent.servers.pvt_server import PVTService
-from opmagent.servers.pvt_server import wrap as pwrap
+from arsnt.servers.data_server import DataService
+from arsnt.servers.data_server import wrap as dwrap
+from arsnt.servers.pvt_server import PVTService
+from arsnt.servers.pvt_server import wrap as pwrap
 
 
 @pytest.fixture(scope="module")

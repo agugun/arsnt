@@ -18,10 +18,10 @@ import sys
 import time
 from pathlib import Path
 
-from opmagent.core import db
-from opmagent.core.config import Config
+from arsnt.core import db
+from arsnt.core.config import Config
 
-NORNE = Path.home() / ".local/share/opmagent/open-data/opm-tests/norne/NORNE_ATW2013.DATA"
+NORNE = Path.home() / ".local/share/arsnt/open-data/opm-tests/norne/NORNE_ATW2013.DATA"
 # Norne's formations as layer groups of its 22 layers (Not, layer 4, is a shale: no PERMX to multiply)
 GROUPS = {"Garn": "1-3", "Ile": "5-11", "Tofte": "12-14", "Tilje": "15-22"}
 FAULTS = ["BC", "DI", "C_01", "E_01"]           # large faults with a transmissibility multiplier below 1
@@ -48,12 +48,12 @@ def workspace(out: Path, parallel: int) -> Config:
 
 def base_deck_and_run(cfg, norne: Path) -> tuple[int, int]:
     """Import Norne, approve its four models, rebuild its deck, accept its initial state, run it (all reused)."""
-    from opmagent.deck.build import build_deck
-    from opmagent.deck.import_pipeline import _approved_import, import_to_drafts
-    from opmagent.deck.init_review import accept, state
-    from opmagent.servers.data_server import DataService
-    from opmagent.servers.sim_server import SimService
-    from opmagent.servers.sim_server import wrap as swrap
+    from arsnt.deck.build import build_deck
+    from arsnt.deck.import_pipeline import _approved_import, import_to_drafts
+    from arsnt.deck.init_review import accept, state
+    from arsnt.servers.data_server import DataService
+    from arsnt.servers.sim_server import SimService
+    from arsnt.servers.sim_server import wrap as swrap
     rv = DataService("reviewer", cfg)
     con = rv.con
     deck = con.execute("SELECT id FROM decks WHERE name = 'NORNE_HM' AND status = 'validated'").fetchone()
@@ -96,7 +96,7 @@ def base_deck_and_run(cfg, norne: Path) -> tuple[int, int]:
 
 
 def parameters(con, deck_id: int) -> list[dict]:
-    from opmagent.hm import params as pm
+    from arsnt.hm import params as pm
     t = pm.targets(con, deck_id)
     have = {f["fault"] for f in t["faults"]}
     ps = [{"name": f"kx_{g}", "kind": "permx_mult", "target": {"layers": lay}, "low": 0.3, "high": 3.0}
@@ -108,7 +108,7 @@ def parameters(con, deck_id: int) -> list[dict]:
 
 def _same_setup(con, ps):
     """The NORNE_HM setup of an earlier run of this script, if it has these parameters (its cases are reused)."""
-    from opmagent.hm import jobs
+    from arsnt.hm import jobs
     try:
         h = jobs.get_hm(con, "NORNE_HM")
     except Exception:  # noqa: BLE001
@@ -129,7 +129,7 @@ def main(argv=None):
         sys.exit(f"{a.norne} not found (tools/fetch_open_data.sh)")
     cfg = workspace(a.out, a.parallel)
     deck_id, run_id = base_deck_and_run(cfg, a.norne)
-    from opmagent.hm import jobs, params as pm, service
+    from arsnt.hm import jobs, params as pm, service
     con = db.connect(cfg.database)
     out = {"deck_id": deck_id, "base_run_id": run_id, "objective": OBJECTIVE}
 

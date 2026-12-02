@@ -1,7 +1,7 @@
-"""opmagent setup: workspace files, profile separation, reviewer kept out of the agents' config."""
+"""arsnt setup: workspace files, profile separation, reviewer kept out of the agents' config."""
 import json
 
-from opmagent.cli import main
+from arsnt.cli import main
 
 
 def test_setup_workspace(tmp_path):
@@ -19,7 +19,7 @@ def test_setup_workspace(tmp_path):
     main(["setup", str(ws)])   # idempotent
 
 
-def test_setup_allows_opmagent_and_the_workspace_servers_never_the_reviewer(tmp_path):
+def test_setup_allows_arsnt_and_the_workspace_servers_never_the_reviewer(tmp_path):
     ws = tmp_path / "ws"
     (ws / ".claude").mkdir(parents=True)
     (ws / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["Bash(ls:*)"]}, "x": 1}))
@@ -28,11 +28,12 @@ def test_setup_allows_opmagent_and_the_workspace_servers_never_the_reviewer(tmp_
     s = json.loads((ws / ".claude" / "settings.json").read_text())
     allow = s["permissions"]["allow"]
     assert s["x"] == 1 and allow[0] == "Bash(ls:*)"            # what was there is kept
-    assert "Bash(opmagent:*)" in allow and "mcp__opm-data-fluid" in allow and "mcp__opm-sim" in allow
+    assert "Bash(arsnt:*)" in allow and "mcp__opm-data-fluid" in allow and "mcp__opm-sim" in allow
     assert len(allow) == len(set(allow))
     assert not any("reviewer" in a for a in allow)
-    # removing files asks first; so does the geo review workbench (it writes comments as the reviewer)
-    assert s["permissions"]["ask"] == ["Bash(opmagent clean:*)", "Bash(opmagent workspace:*)",
-                                       "Bash(opmagent review open:*)",
-                                       "Bash(opmagent fluid review:*)", "Bash(opmagent geo review:*)",
-                                       "Bash(opmagent res review:*)", "Bash(opmagent well review:*)"]
+    # removing files asks first; so does the geo review workbench (it writes comments as the reviewer), and
+    # switching modes (it moves the current workspace)
+    assert s["permissions"]["ask"] == ["Bash(arsnt clean:*)", "Bash(arsnt workspace:*)", "Bash(arsnt mode:*)",
+                                       "Bash(arsnt review open:*)",
+                                       "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
+                                       "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]

@@ -40,7 +40,7 @@ when the engineer accepts your proposal; you can't raise them yourself.
    be too narrow, or the parameter is standing in for something else; never widen a range yourself).
 3. `hm_propose(name)`: the best values rounded to what a modeler types (3 significant figures), run as their own
    case, with the changes per owner. Tell the engineer the changes and the misfit, the flags (at a bound, wells
-   worse than the base), the report, and how they decide: `opmagent review hm show <id>`, then accept or reject.
+   worse than the base), the report, and how they decide: `arsnt review hm show <id>`, then accept or reject.
    One open proposal per match; after a rejection, read the comment (`hm_proposal`) and work on it.
 
 ## In a study (task `match`, optional)

@@ -35,18 +35,18 @@ import pytest
 
 pytest.importorskip("opm.simulators")
 pytest.importorskip("lasio")
-from opmagent.cli import _study_build  # noqa: E402
-from opmagent.core import db, models, studies  # noqa: E402
-from opmagent.core.errors import ToolError  # noqa: E402
-from opmagent.hm import proposals  # noqa: E402
-from opmagent.res.pipeline import build_res_model  # noqa: E402
-from opmagent.data import store  # noqa: E402
-from opmagent.servers.data_server import DataService, wrap  # noqa: E402
-from opmagent.servers.hm_server import HMService  # noqa: E402
-from opmagent.servers.hm_server import wrap as hwrap  # noqa: E402
-from opmagent.servers.sim_server import SimService  # noqa: E402
-from opmagent.servers.sim_server import wrap as swrap  # noqa: E402
-from opmagent.viewer import open_in_resinsight  # noqa: E402
+from arsnt.cli import _study_build  # noqa: E402
+from arsnt.core import db, models, studies  # noqa: E402
+from arsnt.core.errors import ToolError  # noqa: E402
+from arsnt.hm import proposals  # noqa: E402
+from arsnt.res.pipeline import build_res_model  # noqa: E402
+from arsnt.data import store  # noqa: E402
+from arsnt.servers.data_server import DataService, wrap  # noqa: E402
+from arsnt.servers.hm_server import HMService  # noqa: E402
+from arsnt.servers.hm_server import wrap as hwrap  # noqa: E402
+from arsnt.servers.sim_server import SimService  # noqa: E402
+from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
+from arsnt.viewer import open_in_resinsight  # noqa: E402
 from tests.study_data import write_raw  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -70,7 +70,7 @@ def _raw(folder, krw_max: float, controls_date: str, rates=HISTORY_RATES) -> Non
 def _history(cfg, tmp_path) -> pd.DataFrame:
     """The field's history: a study on the same data with krw max 0.2, in its own workspace, run for the history
     year. Monthly volumes (rate x days) and the mean bottom-hole pressure per well, as a production workbook has."""
-    from opmagent.hm import series
+    from arsnt.hm import series
     root = tmp_path / "truth"
     t = replace(cfg, database=root / "opm.db", file_store=root / "files", auto_approve=True)
     db.init_db(t.database)
@@ -114,7 +114,7 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
     fake.write_text("#!/bin/sh\nexit 0\n")
     fake.chmod(0o755)
     cfg = replace(cfg, auto_approve=False, resinsight_bin=str(fake), hm_parallel=4)
-    monkeypatch.setenv("OPMAGENT_REVIEWER", "engineer")
+    monkeypatch.setenv("ARSNT_REVIEWER", "engineer")
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
     tasks = lambda: {t["task"]: t["status"] for t in studies.status(con, NAME)["tasks"]}  # noqa: E731

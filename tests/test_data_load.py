@@ -2,10 +2,10 @@
 import pandas as pd
 import pytest
 
-from opmagent.core import db, studies
-from opmagent.data import store
-from opmagent.data.load import canonical, load
-from opmagent.well.ingest import read_inputs
+from arsnt.core import db, studies
+from arsnt.data import store
+from arsnt.data.load import canonical, load
+from arsnt.well.ingest import read_inputs
 
 pytest.importorskip("lasio")
 from tests.study_data import write_raw  # noqa: E402
@@ -91,7 +91,7 @@ def test_volve_history_is_loaded_as_production(cfg, con):
 
 
 def test_a_file_changed_after_loading_is_refused_until_reloaded(cfg, con):
-    from opmagent.core.errors import ToolError
+    from arsnt.core.errors import ToolError
     study(cfg, con, "S4")
     load(con, "S4")
     las = cfg.studies_dir / "S4" / "data" / "logs" / "B.las"
@@ -144,7 +144,7 @@ def test_checks_combine_tables_and_files(cfg, con):
     assert "outside its survey" in msgs[("well", "P1")] and not m["ready"]["well"]
     assert "injector but reports oil" in msgs[("well", "I1")]
     assert ("geo", "A") not in msgs and ("geo", "B") not in msgs
-    from opmagent.servers.data_server import DataService, wrap
+    from arsnt.servers.data_server import DataService, wrap
     from dataclasses import replace
     r = wrap(DataService("geo", replace(cfg)), "check_study_data")(name="S5")
     assert r["ok"] and {i["modeler"] for i in r["issues"]} == {"geo"}

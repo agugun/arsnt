@@ -1,13 +1,13 @@
-"""opmagent doctor: the condition of each agent in a workspace."""
+"""arsnt doctor: the condition of each agent in a workspace."""
 import json
 from pathlib import Path
 
 import pytest
 
-from opmagent.cli import main
-from opmagent.core import config, db, studies
-from opmagent.doctor import agents_report, format_report
-from opmagent.setup import AGENTS
+from arsnt.cli import main
+from arsnt.core import config, db, studies
+from arsnt.doctor import agents_report, format_report
+from arsnt.setup import AGENTS
 
 REPO_SKILLS = Path(__file__).resolve().parent.parent / "skills"
 
@@ -21,7 +21,7 @@ def ws(tmp_path):
 
 
 def report(w, **kw):
-    return agents_report(w, config.load(str(w / "opmagent.toml")), REPO_SKILLS, **kw)
+    return agents_report(w, config.load(str(w / "arsnt.toml")), REPO_SKILLS, **kw)
 
 
 def agent(r, name):
@@ -34,7 +34,7 @@ def check(r, name, what):
 
 def test_fresh_workspace_is_ready(ws):
     sk = (ws / ".claude" / "skills" / "opm-doctor" / "SKILL.md").read_text()   # the skill that runs the doctor
-    assert "name: opm-doctor" in sk and "opmagent doctor" in sk
+    assert "name: opm-doctor" in sk and "arsnt doctor" in sk
     r = report(ws)
     assert r["status"] == "ok", format_report(r, verbose=True)
     assert {a["agent"] for a in r["agents"]} == set(AGENTS)
@@ -68,7 +68,7 @@ def test_reviewer_in_the_agents_workspace_fails(ws):
 
 
 def test_activity_and_work(ws):
-    cfg = config.load(str(ws / "opmagent.toml"))
+    cfg = config.load(str(ws / "arsnt.toml"))
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.file_store / "studies", "FieldD", "doctor test")
     studies.start_task(con, "FieldD", "data")
@@ -90,11 +90,11 @@ def test_deep_starts_each_server(ws):
 
 def test_cli_exit_code(ws, capsys):
     with pytest.raises(SystemExit) as e:
-        main(["--config", str(ws / "opmagent.toml"), "doctor", "--json"])
+        main(["--config", str(ws / "arsnt.toml"), "doctor", "--json"])
     out = capsys.readouterr().out
     assert '"agents"' in out
     (ws / ".claude" / "agents" / "deck-builder.md").unlink()
     with pytest.raises(SystemExit) as e2:
-        main(["--config", str(ws / "opmagent.toml"), "doctor"])
+        main(["--config", str(ws / "arsnt.toml"), "doctor"])
     assert e2.value.code == 1 and "[FAIL] deck-builder" in capsys.readouterr().out
     assert e.value.code in (0, 1)   # 0 unless an environment prerequisite (java, flow) is missing here

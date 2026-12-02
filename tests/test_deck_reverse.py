@@ -9,18 +9,18 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("opm.simulators")
-from opmagent.core import db, studies  # noqa: E402
-from opmagent.data import deck_source, store  # noqa: E402
-from opmagent.deck.importer import import_deck  # noqa: E402
-from opmagent.servers.data_server import DataService, wrap  # noqa: E402
-from opmagent.servers.sim_server import SimService  # noqa: E402
-from opmagent.servers.sim_server import wrap as swrap  # noqa: E402
+from arsnt.core import db, studies  # noqa: E402
+from arsnt.data import deck_source, store  # noqa: E402
+from arsnt.deck.importer import import_deck  # noqa: E402
+from arsnt.servers.data_server import DataService, wrap  # noqa: E402
+from arsnt.servers.sim_server import SimService  # noqa: E402
+from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from tests.test_importer import OPM_TESTS, hello_deck  # noqa: E402
 
 
 def reverse_study(cfg, deck: str, name: str) -> dict:
     """Every step through the profile of the agent that does it, as in a real study."""
-    from opmagent.cli import _study_build
+    from arsnt.cli import _study_build
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
@@ -67,7 +67,7 @@ def test_hello_deck_rebuilt_through_a_study(cfg):
 
 def forward_deck(cfg) -> str:
     """A deck the agents built forward from raw data (corner-point grid, kriged arrays, completions from surveys)."""
-    from opmagent.cli import _study_build
+    from arsnt.cli import _study_build
     from tests.study_data import load_raw
     cfg = replace(cfg, auto_approve=True)
     con = db.connect(cfg.database)
@@ -104,7 +104,7 @@ def test_reload_keeps_earlier_files_and_integrity_applies(cfg):
     path = Path(con.execute("SELECT path FROM data_files WHERE id = ?", (arr,)).fetchone()[0])
     assert path.parent == Path(second)
     path.write_text(path.read_text() + "\n")
-    from opmagent.core.errors import ToolError
+    from arsnt.core.errors import ToolError
     with pytest.raises(ToolError, match="changed since it was loaded"):
         deck_source.build_model(cfg, con, "REV2", "geo", "REV2_Geo")
 
@@ -116,15 +116,15 @@ def test_open_decks_rebuilt_through_a_study(cfg, deck, name):
     assert c["ok"], c["spoken_summary"]
 
 
-@pytest.mark.skipif(not (OPM_TESTS and os.environ.get("OPMAGENT_SLOW")),
-                    reason="Norne runs Flow twice (~10 min): set OPM_TESTS_DIR and OPMAGENT_SLOW=1")
+@pytest.mark.skipif(not (OPM_TESTS and os.environ.get("ARSNT_SLOW")),
+                    reason="Norne runs Flow twice (~10 min): set OPM_TESTS_DIR and ARSNT_SLOW=1")
 def test_norne_rebuilt_through_a_study(cfg):
     c = reverse_study(cfg, str(Path(OPM_TESTS) / "norne/NORNE_ATW2013.DATA"), "RNORNE")
     assert c["ok"], c["spoken_summary"]
 
 
 def _models(cfg, con, call, name):
-    from opmagent.cli import _study_build
+    from arsnt.cli import _study_build
     for kind in ("fluid", "geo", "res", "well"):
         call(kind, "start_task", name=name)
         r = _study_build(cfg, con, kind, name)
@@ -135,7 +135,7 @@ def _models(cfg, con, call, name):
 def test_two_scenarios_input_reused_and_deck_the_same(cfg):
     """testing/spe9-reverse-loop.md on the hello deck: scenario 1 reads the deck and builds the models (views, no
     run); scenario 2 takes scenario 1's input, builds again, renders the deck, runs it. Same deck, same results."""
-    from opmagent.cli import _study_build, _study_view
+    from arsnt.cli import _study_build, _study_view
     deck = hello_deck(cfg)                       # approves the demo models itself: before auto-approve
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
@@ -178,7 +178,7 @@ def test_two_scenarios_input_reused_and_deck_the_same(cfg):
 
 
 def test_deck_compare_finds_a_changed_number(cfg, tmp_path):
-    from opmagent.deck.deck_compare import compare_decks
+    from arsnt.deck.deck_compare import compare_decks
     deck = Path(hello_deck(cfg))
     assert compare_decks(deck, deck)["passed"]
     work = tmp_path / "changed"
@@ -206,7 +206,7 @@ def test_input_copy_refuses_changed_files(cfg):
     arr = next(x["data_file_id"] for x in deck_source.deck_info(con, "C1")["props"] if "data_file_id" in x)
     path = Path(con.execute("SELECT path FROM data_files WHERE id = ?", (arr,)).fetchone()[0])
     path.write_text(path.read_text() + "\n")
-    from opmagent.core.errors import ToolError
+    from arsnt.core.errors import ToolError
     with pytest.raises(ToolError, match="changed since it was loaded"):
         deck_source.copy_input(con, "C2", "C1")
     assert not deck_source.has_deck(con, "C2")

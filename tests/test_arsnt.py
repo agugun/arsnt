@@ -1,4 +1,6 @@
-"""tools/arsnt: user and dev modes, in a sandbox HOME with two stub installs (no network, no real install)."""
+"""tools/arsnt (the arsnt on PATH): forwarding to the right install, and the user and dev modes. In a sandbox HOME
+with stub installs: a dev clone at ~/repo/arsnt (command `arsnt`) and a 0.3 release at ~/arsnt (command `opmagent`).
+No network, no real install."""
 import json
 import os
 import subprocess
@@ -9,41 +11,48 @@ import pytest
 
 ARSNT = Path(__file__).resolve().parent.parent / "tools" / "arsnt"
 
-# a stand-in for <install>/.venv/bin/opmagent: the workspace commands arsnt calls, writing what the real ones write
+# a stand-in for an install's command: the workspace commands arsnt calls, writing what the real ones write
+# (a 0.3 install writes opmagent.toml and ~/.config/opmagent; a 0.4 one arsnt.toml and ~/.config/arsnt)
 STUB = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
-me = Path(__file__).resolve().parent            # <install>/.venv/bin
-install = me.parent.parent
+me = Path(__file__).resolve()
+install = me.parent.parent.parent
+legacy = (install / "opmagent").is_dir()
+name = "opmagent" if legacy else "arsnt"
 home = Path(os.environ["HOME"])
 a = sys.argv[1:]
-log = home / "calls.log"
-with log.open("a") as f:
-    f.write(f"{install.name} {' '.join(a)}\n")
+who = "release" if legacy else "dev"
+with (home / "calls.log").open("a") as f:
+    f.write(f"{who}:{me.name} {' '.join(a)}\n")
 if a == ["--version"]:
-    print(f"opmagent {install.name}")
+    print(f"{name} ({who})")
 elif a[:2] in (["workspace", "create"], ["workspace", "update"]):
     ws = Path(a[2]); ws.mkdir(parents=True, exist_ok=True)
-    (ws / "opmagent.toml").write_text("")
-    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"opm-data": {"command": str(me / "opmagent-data")}}}))
-    reg = home / ".config/opmagent/workspaces.json"; reg.parent.mkdir(parents=True, exist_ok=True)
+    (ws / f"{name}.toml").write_text("")
+    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"opm-data": {"command": str(me.parent / f"{name}-data")}}}))
+    reg = home / f".config/{name}/workspaces.json"; reg.parent.mkdir(parents=True, exist_ok=True)
     known = json.loads(reg.read_text())["workspaces"] if reg.exists() else []
     reg.write_text(json.dumps({"workspaces": sorted(set(known + [str(ws)]))}))
 elif a[:2] == ["workspace", "switch"]:
-    link = home / ".config/opmagent/opmagent.toml"; link.parent.mkdir(parents=True, exist_ok=True)
+    link = home / f".config/{name}/{name}.toml"; link.parent.mkdir(parents=True, exist_ok=True)
     if link.is_symlink(): link.unlink()
-    link.symlink_to(Path(a[2]) / "opmagent.toml")
+    link.symlink_to(Path(a[2]) / f"{name}.toml")
+elif a[:1] == ["study"]:
+    print(f"study via {who}")
 else:
     sys.exit(f"stub: {a}")
 '''
 
 
-def make_install(path: Path, dev: bool) -> Path:
+def make_install(path: Path, *, legacy: bool, git: bool) -> Path:
     b = path / ".venv" / "bin"
     b.mkdir(parents=True)
-    (b / "opmagent").write_text(STUB)
-    (b / "opmagent").chmod(0o755)
-    if dev:
+    for n in (["opmagent"] if legacy else ["arsnt", "opmagent"]):    # 0.4 keeps an opmagent alias
+        (b / n).write_text(STUB)
+        (b / n).chmod(0o755)
+    (path / ("opmagent" if legacy else "arsnt")).mkdir()              # the checkout's package
+    if git:
         subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
     return path
 
@@ -52,23 +61,29 @@ def make_install(path: Path, dev: bool) -> Path:
 def sandbox(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    dev = make_install(home / "repo" / "arsnt", dev=True)
-    user = make_install(home / "arsnt", dev=False)
-    # today's state: the dev clone on PATH, its workspace ~/opm-agents the current one
+    dev = make_install(home / "repo" / "arsnt", legacy=False, git=True)
+    user = make_install(home / "arsnt", legacy=True, git=False)        # the v0.3.0 release
+    env = dict(os.environ, HOME=str(home))
+    env.pop("OPWS", None)
+    # the state 0.3 setup left: the dev clone behind `opmagent` on PATH, its workspace ~/opm-agents (0.3 names)
     (home / ".local/bin").mkdir(parents=True)
     (home / ".local/bin/opmagent").symlink_to(dev / ".venv/bin/opmagent")
-    env = dict(os.environ, HOME=str(home))
+    ws = home / "opm-agents"
+    ws.mkdir()
+    (ws / "opmagent.toml").write_text("")
+    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"opm-data": {
+        "command": str(dev / ".venv/bin/opmagent-data")}}}))
+    (home / ".config/opmagent").mkdir(parents=True)
+    (home / ".config/opmagent/workspaces.json").write_text(json.dumps({"workspaces": [str(ws)]}))
+    (home / ".config/opmagent/opmagent.toml").symlink_to(ws / "opmagent.toml")
 
-    def arsnt(*args, ok=True):
-        r = subprocess.run([sys.executable, str(ARSNT), *args], env=env, capture_output=True, text=True)
+    def arsnt(*args, ok=True, cwd=None):
+        r = subprocess.run([sys.executable, str(ARSNT), *args], env=env, capture_output=True, text=True,
+                           cwd=cwd or home)
         if ok:
             assert r.returncode == 0, r.stdout + r.stderr
         return r
 
-    subprocess.run([str(dev / ".venv/bin/opmagent"), "workspace", "create", str(home / "opm-agents")], env=env,
-                   check=True)
-    subprocess.run([str(dev / ".venv/bin/opmagent"), "workspace", "switch", str(home / "opm-agents")], env=env,
-                   check=True)
     return home, dev, user, arsnt
 
 
@@ -76,63 +91,100 @@ def bound(ws: Path) -> str:
     return json.loads((ws / ".mcp.json").read_text())["mcpServers"]["opm-data"]["command"]
 
 
+def calls(home: Path, reset: bool = False) -> str:
+    log = home / "calls.log"
+    text = log.read_text() if log.exists() else ""
+    if reset:
+        log.write_text("")
+    return text
+
+
 def test_first_run_guesses_from_what_is_there(sandbox):
     home, dev, user, arsnt = sandbox
-    out = arsnt().stdout
+    out = arsnt("mode").stdout
     assert "mode: dev" in out and "guessed" in out
-    assert f"{home / 'opm-agents'}  runs this install" in out          # the existing workspace stays dev's
-    assert f"{home / 'opm-agents-user'}  (not created)" in out          # so the user one gets another folder
-    assert not (home / ".config/opmagent/modes.json").exists()          # status writes nothing
+    assert f"{home / 'opm-agents'}  runs this install" in out          # the 0.3 workspace stays dev's
+    assert f"{home / 'opm-agents-user'}  (not created)" in out
+    assert not (home / ".config/arsnt/modes.json").exists()            # status writes nothing
+
+
+def test_commands_go_to_the_install_behind_opmagent_before_any_switch(sandbox):
+    home, dev, user, arsnt = sandbox
+    assert arsnt("study", "list").stdout.strip() == "study via dev"
+    assert "dev:arsnt study list" in calls(home)                       # the clone's arsnt, not its opmagent alias
 
 
 def test_switch_user_then_dev_and_back(sandbox):
     home, dev, user, arsnt = sandbox
     link = home / ".local/bin/opmagent"
-    default = home / ".config/opmagent/opmagent.toml"
 
-    arsnt("user")
+    arsnt("mode", "user")
     assert os.readlink(link) == str(user / ".venv/bin/opmagent")
-    assert default.resolve().parent == home / "opm-agents-user"
-    assert bound(home / "opm-agents-user").startswith(str(user))        # its servers run the release
-    assert bound(home / "opm-agents").startswith(str(dev))              # the dev workspace untouched
-    assert json.loads((home / ".config/opmagent/modes.json").read_text())["mode"] == "user"
-    assert "--skip-hello" in (home / "calls.log").read_text()
-
-    arsnt("dev")
-    assert os.readlink(link) == str(dev / ".venv/bin/opmagent")
-    assert default.resolve().parent == home / "opm-agents"
+    # the 0.3 release runs as `opmagent`, with its opmagent.toml and its own default link
+    assert (home / "opm-agents-user/opmagent.toml").exists()
+    assert (home / ".config/opmagent/opmagent.toml").resolve().parent == home / "opm-agents-user"
     assert bound(home / "opm-agents-user").startswith(str(user))
+    assert bound(home / "opm-agents").startswith(str(dev))             # the dev workspace untouched
+    assert json.loads((home / ".config/arsnt/modes.json").read_text())["mode"] == "user"
+    assert "--skip-hello" in calls(home)
+    assert arsnt("study", "x").stdout.strip() == "study via release"   # outside a workspace: the active mode
 
-    (home / "calls.log").write_text("")
-    arsnt("user")                                                       # second time: nothing created or rebound
-    calls = (home / "calls.log").read_text()
-    assert "create" not in calls and "update" not in calls and "switch" in calls
-    assert "* user" in arsnt().stdout
+    arsnt("mode", "dev")
+    assert os.readlink(link) == str(dev / ".venv/bin/opmagent")
+    assert (home / ".config/arsnt/arsnt.toml").resolve().parent == home / "opm-agents"
+    assert bound(home / "opm-agents-user").startswith(str(user))
+    assert arsnt("study", "x").stdout.strip() == "study via dev"
+
+    calls(home, reset=True)
+    arsnt("mode", "user")                                               # second time: nothing created or rebound
+    c = calls(home)
+    assert "create" not in c and "update" not in c and "switch" in c
+    assert "* user" in arsnt("mode").stdout
+
+
+def test_inside_a_workspace_its_own_install_runs(sandbox):
+    home, dev, user, arsnt = sandbox
+    arsnt("mode", "user")
+    assert arsnt("study", "list", cwd=home / "opm-agents").stdout.strip() == "study via dev"
+    sub = home / "opm-agents-user" / "data"
+    sub.mkdir()
+    calls(home, reset=True)
+    assert arsnt("study", "list", cwd=sub).stdout.strip() == "study via release"
+    assert calls(home).startswith("release:opmagent study list")
+    assert "this workspace's install" in arsnt("mode", cwd=home / "opm-agents").stdout
 
 
 def test_a_workspace_moved_to_the_other_install_is_moved_back(sandbox):
     home, dev, user, arsnt = sandbox
-    arsnt("user")
-    # someone ran the dev opmagent's `workspace update` on the user workspace
-    subprocess.run([str(dev / ".venv/bin/opmagent"), "workspace", "update", str(home / "opm-agents-user")],
+    arsnt("mode", "user")
+    subprocess.run([str(dev / ".venv/bin/arsnt"), "workspace", "update", str(home / "opm-agents-user")],
                    env=dict(os.environ, HOME=str(home)), check=True)
-    assert "`arsnt user` fixes it" in arsnt().stdout
-    arsnt("user")
+    assert "`arsnt mode user` fixes it" in arsnt("mode").stdout
+    arsnt("mode", "user")
     assert bound(home / "opm-agents-user").startswith(str(user))
 
 
-def test_set_and_link_owner(sandbox):
+def test_set_link_owner_and_the_old_modes_file(sandbox):
     home, dev, user, arsnt = sandbox
-    assert arsnt("link-owner").stdout == ""                             # no modes yet: install.sh links as before
-    arsnt("set", "user-workspace", str(home / "prod"))
-    arsnt("user")
-    assert (home / "prod/opmagent.toml").exists()
-    assert arsnt("link-owner").stdout.strip() == str(user)
-    assert arsnt("set", "nope", "x", ok=False).returncode == 1
+    assert arsnt("mode", "link-owner").stdout == ""                     # no modes yet: install.sh links as before
+    old = home / ".config/opmagent/modes.json"                          # where it was before the rename
+    old.write_text(json.dumps({"mode": "dev", "user": {"dir": str(user), "workspace": str(home / "prod")},
+                               "dev": {"dir": str(dev), "workspace": str(home / "opm-agents")}}))
+    assert arsnt("mode", "link-owner").stdout.strip() == str(dev)
+    arsnt("mode", "set", "user-workspace", str(home / "prod2"))
+    assert not old.exists() and (home / ".config/arsnt/modes.json").exists()
+    arsnt("mode", "user")
+    assert (home / "prod2/opmagent.toml").exists()
+    assert arsnt("mode", "link-owner").stdout.strip() == str(user)
+    assert arsnt("mode", "set", "nope", "x", ok=False).returncode == 1
 
 
-def test_dev_needs_a_clone(sandbox):
+def test_dev_needs_a_clone_and_no_install_says_how(sandbox):
     home, dev, user, arsnt = sandbox
-    arsnt("set", "dev-dir", str(home / "nowhere"))
-    r = arsnt("dev", ok=False)
+    arsnt("mode", "set", "dev-dir", str(home / "nowhere"))
+    r = arsnt("mode", "dev", ok=False)
     assert r.returncode == 1 and "no development clone" in r.stdout
+    for p in (".local/bin/opmagent", ".config/arsnt/modes.json", ".config/opmagent/opmagent.toml"):
+        (home / p).unlink()                                             # no mode, nothing behind opmagent
+    r = arsnt("study", ok=False)
+    assert r.returncode == 1 and "releases/latest/download/get.sh" in r.stdout

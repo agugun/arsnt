@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install ARSNT (opmagent) from its latest release: clone the repo at the release tag, then run tools/install.sh.
+# Install ARSNT from its latest release: clone the repo at the release tag, then run tools/install.sh.
 # Attached to every GitHub release, so this always installs the latest one:
 #
 #   curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash

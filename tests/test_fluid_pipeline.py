@@ -4,12 +4,12 @@ import random
 import pytest
 from openpyxl import load_workbook
 
-from opmagent.fluid.excel import read_lab_report, write_template
-from opmagent.fluid.pipeline import build_fluid_model
-from opmagent.pvt.defaults import default_spec
-from opmagent.pvt.engine import FluidSpec, saturation_pressure, simulate_dl, simulate_viscosity
-from opmagent.servers.data_server import DataService
-from opmagent.servers.pvt_server import PVTService
+from arsnt.fluid.excel import read_lab_report, write_template
+from arsnt.fluid.pipeline import build_fluid_model
+from arsnt.pvt.defaults import default_spec
+from arsnt.pvt.engine import FluidSpec, saturation_pressure, simulate_dl, simulate_viscosity
+from arsnt.servers.data_server import DataService
+from arsnt.servers.pvt_server import PVTService
 
 
 @pytest.fixture(scope="module")

@@ -1,10 +1,10 @@
 """The fluid review workbench: its QC report, comments and the decision, without views or threads; and
-`opmagent review open <kind>`, the one command that opens any model in the workbench."""
+`arsnt review open <kind>`, the one command that opens any model in the workbench."""
 import json
 
-from opmagent import cli
-from opmagent.geo.review_app import ReviewApp
-from opmagent.servers.data_server import DataService, wrap
+from arsnt import cli
+from arsnt.geo.review_app import ReviewApp
+from arsnt.servers.data_server import DataService, wrap
 from tests.test_data_server import build_fluid, submit
 
 

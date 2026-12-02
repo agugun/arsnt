@@ -3,16 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from opmagent.core import config as cfgmod
-from opmagent.core import db
-from opmagent.core.config import Config
+from arsnt.core import config as cfgmod
+from arsnt.core import db
+from arsnt.core.config import Config
 
 
 @pytest.fixture(autouse=True)
 def _no_default_workspace(monkeypatch):
-    """Tests never fall back to the user's real workspace (cwd or ~/.config/opmagent/opmagent.toml): a config is
-    passed explicitly, or comes from OPMAGENT_CONFIG set by the test."""
-    monkeypatch.setattr(cfgmod, "DEFAULT_PATHS", [Path(os.environ.get("OPMAGENT_CONFIG", ""))])
+    """Tests never fall back to the user's real workspace (cwd or ~/.config/arsnt/arsnt.toml): a config is
+    passed explicitly, or comes from ARSNT_CONFIG set by the test."""
+    monkeypatch.setattr(cfgmod, "DEFAULT_PATHS", [Path(os.environ.get("ARSNT_CONFIG", ""))])
 
 
 @pytest.fixture
@@ -28,9 +28,9 @@ def cfg(tmp_path):
 def hello_deck(cfg):
     """The hello deck: its four demo models approved and its initial state accepted, as a person would."""
     pytest.importorskip("opm.simulators")
-    from opmagent.deck.init_review import accept, state
-    from opmagent.hello.run import hello, latest_demo
-    from opmagent.servers.data_server import DataService
+    from arsnt.deck.init_review import accept, state
+    from arsnt.hello.run import hello, latest_demo
+    from arsnt.servers.data_server import DataService
     hello(cfg, log=lambda *_: None)
     rv = DataService("reviewer", cfg)
     for kind, m in latest_demo(rv.con).items():
@@ -45,8 +45,8 @@ def hello_deck(cfg):
 @pytest.fixture
 def hello_run(cfg, hello_deck):
     """A finished run of the hello deck (through the run agent's server)."""
-    from opmagent.servers.sim_server import SimService
-    from opmagent.servers.sim_server import wrap as swrap
+    from arsnt.servers.sim_server import SimService
+    from arsnt.servers.sim_server import wrap as swrap
     sim = SimService(cfg)
     a = swrap(sim, "run_simulation")(deck_id=hello_deck)
     assert a["ok"], a

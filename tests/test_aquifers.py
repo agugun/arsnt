@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from opmagent.core.errors import ToolError
-from opmagent.res.pipeline import aquifer_rows
+from arsnt.core.errors import ToolError
+from arsnt.res.pipeline import aquifer_rows
 
 CONTACTS = [{"eqlnum": 1, "datum_depth": 2000, "datum_pressure": 200, "owc_depth": 2100}]
 FET = {"type": "fetkovich", "ct": 1e-4, "water_volume": 5e8, "productivity_index": 50,
@@ -48,10 +48,10 @@ def test_zone_connection():
 
 def aquifer_deck(cfg):
     """The hello models, then a res version with one aquifer of each type and its deck (validated)."""
-    from opmagent.core import db
-    from opmagent.deck.build import build_deck
-    from opmagent.hello.models import DATUM_DEPTH, DATUM_P, OWC
-    from opmagent.res.pipeline import build_res_model
+    from arsnt.core import db
+    from arsnt.deck.build import build_deck
+    from arsnt.hello.models import DATUM_DEPTH, DATUM_P, OWC
+    from arsnt.res.pipeline import build_res_model
     from tests.test_init_view import hello_deck
 
     hello_deck(cfg)                                   # the four hello models, approved
@@ -72,7 +72,7 @@ def aquifer_deck(cfg):
 
 @pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 def test_hello_deck_with_aquifers_runs_with_influx(cfg, tmp_path):
-    from opmagent.sim.runner import run_deck, summary_values
+    from arsnt.sim.runner import run_deck, summary_values
     d, _ = aquifer_deck(cfg)
     text = open(d["path"]).read()
     assert "AQUDIMS\n 0 0 1 36 2 20 /" in text
@@ -108,13 +108,13 @@ class _Kw:
      "salinity"),
 ])
 def test_aquifers_kept_as_passthrough_when_they_dont_fit(deck, why):
-    from opmagent.deck.importer import aquifer_mappable
+    from arsnt.deck.importer import aquifer_mappable
     ok, reason = aquifer_mappable(deck)
     assert not ok and why in reason
 
 
 def test_aquifer_tables_from_keywords():
-    from opmagent.deck.importer import aquifer_mappable, aquifer_tables
+    from arsnt.deck.importer import aquifer_mappable, aquifer_tables
     deck = [_Kw("AQUCT", " 2 2050 210 200 0.25 1E-4 2000 30 1* 1 1 /\n/"),
             _Kw("AQUFETP", " 1 2100 1* 5E8 1E-4 50 1 /\n/"),
             _Kw("AQUANCON", " 1 1 1 1 10 2 3 'X-' /\n 2 3 8 10 10 1 3 'J+' 1* 0.5 /\n/")]
@@ -128,7 +128,7 @@ def test_aquifer_tables_from_keywords():
 @pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 def test_import_round_trip_keeps_the_aquifers(cfg):
     pytest.importorskip("opm.simulators")
-    from opmagent.core import db
+    from arsnt.core import db
     from tests.test_importer import roundtrip
     d, src_vid = aquifer_deck(cfg)
     r, v = roundtrip(cfg, d["path"], "AQIMP")

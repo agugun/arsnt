@@ -3,14 +3,14 @@ import shutil
 
 import pytest
 
-from opmagent.core import db
-from opmagent.deck.init_view import build_init_view, init_case, init_deck_text
+from arsnt.core import db
+from arsnt.deck.init_view import build_init_view, init_case, init_deck_text
 
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 
 
 def hello_deck(cfg):
-    from opmagent.hello.run import hello
+    from arsnt.hello.run import hello
     from tests.test_deck_hello import approve_hello
     hello(cfg, log=lambda *_: None)
     approve_hello(cfg)
@@ -41,8 +41,8 @@ def test_hello_deck_initialises(cfg):
 
 
 def test_results_open_and_mcp(cfg):
-    from opmagent.servers.data_server import TOOLS, DataService, wrap
-    from opmagent.viewer import find_case
+    from arsnt.servers.data_server import TOOLS, DataService, wrap
+    from arsnt.viewer import find_case
     d = hello_deck(cfg)
     egrid, where = find_case(cfg, deck=d["deck_id"])
     assert egrid is not None and egrid.suffix == ".EGRID" and "time zero" in where

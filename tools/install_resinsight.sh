@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install ResInsight (the results viewer) outside any workspace, where opmagent finds it without a setting.
+# Install ResInsight (the results viewer) outside any workspace, where arsnt finds it without a setting.
 #
 # Usage: tools/install_resinsight.sh [archive]
 #   archive            a ResInsight Linux release you downloaded (.zip or .tar.gz); default: the latest release of
@@ -22,7 +22,7 @@ if [ -e "$DEST" ] && [ -z "${FORCE:-}" ]; then
   ok "ResInsight already installed: $DEST (FORCE=1 replaces it)"
   exit 0
 fi
-TMP="$(mktemp -d -t opmagent-resinsight-XXXX)"
+TMP="$(mktemp -d -t arsnt-resinsight-XXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 if [ -z "$ARCHIVE" ]; then
@@ -73,4 +73,4 @@ if [ -n "$missing" ]; then
   printf '\033[33mwarn\033[0m libraries missing:\n%s\n' "$(sort -u <<<"$missing")"
   grep -q libomp <<<"$missing" && printf '     libomp: sudo apt install libomp5 (or use the el8 build: FORCE=1 without BUILD=ubuntu)\n'
 fi
-printf '\nopmagent finds it there (opmagent doctor shows it); open a result with: opmagent results open ...\n'
+printf '\narsnt finds it there (arsnt doctor shows it); open a result with: arsnt results open ...\n'

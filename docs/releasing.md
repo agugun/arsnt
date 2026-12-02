@@ -8,17 +8,17 @@ Installs follow **releases**; `main` is the development channel (early adoption)
 | release (default) | everyone | `curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh \| bash` | `tools/upgrade.sh` |
 | main | early adopters, development | `CHANNEL=main` with the same command | `tools/upgrade.sh` (pulls `main`) |
 
-`opmagent --version` says which one a clone is on.
+`arsnt --version` says which one a clone is on.
 
-Developing and using it on one machine: `arsnt dev` and `arsnt user` switch between your clone and the latest
-release, each with its own workspace (README, "User and developer modes"). `arsnt user` after `tools/release.sh tag`
-and `arsnt upgrade` tries the release as a user would.
+Developing and using it on one machine: `arsnt mode dev` and `arsnt mode user` switch between your clone and the latest
+release, each with its own workspace (README, "User and developer modes"). `arsnt mode user` after `tools/release.sh tag`
+and `arsnt mode upgrade` tries the release as a user would.
 
 ## Versions
 
 - `X.Y.Z`. A minor (`0.3` → `0.4`) can need a fresh database or other upgrade steps, which its CHANGELOG section
   says at the top. A patch (`0.3.0` → `0.3.1`) needs none.
-- The version is set in one place, `opmagent/__init__.py` (`pyproject.toml` reads it).
+- The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it).
 - On `main`, the next version's section is `## X.Y.Z (unreleased)` at the top of `CHANGELOG.md`, and every pull
   request adds its entry there. Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 
@@ -28,7 +28,7 @@ and `arsnt upgrade` tries the release as a user would.
 
    ```bash
    git switch -c release/0.3.0
-   tools/release.sh prepare 0.3.0     # version in opmagent/__init__.py and README, CHANGELOG "## 0.3.0 (2026-12-02)"
+   tools/release.sh prepare 0.3.0     # version in arsnt/__init__.py and README, CHANGELOG "## 0.3.0 (2026-12-02)"
    git commit -am "Release 0.3.0" && git push -u origin HEAD
    ```
 

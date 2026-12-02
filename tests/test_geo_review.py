@@ -8,11 +8,11 @@ import urllib.request
 import numpy as np
 import pytest
 
-from opmagent.core import review
-from opmagent.geo import review_views as views
-from opmagent.geo.review_app import ReviewApp, make_server, url
-from opmagent.notebooks import geo_qc_lib as gq
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.core import review
+from arsnt.geo import review_views as views
+from arsnt.geo.review_app import ReviewApp, make_server, url
+from arsnt.notebooks import geo_qc_lib as gq
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_qc_notebook import build  # noqa: E402
@@ -52,7 +52,7 @@ def test_views_and_clicks(cfg, geo):
     st, m = call(app, "GET", "/api/meta")
     assert st == 200 and m["wells"] == ["A", "B", "C", "D"] and m["grid"] == [10, 10, 5]
     assert m["zones"] == [{"zone": "TopRes", "first": 1, "last": 3}, {"zone": "MidRes", "first": 4, "last": 5}]
-    assert m["findings"] and m["review_commands"][0] == f"opmagent review approve geo {geo}"
+    assert m["findings"] and m["review_commands"][0] == f"arsnt review approve geo {geo}"
     # the review runs in steps (1 QC report, 2 discuss, 3 decide); the report is the first tab, inside the page
     assert m["qc_report"]
     st, ctype, page = app.handle("GET", "/", {"host": ""})

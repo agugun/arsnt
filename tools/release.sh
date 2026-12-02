@@ -4,7 +4,7 @@
 # (.github/workflows/release.yml: checks, wheel and sdist, notes from CHANGELOG.md, get.sh attached).
 #
 # Usage:
-#   tools/release.sh prepare X.Y.Z   on a branch: set the version (opmagent/__init__.py, README), date the
+#   tools/release.sh prepare X.Y.Z   on a branch: set the version (arsnt/__init__.py, README), date the
 #                                    CHANGELOG section "## X.Y.Z (unreleased)"; then commit, PR and merge it
 #   tools/release.sh tag             on main after the merge: check, run the tests, tag vX.Y.Z and push the tag
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
@@ -18,7 +18,7 @@ cd "$REPO"
 ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 
-version_of_package() { sed -n 's/^__version__ = "\(.*\)"$/\1/p' opmagent/__init__.py; }
+version_of_package() { sed -n 's/^__version__ = "\(.*\)"$/\1/p' arsnt/__init__.py; }
 valid() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "a version is X.Y.Z, not '$1'"; }
 
 # the CHANGELOG section of a version: from its "## X.Y.Z" heading to the next "## " heading, heading left out
@@ -31,7 +31,7 @@ notes() {
 
 check() {
   local v="$1" heading
-  [ "$(version_of_package)" = "$v" ] || die "opmagent/__init__.py says $(version_of_package), not $v"
+  [ "$(version_of_package)" = "$v" ] || die "arsnt/__init__.py says $(version_of_package), not $v"
   heading="$(grep -m1 -E "^## ${v//./\\.}( |$)" CHANGELOG.md || true)"
   [ -n "$heading" ] || die "CHANGELOG.md has no '## $v' section"
   ! grep -qi unreleased <<<"$heading" || die "CHANGELOG.md still says '$heading': run tools/release.sh prepare $v"
@@ -51,7 +51,7 @@ case "$cmd" in
     [ "$(git symbolic-ref --short -q HEAD)" != main ] \
       || die "on main: make a branch first (git switch -c release/$v), the release goes in through a pull request"
     ! git rev-parse -q --verify "refs/tags/v$v" >/dev/null || die "v$v is already released"
-    sed -i "s/^__version__ = \".*\"$/__version__ = \"$v\"/" opmagent/__init__.py
+    sed -i "s/^__version__ = \".*\"$/__version__ = \"$v\"/" arsnt/__init__.py
     sed -i -E "s/^Version [0-9]+\.[0-9]+\.[0-9]+:/Version $v:/" README.md
     today="$(date +%Y-%m-%d)"
     if grep -qE "^## ${v//./\\.} \(unreleased\)" CHANGELOG.md; then

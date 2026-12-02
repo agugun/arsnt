@@ -5,19 +5,19 @@ description: Check the condition of the OPM agents in this workspace - whether e
 
 # OPM doctor
 
-Reports the condition of every agent `opmagent setup` created in this workspace. Read only: it never changes files,
+Reports the condition of every agent `arsnt setup` created in this workspace. Read only: it never changes files,
 settings, studies or models.
 
 ## Run it
 In the workspace folder:
 ```bash
-opmagent doctor              # prerequisites, then one line per agent
-opmagent doctor -v           # every check, and each agent's tasks, requests, reviews and runs
-opmagent doctor --deep       # also start each MCP server and list its tools (about 10 s)
-opmagent doctor --json       # the report as JSON, if you need to pick details out
+arsnt doctor              # prerequisites, then one line per agent
+arsnt doctor -v           # every check, and each agent's tasks, requests, reviews and runs
+arsnt doctor --deep       # also start each MCP server and list its tools (about 10 s)
+arsnt doctor --json       # the report as JSON, if you need to pick details out
 ```
 Use `-v` by default when the user asks about one agent or something looks wrong; add `--deep` when an agent can't
-call its tools. Outside the workspace pass `--config <workspace>/opmagent.toml` or `--workspace <folder>`.
+call its tools. Outside the workspace pass `--config <workspace>/arsnt.toml` or `--workspace <folder>`.
 
 ## What it checks, per agent
 - **installed**: `.claude/agents/<agent>.md` exists and names its MCP servers.
@@ -39,14 +39,14 @@ runs). Don't list every ok check unless asked.
 Fixes are the engineer's to make; say which one, don't do it yourself:
 | Doctor says | Fix |
 | --- | --- |
-| agent file or skill missing, skill differs from the repo's | `opmagent setup <workspace>` again, then restart Claude Code |
+| agent file or skill missing, skill differs from the repo's | `arsnt setup <workspace>` again, then restart Claude Code |
 | server not approved | approve it when Claude Code asks at start, or add it to `enabledMcpjsonServers` in `.claude/settings.local.json`, then restart |
 | server disabled | remove it from `disabledMcpjsonServers` |
-| command not found / does not start | the opmagent virtual environment moved or broke: reinstall (`pip install -e .`) and run setup again |
+| command not found / does not start | the arsnt virtual environment moved or broke: reinstall (`pip install -e .`) and run setup again |
 | reviewer server in the workspace | remove `opm-reviewer` from `.mcp.json`; it belongs only in the engineer's own client |
 | failed writes | read the tool and error it names; usually a data or approval rule, explained by the agent's last answer |
 | run marked running, process gone | ask the run agent for `job_status` of that run: it refreshes the status |
-| a prerequisite FAIL (java, flow, database) | as printed: install it, or `opmagent init-db` for a missing database |
+| a prerequisite FAIL (java, flow, database) | as printed: install it, or `arsnt init-db` for a missing database |
 
 ## Rules
 - Never edit `.mcp.json`, `.claude/settings.local.json`, agent files or the database to "fix" what it reports.

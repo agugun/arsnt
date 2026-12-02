@@ -1,11 +1,11 @@
-"""Release channels: which release a clone is on (opmagent/release.py) and the release script's CHANGELOG checks."""
+"""Release channels: which release a clone is on (arsnt/release.py) and the release script's CHANGELOG checks."""
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from opmagent import __version__
-from opmagent.release import describe, install_info, latest_release
+from arsnt import __version__
+from arsnt.release import describe, install_info, latest_release
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -40,7 +40,7 @@ def test_release_checkout_then_main_ahead(clone):
     git(clone, "checkout", "-q", "refs/tags/v0.3.0")
     i = install_info(clone)
     assert (i["channel"], i["tag"], i["ahead"]) == ("release", "v0.3.0", 0)
-    assert describe(i) == f"opmagent {__version__} (release v0.3.0)"
+    assert describe(i) == f"arsnt {__version__} (release v0.3.0)"
 
     git(clone, "checkout", "-q", "main")
     (clone / "f").write_text("2")
@@ -60,9 +60,9 @@ def test_other_branch_is_dev_and_no_git_is_package(clone, tmp_path_factory):
 
 def test_release_script_reads_and_checks_the_changelog(tmp_path):
     (tmp_path / "tools").mkdir()
-    (tmp_path / "opmagent").mkdir()
+    (tmp_path / "arsnt").mkdir()
     (tmp_path / "tools" / "release.sh").write_bytes((REPO / "tools" / "release.sh").read_bytes())
-    (tmp_path / "opmagent" / "__init__.py").write_text('__version__ = "1.2.0"\n')
+    (tmp_path / "arsnt" / "__init__.py").write_text('__version__ = "1.2.0"\n')
     log = tmp_path / "CHANGELOG.md"
     run = lambda *a: subprocess.run(["bash", str(tmp_path / "tools" / "release.sh"), *a],
                                     capture_output=True, text=True)

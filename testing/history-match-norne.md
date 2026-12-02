@@ -14,7 +14,7 @@ every case finishes and the numbers are explained.
 ## Run it
 
 ```bash
-python testing/hm_norne.py --out ~/opmagent-testing/hm_norne --parallel 3
+python testing/hm_norne.py --out ~/arsnt-testing/hm_norne --parallel 3
 ```
 
 It takes about 40-45 min on 16 cores: the base run (about 5 min), then 17 cases, 3 at a time, about 5 min each.

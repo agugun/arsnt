@@ -7,7 +7,7 @@ description: Import (reverse-engineer) an existing OPM/Eclipse deck into fluid, 
 
 ## Import
 1. Find the deck (inbox or a path the user gives). Read back: "Import FIELDX.DATA as FieldX? Say yes."
-2. `opmagent import deck --input <deck> --name <Name>`. OPM parses the deck (INCLUDEs, defaults, units).
+2. `arsnt import deck --input <deck> --name <Name>`. OPM parses the deck (INCLUDEs, defaults, units).
    Cell arrays come from OPM's final properties, so EQUALS/COPY/MULTIPLY/BOX are already applied.
 3. Report from the output:
    - coverage: how many keywords are mapped, applied, regenerated, passthrough (carried verbatim);
@@ -21,7 +21,7 @@ description: Import (reverse-engineer) an existing OPM/Eclipse deck into fluid, 
    with the coverage report path. You cannot approve them.
 
 ## Verify (after approval)
-`opmagent import verify --name <Name>`: rebuilds the deck from the approved models, runs original and
+`arsnt import verify --name <Name>`: rebuilds the deck from the approved models, runs original and
 rebuilt, and compares (1) static properties and cell geometry, (2) initial pressure and saturations,
 (3) all summary vectors over time. Report pass/fail and, on failure, the first difference it names.
 Long fields take a while (two full runs); tell the user it's running.

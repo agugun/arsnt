@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""arsnt: switch between the user mode and the developer mode of ARSNT.
+"""arsnt on PATH: runs the right install's arsnt, and switches between the user mode and the developer mode.
 
 Two installs side by side, each with its own workspace:
 
   user  the latest release (default ~/arsnt, a checkout of a vX.Y.Z tag), workspace ~/opm-agents
   dev   your development clone (main or a feature branch), workspace ~/opm-agents-dev
 
-A mode is the install that `opmagent` on PATH runs (~/.local/bin/opmagent), the current workspace (the default
-workspace link and $OPWS), and that workspace's MCP servers running that install. Each mode keeps its own database,
-so a development schema never touches the release's data.
+`arsnt <command>` runs <command> with the install of the workspace you are in (the one its MCP servers run), else
+with the active mode's install. A switch moves the active mode, the current workspace (the default workspace link
+and $OPWS) and `opmagent` on PATH (the 0.3 name) together. Each mode keeps its own database, so a development schema
+never touches the release's data.
 
-  arsnt                     which mode is on, and both installs and workspaces
-  arsnt user                switch to the latest release (installs it and makes its workspace the first time)
-  arsnt dev                 switch to the development clone
-  arsnt upgrade             the user install to the newest release (VERSION=vX.Y.Z for a given one) and refresh
-                            its workspace; never touches the dev install
-  arsnt sync                the dev install's dependencies and the dev workspace's agents and skills, from the
-                            working tree (after a git pull, or after editing skills or agents)
-  arsnt set <key> <path>    user-dir, user-workspace, dev-dir or dev-workspace
+  arsnt mode                  which mode is on, and both installs and workspaces
+  arsnt mode user             switch to the latest release (installs it and makes its workspace the first time)
+  arsnt mode dev              switch to the development clone
+  arsnt mode upgrade          the user install to the newest release (VERSION=vX.Y.Z for a given one) and refresh
+                              its workspace; never touches the dev install
+  arsnt mode sync             the dev install's dependencies and the dev workspace's agents and skills, from the
+                              working tree (after a git pull, or after editing skills or agents)
+  arsnt mode set <key> <path> user-dir, user-workspace, dev-dir or dev-workspace
 
-Settings: ~/.config/opmagent/modes.json. Standalone (Python standard library only), so either install's version
-can run under it; tools/install.sh copies it to ~/.local/bin/arsnt.
+Settings: ~/.config/arsnt/modes.json. Standalone (Python standard library only), so it runs installs of any version,
+including 0.3 (whose command was `opmagent`); tools/install.sh copies it to ~/.local/bin/arsnt.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ RELEASE_GET = "https://github.com/agugun/arsnt/releases/latest/download/get.sh"
 MODES = ("user", "dev")
 KEYS = {"user-dir": ("user", "dir"), "user-workspace": ("user", "workspace"),
         "dev-dir": ("dev", "dir"), "dev-workspace": ("dev", "workspace")}
+CONFIG_NAMES = ("arsnt.toml", "opmagent.toml")         # a 0.3 workspace has opmagent.toml
 
 
 class Fail(Exception):
@@ -45,6 +47,10 @@ def home() -> Path:
 
 
 def config_dir() -> Path:
+    return home() / ".config" / "arsnt"
+
+
+def legacy_config_dir() -> Path:
     return home() / ".config" / "opmagent"
 
 
@@ -53,6 +59,7 @@ def settings_path() -> Path:
 
 
 def bin_link() -> Path:
+    """`opmagent` on PATH, kept pointing at the active mode's install for 0.3 habits and scripts."""
     return home() / ".local" / "bin" / "opmagent"
 
 
@@ -73,12 +80,31 @@ def step(msg: str) -> None:
 
 
 # ------------------------------------------------------------------ what is installed where
-def opmagent_of(install: Path) -> Path:
-    return install / ".venv" / "bin" / "opmagent"
+def exe_of(install: Path) -> Path:
+    """The install's command: arsnt, or opmagent for 0.3 (whose checkout has the opmagent package; a venv taken
+    back to 0.3 can still hold a stale arsnt script)."""
+    b = install / ".venv" / "bin"
+    return b / "opmagent" if is_legacy(install) else b / "arsnt"
+
+
+def installed(install: Path) -> bool:
+    return exe_of(install).exists()
+
+
+def is_legacy(install: Path) -> bool:
+    """A 0.3 install: the command is opmagent (its checkout has the opmagent package, or its venv no arsnt)."""
+    return (install / "opmagent").is_dir() or not (install / ".venv" / "bin" / "arsnt").exists()
+
+
+def ws_config(ws: Path) -> Path | None:
+    for n in CONFIG_NAMES:
+        if (ws / n).is_file():
+            return ws / n
+    return None
 
 
 def bound_install(ws: Path) -> Path | None:
-    """The install a workspace's MCP servers run (from .mcp.json: <install>/.venv/bin/opmagent-...), or None."""
+    """The install a workspace's MCP servers run (from .mcp.json: <install>/.venv/bin/<server>), or None."""
     try:
         servers = json.loads((ws / ".mcp.json").read_text()).get("mcpServers", {})
     except (OSError, ValueError):
@@ -90,12 +116,19 @@ def bound_install(ws: Path) -> Path | None:
     return None
 
 
+def workspace_here(start: Path) -> Path | None:
+    """The workspace the folder is in (it or a parent has a config and .mcp.json)."""
+    for d in (start, *start.parents):
+        if ws_config(d) and (d / ".mcp.json").is_file():
+            return d
+    return None
+
+
 def version_of(install: Path) -> str | None:
-    exe = opmagent_of(install)
-    if not exe.exists():
+    if not installed(install):
         return None
     try:
-        r = subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([str(exe_of(install)), "--version"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return " ".join(r.stdout.split()) or None
@@ -109,27 +142,48 @@ def is_release_checkout(install: Path) -> bool:
 
 
 def known_workspaces() -> list[Path]:
-    try:
-        return [Path(p) for p in json.loads((config_dir() / "workspaces.json").read_text()).get("workspaces", [])]
-    except (OSError, ValueError):
-        return []
+    found = []
+    for d in (config_dir(), legacy_config_dir()):
+        try:
+            found += json.loads((d / "workspaces.json").read_text()).get("workspaces", [])
+        except (OSError, ValueError):
+            pass
+    return [Path(p) for p in dict.fromkeys(found)]
 
 
-def current_workspace() -> Path | None:
-    link = config_dir() / "opmagent.toml"
-    return link.resolve().parent if link.is_symlink() and link.exists() else None
+def default_link(install: Path | None = None) -> Path:
+    """The default workspace link the install writes: ~/.config/arsnt/arsnt.toml, or 0.3's opmagent one."""
+    if install is not None and is_legacy(install):
+        return legacy_config_dir() / "opmagent.toml"
+    return config_dir() / "arsnt.toml"
+
+
+def current_workspace(install: Path | None = None) -> Path | None:
+    """The default workspace: the link this install writes (a 0.4 one falls back to the 0.3 link until it writes
+    its own), or with no install either link."""
+    old = legacy_config_dir() / "opmagent.toml"
+    links = [old] if install is not None and is_legacy(install) else [default_link(), old]
+    for link in links:
+        if link.is_symlink() and link.exists():
+            return link.resolve().parent
+    return None
+
+
+def link_target(link: Path) -> Path | None:
+    if not link.is_symlink():
+        return None
+    t = Path(os.readlink(link))
+    return t if t.is_absolute() else link.parent / t
 
 
 # ------------------------------------------------------------------ settings
 def guess() -> dict:
-    """First run: the dev clone is the install behind ~/.local/bin/opmagent (or ~/repo/arsnt) when it isn't a
-    release checkout; each mode's workspace is a known workspace already running that install, else the default."""
+    """First run: the dev clone is the install behind `opmagent` on PATH (or ~/repo/arsnt) when it isn't a release
+    checkout; each mode's workspace is a known workspace already running that install, else the default."""
     h = home()
     dev_dir = None
-    link = bin_link()
-    if link.is_symlink():
-        target = Path(os.readlink(link))
-        target = target if target.is_absolute() else (link.parent / target)
+    target = link_target(bin_link())
+    if target is not None:
         cand = target.parent.parent.parent                   # <install>/.venv/bin/opmagent
         if (cand / ".git").exists() and not is_release_checkout(cand):
             dev_dir = cand
@@ -155,16 +209,21 @@ def guess() -> dict:
 
 
 def load() -> dict:
-    try:
-        return json.loads(settings_path().read_text())
-    except (OSError, ValueError):
-        return guess()
+    for p in (settings_path(), legacy_config_dir() / "modes.json"):    # modes.json was in ~/.config/opmagent
+        try:
+            return json.loads(p.read_text())
+        except (OSError, ValueError):
+            pass
+    return guess()
 
 
 def save(s: dict) -> None:
     p = settings_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(s, indent=2) + "\n")
+    old = legacy_config_dir() / "modes.json"
+    if old.exists():
+        old.unlink()
 
 
 def paths(s: dict, mode: str) -> tuple[Path, Path]:
@@ -172,16 +231,16 @@ def paths(s: dict, mode: str) -> tuple[Path, Path]:
 
 
 # ------------------------------------------------------------------ actions
-def run(cmd: list, env: dict | None = None, cwd: Path | None = None) -> None:
+def run(cmd: list, env: dict | None = None) -> None:
     e = dict(os.environ, **(env or {}))
-    if subprocess.run([str(c) for c in cmd], env=e, cwd=cwd).returncode != 0:
+    if subprocess.run([str(c) for c in cmd], env=e).returncode != 0:
         raise Fail(f"failed: {' '.join(str(c) for c in cmd)}")
 
 
 def quiet_env(release: bool) -> dict:
     """tools/install.sh without apt, the open decks or ResInsight, unless set (to 0 to run them). A release's
-    install.sh may be older than the mode guard, so it gets NO_LINK (arsnt sets the link); the dev clone's keeps
-    the link on the active mode itself, and refreshes ~/.local/bin/arsnt."""
+    install.sh may predate the mode guard, so it gets NO_LINK (arsnt sets the link); the dev clone's keeps the link
+    on the active mode itself, and refreshes ~/.local/bin/arsnt."""
     env = {"NO_LINK": "1"} if release else {}
     for v in ("SKIP_APT", "SKIP_DATA", "SKIP_RESINSIGHT"):
         env[v] = os.environ.get(v, "1")
@@ -190,7 +249,7 @@ def quiet_env(release: bool) -> dict:
 
 def ensure_install(s: dict, mode: str) -> Path:
     d, _ = paths(s, mode)
-    if opmagent_of(d).exists():
+    if installed(d):
         return d
     env = quiet_env(release=mode == "user")
     if mode == "user":
@@ -205,14 +264,13 @@ def ensure_install(s: dict, mode: str) -> Path:
                 get = dev_get.read_text()
         if not get:
             raise Fail(f"couldn't download {RELEASE_GET}")
-        # the latest release's own installer; SKIP_APT=0 etc. turn the skipped parts back on
         env.update(ARSNT_DIR=str(d))
         if subprocess.run(["bash", "-s"], input=get, text=True, env=dict(os.environ, **env)).returncode != 0:
             raise Fail("the release didn't install")
     else:
         if not (d / ".git").exists():
             raise Fail(f"no development clone at {d}: git clone https://github.com/agugun/arsnt.git {d} "
-                       "(or arsnt set dev-dir <your clone>)")
+                       "(or arsnt mode set dev-dir <your clone>)")
         step(f"Dev install: {d}/.venv")
         run([d / "tools" / "install.sh"], env)
     return d
@@ -220,11 +278,11 @@ def ensure_install(s: dict, mode: str) -> Path:
 
 def ensure_workspace(s: dict, mode: str, install: Path) -> Path:
     _, ws = paths(s, mode)
-    exe = opmagent_of(install)
-    if not (ws / "opmagent.toml").is_file():
+    exe = exe_of(install)
+    if ws_config(ws) is None:
         step(f"{mode.capitalize()} workspace: {ws} (new)")
         run([exe, "workspace", "create", ws, "--skip-hello", "--no-default"])
-        say(f"  hello wasn't run: `opmagent hello` in {ws} checks it end to end")
+        say(f"  hello wasn't run: `arsnt hello` in {ws} checks it end to end")
         return ws
     b = bound_install(ws)
     if mode == "dev" or b is None or b.resolve() != install.resolve():
@@ -237,13 +295,16 @@ def ensure_workspace(s: dict, mode: str, install: Path) -> Path:
 
 def point_link(install: Path) -> None:
     link = bin_link()
+    target = install / ".venv" / "bin" / "opmagent"
+    if not target.exists():
+        return
     if link.exists() and not link.is_symlink():
-        raise Fail(f"{link} isn't a link: move it aside, then switch again")
+        warn(f"{link} isn't a link: left as it is")
+        return
     link.parent.mkdir(parents=True, exist_ok=True)
     if link.is_symlink():
         link.unlink()
-    link.symlink_to(opmagent_of(install))
-    ok(f"opmagent on PATH: {link} -> {opmagent_of(install)}")
+    link.symlink_to(target)
 
 
 def use(mode: str) -> None:
@@ -252,9 +313,10 @@ def use(mode: str) -> None:
     ws = ensure_workspace(s, mode, install)
     step(f"Switch to {mode} mode")
     point_link(install)
-    run([opmagent_of(install), "workspace", "switch", ws])
+    run([exe_of(install), "workspace", "switch", ws])
     s["mode"] = mode
     save(s)
+    ok(f"arsnt runs {install}")
     say(f"\n{mode} mode: {version_of(install)}, workspace {ws}.")
     say("Open a new terminal (or `source ~/.bashrc`) for $OPWS, and restart Claude Code in the workspace.")
 
@@ -262,14 +324,14 @@ def use(mode: str) -> None:
 def upgrade() -> None:
     s = load()
     d, ws = paths(s, "user")
-    if not opmagent_of(d).exists():
-        raise Fail(f"no user install at {d}: `arsnt user` installs the latest release")
+    if not installed(d):
+        raise Fail(f"no user install at {d}: `arsnt mode user` installs the latest release")
     env = quiet_env(release=True)
     env.update(NO_WORKSPACE="1", CHANNEL="release")
     run([d / "tools" / "upgrade.sh"], env)
-    if (ws / "opmagent.toml").is_file():
+    if ws_config(ws):
         step(f"User workspace: {ws}")
-        run([opmagent_of(d), "workspace", "update", ws, "--no-opws"])
+        run([exe_of(d), "workspace", "update", ws, "--no-opws"])
     if s.get("mode") == "user":
         point_link(d)
 
@@ -278,80 +340,108 @@ def sync() -> None:
     s = load()
     d, ws = paths(s, "dev")
     if not (d / ".git").exists():
-        raise Fail(f"no development clone at {d}: arsnt set dev-dir <your clone>")
+        raise Fail(f"no development clone at {d}: arsnt mode set dev-dir <your clone>")
     step(f"Dev install: {d}/.venv")
     run([d / "tools" / "install.sh"], quiet_env(release=False))
-    if (ws / "opmagent.toml").is_file():
+    if ws_config(ws):
         step(f"Dev workspace: {ws}")
-        run([opmagent_of(d), "workspace", "update", ws, "--no-opws"])
+        run([exe_of(d), "workspace", "update", ws, "--no-opws"])
     else:
-        warn(f"no dev workspace at {ws} yet: `arsnt dev` makes it")
+        warn(f"no dev workspace at {ws} yet: `arsnt mode dev` makes it")
     if s.get("mode") == "dev":
         point_link(d)
 
 
 def status() -> None:
     s = load()
-    link = bin_link()
-    on_path = Path(os.readlink(link)) if link.is_symlink() else None
-    cur = current_workspace()
-    say(f"mode: {s.get('mode') or 'not set (arsnt user | arsnt dev)'}"
-        + ("" if settings_path().exists() else "   (guessed: nothing switched yet)"))
+    say(f"mode: {s.get('mode') or 'not set (arsnt mode user | arsnt mode dev)'}"
+        + ("" if settings_path().exists() or (legacy_config_dir() / "modes.json").exists()
+           else "   (guessed: nothing switched yet)"))
     for m in MODES:
         d, ws = paths(s, m)
         star = "*" if s.get("mode") == m else " "
         say(f"\n{star} {m}")
         say(f"    install    {d}  {version_of(d) or '(not installed)'}")
         b = bound_install(ws)
-        state = "(not created)" if not (ws / "opmagent.toml").is_file() else \
-                "runs this install" if b and b.resolve() == d.resolve() else f"runs {b or 'nothing'}: `arsnt {m}` fixes it"
+        state = "(not created)" if ws_config(ws) is None else \
+                "runs this install" if b and b.resolve() == d.resolve() else \
+                f"runs {b or 'nothing'}: `arsnt mode {m}` fixes it"
         say(f"    workspace  {ws}  {state}")
-    say(f"\nopmagent on PATH -> {on_path or 'not a link'}")
-    say(f"current workspace -> {cur or 'none'}")
     if s.get("mode") in MODES:
         d, ws = paths(s, s["mode"])
-        if on_path and on_path != opmagent_of(d):
-            warn(f"opmagent on PATH isn't the {s['mode']} install: `arsnt {s['mode']}` sets it again")
+        cur = current_workspace(d)
+        say(f"\ncurrent workspace -> {cur or 'none'}")
         if cur and cur.resolve() != ws.resolve():
-            warn(f"the current workspace isn't the {s['mode']} workspace: `arsnt {s['mode']}` sets it again")
+            warn(f"the current workspace isn't the {s['mode']} workspace: `arsnt mode {s['mode']}` sets it again")
+        here = workspace_here(Path.cwd())
+        b = bound_install(here) if here else None
+        if b and b.resolve() != d.resolve():
+            say(f"here ({here}): arsnt runs {b}, this workspace's install")
 
 
 def set_key(key: str, value: str) -> None:
     if key not in KEYS:
-        raise Fail(f"arsnt set takes {', '.join(KEYS)}, not '{key}'")
+        raise Fail(f"arsnt mode set takes {', '.join(KEYS)}, not '{key}'")
     s = load()
     m, k = KEYS[key]
     s[m][k] = str(Path(value).expanduser().resolve())
     save(s)
-    ok(f"{key} = {s[m][k]}" + (f"; `arsnt {m}` to use it" if s.get("mode") == m else ""))
+    ok(f"{key} = {s[m][k]}" + (f"; `arsnt mode {m}` to use it" if s.get("mode") == m else ""))
 
 
 def link_owner() -> None:
-    """For tools/install.sh: the install ~/.local/bin/opmagent belongs to in the current mode (empty: no modes)."""
-    if settings_path().exists():
+    """For tools/install.sh: the install `opmagent` on PATH belongs to in the current mode (empty: no modes)."""
+    if settings_path().exists() or (legacy_config_dir() / "modes.json").exists():
         s = load()
         if s.get("mode") in MODES:
             say(str(paths(s, s["mode"])[0]))
 
 
-def main(argv: list[str]) -> int:
+def target_install() -> Path:
+    """The install `arsnt <command>` runs: the workspace you are in (its MCP servers' install), else the active
+    mode's, else the one behind `opmagent` on PATH."""
+    here = workspace_here(Path.cwd())
+    b = bound_install(here) if here else None
+    if b and installed(b):
+        return b
+    s = load()
+    if s.get("mode") in MODES:
+        d = paths(s, s["mode"])[0]
+        if installed(d):
+            return d
+    t = link_target(bin_link())
+    if t is not None and t.exists():
+        return t.parent.parent.parent
+    raise Fail("no ARSNT install found: install the latest release with\n"
+               f"  curl -fsSL {RELEASE_GET} | bash")
+
+
+def mode_main(argv: list[str]) -> int:
     cmd, rest = (argv[0], argv[1:]) if argv else ("status", [])
+    if cmd in ("status", "show"):
+        status()
+    elif cmd in MODES and not rest:
+        use(cmd)
+    elif cmd == "upgrade" and not rest:
+        upgrade()
+    elif cmd == "sync" and not rest:
+        sync()
+    elif cmd == "set" and len(rest) == 2:
+        set_key(*rest)
+    elif cmd == "link-owner":
+        link_owner()
+    else:
+        say("usage:\n" + __doc__[__doc__.index("  arsnt mode   "):__doc__.index("\nSettings")].rstrip())
+        return 0 if cmd in ("-h", "--help", "help") else 2
+    return 0
+
+
+def main(argv: list[str]) -> int:
     try:
-        if cmd in ("status", "show"):
-            status()
-        elif cmd in MODES and not rest:
-            use(cmd)
-        elif cmd == "upgrade" and not rest:
-            upgrade()
-        elif cmd == "sync" and not rest:
-            sync()
-        elif cmd == "set" and len(rest) == 2:
-            set_key(*rest)
-        elif cmd == "link-owner":
-            link_owner()
-        else:
-            say("usage:\n" + __doc__[__doc__.index("  arsnt   "):__doc__.index("\nSettings")].rstrip())
-            return 0 if cmd in ("-h", "--help", "help") else 2
+        if argv[:1] == ["mode"]:
+            return mode_main(argv[1:])
+        exe = exe_of(target_install())
+        os.execv(str(exe), [str(exe), *argv])
     except Fail as e:
         say(f"\033[31mFAIL\033[0m {e}")
         return 1

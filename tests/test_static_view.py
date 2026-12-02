@@ -3,10 +3,10 @@ import shutil
 
 import pytest
 
-from opmagent.core import db
-from opmagent.core.errors import ToolError
-from opmagent.geo.static_view import build_static_view, latest_res_on, static_case
-from opmagent.hello import models as hm
+from arsnt.core import db
+from arsnt.core.errors import ToolError
+from arsnt.geo.static_view import build_static_view, latest_res_on, static_case
+from arsnt.hello import models as hm
 
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 
@@ -43,8 +43,8 @@ def test_res_on_another_geo_is_refused(cfg):
 
 def test_geo_build_makes_it_and_results_open_finds_it(cfg, tmp_path):
     pytest.importorskip("lasio")
-    from opmagent.geo.pipeline import build_geo_model
-    from opmagent.viewer import find_case
+    from arsnt.geo.pipeline import build_geo_model
+    from arsnt.viewer import find_case
     from tests.test_geo_modeler import SPEC, write_inputs
     tops, logs = write_inputs(tmp_path)
     g = build_geo_model(cfg, tops=tops, logs=logs, spec=SPEC, name="FieldG_Geo")
@@ -55,7 +55,7 @@ def test_geo_build_makes_it_and_results_open_finds_it(cfg, tmp_path):
 
 
 def test_mcp_tool_on_the_geo_profile(cfg):
-    from opmagent.servers.data_server import TOOLS, DataService, wrap
+    from arsnt.servers.data_server import TOOLS, DataService, wrap
     assert "static_view" in TOOLS["geo"] and "static_view" in TOOLS["view"] and "static_view" not in TOOLS["fluid"]
     g = hm.build_geo(cfg)
     r = wrap(DataService("geo", cfg), "static_view")(version_id=g["version_id"])
@@ -65,7 +65,7 @@ def test_mcp_tool_on_the_geo_profile(cfg):
 def test_res_built_later_brings_its_regions(cfg):
     """A geo view is made with the geo build, before any res model; building the res model, or opening the view
     after one was built, makes it again with the res model's region arrays."""
-    from opmagent.geo.static_view import current_case, view_res
+    from arsnt.geo.static_view import current_case, view_res
     con = db.connect(cfg.database)
     g = hm.build_geo(cfg)
     build_static_view(cfg, con, g["version_id"])

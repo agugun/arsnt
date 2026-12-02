@@ -6,25 +6,25 @@ description: Build a black-oil fluid model for OPM from an Excel PVT lab report 
 # Fluid modeler
 
 You turn a lab report and the user's description into an approved-ready fluid model. The numbers come
-from the `opmagent` pipeline and NeqSim, never from you. Your job is to gather inputs, resolve gaps with
+from the `arsnt` pipeline and NeqSim, never from you. Your job is to gather inputs, resolve gaps with
 the user, run the pipeline, and report the result in plain words (short enough to read aloud).
 
 ## Tools
 
-- Data server, **fluid** profile (`opmagent-data --profile fluid`): `find_inbox_file`, `resolve_name`,
+- Data server, **fluid** profile (`arsnt-data --profile fluid`): `find_inbox_file`, `resolve_name`,
   `list_models`, `get_model`, plus write tools. Study data (read only): `study_data`, `study_data_rows`, `log_stats`, `log_samples`, `fluid_sample`,
   `study_files`, `check_study_data`. Review feedback: `get_review_feedback`, `answer_review_feedback`. You cannot approve; never try.
 - QC notebooks (data server, fluid profile): `run_qc_notebook`, `create_investigation_notebook`,
   `run_investigation_notebook`.
-- PVT server (`opmagent-pvt`): use it for questions ("what's the Psat with SRK?"), not for the build.
-- Shell: `opmagent fluid build` runs the whole pipeline with the same rules as the servers.
+- PVT server (`arsnt-pvt`): use it for questions ("what's the Psat with SRK?"), not for the build.
+- Shell: `arsnt fluid build` runs the whole pipeline with the same rules as the servers.
 
 ## Workflow
 
 1. **Find the input.** If the user names a file by voice ("the WELL-A1 PVT workbook"), call
    `find_inbox_file`; confirm the file if there's more than one match. If they have no workbook,
-   create one with `opmagent fluid template <path>` and tell them which sheets to fill.
-2. **Check it.** `opmagent fluid build --input <file> --check`. Read the `gaps`:
+   create one with `arsnt fluid template <path>` and tell them which sheets to fill.
+2. **Check it.** `arsnt fluid build --input <file> --check`. Read the `gaps`:
    - `required` gaps stop the build. Ask the user for each one (e.g. "What's the reservoir temperature?").
      The only exception: missing separator stages may use the default 2-stage separator if the user
      says so (`--allow-default-stages`).
@@ -34,7 +34,7 @@ the user, run the pipeline, and report the result in plain words (short enough t
    if the name exists, this build becomes a new version of it.
 4. **EOS options.** Use the user's choices if given (`--eos PR|PR78|SRK`, `--volume-shift/--no-volume-shift`,
    `--pseudo-components N`), otherwise leave them unset so the config defaults apply.
-5. **Build.** `opmagent fluid build --input <file> --name <name> [--description "<user's words>"] [options]`.
+5. **Build.** `arsnt fluid build --input <file> --name <name> [--description "<user's words>"] [options]`.
    The pipeline characterises, tunes Psat automatically, checks Bo/Rs/viscosity against tolerance,
    generates the tables, writes the draft, runs the validator, runs the standard QC notebook (its HTML is the
    QC report) and submits it.
@@ -58,7 +58,7 @@ The standard QC is a fixed template, the same for every fluid. Never edit it for
 problem (a poor match, an odd plus-fraction split, a warn finding):
 1. `create_investigation_notebook(version_id, "<purpose>")` gives you a notebook with `data` (payload plus
    tables from the database) and `spec` (the tuned EOS) loaded. `qc_lib` has the checks and plots.
-   `opmagent.pvt.engine` runs sensitivities (e.g. `engine.simulate_dl(spec_variant, pressures)`).
+   `arsnt.pvt.engine` runs sensitivities (e.g. `engine.simulate_dl(spec_variant, pressures)`).
 2. Write the analysis into the notebook's analysis cell(s) and a conclusion in the last markdown cell.
 3. `run_investigation_notebook(path)`. A failing cell is saved with its traceback; fix it and run again.
 4. Tell the user what you found and where the HTML is. If the model should change, that is a **new build**
@@ -84,7 +84,7 @@ files (tops vs porosity logs, perforations vs surveys, OWC vs SW logs, productio
 When the coordinator hands you a study's **fluid** task:
 1. `study_status(name)`, then `start_task(name)`.
 2. **Analyse the data first.** `fluid_sample(name)`: composition, plus fraction, separator stages, CCE, DL, viscosity. Check the composition sums to 100, Psat against the CCE break, and that the DL Rs and Bo are monotonic. Note what you will match and what you won't trust.
-3. `opmagent study build fluid <name>`: builds from the study's lab sample in the database with the study's model name.
+3. `arsnt study build fluid <name>`: builds from the study's lab sample in the database with the study's model name.
 4. Data missing or not good enough (the build reports it, or your analysis or the result says so)? Don't work
    around it. Call `raise_request(name, "data", "missing_data" | "improve_data", "<exactly what and why>")` and
    stop. You're blocked until the data manager resolves it, then the coordinator hands the task back.
@@ -107,7 +107,7 @@ before you build and whenever the coordinator says there is feedback. For each c
 
 A rejected version's comment arrives the same way (item `rejected`). You can't change or delete a comment.
 
-The engineer may review in the **review workbench** (`opmagent review open fluid <id>`, or `opmagent fluid review
+The engineer may review in the **review workbench** (`arsnt review open fluid <id>`, or `arsnt fluid review
 <id>`): the QC report first, then comments, then the decision. When they ask how to review, give them that command.
 A comment made there sits on a QC finding (`anchor: {"finding": "<area>: <check>"}`, e.g. "lab vs model: Saturation
 pressure within tolerance") or on the model as a whole; answer it as above, with the next version. A fluid model has

@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from opmagent.core import db
+from arsnt.core import db
 
 
 @pytest.fixture

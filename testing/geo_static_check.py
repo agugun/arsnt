@@ -5,7 +5,7 @@
     python testing/geo_static_check.py compare <study> <deck.DATA>        a study's geo static view vs the deck's own INIT
     python testing/geo_static_check.py geo-id  <study>                    the geo version of a study (for results open)
 
-Reads the workspace from OPMAGENT_CONFIG (or --config). Prints one line per check and exits 1 on any failure.
+Reads the workspace from ARSNT_CONFIG (or --config). Prints one line per check and exits 1 on any failure.
 Read only: it never changes the database; `compare` runs OPM Flow's dry run on a copy of the deck's folder.
 """
 from __future__ import annotations
@@ -36,8 +36,8 @@ def say(ok: bool, what: str, detail: str = "") -> None:
 
 
 def _cfg_con(config: str | None):
-    from opmagent.core import config as cfgmod
-    from opmagent.core import db
+    from arsnt.core import config as cfgmod
+    from arsnt.core import db
     cfg = cfgmod.load(config)
     return cfg, db.connect(cfg.database)
 
@@ -80,9 +80,9 @@ def cmd_inputs(args) -> None:
 
 # ---------------------------------------------------------------- a built model
 def cmd_model(args) -> None:
-    from opmagent.core import models
-    from opmagent.geo.static_view import static_case
-    from opmagent.validators._util import read_array
+    from arsnt.core import models
+    from arsnt.geo.static_view import static_case
+    from arsnt.validators._util import read_array
     cfg, con = _cfg_con(args.config)
     rows = [m for m in models.list_models(con, "geo") if m["model_name"] == args.name]
     if not rows:
@@ -118,7 +118,7 @@ def cmd_model(args) -> None:
             want = np.asarray(read_array(path), dtype=float)
         rel = float(np.max(np.abs(a[kw] - want) / np.maximum(np.abs(want), 1e-12)))
         say(rel <= 1e-5, f"INIT {kw} = the model's {kw}", f"max relative difference {rel:.1e}")
-    print(f"geo version {vid}: opmagent results open --geo {vid}")
+    print(f"geo version {vid}: arsnt results open --geo {vid}")
     sys.exit(1 if failed else 0)
 
 
@@ -142,8 +142,8 @@ def _source_init(deck: Path, work: Path) -> Path:
 
 
 def cmd_compare(args) -> None:
-    from opmagent.core import studies
-    from opmagent.geo.static_view import static_case
+    from arsnt.core import studies
+    from arsnt.geo.static_view import static_case
     cfg, con = _cfg_con(args.config)
     res = {t["task"]: t["result"] for t in studies.status(con, args.study)["tasks"]}
     vid = (res.get("geo") or {}).get("version_id")
@@ -170,12 +170,12 @@ def cmd_compare(args) -> None:
             continue
         rel = float(np.max(np.abs(x - y) / np.maximum(np.abs(x), 1e-12))) if x.size else 0.0
         say(rel <= REL_TOL, f"{kw} as in the deck's own INIT", f"max relative difference {rel:.1e}")
-    print(f"geo version {vid}: opmagent results open --geo {vid}")
+    print(f"geo version {vid}: arsnt results open --geo {vid}")
     sys.exit(1 if failed else 0)
 
 
 def cmd_geo_id(args) -> None:
-    from opmagent.core import studies
+    from arsnt.core import studies
     _, con = _cfg_con(args.config)
     res = {t["task"]: t["result"] for t in studies.status(con, args.study)["tasks"]}
     vid = (res.get("geo") or {}).get("version_id")
@@ -186,7 +186,7 @@ def cmd_geo_id(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", help="opmagent.toml (default: OPMAGENT_CONFIG)")
+    p.add_argument("--config", help="arsnt.toml (default: ARSNT_CONFIG)")
     sub = p.add_subparsers(dest="cmd", required=True)
     x = sub.add_parser("inputs")
     x.add_argument("dir")

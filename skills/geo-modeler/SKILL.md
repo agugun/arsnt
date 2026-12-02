@@ -22,7 +22,7 @@ Python only (lasio, numpy, gstools). Inputs:
 
 ## Workflow
 1. Find the files (`find_inbox_file`), write the spec from the user's words, read it back briefly.
-2. `opmagent geo build --tops T --logs L1.las L2.las --spec spec.json --name <Name> [--surveys S]`
+2. `arsnt geo build --tops T --logs L1.las L2.las --spec spec.json --name <Name> [--surveys S]`
 3. Report: grid size, hydrocarbon pore volume per zone, QC report path, and the assumptions
    (kriging, layering, poro-perm transform if no perm log, no faults).
    - `qc_overall` is `warn` or `fail` → read `qc_summary.json` next to the report, tell the user each
@@ -32,8 +32,8 @@ Python only (lasio, numpy, gstools). Inputs:
 4. It's then waiting for review. Never approve.
 5. **Static view.** The build also makes a static view for ResInsight (`static_view` in the result: EGRID + INIT
    from an OPM Flow dry run of the static model). Tell the user they can look at the 3D model before approving:
-   `opmagent results open --geo <version id>` (or ask the results viewer). `static_view(version_id)` remakes it;
-   `opmagent geo view <id> --open` does the same from a terminal. If the result has `static_view_error` instead
+   `arsnt results open --geo <version id>` (or ask the results viewer). `static_view(version_id)` remakes it;
+   `arsnt geo view <id> --open` does the same from a terminal. If the result has `static_view_error` instead
    (no Flow binary, or Flow refused the deck), report it; the model itself is fine.
 
 ## QC notebooks
@@ -74,7 +74,7 @@ Data server tools (geo profile): study data (read only) `study_data`, `study_dat
 When the coordinator hands you a study's **geo** task:
 1. `study_status(name)`, then `start_task(name)`.
 2. **Analyse the data first.** `study_data(name)` for the wells, surfaces and curves. `log_stats(name)` per well and curve, and `log_samples(name, well, curves, top, base, step)` where something looks odd. Decide which porosity, permeability and Vsh curves to use and the cut-offs. Check that tops are consistent between wells, and the contacts against the logs. Put your choices in the spec's `curves` / `petro` through the data manager if they differ from the defaults.
-3. `opmagent study build geo <name>`: builds from the study's tops, logs, surveys, grid spec in the database, with the study's model name.
+3. `arsnt study build geo <name>`: builds from the study's tops, logs, surveys, grid spec in the database, with the study's model name.
 4. Data missing or not good enough (the build reports it, or your analysis or the result says so)? Don't work
    around it. Call `raise_request(name, "data", "missing_data" | "improve_data", "<exactly what and why>")` and
    stop. You're blocked until the data manager resolves it, then the coordinator hands the task back.
@@ -95,7 +95,7 @@ before you build and whenever the coordinator says there is feedback. For each c
 2. Answer it with `answer_review_feedback(id, "<what you changed>", "addressed", addressed_in_version_id=<new id>)`,
    or with `"wontfix"` and why, if the data doesn't support the change.
 
-The engineer reviews a version in the **review workbench** (`opmagent review open geo <id>`, or `opmagent geo review
+The engineer reviews a version in the **review workbench** (`arsnt review open geo <id>`, or `arsnt geo review
 <id>`; the engineer's web app) in three steps: the QC report first, then comments with you, then the decision. When
 they ask how to review, give them that command. Comments made there are anchored:
 `anchor` says what the comment is about (`{"well": "B"}`, `{"cell": [i, j, k], "kw": "PORO"}` 1-based as in the deck,
@@ -121,8 +121,8 @@ When the engineer says "review session on <model or version>":
      reason.
    - **the engineer's own change:** a proposal "by the reviewer", already accepted (they previewed it in the
      workbench). Build it like any accepted one.
-   - **an accepted proposal** (a thread message `accepted`): `opmagent geo build --from-proposal <id>` (in a study:
-     `opmagent study build geo <study> --from-proposal <id>`), then `answer_review_feedback(id, ..., "addressed",
+   - **an accepted proposal** (a thread message `accepted`): `arsnt geo build --from-proposal <id>` (in a study:
+     `arsnt study build geo <study> --from-proposal <id>`), then `answer_review_feedback(id, ..., "addressed",
      addressed_in_version_id=<new id>)` for each of its threads. `review_diff(new id)` gives the numbers to say
      what changed.
 3. Call `await_review_activity` again, until `session_ended`.

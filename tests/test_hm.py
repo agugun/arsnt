@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from opmagent.hm import misfit as mf
-from opmagent.hm import series
+from arsnt.hm import misfit as mf
+from arsnt.hm import series
 
 
 # ---------------------------------------------------------------- monthly series (no Flow)
@@ -23,7 +23,7 @@ def test_monthly_mean_of_step_rates():
 
 
 def test_from_production_matches_the_well_modeler():
-    from opmagent.well.ingest import monthly_history
+    from arsnt.well.ingest import monthly_history
     daily = pd.DataFrame({"well_name": ["P1"] * 4, "date": ["2020-01-01", "2020-01-02", "2020-02-01", "2020-02-02"],
                           "oil": [100, 100, 50, 0], "water": [0, 10, 5, 0], "gas": [1e4, 1e4, 5e3, 0],
                           "hours": [24, 12, 24, 0], "bhp": [200, 0, 190, np.nan]})
@@ -75,7 +75,7 @@ def test_breakthrough_in_words():
 # ---------------------------------------------------------------- on the hello deck (Flow)
 def _study_with_history(cfg, con, run_id, scale=1.0):
     """A study whose measured history is the run's own simulated monthly volumes (× scale)."""
-    from opmagent.hm.service import run_row
+    from arsnt.hm.service import run_row
     con.execute("INSERT INTO studies(name, requirement, spec_json, folder) VALUES ('HMHELLO', 'hm test', '{}', ?)",
                 (str(cfg.file_store),))
     sid = con.execute("SELECT id FROM studies WHERE name='HMHELLO'").fetchone()["id"]
@@ -92,7 +92,7 @@ def _study_with_history(cfg, con, run_id, scale=1.0):
 
 def test_gate_hello_misfit_zero_against_itself(cfg, hello_run):
     """Phase 1 gate: the hello run against its own simulated history has misfit 0."""
-    from opmagent.servers.hm_server import HMService, wrap
+    from arsnt.servers.hm_server import HMService, wrap
     svc = HMService(cfg)
     H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
     r = H("hm_misfit", run_id=hello_run, source="run", truth_run_id=hello_run)
@@ -115,7 +115,7 @@ def test_gate_hello_misfit_zero_against_itself(cfg, hello_run):
 
 
 def test_misfit_grows_with_error_and_report(cfg, hello_run):
-    from opmagent.servers.hm_server import HMService, wrap
+    from arsnt.servers.hm_server import HMService, wrap
     svc = HMService(cfg)
     study = _study_with_history(cfg, svc.con, hello_run, scale=0.8)   # history 20 % lower than the model
     r = wrap(svc, "hm_misfit")(run_id=hello_run, study=study)

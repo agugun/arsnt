@@ -6,11 +6,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from opmagent.core import db, proposals, review
-from opmagent.geo import preview as pv
-from opmagent.geo.proposal_build import build_from_proposal
-from opmagent.geo.review_app import ReviewApp
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.core import db, proposals, review
+from arsnt.geo import preview as pv
+from arsnt.geo.proposal_build import build_from_proposal
+from arsnt.geo.review_app import ReviewApp
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_qc_notebook import build  # noqa: E402
@@ -74,7 +74,7 @@ def test_agent_preview_then_proposal(cfg, v1):
     assert tool(rv, "decide_geo_proposal", proposal_id=pr["id"], action="accept")["ok"]
     b = build_from_proposal(cfg, pr["id"])
     assert b["ok"], b
-    from opmagent.geo import review_views as views
+    from arsnt.geo import review_views as views
     built, prev = views.load_version(cfg, con, b["version_id"]), pv.load(cfg, con, s["preview_id"])
     for kw in ("PORO", "PERMX", "NTG"):
         assert np.allclose(built["arrays"][kw], prev["arrays"][kw], rtol=1e-5), kw
@@ -148,8 +148,8 @@ def test_previews_are_pruned(cfg, v1):
 
 
 def test_preview_from_a_study(cfg):
-    from opmagent.cli import _study_build
-    from opmagent.core import studies
+    from arsnt.cli import _study_build
+    from arsnt.core import studies
     from tests.study_data import load_raw
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "WI", "what-if", years=1, start_date="2026-01-01")
@@ -167,7 +167,7 @@ def test_preview_from_a_study(cfg):
 def test_model_without_payload_in_the_workbench(cfg):
     """hello's geo model has no QC payload (no tops or logs): the workbench reads it from the database, on cell
     indices; well, surface and log views don't apply, and it can't be previewed."""
-    from opmagent.hello.run import hello, latest_demo
+    from arsnt.hello.run import hello, latest_demo
     hello(cfg, log=lambda *_: None)
     vid = latest_demo(db.connect(cfg.database))["geo"]["version_id"]
     app = ReviewApp(cfg, vid, token="T")

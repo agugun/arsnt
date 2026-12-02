@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from opmagent.fluid.excel import write_template
+from arsnt.fluid.excel import write_template
 from tests.test_geo_modeler import SPEC, write_inputs
 
 
@@ -45,7 +45,7 @@ def write_raw(inbox: Path, *, with_logs: bool = True, with_spec: bool = True, co
 
 def load_raw(con, name: str, **kw) -> dict:
     """Write the raw data into the study's inbox and load it (the data manager's job)."""
-    from opmagent.core import studies
-    from opmagent.data.load import load
+    from arsnt.core import studies
+    from arsnt.data.load import load
     write_raw(Path(studies._study(con, name)["folder"]) / "inbox", **kw)
     return load(con, name)

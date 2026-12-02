@@ -4,7 +4,7 @@ This scenario checks that the engineer and the geo, res and well agents can go b
 the review workbench, from the first comment to a new version that answers it. The geo loop:
 
 ```
-geo build v1 ──► opmagent geo review v1 (workbench)
+geo build v1 ──► arsnt geo review v1 (workbench)
    engineer: pins a question on a cell ──► agent (waiting): reads what is there, replies with a view
    engineer: answers in the thread     ──► agent: proposes a spec change
    engineer: accepts the proposal      ──► agent: builds v2 from it, answers the thread
@@ -13,7 +13,7 @@ geo build v1 ──► opmagent geo review v1 (workbench)
    engineer: ends the session
 ```
 
-Then a res model on geo v1 (`opmagent res review`) and a well model in it (`opmagent well review`):
+Then a res model on geo v1 (`arsnt res review`) and a well model in it (`arsnt well review`):
 
 ```
 res:  engineer: a question on EQLNUM 1's OWC ──► res agent: previews OWC 2060 (no Flow run), proposes it
@@ -33,14 +33,14 @@ KEEP=1 testing/geo_review_loop.sh     # then leave the three workbenches running
 ```
 
 The engineer's side goes through the running workbenches over HTTP with their tokens, as the browser does. The agents'
-side goes through the geo, res and well profiles' tools, and the builds through `opmagent geo build
---from-proposal` and `opmagent res build --from-proposal`.
+side goes through the geo, res and well profiles' tools, and the builds through `arsnt geo build
+--from-proposal` and `arsnt res build --from-proposal`.
 
 ## Run it by hand (with the agent)
 
-1. In a workspace with a geo version built from tops and logs (`opmagent geo build ...`), start the workbench:
+1. In a workspace with a geo version built from tops and logs (`arsnt geo build ...`), start the workbench:
    ```bash
-   opmagent geo review <version id>
+   arsnt geo review <version id>
    ```
    It opens the browser at a link with the session token (or `--no-open` prints it, for the Claude desktop browser
    pane).

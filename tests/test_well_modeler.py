@@ -3,11 +3,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from opmagent.deck.build import build_deck
-from opmagent.hello import models as hm
-from opmagent.servers.data_server import DataService
-from opmagent.well.ingest import min_curvature, monthly_history
-from opmagent.well.pipeline import build_well_model
+from arsnt.deck.build import build_deck
+from arsnt.hello import models as hm
+from arsnt.servers.data_server import DataService
+from arsnt.well.ingest import min_curvature, monthly_history
+from arsnt.well.pipeline import build_well_model
 
 
 def test_min_curvature_vertical_and_build():

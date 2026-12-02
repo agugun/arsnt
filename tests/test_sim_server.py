@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from opmagent.hello.run import hello, latest_demo
-from opmagent.servers.data_server import DataService
-from opmagent.servers.sim_server import SimService
-from opmagent.servers.sim_server import wrap as swrap
+from arsnt.hello.run import hello, latest_demo
+from arsnt.servers.data_server import DataService
+from arsnt.servers.sim_server import SimService
+from arsnt.servers.sim_server import wrap as swrap
 
 pytest.importorskip("opm.simulators")
 
@@ -19,7 +19,7 @@ def deck_id(cfg):
         rid = rv.get_qc_report(kind=kind, version_id=m["version_id"])["qc_report"]["id"]
         rv.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid)
     r = hello(cfg, log=lambda *_: None)
-    from opmagent.deck.init_review import accept, state
+    from arsnt.deck.init_review import accept, state
     if state(rv.con, r["deck"]["deck_id"]) == "waiting":   # the initialisation gate, as a person would
         accept(cfg, rv.con, r["deck"]["deck_id"], "tester")
     return r["deck"]["deck_id"]

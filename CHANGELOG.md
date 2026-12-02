@@ -2,14 +2,25 @@
 
 ## 0.4.0 (unreleased)
 
-- **User and developer modes:** `arsnt user` and `arsnt dev` switch between the latest release (`~/arsnt`, its own
-  workspace) and your development clone (its own workspace): the `opmagent` on PATH, the current workspace and
-  `$OPWS` move together, and each workspace's MCP servers keep running its own install and database. `arsnt
-  upgrade` moves the user install to the newest release from either mode; `arsnt sync` refreshes the dev install and
-  workspace from the working tree; `arsnt` shows both. A standalone script (`tools/arsnt`, copied to
-  `~/.local/bin/arsnt` by `tools/install.sh`), so it works whichever version is on. Guards: with modes on,
-  `tools/install.sh` doesn't move `opmagent` off the active mode, `tools/upgrade.sh` skips a workspace that runs the
-  other install, and `opmagent workspace update` says when it moves a workspace to another install.
+**Renamed: `opmagent` is `arsnt`.** The command, the Python package (`import arsnt`), the MCP server commands
+(`arsnt-data`, `arsnt-pvt`, `arsnt-sim`, `arsnt-hm`), the workspace config (`arsnt.toml`), the settings folder
+(`~/.config/arsnt`), the data folder (`~/.local/share/arsnt`) and the variables (`ARSNT_CONFIG`, `ARSNT_REVIEWER`,
+`ARSNT_SLOW`). The MCP server names (`opm-data-*`, `opm-pvt`, ...) and the database stay. Upgrading keeps working:
+`opmagent` stays as an alias (with a note) for now, the old config file, settings folder and variables are read after
+the new ones, and `arsnt workspace update` moves a workspace over (`opmagent.toml` becomes `arsnt.toml`, the old name
+a link to it; the servers and the Claude Code permissions to `arsnt`). `tools/install.sh` removes the old package
+from the venv and moves the data folder (a link left at the old name). The `$OPWS` marker lines in `~/.bashrc` keep
+their old text, which a 0.3 install still needs.
+
+- **User and developer modes:** `arsnt mode user` and `arsnt mode dev` switch between the latest release (`~/arsnt`,
+  its own workspace) and your development clone (its own workspace): the active install, the current workspace and
+  `$OPWS` move together, and each workspace's MCP servers keep running its own install and database. `arsnt mode
+  upgrade` moves the user install to the newest release from either mode; `arsnt mode sync` refreshes the dev
+  install and workspace from the working tree; `arsnt mode` shows both. `arsnt` on PATH is a standalone launcher
+  (`tools/arsnt`, copied to `~/.local/bin/arsnt` by `tools/install.sh`): it runs the install of the workspace you
+  are in, else the active mode's, and handles `arsnt mode` itself, so it works whichever version is on (a 0.3
+  release runs as `opmagent`). Guards: `tools/upgrade.sh` skips a workspace that runs the other install, and
+  `arsnt workspace update` says when it moves a workspace to another install.
 - **Release workflow on Node 24:** `actions/checkout@v7` and `actions/setup-python@v7` (the v4 and v5 ran on the
   deprecated Node 20).
 

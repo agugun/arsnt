@@ -1,8 +1,8 @@
 """Review feedback in the database: the reviewer comments, the modeler answers with the version that fixes it."""
 import pytest
 
-from opmagent.hello.models import build_geo
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.hello.models import build_geo
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 
 def test_comment_answer_and_rules(cfg):

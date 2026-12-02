@@ -25,8 +25,8 @@ SPE9.DATA ◄──────────────── success: the same 
 ## What "the same" means
 
 A rebuilt deck is never the same text: keyword order, number format, include files and comments differ. So the
-decks are compared as the simulator reads them. Both are read by the OPM parser (`opmagent deck compare`,
-`opmagent study compare`):
+decks are compared as the simulator reads them. Both are read by the OPM parser (`arsnt deck compare`,
+`arsnt study compare`):
 
 | Level | Compared | Pass when |
 | --- | --- | --- |
@@ -54,12 +54,12 @@ are tested elsewhere, in `tests/` and in studies built from raw data.
 
 ## Before you start
 
-Follow [testing/README.md](README.md#before-any-scenario): opmagent, Flow, the SPE9 deck, a testing workspace.
-The deck is at `~/.local/share/opmagent/open-data/opm-tests/spe9/SPE9.DATA`. The steps below write it as `$DECK`:
+Follow [testing/README.md](README.md#before-any-scenario): arsnt, Flow, the SPE9 deck, a testing workspace.
+The deck is at `~/.local/share/arsnt/open-data/opm-tests/spe9/SPE9.DATA`. The steps below write it as `$DECK`:
 
 ```bash
-export OPMAGENT_CONFIG=~/opmagent-testing/opmagent.toml
-DECK=~/.local/share/opmagent/open-data/opm-tests/spe9/SPE9.DATA
+export ARSNT_CONFIG=~/arsnt-testing/arsnt.toml
+DECK=~/.local/share/arsnt/open-data/opm-tests/spe9/SPE9.DATA
 ```
 
 If the studies `SPE9_S1` and `SPE9_S2` already exist in that workspace from an earlier test, use new names, e.g.
@@ -97,16 +97,16 @@ finished run.
 
 **1.1 Start the study** (deck builder).
 ```bash
-opmagent study init SPE9_S1 --requirement "Reverse SPE9: read the deck into study input and build the models"
+arsnt study init SPE9_S1 --requirement "Reverse SPE9: read the deck into study input and build the models"
 ```
 
 **1.2 Read the deck into the study's input** (data manager).
 ```bash
-opmagent study task SPE9_S1 data start
-opmagent data from-deck SPE9_S1 "$DECK" --check     # report only: nothing is written
-opmagent data from-deck SPE9_S1 "$DECK"
-opmagent data verify SPE9_S1
-opmagent study task SPE9_S1 data complete
+arsnt study task SPE9_S1 data start
+arsnt data from-deck SPE9_S1 "$DECK" --check     # report only: nothing is written
+arsnt data from-deck SPE9_S1 "$DECK"
+arsnt data verify SPE9_S1
+arsnt study task SPE9_S1 data complete
 ```
 Expect:
 - `Read SPE9.DATA: grid 24 by 25 by 15 (9000 active), 26 wells, 198 table rows; schedule verbatim.`
@@ -121,14 +121,14 @@ The three warnings are expected:
 - The schedule is verbatim, because SPE9's WELSPECS use items beyond 6.
 - The study period comes from the deck: 2015-01-01 to 2017-06-19.
 
-See what is stored: `opmagent data show SPE9_S1 deck`, `opmagent data show SPE9_S1 files`.
+See what is stored: `arsnt data show SPE9_S1 deck`, `arsnt data show SPE9_S1 files`.
 
 **1.3 Build the models from the input** (fluid, geo, res and well modelers; geo before res and well).
 ```bash
-opmagent study build fluid SPE9_S1 --complete
-opmagent study build geo   SPE9_S1 --complete
-opmagent study build res   SPE9_S1 --complete      # SCAL, rock, contacts: defined on the geo grid, after geo
-opmagent study build well  SPE9_S1 --complete      # its completions are on the geo grid: after geo
+arsnt study build fluid SPE9_S1 --complete
+arsnt study build geo   SPE9_S1 --complete
+arsnt study build res   SPE9_S1 --complete      # SCAL, rock, contacts: defined on the geo grid, after geo
+arsnt study build well  SPE9_S1 --complete      # its completions are on the geo grid: after geo
 ```
 Each build:
 - creates a version
@@ -140,14 +140,14 @@ Expect `passed its validator`, with 27, 48 and 129 table rows.
 - **With auto-approval:** `approved automatically`, and `--complete` completes the task.
 - **Without it:** the build prints the approve command. Approve as the reviewer, then complete the task:
   ```bash
-  opmagent review list
-  opmagent review approve fluid <version_id>
-  opmagent study task SPE9_S1 fluid complete --result '{"version_id": <version_id>}'
+  arsnt review list
+  arsnt review approve fluid <version_id>
+  arsnt study task SPE9_S1 fluid complete --result '{"version_id": <version_id>}'
   ```
 
 **1.4 Look at each model** (no simulation).
 ```bash
-opmagent study view SPE9_S1 --open      # without --open: just the report paths
+arsnt study view SPE9_S1 --open      # without --open: just the report paths
 ```
 Each model's QC report opens in the browser. Check:
 
@@ -159,18 +159,18 @@ Each model's QC report opens in the browser. Check:
 | well `SPE9_S1_Wells` | 26 wells: 25 producers and 1 injector (INJE1 at 24,25). In the well map, the producers are spread over the grid and the injector is in the corner. Completions: producers in K 2-4, the injector in K 11-15. Schedule plot: oil targets of 1500 stb/d, with the cut to 100 and back. |
 
 Scenario 1 passes when:
-- the data task and all four model tasks are done (`opmagent study status SPE9_S1`)
+- the data task and all four model tasks are done (`arsnt study status SPE9_S1`)
 - each model has a QC report you could check against the table above
 
 ### Scenario 2: the input to a deck, a run and ResInsight
 
 **2.1 Start the second study and give it scenario 1's input** (deck builder, then data manager).
 ```bash
-opmagent study init SPE9_S2 --requirement "Rebuild SPE9 from scenario 1's input and run it"
-opmagent study task SPE9_S2 data start
-opmagent data from-study SPE9_S2 SPE9_S1 --check
-opmagent data from-study SPE9_S2 SPE9_S1
-opmagent study task SPE9_S2 data complete
+arsnt study init SPE9_S2 --requirement "Rebuild SPE9 from scenario 1's input and run it"
+arsnt study task SPE9_S2 data start
+arsnt data from-study SPE9_S2 SPE9_S1 --check
+arsnt data from-study SPE9_S2 SPE9_S1
+arsnt study task SPE9_S2 data complete
 ```
 Expect: `Took study SPE9_S1's input (SPE9.DATA): 198 table rows and 6 grid and array files, all checked`.
 
@@ -180,24 +180,24 @@ The deck is not read again:
 
 **2.2 Build the models again, from that input** (modelers).
 ```bash
-opmagent study build fluid SPE9_S2 --complete
-opmagent study build geo   SPE9_S2 --complete
-opmagent study build res   SPE9_S2 --complete
-opmagent study build well  SPE9_S2 --complete
-opmagent study view SPE9_S2             # optional: the same views as scenario 1
+arsnt study build fluid SPE9_S2 --complete
+arsnt study build geo   SPE9_S2 --complete
+arsnt study build res   SPE9_S2 --complete
+arsnt study build well  SPE9_S2 --complete
+arsnt study view SPE9_S2             # optional: the same views as scenario 1
 ```
 Expect the same row counts as in 1.3: 27, 48 and 129.
 
 **2.3 Build the deck** (deck builder).
 ```bash
-opmagent study build deck SPE9_S2 --complete
+arsnt study build deck SPE9_S2 --complete
 ```
 Expect `Deck SPE9_S2 is built and passed the OPM parser.` The deck is in
 `<workspace>/data/files/decks/SPE9_S2/SPE9_S2.DATA`.
 
 **2.4 Success criterion 1: the same simulation deck** (run agent; no simulation).
 ```bash
-opmagent study compare SPE9_S2 --deck-only
+arsnt study compare SPE9_S2 --deck-only
 ```
 Expect:
 ```
@@ -208,17 +208,17 @@ The decks are the same simulation deck: grid, 198 table rows in 13 tables, 6 cel
   deck schedule  same
 ```
 The report is in `<study>/deck/compare_with_source_deck.json`. To compare any two decks yourself:
-`opmagent deck compare "$DECK" <workspace>/data/files/decks/SPE9_S2/SPE9_S2.DATA`.
+`arsnt deck compare "$DECK" <workspace>/data/files/decks/SPE9_S2/SPE9_S2.DATA`.
 
 **2.5 Run the deck** (run agent).
 ```bash
-opmagent study run SPE9_S2              # in another terminal: opmagent runs watch <run id>
+arsnt study run SPE9_S2              # in another terminal: arsnt runs watch <run id>
 ```
 Expect `Run <id> finished and stored; the run task is done. Stored 189 vectors ... FOPR 1.21e+04.`
 
 **2.6 Success criterion 2: the same results** (run agent).
 ```bash
-opmagent study compare SPE9_S2
+arsnt study compare SPE9_S2
 ```
 This runs `SPE9.DATA` itself once, into `SPE9_S2/data/deck/load-001/run_source/`. It then compares the decks
 again, and the runs. Expect the four `deck ... same` lines, then:
@@ -231,7 +231,7 @@ The report is in `<study>/runs/compare_with_source.json`.
 
 **2.7 Look at the run in ResInsight** (results viewer).
 ```bash
-opmagent results open --study SPE9_S2   # --dry-run: print the command instead
+arsnt results open --study SPE9_S2   # --dry-run: print the command instead
 ```
 In ResInsight, check:
 - the grid (24 x 25 x 15)
@@ -240,7 +240,7 @@ In ResInsight, check:
 - the summary plot of FOPR and FWCT, and the well vectors of the PRODU wells and INJE1
 
 To see that the original behaves the same, open its run too:
-`opmagent results open --case <workspace>/data/files/studies/SPE9_S2/data/deck/load-001/run_source`.
+`arsnt results open --case <workspace>/data/files/studies/SPE9_S2/data/deck/load-001/run_source`.
 
 Scenario 2 passes when 2.4 and 2.6 both print `same` for every level.
 
@@ -249,12 +249,12 @@ Scenario 2 passes when 2.4 and 2.6 both print `same` for every level.
 Same loop, with the agents doing each step. Start `claude` in your testing workspace and talk to the coordinator
 (the `study` skill):
 
-1. *"Make a study SPE9_S1 from `~/.local/share/opmagent/open-data/opm-tests/spe9/SPE9.DATA`. Build the models but don't build a deck or run anything."*
+1. *"Make a study SPE9_S1 from `~/.local/share/arsnt/open-data/opm-tests/spe9/SPE9.DATA`. Build the models but don't build a deck or run anything."*
    The coordinator reads back the name and the deck. After your "yes":
    - the data manager runs `load_deck_data`, a check first
    - the modelers build: fluid and geo, then well
-2. If approval is on, approve the four models when asked (`opmagent review approve ...` in a terminal).
-3. *"Show me the SPE9_S1 models."* The coordinator gives you `opmagent study view SPE9_S1 --open`. Check the reports as in 1.4.
+2. If approval is on, approve the four models when asked (`arsnt review approve ...` in a terminal).
+3. *"Show me the SPE9_S1 models."* The coordinator gives you `arsnt study view SPE9_S1 --open`. Check the reports as in 1.4.
 4. *"Make a study SPE9_S2 from SPE9_S1's input and run it through to ResInsight."*
    - The data manager uses `load_study_input`.
    - The modelers build, and the deck builder renders the deck.
@@ -262,8 +262,8 @@ Same loop, with the agents doing each step. Start `claude` in your testing works
    - After your "yes", the run agent runs the deck and compares the runs.
    - The results viewer opens ResInsight.
 5. Check the board, then check the same success criteria as in section B:
-   - `opmagent study status SPE9_S2`
-   - `opmagent study events SPE9_S2`: look for the two `compared` events, both with `"passed": true`
+   - `arsnt study status SPE9_S2`
+   - `arsnt study events SPE9_S2`: look for the two `compared` events, both with `"passed": true`
 
 An agent may take a different route to the same place, e.g. calling an MCP tool where section B uses the CLI.
 The board, the versions and the two compare reports are what count.
@@ -273,28 +273,28 @@ The board, the versions and the two compare reports are what count.
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
 | `deck not found` | open data not fetched | `tools/fetch_open_data.sh` |
-| `the fluid data isn't ready` on a build | the data task didn't load, or loaded raw data instead | rerun 1.2; `opmagent data show <study>` must list a `deck` dataset |
+| `the fluid data isn't ready` on a build | the data task didn't load, or loaded raw data instead | rerun 1.2; `arsnt data show <study>` must list a `deck` dataset |
 | `... is qc_ready: approve it first` | approval is on | approve (1.3), then `study task ... complete` |
 | `build the geo model first` | well built before geo | complete the geo task, then build well |
-| `... changed since it was loaded` | a file in `data/deck/load-NNN/` was edited | reload: `opmagent data from-deck <study> "$DECK"` (it makes load-002) and rebuild the models |
+| `... changed since it was loaded` | a file in `data/deck/load-NNN/` was edited | reload: `arsnt data from-deck <study> "$DECK"` (it makes load-002) and rebuild the models |
 | `has no input read from a deck` on `from-study` | the source study loaded raw data | `from-study` copies deck input only |
-| `deck tables DIFFERENT` | a table didn't survive (importer, model or renderer) | the difference names the table, row and columns; check the deck-sourced build and `opmagent/deck/render.py` |
-| `deck arrays DIFFERENT` | a cell array changed (e.g. number formatting) | check `coverage.inexact_cells` in `opmagent data show <study> deck` |
+| `deck tables DIFFERENT` | a table didn't survive (importer, model or renderer) | the difference names the table, row and columns; check the deck-sourced build and `arsnt/deck/render.py` |
+| `deck arrays DIFFERENT` | a cell array changed (e.g. number formatting) | check `coverage.inexact_cells` in `arsnt data show <study> deck` |
 | `deck schedule DIFFERENT` | dates or verbatim keywords differ | the difference lists the keywords; compare the SCHEDULE sections of both decks |
 | decks `same` but `run ... DIFFERENT` | Flow treats something differently that the parser doesn't show (e.g. output or tuning) | report it, with both JSON reports: it is a gap in the deck comparison |
-| `ResInsight not found` | path not set | `[viewer] resinsight_bin` in `opmagent.toml`, or `RESINSIGHT=` for the script |
+| `ResInsight not found` | path not set | `[viewer] resinsight_bin` in `arsnt.toml`, or `RESINSIGHT=` for the script |
 | `No display` | no desktop session | `--dry-run`, and open the printed EGRID on a desktop |
 
 ## What the loop covers
 
 | Step | Code |
 | --- | --- |
-| deck → input | `opmagent/deck/importer.py`, `opmagent/data/deck_source.py:load_deck` |
+| deck → input | `arsnt/deck/importer.py`, `arsnt/data/deck_source.py:load_deck` |
 | input → input | `deck_source.copy_input` |
-| input → models | `deck_source.build_model`, validators, `opmagent/reports/deck_model_report.py` |
-| models → deck | `deck_source.deck_spec`, `opmagent/deck/build.py`, `opmagent/deck/render.py` |
-| deck = deck | `opmagent/deck/deck_compare.py` |
-| run = run | `opmagent/deck/roundtrip.py`, `deck_source.compare_with_source` |
+| input → models | `deck_source.build_model`, validators, `arsnt/reports/deck_model_report.py` |
+| models → deck | `deck_source.deck_spec`, `arsnt/deck/build.py`, `arsnt/deck/render.py` |
+| deck = deck | `arsnt/deck/deck_compare.py` |
+| run = run | `arsnt/deck/roundtrip.py`, `deck_source.compare_with_source` |
 
 The same chain runs in `pytest` on the hello deck (`tests/test_deck_reverse.py::test_two_scenarios_input_reused_and_deck_the_same`).
 With `OPM_TESTS_DIR` set, it also runs on SPE1, SPE9 and Norne.

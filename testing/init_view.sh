@@ -8,7 +8,7 @@
 #   part 3 (viewer): each initialisation view opens in ResInsight
 #
 # Usage: testing/init_view.sh
-#   OPM_TESTS=<dir>    opm-tests checkout (default: ~/.local/share/opmagent/open-data/opm-tests)
+#   OPM_TESTS=<dir>    opm-tests checkout (default: ~/.local/share/arsnt/open-data/opm-tests)
 #   WS=<dir>           workspace to create (default: a new temporary folder); must not exist yet
 #   RESINSIGHT=<path>  the ResInsight launcher (default: found on PATH or in /opt/ResInsight)
 #   NO_VIEWER=1        don't start ResInsight (print what would open)
@@ -16,11 +16,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# the Python of the opmagent on PATH (the repo venv), so the check imports opmagent without activating it
-PY="$(dirname "$(readlink -f "$(command -v opmagent)")")/python"
+# the Python of the arsnt on PATH (the repo venv), so the check imports arsnt without activating it
+PY="$(dirname "$(readlink -f "$(command -v arsnt)")")/python"
 CHECK="$PY $HERE/init_view_check.py"
-OPM_TESTS="${OPM_TESTS:-${XDG_DATA_HOME:-$HOME/.local/share}/opmagent/open-data/opm-tests}"
-WS="${WS:-$(mktemp -d -t opmagent-init-view-XXXX)/ws}"
+OPM_TESTS="${OPM_TESTS:-${XDG_DATA_HOME:-$HOME/.local/share}/arsnt/open-data/opm-tests}"
+WS="${WS:-$(mktemp -d -t arsnt-init-view-XXXX)/ws}"
 FAILS=0
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -30,23 +30,23 @@ stop() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 run_check() { if out=$("$@"); then echo "$out"; else echo "$out"; FAILS=$((FAILS + 1)); fi; }
 
 [ -e "$WS" ] && stop "workspace $WS already exists: pick a new WS"
-command -v opmagent >/dev/null || stop "opmagent not on PATH (activate the repo's venv)"
+command -v arsnt >/dev/null || stop "arsnt not on PATH (activate the repo's venv)"
 command -v flow >/dev/null || stop "OPM Flow not on PATH"
 [ -f "$OPM_TESTS/spe9/SPE9.DATA" ] || stop "SPE9 not found under $OPM_TESTS (get it with tools/fetch_open_data.sh)"
 
 step "Workspace: $WS"
-opmagent setup "$WS" >/dev/null
-sed -i 's/^auto_approve = false/auto_approve = true/' "$WS/opmagent.toml"
-RESINSIGHT="${RESINSIGHT:-}"        # empty: opmagent finds it on PATH or in /opt/ResInsight
+arsnt setup "$WS" >/dev/null
+sed -i 's/^auto_approve = false/auto_approve = true/' "$WS/arsnt.toml"
+RESINSIGHT="${RESINSIGHT:-}"        # empty: arsnt finds it on PATH or in /opt/ResInsight
 if [ -n "$RESINSIGHT" ] && [ -x "$RESINSIGHT" ]; then
-  sed -i "s|^# resinsight_bin = .*|resinsight_bin = \"$RESINSIGHT\"|" "$WS/opmagent.toml"
+  sed -i "s|^# resinsight_bin = .*|resinsight_bin = \"$RESINSIGHT\"|" "$WS/arsnt.toml"
 fi
-export OPMAGENT_CONFIG="$WS/opmagent.toml"
+export ARSNT_CONFIG="$WS/arsnt.toml"
 DECKS_TO_OPEN=()
 
 # ------------------------------------------------------------------ part 1: from models
 step "Part 1  hello: four demo models, the HELLO deck, its initialisation view"
-opmagent hello | grep -E "^\[(pass|FAIL|wait)\]" || true
+arsnt hello | grep -E "^\[(pass|FAIL|wait)\]" || true
 run_check $CHECK deck 1 --hc 0.8 --fpr 201 --fpr-tol 2
 DECKS_TO_OPEN+=(1)
 
@@ -57,12 +57,12 @@ LIST=("SPE9_IV:$OPM_TESTS/spe9/SPE9.DATA")
 for item in "${LIST[@]}"; do
   S="${item%%:*}"; D="${item#*:}"
   step "Part 2  $S: $(basename "$D") rebuilt through a study (four models, then the deck)"
-  opmagent study init "$S" --requirement "Initialisation view of $(basename "$D")" >/dev/null
-  opmagent study task "$S" data start >/dev/null
-  opmagent data from-deck "$S" "$D" >/dev/null
-  opmagent study task "$S" data complete >/dev/null
+  arsnt study init "$S" --requirement "Initialisation view of $(basename "$D")" >/dev/null
+  arsnt study task "$S" data start >/dev/null
+  arsnt data from-deck "$S" "$D" >/dev/null
+  arsnt study task "$S" data complete >/dev/null
   for k in fluid geo res well deck; do
-    opmagent study build "$k" "$S" --complete | python3 -c 'import json,sys; print(" ", json.load(sys.stdin)["spoken_summary"][:400])'
+    arsnt study build "$k" "$S" --complete | python3 -c 'import json,sys; print(" ", json.load(sys.stdin)["spoken_summary"][:400])'
   done
   step "Part 2  $S: the deck at time zero against the source deck's own"
   run_check $CHECK compare "$S" "$D"
@@ -74,9 +74,9 @@ step "Part 3  each initialisation view in ResInsight"
 for d in "${DECKS_TO_OPEN[@]}"; do
   [ -n "$d" ] || continue
   if [ -n "${NO_VIEWER:-}" ]; then
-    opmagent results open --deck "$d" --init --dry-run || fail "deck $d: nothing to open"
+    arsnt results open --deck "$d" --init --dry-run || fail "deck $d: nothing to open"
   else
-    opmagent results open --deck "$d" --init && pass "deck $d opened in ResInsight" || fail "deck $d did not open"
+    arsnt results open --deck "$d" --init && pass "deck $d opened in ResInsight" || fail "deck $d did not open"
   fi
 done
 

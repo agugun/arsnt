@@ -8,14 +8,14 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 
 
 def write_cfg(cfg, tmp_path):
-    p = tmp_path / "opmagent.toml"
+    p = tmp_path / "arsnt.toml"
     p.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     return p
 
 
 async def _session(cfg_path, profile, fn):
     params = StdioServerParameters(command=sys.executable,
-                                   args=["-m", "opmagent.servers.data_server", "--profile", profile, "--config", str(cfg_path)])
+                                   args=["-m", "arsnt.servers.data_server", "--profile", profile, "--config", str(cfg_path)])
     async with stdio_client(params) as (r, w):
         async with ClientSession(r, w) as s:
             await s.initialize()
@@ -50,7 +50,7 @@ def test_stdio_profiles(cfg, tmp_path):
 
 def test_pvt_stdio_lists_tools(cfg, tmp_path):
     cfg_path = write_cfg(cfg, tmp_path)
-    params = StdioServerParameters(command=sys.executable, args=["-m", "opmagent.servers.pvt_server", "--config", str(cfg_path)])
+    params = StdioServerParameters(command=sys.executable, args=["-m", "arsnt.servers.pvt_server", "--config", str(cfg_path)])
 
     async def run():
         async with stdio_client(params) as (r, w):

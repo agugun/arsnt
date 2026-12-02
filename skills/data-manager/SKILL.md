@@ -25,18 +25,18 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
   - checks: `check_study_data(name)`. These combine tables and files: tops vs porosity logs, perforations vs surveys, OWC vs SW logs, production vs well types. They also run as part of every load.
   - files: `find_inbox_file`, `register_file`
 - Shell:
-  - `opmagent data check <study>` (reports only, writes nothing)
-  - `opmagent data load <study>`
-  - `opmagent data show <study> [dataset|files] [--well W]`
-  - `opmagent data verify <study>`
-  - `opmagent fluid template <file> [--example]` (the lab report template)
-  - `opmagent res template <file> [--example]` (the SCAL workbook template)
+  - `arsnt data check <study>` (reports only, writes nothing)
+  - `arsnt data load <study>`
+  - `arsnt data show <study> [dataset|files] [--well W]`
+  - `arsnt data verify <study>`
+  - `arsnt fluid template <file> [--example]` (the lab report template)
+  - `arsnt res template <file> [--example]` (the SCAL workbook template)
 
 ## Where the data goes (recognised by content, any file name, CSV or any Excel sheet)
 | Source | Tables | Read by |
 | --- | --- | --- |
-| PVT lab report workbook in the template format (`opmagent fluid template`); a PDF report must be typed into it | `data_pvt_samples`, `_composition`, `_tests` (separator, CCE, DL, viscosity) | fluid |
-| SCAL workbook in the template format (`opmagent res template`; recognised by its RockTypes sheet): per SATNUM Corey parameters or measured SWOF/SGOF points, with the source | `data_scal` (filed in `data/scal/`) | res |
+| PVT lab report workbook in the template format (`arsnt fluid template`); a PDF report must be typed into it | `data_pvt_samples`, `_composition`, `_tests` (separator, CCE, DL, viscosity) | fluid |
+| SCAL workbook in the template format (`arsnt res template`; recognised by its RockTypes sheet): per SATNUM Corey parameters or measured SWOF/SGOF points, with the source | `data_scal` (filed in `data/scal/`) | res |
 | tops table (well_name, surface, x, y, tvd) | `data_tops` | geo |
 | LAS logs; porosity (PHIE/PHIT/PORO) is needed, PERM and VSH ideally | kept as files in `data/logs/`, catalogued in `data_files`, `data_log_curves` | geo |
 | grid spec `geo.json` (surfaces in order, layers per zone, areal grid) and contacts (datum depth and pressure, OWC/GOC) | `data_geo_spec`, `data_contacts` | geo |
@@ -55,7 +55,7 @@ once they are in the inbox.
 
 ## Workflow
 1. `study_status(name)`. If the data task is ready, `start_task(name)`.
-2. `load_study_data(name, check_only=true)` (or `opmagent data check <name>`). Read the issues, including the checks that combine tables and files:
+2. `load_study_data(name, check_only=true)` (or `arsnt data check <name>`). Read the issues, including the checks that combine tables and files:
    - `required` and `decision` items block a modeler; `warning` items don't.
    - Files it doesn't recognise are listed. Say what they seem to be.
 3. Fix what you can from the files themselves, never by making numbers up. For example: a table with odd headers, a second sheet, a workbook that needs re-saving as the template. For each thing only the engineer has (a lab report, the contacts, logs for a well), ask them in one short list, with where to put the file.
@@ -68,7 +68,7 @@ If someone edits a filed file after loading, the modelers' reads refuse it ("cha
 
 ## From a deck (the reverse process)
 When the engineer asks to rebuild an existing deck as a study, reverse-engineer it into the study's data:
-`load_deck_data(name, "<deck .DATA>")` (or `opmagent data from-deck <name> <deck>`). The path is absolute, or
+`load_deck_data(name, "<deck .DATA>")` (or `arsnt data from-deck <name> <deck>`). The path is absolute, or
 relative to the study inbox. Run it with `check_only=true` first and read back what it found:
 - the grid size and number of wells
 - the tables per model
@@ -81,14 +81,14 @@ What it stores:
 - **Files in `data/deck/load-NNN/`:** the grid and each cell array. Every load gets its own folder, so models built from an earlier load keep their files.
 - **The deck's spec:** dates, schedule mode and passthrough, so the deck builder renders the same deck.
 
-The modelers rebuild from this; at the end `opmagent study compare <name>` checks the study's run reproduces the
+The modelers rebuild from this; at the end `arsnt study compare <name>` checks the study's run reproduces the
 source deck. It replaces any data loaded from the inbox (and the other way round). A deck only holds the
 modelers' results, not raw lab data, logs or tops, so a study from a deck rebuilds that deck; it can't be
 re-derived from measurements.
 
 ### From another study's input
 To rebuild a study from the input another study read from a deck (testing/spe9-reverse-loop.md, scenario 2):
-`load_study_input(name, "<source study>")` (or `opmagent data from-study <name> <source study>`), `check_only=true`
+`load_study_input(name, "<source study>")` (or `arsnt data from-study <name> <source study>`), `check_only=true`
 first. It copies the tables row for row and the grid and array files into this study's own `data/deck/load-NNN/`,
 after checking each file is still the one the source study loaded; the deck is not read again. A changed file stops
 it: tell the engineer which, and that the source study needs its deck reloaded. Only deck input can be copied; for
