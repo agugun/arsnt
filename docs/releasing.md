@@ -13,7 +13,7 @@ Installs follow **releases**; `main` is the development channel (early adoption)
 `arsnt --version` says which one a clone is on.
 
 Developing and using it on one machine: `arsnt mode dev` and `arsnt mode user` switch between your clone and the latest
-release, each with its own workspace (README, "User and developer modes"). `arsnt mode user` after `tools/release.sh tag`
+release, each with its own workspace (Developer Guide, "Development setup and modes"). `arsnt mode user` after `tools/release.sh tag`
 and `arsnt mode upgrade` tries the release as a user would.
 
 ## The cycle
