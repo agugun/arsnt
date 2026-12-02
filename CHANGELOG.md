@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- **Release workflow on Node 24:** `actions/checkout@v7` and `actions/setup-python@v7` (the v4 and v5 ran on the
+  deprecated Node 20).
+
 ## 0.3.0 (2026-12-02)
 
 The reservoir-engineering model: a fourth model kind, `res`, with its own agent, review and approval.
