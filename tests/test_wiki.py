@@ -55,7 +55,7 @@ def test_pages_links_pictures_and_headings(tmp_path):
     out = tmp_path / "wiki"
     assert bw.main(["--src", str(exports(tmp_path)), "--out", str(out), "--version", "9.9.9"]) == 0
     names = sorted(p.name for p in out.iterdir())
-    assert names == ["Developer-Guide-Overview.md", "Developer-Guide.md", "Home.md", "User-Guide-Command-reference.md",
+    assert names == [".sources.json", "Developer-Guide-Overview.md", "Developer-Guide.md", "Home.md", "User-Guide-Command-reference.md",
                      "User-Guide-Overview.md", "User-Guide.md", "_Footer.md", "_Sidebar.md", "images"]
     overview = (out / "User-Guide-Overview.md").read_text()
     assert "](Developer-Guide)" in overview and "claude.ai" not in overview
@@ -111,3 +111,43 @@ def test_publish_makes_the_wiki_exactly_the_folder(tmp_path):
     r = subprocess.run(["bash", str(REPO / "tools/wiki/publish_wiki.sh"), str(tmp_path / "nothing")], env=env,
                        capture_output=True, text=True)
     assert r.returncode == 1 and "build the wiki first" in r.stderr
+
+
+def test_unchanged_pictures_are_reused_and_a_failed_build_keeps_the_previous(tmp_path, capsys):
+    import json
+    src, out = exports(tmp_path), tmp_path / "wiki"
+    sources = {"Geo QC report: PORO, PERMX and NTG layer maps": {"kind": "image", "source": "blob/a", "rev": ""},
+               "a review session · 7 steps": {"kind": "diagram", "source": "node/w", "rev": "pub 1"}}
+    (src / "sources.json").write_text(json.dumps(sources))
+    assert bw.main(["--src", str(src), "--out", str(out), "--version", "1.0.0"]) == 0
+    manifest = json.loads((out / ".sources.json").read_text())
+    assert manifest["a-review-session-7-steps.png"] == {"caption": "a review session · 7 steps", "kind": "diagram",
+                                                        "source": "node/w", "rev": "pub 1"}
+
+    for f in (src / "images").iterdir():                               # the next release: nothing fetched
+        f.unlink()
+    assert bw.main(["--src", str(src), "--out", str(out), "--version", "1.1.0"]) == 0
+    assert "(2 unchanged, reused)" in capsys.readouterr().out
+    assert (out / "images" / "a-review-session-7-steps.png").read_bytes() == b"\x89PNG fake"
+
+    sources["a review session · 7 steps"]["rev"] = "pub 2"             # the diagram changed: fetch only it
+    (src / "sources.json").write_text(json.dumps(sources))
+    assert bw.main(["--src", str(src), "--out", str(out), "--version", "1.2.0"]) == 1
+    err = capsys.readouterr().err
+    assert "a-review-session-7-steps.png" in err and "geo-qc-report" not in err
+    assert (out / "_Footer.md").read_text().startswith("ARSNT 1.1.0 ")   # the previous build, untouched
+    assert not (tmp_path / "wiki.previous").exists()
+
+
+def test_wiki_check_wants_docs_for_the_version(tmp_path):
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "release.sh").write_bytes((REPO / "tools" / "release.sh").read_bytes())
+    run = lambda v: subprocess.run(["bash", "tools/release.sh", "wiki-check", v], cwd=tmp_path,
+                                   capture_output=True, text=True)
+    r = run("1.0.0")
+    assert r.returncode == 1 and "publish the docs" in r.stderr
+    (tmp_path / "docs" / "wiki").mkdir(parents=True)
+    (tmp_path / "docs" / "wiki" / "_Footer.md").write_text("ARSNT 1.0.0 · published from the guides\n")
+    assert run("1.0.0").returncode == 0
+    r = run("1.1.0")
+    assert r.returncode == 1 and "documentation of 1.0.0, not 1.1.0" in r.stderr

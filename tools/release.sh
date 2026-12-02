@@ -9,8 +9,8 @@
 #   tools/release.sh tag             on main after the merge: check, run the tests, tag vX.Y.Z and push the tag
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
 #   tools/release.sh check X.Y.Z     the checks `tag` makes on the version files, without git (the workflow uses it)
+#   tools/release.sh wiki-check X.Y.Z  docs/wiki/ is the documentation of X.Y.Z (the release publishes it to the wiki)
 #   SKIP_TESTS=1   tag without running the test suite
-#   SKIP_WIKI=1    tag although docs/wiki/ was built for another version
 #   YES=1          tag without asking
 set -euo pipefail
 
@@ -40,11 +40,24 @@ check() {
   ok "version $v: package, CHANGELOG ($heading)"
 }
 
+# the release's documentation: docs/wiki/, built from the guides for this version (the publish-docs skill)
+wiki_check() {
+  local v="$1" built
+  [ -f docs/wiki/_Footer.md ] \
+    || die "no docs/wiki/: build the release's documentation from the guides on the release branch (ask Claude to publish the docs: the publish-docs skill)"
+  built="$(sed -n 's/^ARSNT \([^ ]*\) .*/\1/p' docs/wiki/_Footer.md)"
+  [ "$built" = "$v" ] \
+    || die "docs/wiki/ is the documentation of ${built:-an unknown version}, not $v: build it again from the guides on the release branch (the publish-docs skill)"
+  ok "docs/wiki/: the documentation of $v ($(find docs/wiki -name '*.md' ! -name '_*' | wc -l | tr -d ' ') pages, $(find docs/wiki/images -type f 2>/dev/null | wc -l | tr -d ' ') pictures)"
+}
+
 cmd="${1:-}"; shift || true
 case "$cmd" in
   notes) valid "${1:-}"; notes "$1" || die "CHANGELOG.md has no '## $1' section" ;;
 
   check) valid "${1:-}"; check "$1" ;;
+
+  wiki-check) valid "${1:-}"; wiki_check "$1" ;;
 
   prepare)
     v="${1:-}"; valid "$v"
@@ -84,12 +97,7 @@ EOF
       die "$t already exists"
     fi
     check "$v"
-    # the release's documentation: docs/wiki/ built from the guides for this version (the publish-docs skill)
-    if [ ! -f docs/wiki/_Footer.md ]; then
-      echo "warn: no docs/wiki/: this release publishes no documentation to the wiki" >&2
-    elif ! grep -q "^ARSNT $v " docs/wiki/_Footer.md && [ -z "${SKIP_WIKI:-}" ]; then
-      die "docs/wiki/ is for $(sed -n 's/^ARSNT \([^ ]*\) .*/\1/p' docs/wiki/_Footer.md), not $v: build it from the guides on the release branch (the publish-docs skill), or SKIP_WIKI=1"
-    fi
+    wiki_check "$v"                  # no release without its documentation (the release workflow checks it too)
     if [ -z "${SKIP_TESTS:-}" ]; then
       [ -x .venv/bin/pytest ] || die "no .venv/bin/pytest: run tools/install.sh, or SKIP_TESTS=1"
       .venv/bin/pytest -q

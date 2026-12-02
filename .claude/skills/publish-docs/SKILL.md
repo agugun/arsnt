@@ -1,52 +1,72 @@
 ---
 name: publish-docs
-description: Build the GitHub wiki pages (docs/wiki/) from the ARSNT guides in Claude Docs, for a release. Use when asked to publish, export or update the documentation or the wiki, and when preparing a release (tools/release.sh prepare). Exports the User Guide and the Developer Guide, collects their diagrams and pictures, runs tools/wiki/build_wiki.py, and commits docs/wiki/ for a pull request; the release workflow then publishes it to the wiki.
+description: Build the release's documentation (docs/wiki/) from the ARSNT guides in Claude Docs. Use when asked to publish, export or update the documentation or the wiki, and on every release branch after tools/release.sh prepare (a release is refused without docs/wiki/ for its version). Checks the guides are ready (no unaccepted suggestions, no open comments, every CHANGELOG entry covered), exports them, fetches only new or changed pictures, and runs tools/wiki/build_wiki.py; the release workflow publishes docs/wiki/ to the wiki with the release.
 ---
 
 # Publish the docs
 
-The guides are written in Claude Docs; the GitHub wiki publishes them, one release at a time. You make
-`docs/wiki/` match the guides; the tag's release workflow (`.github/workflows/release.yml`, job `wiki`) pushes it to
-the wiki. Nothing here writes to the wiki itself.
+The guides are written and reviewed in Claude Docs (suggestions, comments, the back and forth); the GitHub wiki
+publishes them with each release. You make `docs/wiki/` the guides as they are released; the release workflow
+(`.github/workflows/release.yml`) refuses a tag whose `docs/wiki/` is for another version, and its `wiki` job
+publishes it. Nothing here writes to the wiki.
 
-| Guide | Claude Docs link | Doc id | Tab (file) id |
-| --- | --- | --- | --- |
-| User Guide | https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9 | `ae658947-66ea-413f-8ed1-72fd35ac3a68` | `d8f72ea5-f300` |
-| Developer Guide | https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY | `fd7b37fb-8f77-4029-908c-39ac5bba3f25` | `7b95c682-a9eb` |
+| Guide | Claude Docs link | Doc id | Tab (file) id | Body node |
+| --- | --- | --- | --- | --- |
+| User Guide | https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9 | `ae658947-66ea-413f-8ed1-72fd35ac3a68` | `d8f72ea5-f300` | `efa6c0e1-e5d7` |
+| Developer Guide | https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY | `fd7b37fb-8f77-4029-908c-39ac5bba3f25` | `7b95c682-a9eb` | `b7d70670-d3a1` |
 
 ## When
 
-- **At a release:** on the release branch, after `tools/release.sh prepare X.Y.Z` and before the commit, so the
-  release's `docs/wiki/` is the guides as they were released.
-- **Between releases** only when asked: the wiki changes at the next release anyway.
+On the release branch, after `tools/release.sh prepare X.Y.Z`, before the release commit. Between releases only
+when asked.
 
-## Steps
+## 1. Ready? (stop and report if not)
 
-1. **Unaccepted suggestions.** The export takes the guides without unaccepted suggestions. Search each guide for
-   them; if there are any, tell the user and ask whether to go on or wait until they are accepted.
-2. **Export.** For each guide, the docs connector's `export` (`container` = the doc, `file` = the tab id,
-   `format` = `markdown`). The result is large and is saved to a file: its `data.bytes_b64` is the Markdown. Decode
-   it to `<scratch>/wiki-src/user-guide.md` and `<scratch>/wiki-src/developer-guide.md`.
-3. **List the pictures.** Run
-   `python3 tools/wiki/build_wiki.py --src <scratch>/wiki-src --out <scratch>/wiki-try --version <version>`.
-   It exits 1 and prints, for every picture it needs, the file name to save under `<scratch>/wiki-src/images/`,
-   with its kind and caption.
-4. **Diagrams** (`embedded content: <caption>`). Find the embed whose `caption` is that text in the guide's
-   outline (`read`, `projection: outline`); its `ref` is `node/<widget id>`. Take a screenshot read of the widget
-   (`read`, `engine: widget`, `payload: {"kind": "screenshot"}`): the PNG is saved under the tool results; copy it
-   to the file name the builder asked for.
-5. **Pictures** (`image: <alt>`). Find the `media` block with that `alt` (`read` with `kind: search` on a word of
-   the alt, or the outline): its `blob` is `blob/<id>`. `read` that blob (`ref` `{"object": "blob", "id": "<id>"}`)
-   to get its `asset`, then the Artifact tool's `read` of the guide's link with `path` = the asset id saves the
-   file; copy it to the file name the builder asked for.
-6. **Build** into the repository with the version in `arsnt/__init__.py`:
-   `python3 tools/wiki/build_wiki.py --src <scratch>/wiki-src --out docs/wiki --version <version>`. It must print
-   `wiki: ... pages ... pictures` and exit 0.
-7. **Look at it:** `git diff --stat docs/wiki`, and read `docs/wiki/Home.md`, `_Sidebar.md` and a page or two.
-   Pages that disappear are sections removed or renamed in the guides.
-8. **Commit** `docs/wiki/` (on the release branch, or a `docs/wiki-*` branch and a pull request) with a CHANGELOG
-   line under `## Unreleased` only when it isn't part of a release.
+Report everything found, in one list, and ask the user how to go on; don't export over open review.
 
-The wiki is published when the release is tagged. To publish a release's docs again, or for the first time, the
-`wiki` workflow (Actions tab, Run workflow) publishes `docs/wiki/` of the latest release, or of the tag or branch
-given. The wiki must have its first page created once on GitHub (Wiki tab, Create the first page).
+- **Unaccepted suggestions.** A guide `read` (outline or a view) starts with `<pending-suggestions>` while any are
+  open; list them (`topic.suggestions` says how). The export takes the text without them.
+- **Open comments.** `query( object = "utterance", container = <doc>, payload = {"under": {"object": "node", "id":
+  <body node>}} )`: threads not resolved, with their first words and who wrote them.
+- **The CHANGELOG is covered.** Read the release's section in `CHANGELOG.md` (just dated by `prepare`). For each
+  entry a user or developer would look for in the guides (a command, an option, a step, a changed behaviour), search
+  the guide that should have it (`read`, `kind: search`). List the ones neither guide mentions; offer to add them,
+  as suggestions, before going on.
+
+## 2. Export
+
+For each guide, the docs connector's `export` (`container` = the doc, `file` = the tab id, `format` = `markdown`).
+The result is saved to a file; its `data.bytes_b64` is the Markdown. Decode it to `<scratch>/wiki-src/user-guide.md`
+and `<scratch>/wiki-src/developer-guide.md`.
+
+## 3. Sources of the pictures
+
+Write `<scratch>/wiki-src/sources.json`: for every picture, by its caption as the export prints it
+(`[embedded content: <caption>]`, `[image: <alt>]`):
+
+- **diagram**: the embed with that `caption` in the guide's outline has `ref` `node/<widget id>`; `read` the widget
+  (no engine) for its `pub`. Entry: `{"kind": "diagram", "source": "node/<widget id>", "rev": "pub <n>"}`.
+- **image**: the `media` block with that `alt` has `blob` `blob/<id>` (blobs don't change).
+  Entry: `{"kind": "image", "source": "blob/<id>", "rev": ""}`.
+
+## 4. Fetch only what changed
+
+Run `python3 tools/wiki/build_wiki.py --src <scratch>/wiki-src --out docs/wiki --version <version>` (the version in
+`arsnt/__init__.py`). Pictures whose source and rev match the previous build (`docs/wiki/.sources.json`) are reused;
+the rest are printed as missing, with the file name to save under `<scratch>/wiki-src/images/`, and the build exits
+1 leaving `docs/wiki/` as it was. Fetch those:
+
+- **diagram**: a screenshot `read` of the widget (`engine: widget`, `payload: {"kind": "screenshot"}`); the PNG is
+  saved under the tool results: copy it to the file name asked for.
+- **image**: `read` the blob (`ref` `{"object": "blob", "id": "<id>"}`) for its `asset`, then the Artifact tool's
+  `read` of the guide's link with `path` = the asset id (one per call) saves it: copy it to the file name asked for.
+
+Run the build again: it must print `wiki: ... pictures (N unchanged, reused)` and exit 0.
+
+## 5. Look, then commit with the release
+
+`tools/release.sh wiki-check <version>`; `git diff --stat docs/wiki`, and read `Home.md`, `_Sidebar.md` and the
+pages that changed (pages that disappear are sections removed or renamed in the guides). Commit `docs/wiki/` with
+the release (the release PR shows its diff for review). The wiki is published when the release is tagged; the `wiki`
+workflow (Actions tab, Run workflow) publishes a release's docs again by hand. The wiki's first page must exist on
+GitHub once (Wiki tab, Create the first page).

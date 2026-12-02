@@ -1,7 +1,8 @@
 # A GitHub release for every vX.Y.Z tag (made by tools/release.sh tag): check the tag against the version and the
 # CHANGELOG, build the wheel and sdist, and publish them with the CHANGELOG section as notes and tools/get.sh
-# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release. Then
-# publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub wiki.
+# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release; and
+# publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub
+# wiki. A tag without docs/wiki/ for its version is refused before anything is released.
 name: release
 
 on:
@@ -19,12 +20,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: The tag is a main commit, and matches the version and the CHANGELOG
+      - name: The tag is a main commit, and matches the version, the CHANGELOG and the documentation
         run: |
           v="${GITHUB_REF_NAME#v}"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_REF_NAME isn't on main"; exit 1; }
           tools/release.sh check "$v"
+          tools/release.sh wiki-check "$v"     # no release without its documentation
           tools/release.sh notes "$v" > notes.md
 
       - uses: actions/setup-python@v7
@@ -55,9 +57,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WIKI_VERSION: ${{ github.ref_name }}
-        run: |
-          if [ ! -f docs/wiki/Home.md ]; then
-            echo "::warning::$GITHUB_REF_NAME has no docs/wiki/: the wiki is left as it is"
-            exit 0
-          fi
-          tools/wiki/publish_wiki.sh docs/wiki
+        # docs/wiki/ was checked before the release was made; if this step fails (the wiki unreachable), the wiki
+        # workflow publishes the release's docs again by hand
+        run: tools/wiki/publish_wiki.sh docs/wiki
