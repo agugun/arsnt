@@ -10,6 +10,7 @@
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
 #   tools/release.sh check X.Y.Z     the checks `tag` makes on the version files, without git (the workflow uses it)
 #   SKIP_TESTS=1   tag without running the test suite
+#   SKIP_WIKI=1    tag although docs/wiki/ was built for another version
 #   YES=1          tag without asking
 set -euo pipefail
 
@@ -83,6 +84,12 @@ EOF
       die "$t already exists"
     fi
     check "$v"
+    # the release's documentation: docs/wiki/ built from the guides for this version (the publish-docs skill)
+    if [ ! -f docs/wiki/_Footer.md ]; then
+      echo "warn: no docs/wiki/: this release publishes no documentation to the wiki" >&2
+    elif ! grep -q "^ARSNT $v " docs/wiki/_Footer.md && [ -z "${SKIP_WIKI:-}" ]; then
+      die "docs/wiki/ is for $(sed -n 's/^ARSNT \([^ ]*\) .*/\1/p' docs/wiki/_Footer.md), not $v: build it from the guides on the release branch (the publish-docs skill), or SKIP_WIKI=1"
+    fi
     if [ -z "${SKIP_TESTS:-}" ]; then
       [ -x .venv/bin/pytest ] || die "no .venv/bin/pytest: run tools/install.sh, or SKIP_TESTS=1"
       .venv/bin/pytest -q

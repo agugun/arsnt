@@ -1,0 +1,38 @@
+# Publish the documentation (docs/wiki/) of a release to the GitHub wiki, by hand: the release workflow does it at
+# each release; this one is for the first publication, or to publish again (Actions tab, "wiki", Run workflow).
+name: wiki
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or branch whose docs/wiki/ to publish (empty: the latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Which release
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="${{ inputs.ref }}"
+          [ -n "$ref" ] || ref="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "publishing the docs of $ref"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+
+      - name: Publish the documentation to the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIKI_VERSION: ${{ steps.ref.outputs.ref }}
+        run: tools/wiki/publish_wiki.sh docs/wiki

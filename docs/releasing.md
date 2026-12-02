@@ -48,7 +48,11 @@ for the next release.
    ```
 
    Read the section it dated. Put an **Upgrade** line at the top if users have something to do, and fix the README's
-   version line if it says something about the previous release. Then:
+   version line if it says something about the previous release.
+
+   Build the release's documentation: in a Claude session in the clone, "publish the docs" (the `publish-docs`
+   skill, `.claude/skills/publish-docs/SKILL.md`) exports the User Guide and the Developer Guide from Claude Docs
+   and writes them as wiki pages to `docs/wiki/` (`tools/wiki/build_wiki.py`), pictures included. Then:
 
    ```bash
    git commit -am "Release 0.5.0" && git push -u origin HEAD
@@ -64,14 +68,22 @@ for the next release.
    ```
 
    `SKIP_TESTS=1` skips the tests; `YES=1` doesn't ask. It refuses until the release pull request is merged
-   (`main` still has `## Unreleased`).
+   (`main` still has `## Unreleased`), and when `docs/wiki/` was built for another version (`SKIP_WIKI=1` to tag
+   anyway).
 
 3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version and a
    dated CHANGELOG section, builds the wheel and sdist, and publishes the GitHub release with that section as the
-   notes and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Follow it with
+   notes and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Its `wiki` job then
+   publishes the tag's `docs/wiki/` to the [wiki](https://github.com/agugun/arsnt/wiki)
+   (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. Follow it with
    `gh run watch`.
 
 4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
+
+**The documentation.** The guides are written in Claude Docs; the wiki publishes them, one release at a time, from
+`docs/wiki/`. GitHub can't read Claude Docs, so the export runs in a Claude session (step 1); everything after it is
+automatic. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a
+given tag's or branch's. The wiki needs its first page created once on GitHub (Wiki tab, Create the first page).
 
 A broken release is not re-tagged: fix it on `main` and release `X.Y.Z+1`. To withdraw one, delete its GitHub
 release (and the tag) so the installer no longer picks it.
