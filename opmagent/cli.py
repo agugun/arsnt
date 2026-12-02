@@ -1248,6 +1248,39 @@ def cmd_setup(args):
     print(f"\nNext: cd {r['workspace']} && opmagent --config {r['config']} doctor && opmagent --config {r['config']} hello")
 
 
+def cmd_workspace(args):
+    """`opmagent workspace create|update`: the agents' workspace in one command (see opmagent/workspace.py)."""
+    from . import workspace as wsmod
+    from .core.errors import ToolError
+    try:
+        if args.wcmd == "create":
+            wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
+                         approve=args.approve_servers, default=not args.no_default, opws=not args.no_opws,
+                         hello=not args.skip_hello)
+        elif args.wcmd == "update":
+            wsmod.update(args.workspace, opws=not args.no_opws, approve=args.approve_servers)
+        elif args.wcmd == "switch":
+            wsmod.switch(args.workspace)
+        elif args.wcmd == "list":
+            wsmod.list_workspaces()
+        elif args.wcmd == "remove":
+            confirm = None
+            if args.delete:
+                from pathlib import Path
+                target = Path(args.workspace).expanduser().resolve()
+                if target.exists():
+                    if not sys.stdin.isatty():
+                        raise SystemExit("FAIL deleting a workspace needs a person at a terminal (you type its name); "
+                                         "without --delete it is only forgotten")
+                    confirm = input(f"Delete {target}: its database, data, runs and QC reports. This can't be undone. "
+                                    f"Type '{target.name}' to confirm: ")
+            wsmod.remove(args.workspace, delete=args.delete, confirm=confirm)
+        else:
+            wsmod.show()
+    except ToolError as e:
+        raise SystemExit(f"FAIL {e.message}") from None
+
+
 def cmd_backup(args):
     """A consistent copy of the database, the config and a manifest (and with --files the file store)."""
     from . import maintenance as mt
@@ -1307,6 +1340,43 @@ def main(argv=None):
     x.add_argument("-v", "--verbose", action="store_true", help="every check, and each agent's tasks, requests, reviews, runs")
     x.add_argument("--json", action="store_true", help="the agents report as JSON")
     x.set_defaults(fn=cmd_doctor)
+    wk = sub.add_parser("workspace", help="create or update the agents' workspace (setup, options, shell variables, "
+                                          "checks)").add_subparsers(dest="wcmd", required=True)
+    x = wk.add_parser("create", help="a new workspace: files, default workspace, $OPWS shell variables, doctor, hello")
+    x.add_argument("workspace", nargs="?", default="~/opm-agents", help="the folder (default: ~/opm-agents; must be "
+                                                                         "new or empty)")
+    x.add_argument("--auto-approve", action="store_true", help="approve models that pass their validator "
+                                                               "([study] auto_approve = true); default: you approve")
+    x.add_argument("--resinsight", help="the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or "
+                                        "~/.local/opt/ResInsight")
+    x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
+                                                                  "Claude Code (.claude/settings.local.json)")
+    x.add_argument("--no-default", action="store_true", help="don't make it the default workspace")
+    x.add_argument("--no-opws", action="store_true", help="don't add $OPWS and its folder variables to the shell's "
+                                                          "startup file")
+    x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
+    x.set_defaults(fn=cmd_workspace)
+    x = wk.add_parser("update", help="after a git pull: refresh the agents, skills, MCP servers and CLAUDE.md; keep "
+                                     "opmagent.toml, the database and the data")
+    x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $OPWS, else "
+                                                                "the default workspace)")
+    x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
+                                                                  "Claude Code")
+    x.add_argument("--no-opws", action="store_true", help="don't add or refresh the $OPWS shell variables")
+    x.set_defaults(fn=cmd_workspace)
+    x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $OPWS "
+                                     "point to it")
+    x.add_argument("workspace")
+    x.set_defaults(fn=cmd_workspace)
+    wk.add_parser("show", help="the current workspace, and where $OPWS, the startup file and the default link "
+                               "point").set_defaults(fn=cmd_workspace)
+    wk.add_parser("list", help="every workspace this machine knows: which is current, which are missing, their "
+                               "studies").set_defaults(fn=cmd_workspace)
+    x = wk.add_parser("remove", help="forget a workspace (never the current one); --delete also deletes its folder")
+    x.add_argument("workspace")
+    x.add_argument("--delete", action="store_true", help="also delete the folder: database, data, runs (you type its "
+                                                         "name to confirm; can't be undone)")
+    x.set_defaults(fn=cmd_workspace)
     x = sub.add_parser("setup", help="create a local agents workspace for Claude Code (MCP servers, agents, skills)")
     x.add_argument("workspace", nargs="?", default="~/opm-agents")
     x.add_argument("--force", action="store_true", help="overwrite .mcp.json instead of merging")

@@ -31,12 +31,12 @@ Design: see the architecture and user-guide docs (links in `docs/README.md`).
 
 ## Laptop setup (Ubuntu)
 
-Two scripts do it, from a clone of this repo:
+A script and a command do it, from a clone of this repo:
 
 ```bash
 git clone https://github.com/agugun/axscnt-agents.git && cd axscnt-agents
-tools/install.sh                     # system packages and OPM Flow (sudo), .venv with opmagent, the open test decks
-tools/create_workspace.sh ~/opm-agents   # the agents' workspace, checked with opmagent doctor, then hello
+tools/install.sh                       # system packages and OPM Flow (sudo), .venv with opmagent, the open test decks
+opmagent workspace create ~/opm-agents   # the agents' workspace, checked with opmagent doctor, then hello
 ```
 
 - `tools/install.sh` (safe to run again): `sudo apt` installs Python venv, git, Java 17 (NeqSim) and gdb, and OPM
@@ -48,21 +48,28 @@ tools/create_workspace.sh ~/opm-agents   # the agents' workspace, checked with o
   (`tools/install_resinsight.sh`, below).
   `SKIP_APT=1` (no sudo), `SKIP_DATA=1`, `RUN_TESTS=1` (the test suite at the end), `PYTHON=<python 3.11+>`,
   `NO_LINK=1`, `SKIP_RESINSIGHT=1`.
-- `tools/create_workspace.sh [folder]` (default `~/opm-agents`; the folder must not exist yet): `opmagent setup`
-  (config, database, file store, `.mcp.json`, `.claude/agents` and skills, `CLAUDE.md`, `reviewer-mcp.json`), then
-  `opmagent doctor` and `opmagent hello`. `AUTO_APPROVE=1` (models that pass their validator are approved; hello then
-  runs to the end), `APPROVE_SERVERS=1` (pre-approve the MCP servers for Claude Code), `RESINSIGHT=<launcher>` (if it
-  isn't on PATH or in `/opt/ResInsight`), `SKIP_HELLO=1`. Without auto-approve, hello stops twice for you: after the
+- `opmagent workspace create [folder]` (default `~/opm-agents`; the folder must be new or empty): `opmagent setup`
+  (config, database, file store, `.mcp.json`, `.claude/agents` and skills, `CLAUDE.md`, `reviewer-mcp.json`), the
+  default workspace link, the shell variables (below), then `opmagent doctor` and `opmagent hello`. `--auto-approve`
+  (models that pass their validator are approved; hello then runs to the end), `--approve-servers` (pre-approve the
+  MCP servers for Claude Code), `--resinsight <launcher>` (if it isn't on PATH or in `/opt/ResInsight`),
+  `--skip-hello`, `--no-default`, `--no-opws`. `tools/create_workspace.sh [folder]` does the same with this repo's
+  environment, taking the options as variables (`AUTO_APPROVE=1`, `APPROVE_SERVERS=1`, `RESINSIGHT=…`,
+  `SKIP_HELLO=1`, `NO_DEFAULT=1`, `NO_OPWS=1`). Without auto-approve, hello stops twice for you: after the
   four models (`opmagent review approve-hello`, you type `approve`, then `opmagent hello` again), and after the deck
   initialises (`opmagent review approve-hello` again accepts its initial state, then `opmagent hello` runs it). On a new workspace the doctor warns
   "server not approved" for every agent until Claude Code approves the servers at its first start (it asks once per
-  server), or `APPROVE_SERVERS=1` approves them up front. Answered "don't use", the servers are recorded as
+  server), or `--approve-servers` approves them up front. Answered "don't use", the servers are recorded as
   disabled in `.claude/settings.local.json`, the doctor fails every agent, and `/mcp` no longer lists them: close
   Claude Code, rename `disabledMcpjsonServers` to `enabledMcpjsonServers` in that file, and start it again.
 - The first workspace becomes the **default workspace**: `~/.config/opmagent/opmagent.toml` links to its config, so
   `opmagent` works on it from any folder (the config is found from `--config`, then `OPMAGENT_CONFIG`, then
   `opmagent.toml` in the current folder, then the default). A later workspace leaves the link as it is
-  (`NO_DEFAULT=1` skips it); `opmagent doctor` says which config it uses and why.
+  (`--no-default` skips it); `opmagent doctor` says which config it uses and why.
+- **Shell variables:** `~/.bashrc` (or `~/.zshrc` for zsh) gets `$OPWS` (the workspace) and `$OPWS_FILES`,
+  `$OPWS_INBOX`, `$OPWS_STUDIES`, `$OPWS_QC`, `$OPWS_RUNS` and `$OPWS_DECKS`, between marker lines, so commands stay
+  short: `cd $OPWS_RUNS`. An OPWS pointing to another workspace, or set by hand, is left as it is; `--no-opws` skips
+  it.
 - `opmagent setup` writes `.claude/settings.json` allowing `opmagent` commands and the workspace's MCP tools, so the
   agents don't ask for each call. The reviewer is never allowed: approvals stay with you.
 
@@ -71,10 +78,20 @@ tools/create_workspace.sh ~/opm-agents   # the agents' workspace, checked with o
 ```bash
 cd ~/repo/axscnt-agents && git pull
 tools/install.sh                                # new dependencies (SKIP_APT=1 SKIP_DATA=1 to skip the rest)
-tools/create_workspace.sh --update ~/opm-agents  # new agents, skills, MCP servers and CLAUDE.md
+opmagent workspace update                       # the current workspace: new agents, skills, MCP servers, CLAUDE.md
 ```
 
-`--update` keeps `opmagent.toml`, the database and the data; restart Claude Code in the workspace afterwards. To
+`workspace update` (or `tools/create_workspace.sh --update`) keeps `opmagent.toml`, the database and the data, and
+adds or refreshes the shell variables; restart Claude Code in the workspace afterwards. With no folder it updates
+the current workspace: `$OPWS`, else the default workspace, else the OPWS your shell's startup file sets.
+
+**More than one workspace.** `opmagent workspace switch <folder>` makes another workspace the current one: the default
+workspace link and `$OPWS` (and its folder variables) point to it; open a new terminal, or `source ~/.bashrc`, to
+pick it up. `opmagent workspace show` says which workspace is current and where `$OPWS`, the startup file and the
+default link point. `opmagent workspace list` lists every workspace this machine knows (the current one starred, a
+missing folder flagged, the studies in each); `opmagent workspace remove <folder>` forgets one, and `--delete` also
+deletes its folder after you type its name. The current workspace is never removed: switch first. Known workspaces
+are kept in `~/.config/opmagent/workspaces.json`. To
 rebuild the venv (e.g. a new Python), remove `.venv` and run `tools/install.sh` again.
 
 The same by hand:
