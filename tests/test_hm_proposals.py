@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from opmagent.core import db, studies
-from opmagent.core.errors import ToolError
-from opmagent.hm import jobs, proposals
-from opmagent.hm import params as pm
+from arsnt.core import db, studies
+from arsnt.core.errors import ToolError
+from arsnt.hm import jobs, proposals
+from arsnt.hm import params as pm
 
 TRUTH = {"kx_L1": 0.5, "nw": 3.0}
 PARAMS = [{"name": "kx_L1", "kind": "permx_mult", "target": {"layers": "1"}, "low": 0.25, "high": 4},
@@ -15,7 +15,7 @@ PARAMS = [{"name": "kx_L1", "kind": "permx_mult", "target": {"layers": "1"}, "lo
 
 
 def _truth_run(cfg, con, deck_id, tmp_path) -> int:
-    from opmagent.sim import runner
+    from arsnt.sim import runner
     h = {"id": 0, "name": "truth", "revision": 1, "deck_id": deck_id,
          "parameters": pm.check(PARAMS, pm.deck_models(con, deck_id))}
     d = jobs.build_variant(con, h, TRUTH, tmp_path / "truth")
@@ -35,7 +35,7 @@ def _study_at_match(cfg, con, name="HMS"):
 
 
 def _approve(cfg, kind, vid):
-    from opmagent.servers.data_server import DataService
+    from arsnt.servers.data_server import DataService
     rv = DataService("reviewer", cfg)
     rid = rv.get_qc_report(kind=kind, version_id=vid)["qc_report"]["id"]
     r = rv.approve(kind=kind, version_id=vid, qc_report_file_id=rid)
@@ -44,10 +44,10 @@ def _approve(cfg, kind, vid):
 
 def _modelers_build(cfg, con, base_deck, values):
     """What the geo, res and well modelers do with the requests: new versions with exactly these values."""
-    from opmagent.hello import models as hm
-    from opmagent.res.pipeline import build_res_model
-    from opmagent.servers.data_server import DataService
-    from opmagent.servers.data_server import wrap as dwrap
+    from arsnt.hello import models as hm
+    from arsnt.res.pipeline import build_res_model
+    from arsnt.servers.data_server import DataService
+    from arsnt.servers.data_server import wrap as dwrap
     base = pm.deck_models(con, base_deck)
     svc = DataService("geo", cfg)
     D = lambda n, **k: dwrap(svc, n)(**k)  # noqa: E731
@@ -87,10 +87,10 @@ def _modelers_build(cfg, con, base_deck, values):
 
 
 def _deck_and_run(cfg, con, base_deck, ids, name):
-    from opmagent.deck.build import build_deck
-    from opmagent.deck.init_review import accept, state
-    from opmagent.servers.sim_server import SimService
-    from opmagent.servers.sim_server import wrap as swrap
+    from arsnt.deck.build import build_deck
+    from arsnt.deck.init_review import accept, state
+    from arsnt.servers.sim_server import SimService
+    from arsnt.servers.sim_server import wrap as swrap
     spec = pm.deck_models(con, base_deck)["deck"]["spec_json"]
     d = build_deck({**{k: spec[k] for k in ("start_date", "end_date", "report") if k in spec}, "name": name,
                     "requirement": "history-matched hello", **ids}, cfg)
@@ -107,9 +107,9 @@ def _deck_and_run(cfg, con, base_deck, ids, name):
 def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypatch):
     """Phase 3 gate: both truth parameters recovered within 5 % and the misfit near 0; the proposal, accepted,
     becomes requests to geo and res; the deck built from the modelers' versions runs equal to the proposal."""
-    from opmagent.servers.data_server import DataService, wrap as dwrap
-    from opmagent.servers.hm_server import HMService, wrap
-    monkeypatch.setenv("OPMAGENT_REVIEWER", "engineer")
+    from arsnt.servers.data_server import DataService, wrap as dwrap
+    from arsnt.servers.hm_server import HMService, wrap
+    monkeypatch.setenv("ARSNT_REVIEWER", "engineer")
     cfg.hm_parallel = 4
     svc = HMService(cfg)
     H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
@@ -223,7 +223,7 @@ def test_match_task_skipped_without_history(cfg):
 def test_old_database_gets_the_match_task(tmp_path):
     """A database from before history matching: study_tasks / study_requests are rebuilt with 'match', rows kept."""
     import sqlite3
-    from opmagent.core.config import Config
+    from arsnt.core.config import Config
     c = Config(database=tmp_path / "old.db", file_store=tmp_path / "f")
     db.init_db(c.database)
     con = sqlite3.connect(c.database)

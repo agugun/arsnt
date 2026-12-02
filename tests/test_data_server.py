@@ -1,7 +1,7 @@
 """Data server services and profiles (called directly, without MCP transport)."""
 import pytest
 
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 from tests.conftest import fluid_rows
 
 FLUID_HDR = {"unit_system": "METRIC", "phases": "OIL,WATER,GAS"}

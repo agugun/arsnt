@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from opmagent.sim import runner
+from arsnt.sim import runner
 
 LOG = """Report step  0/4 at day 0/100, date = 01-Jan-2026
 Starting time step 0, stepsize 1 days, at day 0/25, date = 01-Jan-2026

@@ -4,8 +4,8 @@ import shutil
 import pytest
 from openpyxl import load_workbook
 
-from opmagent.res.pipeline import scal_tables
-from opmagent.res.scal_excel import read_scal, write_template
+from arsnt.res.pipeline import scal_tables
+from arsnt.res.scal_excel import read_scal, write_template
 
 
 def test_template_example_reads_back(tmp_path):
@@ -57,10 +57,10 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
     pytest.importorskip("lasio")
     from dataclasses import replace
 
-    from opmagent.cli import _study_build
-    from opmagent.core import db
-    from opmagent.data import store
-    from opmagent.servers.data_server import DataService, wrap
+    from arsnt.cli import _study_build
+    from arsnt.core import db
+    from arsnt.data import store
+    from arsnt.servers.data_server import DataService, wrap
     from tests.study_data import write_raw
 
     cfg = replace(cfg, auto_approve=True)

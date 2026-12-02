@@ -5,10 +5,10 @@ import json
 
 import pytest
 
-from opmagent.core import db, proposals, review
-from opmagent.geo.review_app import ReviewApp
-from opmagent.reviews import build_from_proposal
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.core import db, proposals, review
+from arsnt.geo.review_app import ReviewApp
+from arsnt.reviews import build_from_proposal
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_modeler import SPEC  # noqa: E402
@@ -34,7 +34,7 @@ def tool(svc, name, **kw):
 
 @pytest.fixture
 def res_v1(cfg, tmp_path):
-    from opmagent.res.pipeline import build_res_model
+    from arsnt.res.pipeline import build_res_model
     g = build(cfg, tmp_path)
     r = build_res_model(cfg, spec=RES_SPEC, name="FieldG_Res", geo_version_id=g["version_id"])
     assert r["ok"] and r["status"] == "qc_ready", r
@@ -47,7 +47,7 @@ def test_res_loop(cfg, res_v1):
     st, m = get(app, f"/api/meta?version_id={res_v1}")
     assert st == 200 and m["kind"] == "res" and m["can_preview"] and m["can_propose"]
     assert {"kr", "regions", "contacts", "contact_section"} <= set(m["views"]) and m["satnums"] == [1, 2]
-    assert m["review_commands"][0] == f"opmagent review approve res {res_v1}"
+    assert m["review_commands"][0] == f"arsnt review approve res {res_v1}"
     for spec in ({"fig": "kr"}, {"fig": "kr", "satnum": 2}, {"fig": "regions", "kw": "SATNUM", "layer": 4},
                  {"fig": "contacts"}, {"fig": "contact_section", "kw": "EQLNUM", "along": "y", "index": 2}):
         st, r = post(app, "/api/view", {"spec": spec})
@@ -129,8 +129,8 @@ def test_res_loop(cfg, res_v1):
 
 
 def test_well_review_only(cfg, tmp_path):
-    from opmagent.hello import models as hm
-    from opmagent.well.pipeline import build_well_model
+    from arsnt.hello import models as hm
+    from arsnt.well.pipeline import build_well_model
     from tests.test_well_modeler import write_inputs
     g = hm.build_geo(cfg, origin="built", name="W_Geo")
     f = {k: str(v) for k, v in write_inputs(tmp_path).items()}
@@ -180,7 +180,7 @@ def test_well_review_only(cfg, tmp_path):
 
 def test_hello_res_and_well_in_the_workbench(cfg):
     """hello's models: res and well read whatever they hold (no payload: tables from the database)."""
-    from opmagent.hello.run import hello, latest_demo
+    from arsnt.hello.run import hello, latest_demo
     hello(cfg, log=lambda *_: None)
     demo = latest_demo(db.connect(cfg.database))
     for kind in ("res", "well"):
@@ -203,9 +203,9 @@ def test_proposal_kinds(cfg):
 
 
 def test_res_build_from_proposal_on_the_command_line(cfg, tmp_path, capsys):
-    """`opmagent res build --from-proposal` needs no --name (it once did, so it couldn't run from the CLI)."""
-    from opmagent.cli import main
-    toml = tmp_path / "opmagent.toml"
+    """`arsnt res build --from-proposal` needs no --name (it once did, so it couldn't run from the CLI)."""
+    from arsnt.cli import main
+    toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     with pytest.raises(SystemExit) as e:
         main(["--config", str(toml), "res", "build", "--from-proposal", "999"])

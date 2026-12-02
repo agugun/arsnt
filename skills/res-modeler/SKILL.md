@@ -35,8 +35,8 @@ builder uses them together.
   `datum_depth` (default the OWC), `init_pressure` (default equilibrated), `pvtw_table`, `source`. Units are the
   deck's (METRIC: sm3, sm3/day/bar, 1/bar, mD, m). Never invent an aquifer's size or productivity: ask, and say
   where the numbers come from (material balance, analogue, history match).
-- SCAL from a workbook: `opmagent res template scal.xlsx` gives the engineer the template (sheets Info, RockTypes,
-  SWOF, SGOF); `opmagent res build ... --scal scal.xlsx` uses its rock types in place of the spec's `scal`, and
+- SCAL from a workbook: `arsnt res template scal.xlsx` gives the engineer the template (sheets Info, RockTypes,
+  SWOF, SGOF); `arsnt res build ... --scal scal.xlsx` uses its rock types in place of the spec's `scal`, and
   says what it had to assume. A required gap (no unit system, Sw not increasing, a SATNUM with no rows) stops it.
 - Never guess contacts, the datum pressure or SCAL end points: ask. Corey defaults are listed in the assumptions
   when a parameter is left out; tell the user which ones.
@@ -44,7 +44,7 @@ builder uses them together.
 ## Workflow
 1. Find the geo version the model is for (`list_models(kind="geo")`; in a study, the geo task's result).
 2. Write the spec from the user's words and data, read it back briefly.
-3. `opmagent res build --spec res.json --geo-version <id> --name <Name>`
+3. `arsnt res build --spec res.json --geo-version <id> --name <Name>`
 4. Report: SATNUM / EQLNUM counts, datum and contacts, the QC notebook's fail and warn findings, the QC report
    path, and the assumptions. To dig into a finding: `create_investigation_notebook(version_id, purpose)`, add
    cells, `run_investigation_notebook(path)` (read only; `qc.end_points(data)`, `qc.region_volumes(data, "FIPNUM")`,
@@ -55,7 +55,7 @@ builder uses them together.
 The res task is ready when geo is done. `study_status(name)`, then `start_task(name)`. The contacts come from the
 data manager (`study_data(name)` → `contacts`); SCAL from the study's SCAL workbook (`study_data(name)` →
 `scal`, loaded by the data manager), else the geo spec's `scal`; rock and regions from the engineer's geo spec
-entries (`rock`, `regions`) if given. No workbook and no `scal`: Corey defaults, which you list for the engineer. `opmagent study build res <name>` builds on the study's geo version with the
+entries (`rock`, `regions`) if given. No workbook and no `scal`: Corey defaults, which you list for the engineer. `arsnt study build res <name>` builds on the study's geo version with the
 study's model name. Missing contacts or a datum pressure? `raise_request(name, "data", "missing_data", "...")` and
 stop. When the version is approved (auto-approve on, or the engineer approved it), `complete_task(name,
 {"version_id": <id>})`.
@@ -71,7 +71,7 @@ with `answer_review_feedback(id, "<what changed>", "addressed", addressed_in_ver
 and why.
 
 ### Review session (the engineer in the workbench)
-The engineer reviews a res version in the workbench (`opmagent review open res <id>`, or `opmagent res review <id>`):
+The engineer reviews a res version in the workbench (`arsnt review open res <id>`, or `arsnt res review <id>`):
 the QC report first, then comments with you, then the decision. It shows relative permeability and capillary pressure per
 SATNUM, region maps, contacts per EQLNUM, a section of cells at their depths with the contacts, aquifers. Their
 comments are anchored: `{"satnum": 2, "curve": "krw", "s": 0.45}`, `{"eqlnum": 1, "contact": "OWC"}`,
@@ -88,8 +88,8 @@ When the engineer says "review session on <model or version>":
      cap, oil column and water per EQLNUM, end points per SATNUM, QC findings), then
      `propose_res_change(base_version_id, [ids], spec_patch, rationale, expected, preview_id=...)`. A list in the
      spec (several contacts or rock types) is replaced whole by the patch. Never build before it is accepted.
-   - **an accepted proposal** (yours, or the engineer's own, already accepted): `opmagent res build --from-proposal
-     <id>` (in a study: `opmagent study build res <study> --from-proposal <id>`), then `answer_review_feedback` on
+   - **an accepted proposal** (yours, or the engineer's own, already accepted): `arsnt res build --from-proposal
+     <id>` (in a study: `arsnt study build res <study> --from-proposal <id>`), then `answer_review_feedback` on
      its threads with the new version; `review_diff(new id)` says what changed.
 3. Call `await_review_activity` again until `session_ended`. Never accept, approve or start the workbench.
 

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from opmagent.notebooks import res_qc_lib as qc
+from arsnt.notebooks import res_qc_lib as qc
 
 
 def _data(swof=None, sgof=None, grid=None, contacts=None, aquifers=(), conns=(), rock=None):
@@ -83,9 +83,9 @@ def test_aquifer_checks():
 
 @pytest.mark.skipif(not shutil.which("flow"), reason="the static view needs the OPM Flow binary")
 def test_res_build_runs_the_notebook(cfg):
-    from opmagent.core import db
-    from opmagent.hello.models import build_fluid, build_geo, build_res  # noqa: F401
-    from opmagent.servers.data_server import DataService, wrap
+    from arsnt.core import db
+    from arsnt.hello.models import build_fluid, build_geo, build_res  # noqa: F401
+    from arsnt.servers.data_server import DataService, wrap
     g = build_geo(cfg)
     r = build_res(cfg, g["version_id"])
     assert r["ok"], r

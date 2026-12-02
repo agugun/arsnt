@@ -6,9 +6,9 @@ import nbformat
 import numpy as np
 import pytest
 
-from opmagent.geo.pipeline import build_geo_model
-from opmagent.notebooks import geo_qc_lib as gq
-from opmagent.servers.data_server import DataService, wrap
+from arsnt.geo.pipeline import build_geo_model
+from arsnt.notebooks import geo_qc_lib as gq
+from arsnt.servers.data_server import DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_modeler import SPEC, write_inputs  # noqa: E402
@@ -104,7 +104,7 @@ def test_crossing_surfaces_are_flagged(tmp_path, cfg):
 
 
 def test_failing_geo_notebook_keeps_the_draft(tmp_path, cfg, monkeypatch):
-    from opmagent.notebooks import runner
+    from arsnt.notebooks import runner
     bad = tmp_path / "bad.ipynb"
     nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("x = 1", metadata={"tags": ["parameters"]}),
                                                    nbformat.v4.new_code_cell("raise RuntimeError('boom')")]), bad)

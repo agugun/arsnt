@@ -5,7 +5,7 @@ description: Build a well model (wells, trajectories, perforations, production/i
 
 # Well modeler
 
-Inputs (CSV or Excel, column names case-insensitive; see `opmagent/well/ingest.py`):
+Inputs (CSV or Excel, column names case-insensitive; see `arsnt/well/ingest.py`):
 - **wells**: well_name, type (PRODUCER/INJECTOR), phase (OIL/WATER/GAS), group, x, y, ref_depth
 - **surveys**: well_name, md and either x, y, tvd or inc, azi (minimum curvature; x0/y0 = wellhead)
 - **perforations**: well_name, date, top_md, bottom_md, state, skin, diameter
@@ -17,7 +17,7 @@ Inputs (CSV or Excel, column names case-insensitive; see `opmagent/well/ingest.p
 ## Workflow
 1. Find the files (`find_inbox_file` by spoken name). Ask for anything required that's missing:
    wells, surveys and perforations are required; history or controls are recommended.
-2. `opmagent well build --wells W --surveys S --perforations P [--history H [--history-format volve]]
+2. `arsnt well build --wells W --surveys S --perforations P [--history H [--history-format volve]]
    [--controls C] [--groups G] --name <Name> [--start-date YYYY-MM-DD] [--geo-version <geo version id>]`
    Pass the geo version when there is one: the QC then places the perforations in its grid.
 3. Read the result: `qc_ready` → tell the user it's waiting for review (wells, perforations, history months,
@@ -67,7 +67,7 @@ Data server tools (well profile): study data (read only) `study_data`, `study_da
 When the coordinator hands you a study's **well** task:
 1. `study_status(name)`, then `start_task(name)`.
 2. **Analyse the data first.** `study_data_rows(name, "wells" | "surveys" | "perforations" | "controls" | "history", well)`. Check every well has a survey and perforations inside the survey's depth range, that history dates and rates make sense (no negative rates, injectors only inject), and the controls for the prediction period.
-3. `opmagent study build well <name>`: builds from the study's well tables in the database with the study's model name; it uses the study's geo model for the grid when that is done.
+3. `arsnt study build well <name>`: builds from the study's well tables in the database with the study's model name; it uses the study's geo model for the grid when that is done.
 4. Data missing or not good enough (the build reports it, or your analysis or the result says so)? Don't work
    around it. Call `raise_request(name, "data", "missing_data" | "improve_data", "<exactly what and why>")` and
    stop. You're blocked until the data manager resolves it, then the coordinator hands the task back.
@@ -91,7 +91,7 @@ before you build and whenever the coordinator says there is feedback. For each c
 A rejected version's comment arrives the same way (item `rejected`). You can't change or delete a comment.
 
 ### Review session (the engineer in the workbench)
-The engineer reviews a well version in the workbench (`opmagent review open well <id>`, or `opmagent well review
+The engineer reviews a well version in the workbench (`arsnt review open well <id>`, or `arsnt well review
 <id>`): the QC report first, then comments with you, then the decision. It shows the plan, each well's path with its
 perforations and the geo zones, the perforated cells, the history against the measured, cumulative volumes and the
 schedule. Comments are anchored: `{"well": "P1"}`, `{"well": "P1", "md": 2310.5}`, `{"well": "P1", "perforation":

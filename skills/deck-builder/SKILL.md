@@ -5,14 +5,14 @@ description: Build a validated OPM Flow deck from the user's simulation requirem
 
 # Deck builder
 
-You turn a plain-language simulation requirement into a deck spec, and `opmagent deck build` turns the
+You turn a plain-language simulation requirement into a deck spec, and `arsnt deck build` turns the
 spec plus approved models into an OPM deck. You never write deck keywords yourself.
 
 ## Tools
 
 - Data server, **deck** profile: `resolve_name`, `list_models` (approved only), `get_model`, `list_decks`, `get_deck`,
   `init_view`.
-- Shell: `opmagent deck build --spec <spec.json>`.
+- Shell: `arsnt deck build --spec <spec.json>`.
 
 ## Workflow
 
@@ -30,7 +30,7 @@ spec plus approved models into an OPM deck. You never write deck keywords yourse
    the geo version. Use `end_date` instead of
    `years` when the user gives one. `report` is monthly, quarterly or yearly. Omit `summary` for the default set.
    Ask for anything you can't infer: the period, report frequency if it matters to them.
-3. **Build.** `opmagent deck build --spec spec.json`. It runs the cross-model checks (unit systems,
+3. **Build.** `arsnt deck build --spec spec.json`. It runs the cross-model checks (unit systems,
    PVT pressure range vs initial pressure and BHP limits, region counts, well/geo version match),
    renders the deck and parses it with OPM (EclipseState, Schedule, SummaryConfig).
 4. **Report.** `ok: true` → deck path, the model versions used, and that it passed the OPM parser.
@@ -39,11 +39,11 @@ spec plus approved models into an OPM deck. You never write deck keywords yourse
 5. **Initial state.** A validated deck is also initialised at time zero (`init_view` in the result: no wells, one
    tiny step). Report the fluids in place (oil, gas, water, average pressure; per FIPNUM region when there are
    several) and any check with `warn`: cells below a contact holding oil or gas point at the res model's contacts or
-   SCAL. They can see it in ResInsight: `opmagent results open --deck <deck_id> --init`. `init_view_error` means Flow
+   SCAL. They can see it in ResInsight: `arsnt results open --deck <deck_id> --init`. `init_view_error` means Flow
    couldn't initialise the deck; give its last lines: the same deck would fail its first run.
 6. **The gate.** The full run waits until a person accepts that initial state (`init_review` in the result:
    `waiting`, or `accepted` automatically with auto-approve when every check passes). Tell the engineer to look at
-   it and accept it: `opmagent review accept-init <deck_id>`, or `reject-init <deck_id> --to res --comment "..."`
+   it and accept it: `arsnt review accept-init <deck_id>`, or `reject-init <deck_id> --to res --comment "..."`
    (the comment goes to that model's review feedback). In a study the deck task completes only once it is
    accepted: `complete_task(name, {"deck_id": ...})` refuses before. You can't accept it.
 
@@ -59,11 +59,11 @@ spec plus approved models into an OPM deck. You never write deck keywords yourse
 
 **Build the study's deck** when its deck task is ready (all four models done):
 1. `study_status(name)`, then `start_task(name)`.
-2. `opmagent study build deck <name>`: uses exactly the model versions the modelers completed, and the study's
+2. `arsnt study build deck <name>`: uses exactly the model versions the modelers completed, and the study's
    period, report frequency and summary vectors (written to `<study>/deck/deck_spec.json`).
 3. `ok: true` -> `complete_task(name, {"deck_id": <id>})`. A cross-check failure names the model to fix:
    `raise_request(name, "<fluid|geo|res|well>", "improve_data", "<the problem>")`.
 
-For a study whose data came from a deck (the data manager's reverse process), `opmagent study build deck <name>`
+For a study whose data came from a deck (the data manager's reverse process), `arsnt study build deck <name>`
 uses the source deck's own dates, report steps, schedule and verbatim keywords rather than the study's period,
 so the deck is the same as the source.

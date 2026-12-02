@@ -6,12 +6,12 @@ import pytest
 
 pytest.importorskip("opm.simulators")
 pytest.importorskip("lasio")
-from opmagent.cli import _study_build  # noqa: E402
-from opmagent.core import db, studies  # noqa: E402
-from opmagent.servers.data_server import DataService, wrap  # noqa: E402
-from opmagent.servers.sim_server import SimService  # noqa: E402
-from opmagent.servers.sim_server import wrap as swrap  # noqa: E402
-from opmagent.viewer import open_in_resinsight  # noqa: E402
+from arsnt.cli import _study_build  # noqa: E402
+from arsnt.core import db, studies  # noqa: E402
+from arsnt.servers.data_server import DataService, wrap  # noqa: E402
+from arsnt.servers.sim_server import SimService  # noqa: E402
+from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
+from arsnt.viewer import open_in_resinsight  # noqa: E402
 from tests.study_data import write_raw  # noqa: E402
 
 

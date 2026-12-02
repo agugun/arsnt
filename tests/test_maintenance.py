@@ -1,20 +1,20 @@
-"""opmagent backup and clean: a consistent database copy; clean lists first, removes only what is safe to remove."""
+"""arsnt backup and clean: a consistent database copy; clean lists first, removes only what is safe to remove."""
 import json
 import sqlite3
 import tarfile
 
 import pytest
 
-from opmagent import maintenance as mt
-from opmagent.cli import main
-from opmagent.core import config as cfgmod
+from arsnt import maintenance as mt
+from arsnt.cli import main
+from arsnt.core import config as cfgmod
 
 
 @pytest.fixture
 def ws(tmp_path):
     w = tmp_path / "ws"
     main(["setup", str(w)])
-    cfg = cfgmod.load(str(w / "opmagent.toml"))
+    cfg = cfgmod.load(str(w / "arsnt.toml"))
     fs = cfg.file_store
     # a failed run and a done run (raw rows: no deck needed for this test)
     con = sqlite3.connect(cfg.database)
@@ -45,18 +45,18 @@ def test_clean_lists_then_removes_only_what_is_safe(ws, monkeypatch, capsys):
     paths = {(i["category"], i["path"].name) for i in mt.plan(cfg)}
     assert paths == {("runs", "run1_X"), ("imports", "import-001"), ("views", "D_deck1"), ("views", "static")}
 
-    main(["--config", str(w / "opmagent.toml"), "clean"])            # a dry run
+    main(["--config", str(w / "arsnt.toml"), "clean"])            # a dry run
     assert "Nothing removed" in capsys.readouterr().out
     assert (fs / "runs" / "run1_X").is_dir() and (fs / "imports" / "D" / "import-001").is_dir()
 
-    main(["--config", str(w / "opmagent.toml"), "clean", "--runs", "--yes"])
+    main(["--config", str(w / "arsnt.toml"), "clean", "--runs", "--yes"])
     assert not (fs / "runs" / "run1_X").exists() and (fs / "runs" / "run2_X").is_dir()
     assert (fs / "imports" / "D" / "import-001").is_dir()          # not asked for
     con = sqlite3.connect(cfg.database)
-    assert "opmagent clean" in con.execute("SELECT note FROM runs WHERE id=1").fetchone()[0]
+    assert "arsnt clean" in con.execute("SELECT note FROM runs WHERE id=1").fetchone()[0]
     assert con.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 2   # the rows stay
 
-    main(["--config", str(w / "opmagent.toml"), "clean", "--yes"])
+    main(["--config", str(w / "arsnt.toml"), "clean", "--yes"])
     assert not (fs / "imports" / "D" / "import-001").exists()
     assert (fs / "imports" / "D" / "import-002").is_dir() and (fs / "imports" / "D" / "import-003").is_dir()
     assert not (fs / "init_views" / "D_deck1").exists() and not (fs / "qc" / "geo_D_GEO_v1" / "static").exists()
@@ -80,11 +80,11 @@ def test_clean_never_leaves_the_file_store(ws, tmp_path):
 def test_backup(ws, tmp_path):
     w, cfg = ws
     out = tmp_path / "bk"
-    main(["--config", str(w / "opmagent.toml"), "backup", "--out", str(out)])
+    main(["--config", str(w / "arsnt.toml"), "backup", "--out", str(out)])
     (archive,) = out.glob("ws-*.tar.gz")
     with tarfile.open(archive) as t:
         names = t.getnames()
-        assert {"opm.db", "opmagent.toml", "manifest.json"} <= set(names)
+        assert {"opm.db", "arsnt.toml", "manifest.json"} <= set(names)
         assert not any(n.startswith("files") for n in names)
         m = json.load(t.extractfile("manifest.json"))
         t.extract("opm.db", tmp_path / "x")
@@ -93,7 +93,7 @@ def test_backup(ws, tmp_path):
     assert copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert copy.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 2
 
-    r = mt.backup(cfg, config_path=w / "opmagent.toml", out=tmp_path / "bk2", files=True)
+    r = mt.backup(cfg, config_path=w / "arsnt.toml", out=tmp_path / "bk2", files=True)
     with tarfile.open(r["archive"]) as t:
         names = t.getnames()
     assert "files/runs/run1_X/X.UNRST" in names and "files/qc/geo_D_GEO_v1/report.html" in names

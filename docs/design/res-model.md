@@ -74,8 +74,8 @@ faces), so it waits for geo, like well.
   zone Lower, rows 1-3"), written to `aquifers` / `aquifer_connections`.
 - **SWATINIT** (optional): from the SW logs through the same upscaling as geo, or omitted.
 
-`opmagent res build --spec res.json --geo-version N --name X [--scal scal.xlsx]` and
-`opmagent study build res <study>`.
+`arsnt res build --spec res.json --geo-version N --name X [--scal scal.xlsx]` and
+`arsnt study build res <study>`.
 
 ### Deck builder
 
@@ -120,8 +120,8 @@ densities, aquifer volume and productivity against the reservoir pore volume, co
 
 ## Decisions (2026-11-21)
 
-1. **Existing databases: a fresh database.** 0.3 is a new schema. `opmagent` refuses a database without the
-   res tables and says to create a new workspace database (`opmagent setup` / `opmagent init-db`); no approvals
+1. **Existing databases: a fresh database.** 0.3 is a new schema. `arsnt` refuses a database without the
+   res tables and says to create a new workspace database (`arsnt setup` / `arsnt init-db`); no approvals
    are carried over or invented. Old studies are re-run.
 2. **Region arrays move to res**: SATNUM, EQLNUM, FIPNUM, ROCKNUM and SWATINIT. PVTNUM stays in geo.
 3. **Scope of `feat/res-model`: phases 1-3** (the split working end to end with the current inputs, round trips
@@ -131,7 +131,7 @@ densities, aquifer volume and productivity against the reservoir pore volume, co
 ## Status (2026-11-23)
 
 - Phases 1-3: done (0.3).
-- SCAL workbook and loader: done (`opmagent res template`, `data_scal`, `res build --scal`).
+- SCAL workbook and loader: done (`arsnt res template`, `data_scal`, `res build --scal`).
 - Analytical aquifers, build and render: done (Fetkovich, Carter-Tracy with the built-in influence table;
   AQUDIMS, AQUFETP, AQUCT, AQUANCON; AAQR/AAQT/AAQP).
 - Imported decks: AQUFETP / AQUCT / AQUANCON map into the res model's aquifers; other forms (AQUFET, numerical

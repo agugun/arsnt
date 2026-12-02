@@ -8,11 +8,11 @@ Status: phases 1 to 4 built, then approval in the workbench and the review flow 
 Building a geo model is not a one-pass job. The engineer looks at it, points at something ("W2's porosity in
 layer 5 is too high", "TopRes misses the W3 top by 8 m"), the agent investigates and answers or proposes a change,
 the engineer agrees or pushes back, and a new version is built and compared with the last one. Today each step of
-that loop goes through a different channel: a static QC HTML, ResInsight, free-text `opmagent review comment`, and
+that loop goes through a different channel: a static QC HTML, ResInsight, free-text `arsnt review comment`, and
 investigation notebooks read after the fact. Nothing ties a comment to the place in the model it is about. Nothing
 shows a reply next to it, and nothing shows what changed between two versions.
 
-The **geo review workbench** is a local web app, `opmagent geo review <version>`, that puts the loop in one place:
+The **geo review workbench** is a local web app, `arsnt geo review <version>`, that puts the loop in one place:
 
 ```
               engineer (browser)                                  geo agent (Claude Code)
@@ -23,7 +23,7 @@ The **geo review workbench** is a local web app, `opmagent geo review <version>`
  │ proposal card: spec diff ─► accept       │            │ reply / post_review_view / propose │
  │ version diff: vN vs vN+1                 │            │ accepted ─► build vN+1, answer     │
  └─────────────────────────────────────────┘            └────────────────────────────────────┘
-                 approve / reject: unchanged (reviewer profile or `opmagent review`)
+                 approve / reject: unchanged (reviewer profile or `arsnt review`)
 ```
 
 The database stays the only channel between the two. The web app is the engineer's. The agent never talks to it,
@@ -41,7 +41,7 @@ versions. The agent investigates, answers and builds. Every model change is stil
   status open / addressed / wontfix, one `response`). Only the reviewer writes comments, and a comment can't be
   changed. The modeler answers each one once, with the version that addresses it.
 - **Investigations:** `create_investigation_notebook` / `run_investigation_notebook`, HTML registered as evidence.
-- **Static 3D view:** EGRID + INIT for ResInsight (`opmagent results open --geo <id>`).
+- **Static 3D view:** EGRID + INIT for ResInsight (`arsnt results open --geo <id>`).
 - **Proposal pattern:** history-match proposals (`hm_proposals`): the agent proposes, the engineer accepts or
   rejects, and acceptance turns into work for the owner.
 
@@ -124,7 +124,7 @@ status ('proposed' | 'accepted' | 'rejected' | 'built' | 'superseded'), decided_
 
 ### 5. Version diff
 
-`opmagent geo review <v_new> --against <v_old>`, or the diff tab, which defaults to the version the new one was
+`arsnt geo review <v_new> --against <v_old>`, or the diff tab, which defaults to the version the new one was
 built from:
 
 - **Spec diff:** the JSON patch between the two specs, and the curves used.
@@ -171,7 +171,7 @@ The workbench shows whether a review session is active ("geo agent is listening"
 
 ### 8. The web app
 
-- `opmagent geo review <version> [--against <v>] [--port 0]` starts a local server, bound to 127.0.0.1 only, and
+- `arsnt geo review <version> [--against <v>] [--port 0]` starts a local server, bound to 127.0.0.1 only, and
   opens the browser (or prints the URL for the Claude desktop browser pane). Python standard library HTTP server
   or Starlette (decided in phase 1, preferably with no new dependency). The frontend is static HTML + plotly.js
   from the package, with no build step and no CDN.
@@ -183,13 +183,13 @@ The workbench shows whether a review session is active ("geo agent is listening"
 - It works for any geo version, including ones from a deck. A deck-based version has no logs, so the well tracks
   show the model column only.
 
-**Who is the reviewer.** The app writes as the reviewer (`OPMAGENT_REVIEWER` or the OS user, as now). An agent on
+**Who is the reviewer.** The app writes as the reviewer (`ARSNT_REVIEWER` or the OS user, as now). An agent on
 the same machine could reach a localhost port, so the server takes a random token at start. It is printed in the
 engineer's terminal and passed in the URL fragment, never written to disk or the database, and every write needs
-it. The app is not on the agents' tool lists, and `opmagent setup` doesn't allow `opmagent geo review` for the
+it. The app is not on the agents' tool lists, and `arsnt setup` doesn't allow `arsnt geo review` for the
 agents.
 
-**Approve / reject** stay where they are in phase 1 and 2: the app shows the exact `opmagent review approve geo
+**Approve / reject** stay where they are in phase 1 and 2: the app shows the exact `arsnt review approve geo
 <id>` command with the QC report it was reviewed against. Moving approval into the app behind the token is a
 decision for after phase 2 (see Decisions).
 
@@ -208,10 +208,10 @@ Data server, geo profile (new):
 | `await_review_activity(version_id, timeout_s)` | blocks until something is waiting on the agent |
 
 Changed: `get_review_feedback` also returns the anchor (parsed), the view spec and the messages.
-`opmagent geo build` / `study build geo` take `--from-proposal <id>`, which applies the patch and records it.
+`arsnt geo build` / `study build geo` take `--from-proposal <id>`, which applies the patch and records it.
 
-Reviewer (CLI and the app): `opmagent geo review`, `opmagent review thread <id> [--reply ...]`,
-`opmagent review proposal <id> accept|reject`.
+Reviewer (CLI and the app): `arsnt geo review`, `arsnt review thread <id> [--reply ...]`,
+`arsnt review proposal <id> accept|reject`.
 
 The geo-modeler skill gets a **Review session** section: how to read an anchor, answer with views not prose
 alone, when to propose versus investigate, never build without an accepted proposal (or an explicit instruction in
@@ -231,21 +231,21 @@ Decisions).
 ## Plan
 
 **Phase 1: read-only workbench and anchored comments.**
-`opmagent geo review`, the view registry over `geo_qc_lib`, the model panel tabs, pins, and anchored comments
+`arsnt geo review`, the view registry over `geo_qc_lib`, the model panel tabs, pins, and anchored comments
 written to `review_feedback` with the token. `get_review_feedback` returns anchors and views.
 Gate: on hello, a comment pinned on a W1 cell in layer 2 arrives at the agent with the anchor and the spec.
 `render_review_view` returns that cell's PORO, the W1 upscaled value and the layer's range. Browser check with
 the built-in browser.
 
-**Phase 1 as built** (`opmagent/geo/review_views.py`, `opmagent/geo/review_app.py`, `review_static/index.html`):
+**Phase 1 as built** (`arsnt/geo/review_views.py`, `arsnt/geo/review_app.py`, `review_static/index.html`):
 
-- `opmagent geo review <version> [--port N] [--no-open]` serves the workbench on 127.0.0.1 and prints the link with
+- `arsnt geo review <version> [--port N] [--no-open]` serves the workbench on 127.0.0.1 and prints the link with
   the session token in the fragment. Standard library `http.server`, one request at a time, no new dependency
   (decision 2). plotly.js comes from the installed plotly package (`plotly>=5.22` for label shadows), so there's no CDN.
   A tab that opens a restarted server's link takes the new token from the fragment.
 - **Item format:** `review_feedback.item` holds `{"anchor": {...}, "view": {...}}`. Cells are **1-based** `[i, j, k]`,
   as in the deck. `core/review.get` parses every item into `anchor`, `view` and a short `label` (free text reads as
-  `{"text": ...}`). So `get_review_feedback`, `opmagent review feedback` and `study_status` all show the label.
+  `{"text": ...}`). So `get_review_feedback`, `arsnt review feedback` and `study_status` all show the label.
 - **Views:** `surfaces`, `layer_map` (any layer, not only the QC notebook's three), `section` (through a well, or
   through a cell: `fig_section(..., cell=(i, j))` is new in `geo_qc_lib`), `well`, `at_wells`, `distributions`,
   `poroperm`. Every trace carries `meta.role`, and `locate()` turns a click into an anchor on the server. Comment
@@ -260,7 +260,7 @@ the built-in browser.
   agent wants to look at.
 - **Safety:** writes need the token (`X-Review-Token`) and a Host of 127.0.0.1 / localhost on the server's port.
   Comments go through the reviewer profile's `add_review_comment` (audited). A finding anchor must be one of the
-  version's. `opmagent setup` puts `Bash(opmagent geo review:*)` under `ask` for the agents.
+  version's. `arsnt setup` puts `Bash(arsnt geo review:*)` under `ask` for the agents.
 - **Not yet:** versions from a deck have no QC payload, so the workbench refuses them for now (phase 2: read the
   model without logs). Picking a version switches the page; there is no side-by-side diff (phase 2).
 - **Gate:** `tests/test_geo_review.py` runs on the logs-based test field (4 wells, 10 x 10 x 5) rather than hello,
@@ -295,9 +295,9 @@ same loop as a `testing/geo_review_loop.sh` scenario.
   (layers per zone, cut-off ranges), and a patch that changes nothing is refused. Each proposal answers at least one
   open thread. A new proposal supersedes a waiting one on the same base, and an accepted one blocks new ones until
   it is built (a partial unique index plus triggers for the status moves). Accept or reject is the reviewer's only:
-  `decide_geo_proposal` (reviewer profile), the workbench, or `opmagent review proposal accept|reject <id>`, where
+  `decide_geo_proposal` (reviewer profile), the workbench, or `arsnt review proposal accept|reject <id>`, where
   accept needs `accept` typed at the terminal, so an agent's Bash can't accept.
-- **`--from-proposal`:** `opmagent geo build --from-proposal <id>` and `opmagent study build geo <study>
+- **`--from-proposal`:** `arsnt geo build --from-proposal <id>` and `arsnt study build geo <study>
   --from-proposal <id>` build only an accepted proposal. They use the base's data (the study's tables, or the base's
   recorded tops and LAS files, refused if those changed since), with the merged spec. The version's assumptions name
   the proposal, its spec records `proposal_id`, and the proposal is marked `built` with a message in its threads.
@@ -388,15 +388,15 @@ model read without logs or a QC payload), moved here from phase 2.
 **Phase 4: res and well.** The same workbench with their figure registries (SCAL curves, contacts on sections,
 well trajectories and perforations against layers).
 
-**Phase 4 as built** (`opmagent/reviews.py`, `res/review_views.py`, `res/preview.py`, `res/proposal_build.py`,
+**Phase 4 as built** (`arsnt/reviews.py`, `res/review_views.py`, `res/preview.py`, `res/proposal_build.py`,
 `well/review_views.py`):
 
 - **Scope (decided with the engineer):** res gets everything geo has; well is reviewed only. A well model is built
   from data (wells, surveys, perforations, history, controls). A change to it is a data edit, the data manager's
   (a study request), so well has no proposals or previews.
-- **One command per modeler:** `opmagent geo review`, `opmagent res review`, `opmagent well review` (since the
-  review flow, also `opmagent review open <kind>`). The same app and page serve all three, by kind. `opmagent setup` asks before an agent starts any of them.
-- **Kinds:** `opmagent/reviews.py` picks a kind's views module, which has one interface: load, views, view
+- **One command per modeler:** `arsnt geo review`, `arsnt res review`, `arsnt well review` (since the
+  review flow, also `arsnt review open <kind>`). The same app and page serve all three, by kind. `arsnt setup` asks before an agent starts any of them.
+- **Kinds:** `arsnt/reviews.py` picks a kind's views module, which has one interface: load, views, view
   arguments, spec checks, figures with `meta.role` on each trace, click to anchor, describe, summarize, and the
   diff's metrics. Geo's controls stay the page's own. Res and well get generic controls from each view's arguments.
 - **Res views:**
@@ -416,7 +416,7 @@ well trajectories and perforations against layers).
   preview.
   - `preview_res_change` resolves the patched spec on the base's own grid, with no Flow run, in under a second. It
     compares pore volume per contact interval, contacts, end points per SATNUM, rock, region counts, and QC findings.
-  - `propose_res_change`; `opmagent res build --from-proposal` and `opmagent study build res --from-proposal`.
+  - `propose_res_change`; `arsnt res build --from-proposal` and `arsnt study build res --from-proposal`.
   - The What-if knobs: datum pressure, OWC and GOC per EQLNUM; Swc, Sorw, nw, now and krw max per Corey SATNUM
     (measured tables have none); rock cr.
 - **Well views:** `plan`, `well_section`, `perforated_cells`, `history`, `cumulative` and `schedule`. Paths need
@@ -450,9 +450,9 @@ well trajectories and perforations against layers).
 box): approve and reject move into the workbench, for geo, res and well alike, with three safeguards on top of the
 session token.
 
-- **Started from a terminal:** `opmagent geo|res|well review` lets the app decide only when its stdin is a
-  terminal. A workbench an agent starts (with no terminal, after `opmagent setup`'s permission prompt) shows the
-  `opmagent review approve|reject` commands instead and refuses `/api/decide`, as do tests and scripts unless
+- **Started from a terminal:** `arsnt geo|res|well review` lets the app decide only when its stdin is a
+  terminal. A workbench an agent starts (with no terminal, after `arsnt setup`'s permission prompt) shows the
+  `arsnt review approve|reject` commands instead and refuses `/api/decide`, as do tests and scripts unless
   they pass `can_decide=True`.
 - **Typed confirmation:** the model name and version (`FieldG_Geo v2`), as the terminal asks for `approve`.
 - **Open change comments block approval:** the box lists them, and the server refuses. Questions and notes only
@@ -471,7 +471,7 @@ session token.
   the version rejected with its reason in the threads.
 
 **The review flow: steps, version chain, fluid** (after decision 1; `review_static/index.html`, `review_app.versions`,
-`fluid/review_views.py`, `reviews.WORKBENCH`, `opmagent review open`). The engineer found the review hard to follow:
+`fluid/review_views.py`, `reviews.WORKBENCH`, `arsnt review open`). The engineer found the review hard to follow:
 the QC report, the QC findings tab, the terminal commands and the review session all said parts of the same thing,
 and fluid was reviewed another way. Review is now one loop in one place, the same for every kind:
 
@@ -506,8 +506,8 @@ and fluid was reviewed another way. Review is now one loop in one place, the sam
   - A later version's QC report tab starts with **what changed** from its base (`review_diff`'s default base):
     the proposal's rationale, the spec changes, QC findings fixed / still there / new, and the comments it answers,
     with a link to the Diff tab.
-- **One command:** `opmagent review open <fluid|geo|res|well> <version> [--port] [--no-open]`. `opmagent
-  <kind> review` stays as the same thing per model, and `opmagent fluid review` is new. `opmagent setup` puts
+- **One command:** `arsnt review open <fluid|geo|res|well> <version> [--port] [--no-open]`. `arsnt
+  <kind> review` stays as the same thing per model, and `arsnt fluid review` is new. `arsnt setup` puts
   `review open` and `fluid review` under "ask" with the others.
 - **Fluid in the workbench, light:** `reviews.WORKBENCH` (fluid, geo, res, well) is what the workbench opens;
   `reviews.KINDS` (geo, res, well) stays the kinds with threads and live sessions, so the agents' thread tools
@@ -533,7 +533,7 @@ and fluid was reviewed another way. Review is now one loop in one place, the sam
   Browser check in the Claude desktop pane: geo v3 opens on its report with the strip (0 fail, no open comments,
   ready), a change comment turns it to "waiting on the geo agent" and "blocked by 1 change comment"; the picker's
   chain, the new-version bar (Open, Later), what changed from v2 and its Diff link; a demo fluid version through
-  `opmagent review open fluid 1` with its findings, the report, a question pinned on the Psat finding, and no Reply.
+  `arsnt review open fluid 1` with its findings, the report, a question pinned on the Psat finding, and no Reply.
   The QC report itself loads MathJax 2 and 3 several times and logs errors from that, inside the iframe or not.
 
 ## Decisions

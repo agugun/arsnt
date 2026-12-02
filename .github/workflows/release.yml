@@ -35,7 +35,7 @@ jobs:
           python -m pip install -q build
           python -m build
           ls dist
-          test -f "dist/opmagent-${GITHUB_REF_NAME#v}.tar.gz"
+          test -f "dist/arsnt-${GITHUB_REF_NAME#v}.tar.gz"
 
       - name: Publish the release
         env:

@@ -4,7 +4,7 @@
     python testing/init_view_check.py compare <study> <deck.DATA>    a study's deck at time zero vs the source deck's own
     python testing/init_view_check.py deck-id <study>                the deck of a study (for results open --deck)
 
-Reads the workspace from OPMAGENT_CONFIG (or --config). Prints one line per check and exits 1 on any failure.
+Reads the workspace from ARSNT_CONFIG (or --config). Prints one line per check and exits 1 on any failure.
 Read only for the database; `compare` initialises the source deck the same way in a temporary folder.
 """
 from __future__ import annotations
@@ -28,20 +28,20 @@ def say(ok: bool, what: str, detail: str = "") -> None:
 
 
 def _cfg_con(config):
-    from opmagent.core import config as cfgmod
-    from opmagent.core import db
+    from arsnt.core import config as cfgmod
+    from arsnt.core import db
     cfg = cfgmod.load(config)
     return cfg, db.connect(cfg.database)
 
 
 def _study_deck(con, study: str) -> int | None:
-    from opmagent.core import studies
+    from arsnt.core import studies
     res = {t["task"]: t["result"] for t in studies.status(con, study)["tasks"]}
     return (res.get("deck") or {}).get("deck_id")
 
 
 def cmd_deck(args) -> None:
-    from opmagent.deck.init_view import folder_of, init_case
+    from arsnt.deck.init_view import folder_of, init_case
     cfg, con = _cfg_con(args.config)
     egrid = init_case(cfg, con, args.deck_id)
     say(egrid is not None, "initialisation view made by the deck build", str(egrid) if egrid else "none")
@@ -68,7 +68,7 @@ def cmd_deck(args) -> None:
             f"{ip.get('FPR', 0):.2f} (expected {args.fpr:g} ± {args.fpr_tol:g})")
     for c in s["checks"]:
         say(c["status"] in ("pass", "n/a"), c["check"] + (" (n/a)" if c["status"] == "n/a" else ""), c["detail"])
-    print(f"deck {args.deck_id}: opmagent results open --deck {args.deck_id} --init")
+    print(f"deck {args.deck_id}: arsnt results open --deck {args.deck_id} --init")
     sys.exit(1 if failed else 0)
 
 
@@ -78,7 +78,7 @@ def _rel(x, y) -> float:
 
 
 def cmd_compare(args) -> None:
-    from opmagent.deck.init_view import _run, init_case, initial_state
+    from arsnt.deck.init_view import _run, init_case, initial_state
     cfg, con = _cfg_con(args.config)
     did = _study_deck(con, args.study)
     say(did is not None, f"study {args.study} has a validated deck", f"deck {did}")
@@ -109,7 +109,7 @@ def cmd_compare(args) -> None:
                                            for k, x in src["regions"][r].items())]
     say(not bad and len(src["regions"]) == len(ours["regions"]), "fluids in place per FIPNUM region",
         f"{len(ours['regions'])} regions" + (f"; differ: {bad[:5]}" if bad else ", all equal"))
-    print(f"deck {did}: opmagent results open --deck {did} --init")
+    print(f"deck {did}: arsnt results open --deck {did} --init")
     sys.exit(1 if failed else 0)
 
 
@@ -123,7 +123,7 @@ def cmd_deck_id(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", help="opmagent.toml (default: OPMAGENT_CONFIG)")
+    p.add_argument("--config", help="arsnt.toml (default: ARSNT_CONFIG)")
     sub = p.add_subparsers(dest="cmd", required=True)
     x = sub.add_parser("deck")
     x.add_argument("deck_id", type=int)

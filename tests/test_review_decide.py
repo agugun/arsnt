@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from opmagent.core import db
-from opmagent.geo.review_app import ReviewApp
-from opmagent.servers.data_server import DataService, wrap
+from arsnt.core import db
+from arsnt.geo.review_app import ReviewApp
+from arsnt.servers.data_server import DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_qc_notebook import build  # noqa: E402
@@ -74,7 +74,7 @@ def test_approve_and_reject_in_the_workbench(cfg, tmp_path):
 
 
 def test_res_decides_the_same_way(cfg, tmp_path):
-    from opmagent.res.pipeline import build_res_model
+    from arsnt.res.pipeline import build_res_model
     from tests.test_review_res_well import RES_SPEC
     g = build(cfg, tmp_path)
     r = build_res_model(cfg, spec=RES_SPEC, name="FieldG_Res", geo_version_id=g["version_id"])

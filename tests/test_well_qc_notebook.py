@@ -6,10 +6,10 @@ import nbformat
 import pandas as pd
 import pytest
 
-from opmagent.hello import models as hm
-from opmagent.notebooks import well_qc_lib as wq
-from opmagent.servers.data_server import DataService, wrap
-from opmagent.well.pipeline import build_well_model
+from arsnt.hello import models as hm
+from arsnt.notebooks import well_qc_lib as wq
+from arsnt.servers.data_server import DataService, wrap
+from arsnt.well.pipeline import build_well_model
 from tests.test_well_modeler import write_inputs
 
 
@@ -90,7 +90,7 @@ def test_without_a_geo_version_grid_checks_are_skipped(tmp_path, cfg):
 
 
 def test_failing_well_notebook_keeps_the_draft(tmp_path, cfg, monkeypatch):
-    from opmagent.notebooks import runner
+    from arsnt.notebooks import runner
     bad = tmp_path / "bad.ipynb"
     nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("x = 1", metadata={"tags": ["parameters"]}),
                                                    nbformat.v4.new_code_cell("raise RuntimeError('boom')")]), bad)

@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from opmagent.core.errors import ToolError
-from opmagent.hm import jobs
-from opmagent.hm import params as pm
+from arsnt.core.errors import ToolError
+from arsnt.hm import jobs
+from arsnt.hm import params as pm
 
 TRUTH = {"kx_L1": 0.5, "nw": 3.0}       # the synthetic truth: PERMX x 0.5 in layer 1, Corey nw 3
 
@@ -36,7 +36,7 @@ def test_arrays_round_trip_and_values_key(tmp_path):
 
 # ---------------------------------------------------------------- on the hello deck
 def test_setup_checks(cfg, hello_deck):
-    from opmagent.core import db
+    from arsnt.core import db
     con = db.connect(cfg.database)
     m = pm.deck_models(con, hello_deck)
     bad = [([_p("k", "permx_mult", 0.5, 2, zone="Upper")], "unknown zone"),
@@ -61,8 +61,8 @@ def test_setup_checks(cfg, hello_deck):
 
 
 def test_variant_applies_the_modelers_change(cfg, hello_deck, tmp_path):
-    from opmagent.core import db
-    from opmagent.sim import runner
+    from arsnt.core import db
+    from arsnt.sim import runner
     con = db.connect(cfg.database)
     h = {"id": 0, "name": "v", "revision": 1, "deck_id": hello_deck,
          "parameters": pm.check(GATE, pm.deck_models(con, hello_deck))}
@@ -74,7 +74,7 @@ def test_variant_applies_the_modelers_change(cfg, hello_deck, tmp_path):
     assert (kx[0] == 50).all() and (kx[1:] == 100).all() and (ky == kx).all()
     assert "PERMZ\n 300*10 /" in text                                    # untouched: still the constant
     # SWOF rebuilt by the res modeler's own Corey builder with nw 3
-    from opmagent.res.pipeline import scal_tables
+    from arsnt.res.pipeline import scal_tables
     sw, _, _ = scal_tables({"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 3.0, "now": 2.0, "ng": 2.0,
                             "nog": 2.0, "krw_max": 0.4, "krg_max": 0.8})
     mid = next(r for r in sw if 0.3 < r["sw"] < 0.5)
@@ -88,7 +88,7 @@ def test_variant_applies_the_modelers_change(cfg, hello_deck, tmp_path):
 
 def _truth_run(cfg, con, deck_id, tmp_path) -> int:
     """The synthetic truth: a variant with TRUTH applied, run in Flow and registered as a run of the deck."""
-    from opmagent.sim import runner
+    from arsnt.sim import runner
     h = {"id": 0, "name": "truth", "revision": 1, "deck_id": deck_id,
          "parameters": pm.check(GATE, pm.deck_models(con, deck_id))}
     d = jobs.build_variant(con, h, TRUTH, tmp_path / "truth")
@@ -100,7 +100,7 @@ def _truth_run(cfg, con, deck_id, tmp_path) -> int:
 
 def test_gate_sensitivity_ranks_the_truth_first(cfg, hello_deck, tmp_path):
     """Phase 2 gate: truth PERMX x 0.5 in layer 1 and Corey nw 3; the sensitivity ranks those two first."""
-    from opmagent.servers.hm_server import HMService, wrap
+    from arsnt.servers.hm_server import HMService, wrap
     cfg.hm_parallel = 4
     svc = HMService(cfg)
     H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
@@ -142,7 +142,7 @@ def test_layers_that_act_alike_are_reported_alike(cfg, hello_deck, tmp_path):
     """Hello's three layers are the same rock completed in both wells: a PERMX multiplier in any of them lowers
     the misfit by about as much. The sensitivity shows that (the data can't tell them apart), and nw still
     ranks below the PERMX multipliers."""
-    from opmagent.core import db
+    from arsnt.core import db
     cfg.hm_parallel = 4
     con = db.connect(cfg.database)
     truth = _truth_run(cfg, con, hello_deck, tmp_path)
@@ -155,7 +155,7 @@ def test_layers_that_act_alike_are_reported_alike(cfg, hello_deck, tmp_path):
 
 
 def test_stop_before_start_and_continue(cfg, hello_deck, tmp_path):
-    from opmagent.core import db
+    from arsnt.core import db
     con = db.connect(cfg.database)
     truth = _truth_run(cfg, con, hello_deck, tmp_path)
     s = jobs.setup(con, "STOP", hello_deck, GATE[:2], source="run", truth_run_id=truth)
@@ -185,7 +185,7 @@ def test_capacity(cfg):
 def test_failed_case_is_retried_by_the_next_job(cfg, hello_deck, tmp_path):
     """A case that failed for the machine's sake (here: marked failed by hand) runs again in the next job; the
     variant's restart and grid files are dropped after scoring."""
-    from opmagent.core import db
+    from arsnt.core import db
     con = db.connect(cfg.database)
     truth = _truth_run(cfg, con, hello_deck, tmp_path)
     s = jobs.setup(con, "RETRY", hello_deck, GATE[:1], source="run", truth_run_id=truth)

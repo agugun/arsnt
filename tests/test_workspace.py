@@ -1,13 +1,13 @@
-"""`opmagent workspace create|update`: the workspace's files and options, the default workspace link, and the
+"""`arsnt workspace create|update`: the workspace's files and options, the default workspace link, and the
 $OPWS shell variables (in a scratch HOME, never the real one)."""
 import json
 import subprocess
 
 import pytest
 
-from opmagent import cli
-from opmagent import workspace as wsmod
-from opmagent.core.errors import ToolError
+from arsnt import cli
+from arsnt import workspace as wsmod
+from arsnt.core.errors import ToolError
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("SHELL", "/bin/bash")
     monkeypatch.delenv("OPWS_RC", raising=False)
-    monkeypatch.delenv("OPMAGENT_CONFIG", raising=False)
+    monkeypatch.delenv("ARSNT_CONFIG", raising=False)
     monkeypatch.delenv("OPWS", raising=False)
     return h
 
@@ -37,13 +37,13 @@ def test_create_and_update(home, tmp_path):
     ws = tmp_path / "ws"
     r = wsmod.create(ws, auto_approve=True, approve=True, hello=False, doctor=False, out=quiet)
     assert r["ok"] and r["shell"] == "added"
-    toml = (ws / "opmagent.toml").read_text()
+    toml = (ws / "arsnt.toml").read_text()
     assert (ws / ".mcp.json").is_file() and (ws / "data" / "opm.db").is_file() and (ws / "data/files/runs").is_dir()
     assert "auto_approve = true" in toml
     approved = json.loads((ws / ".claude/settings.local.json").read_text())["enabledMcpjsonServers"]
     assert approved == sorted(json.loads((ws / ".mcp.json").read_text())["mcpServers"])
-    link = home / ".config/opmagent/opmagent.toml"
-    assert link.is_symlink() and link.resolve() == (ws / "opmagent.toml").resolve()
+    link = home / ".config/arsnt/arsnt.toml"
+    assert link.is_symlink() and link.resolve() == (ws / "arsnt.toml").resolve()
     bashrc = (home / ".bashrc").read_text()
     assert bashrc.startswith('alias ll="ls -l"\n') and bashrc.count(wsmod.OPWS_BEGIN) == 1
     assert shell_vars(home) == [str(ws), f"{ws}/data/files/runs", f"{ws}/data/files/qc", f"{ws}/data/files/studies"]
@@ -55,7 +55,7 @@ def test_create_and_update(home, tmp_path):
     (home / ".bashrc").write_text(f'alias ll="ls -l"\n\n{wsmod.OPWS_BEGIN}\nexport OPWS="{ws}"\n{wsmod.OPWS_END}\n'
                                   'export EDITOR=vim\n')
     u = wsmod.update(ws, doctor=False, out=quiet)
-    assert u["shell"] == "refreshed" and "auto_approve = true" in (ws / "opmagent.toml").read_text()
+    assert u["shell"] == "refreshed" and "auto_approve = true" in (ws / "arsnt.toml").read_text()
     bashrc = (home / ".bashrc").read_text()
     assert bashrc.count(wsmod.OPWS_BEGIN) == 1 and "export EDITOR=vim" in bashrc and "OPWS_RUNS" in bashrc
     assert wsmod.update(ws, doctor=False, out=quiet)["shell"] == "refreshed"
@@ -69,7 +69,7 @@ def test_opws_left_alone_and_zsh(home, tmp_path, monkeypatch):
     wsmod.create(a, default=False, hello=False, doctor=False, out=quiet)
     # another workspace: OPWS stays on the first, and the default link isn't made
     assert wsmod.create(b, default=False, hello=False, doctor=False, out=quiet)["shell"] == "elsewhere"
-    assert shell_vars(home)[0] == str(a) and not (home / ".config/opmagent/opmagent.toml").exists()
+    assert shell_vars(home)[0] == str(a) and not (home / ".config/arsnt/arsnt.toml").exists()
     # OPWS set by hand: respected, no folder variables
     (home / ".bashrc").write_text(f"export OPWS={b}\n")
     assert wsmod.update(b, doctor=False, out=quiet)["shell"] == "by_hand"
@@ -111,15 +111,15 @@ def test_current_workspace_switch_and_show(home, tmp_path, monkeypatch):
     assert wsmod.update(doctor=False, out=quiet)["workspace"] == str(b)
     monkeypatch.delenv("OPWS")
     # a shell that didn't read the startup file and no default link: the startup file's OPWS
-    (home / ".config/opmagent/opmagent.toml").unlink()
+    (home / ".config/arsnt/arsnt.toml").unlink()
     assert wsmod.current_workspace() == (a, f"OPWS in {home / '.bashrc'}")
 
     # switch to b: the default link and the startup file's block point to b, the other lines stay
     (home / ".bashrc").write_text('alias ll="ls -l"\n' + (home / ".bashrc").read_text())
     r = wsmod.switch(b, out=quiet)
     assert r["shell"] == "switched" and r["was"] is None
-    link = home / ".config/opmagent/opmagent.toml"
-    assert link.resolve() == (b / "opmagent.toml").resolve()
+    link = home / ".config/arsnt/arsnt.toml"
+    assert link.resolve() == (b / "arsnt.toml").resolve()
     assert shell_vars(home)[:2] == [str(b), f"{b}/data/files/runs"] and "alias ll" in (home / ".bashrc").read_text()
     assert (home / ".bashrc").read_text().count(wsmod.OPWS_BEGIN) == 1
     assert wsmod.switch(a, out=quiet)["was"] == str(b) and wsmod.current_workspace()[0] == a
@@ -151,7 +151,7 @@ def test_list_and_remove(home, tmp_path, monkeypatch):
     rows = wsmod.list_workspaces(out=quiet)
     assert [(r["workspace"], r["current"], r["exists"], r["studies"]) for r in rows] == [
         (str(a), True, True, 0), (str(b), False, True, 0), (str(c), False, True, 0)]
-    assert json.loads((home / ".config/opmagent/workspaces.json").read_text())["workspaces"] == [str(a), str(b), str(c)]
+    assert json.loads((home / ".config/arsnt/workspaces.json").read_text())["workspaces"] == [str(a), str(b), str(c)]
 
     # never the current one; deleting needs the folder name typed
     with pytest.raises(ToolError, match="current workspace"):

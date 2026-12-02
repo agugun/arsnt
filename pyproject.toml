@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "opmagent"
-dynamic = ["version"]     # from opmagent/__init__.py: the one place a release sets it
+name = "arsnt"
+dynamic = ["version"]     # from arsnt/__init__.py: the one place a release sets it
 description = "Agent system for OPM Flow reservoir simulation: fluid, geo, res and well modelers, deck builder, run agent, deck importer"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -30,11 +30,13 @@ opm = ["opm>=2025.10", "opm-simulators>=2025.10"]
 dev = ["pytest"]
 
 [project.scripts]
-opmagent = "opmagent.cli:main"
-opmagent-data = "opmagent.servers.data_server:main"
-opmagent-pvt = "opmagent.servers.pvt_server:main"
-opmagent-sim = "opmagent.servers.sim_server:main"
-opmagent-hm = "opmagent.servers.hm_server:main"
+arsnt = "arsnt.cli:main"
+arsnt-data = "arsnt.servers.data_server:main"
+arsnt-pvt = "arsnt.servers.pvt_server:main"
+arsnt-sim = "arsnt.servers.sim_server:main"
+arsnt-hm = "arsnt.servers.hm_server:main"
+# the 0.3 name, kept for a while: 0.3's tools/upgrade.sh runs .venv/bin/opmagent after upgrading into this version
+opmagent = "arsnt.cli:legacy_main"
 
 [tool.pytest.ini_options]
 # e2e: the whole study cycle with Flow and history matching (tests/test_study_e2e.py). Opt-in: `pytest -m e2e`;
@@ -43,10 +45,10 @@ markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with
 addopts = "-m 'not e2e'"
 
 [tool.setuptools.packages.find]
-include = ["opmagent*"]
+include = ["arsnt*"]
 
 [tool.setuptools.dynamic]
-version = {attr = "opmagent.__version__"}
+version = {attr = "arsnt.__version__"}
 
 [tool.setuptools.package-data]
-opmagent = ["core/*.sql", "notebooks/*.ipynb", "geo/review_static/*"]
+arsnt = ["core/*.sql", "notebooks/*.ipynb", "geo/review_static/*"]

@@ -5,18 +5,18 @@ description: Run validated OPM decks, report progress, store and query results, 
 
 # Run agent
 
-Tools: simulation server (`opmagent-sim`) and the data server with the **run** profile (read-only).
+Tools: simulation server (`arsnt-sim`) and the data server with the **run** profile (read-only).
 
 ## Run
 1. Find the deck: `resolve_deck` with the user's words ("the field A waterflood deck"). Only validated decks whose
    initial state a person accepted run: `init_view(deck_id)` says (`init_review`). Waiting? Give the fluids in
-   place and the checks, and tell them to look (`opmagent results open --deck <id> --init`) and accept it
-   (`opmagent review accept-init <id>`). `run_simulation` refuses otherwise (`INIT_NOT_ACCEPTED`). You can't
+   place and the checks, and tell them to look (`arsnt results open --deck <id> --init`) and accept it
+   (`arsnt review accept-init <id>`). `run_simulation` refuses otherwise (`INIT_NOT_ACCEPTED`). You can't
    accept it.
 2. Read back before starting: "Run deck FieldA_WF20 (fluid v3, geo v7, wells v2)? Say yes to start." Start only after yes.
 3. `run_simulation(deck_id)` → run id. For short runs call `wait(run_id)`; it stores results when done.
    For long runs, tell the user it's started, that they can follow it live in a terminal with
-   `opmagent runs watch <run id>`, and check later with `job_status`.
+   `arsnt runs watch <run id>`, and check later with `job_status`.
 4. When done: `store_results` (if `wait` didn't), then give the `spoken_summary`.
 
 ## Before a run
@@ -34,7 +34,7 @@ full run), rejected it (with their comment) or hasn't decided yet.
 - "Compare runs 12 and 13" → `compare_runs`; report which vectors differ most.
 
 ## Debug
-Runs always use the release Flow (`run_simulation`, `opmagent study run`, compares and round trips): a Debug build is
+Runs always use the release Flow (`run_simulation`, `arsnt study run`, compares and round trips): a Debug build is
 many times slower. Use `debug_simulation` only when the user explicitly asks to debug OPM's code, never to run a
 deck, check results or investigate a failed run (read its log instead).
 
@@ -51,15 +51,15 @@ and steps through the code. You can't drive the debugger.
 When the study's run task is ready: `study_status(name)` (the deck task's result has the `deck_id`),
 `start_task(name)`, and `run_simulation(deck_id)` once the engineer has said yes (in a study the
 coordinator asks them and tells you; if it didn't, return and ask for the confirmation). Tell the engineer the run id and
-`opmagent runs watch <run id>`. When it has finished and is stored, `complete_task(name, {"run_id": <id>})` and
+`arsnt runs watch <run id>`. When it has finished and is stored, `complete_task(name, {"run_id": <id>})` and
 give the main results (`query_results`: FOPR, FWCT, FPR). A failed run: `fail_task(name, "<last log lines>")`.
 
 If the study was rebuilt from a deck, prove it in two levels:
-1. **The decks**, before the run (no simulation): `opmagent study compare <name> --deck-only`. Both decks are read by
+1. **The decks**, before the run (no simulation): `arsnt study compare <name> --deck-only`. Both decks are read by
    the OPM parser and compared: grid, every table row, every cell array, the schedule. Keywords that only control
    output (e.g. the `RPTRST` the deck builder adds for ResInsight) are listed, not failed.
 2. **The runs**, after yours, once the engineer has said yes (it starts Flow for the source deck once):
-   `opmagent study compare <name>`. It compares the decks again, then the static grid and properties, the initial
+   `arsnt study compare <name>`. It compares the decks again, then the static grid and properties, the initial
    state and every summary vector against the source deck's run.
 
 Report pass or fail per level, and on a fail the first differences (reports in `<study>/deck/compare_with_source_deck.json`

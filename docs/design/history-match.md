@@ -123,7 +123,7 @@ search continues and nothing is run twice.
 
 The matcher's result is a **match proposal**: the parameters and their best values (with flags for any at a bound),
 the misfit before and after per well and quantity, and the report. You review it like a model:
-`opmagent review hm <proposal>` shows it, and you type `accept`, or reject it with a comment. On acceptance the
+`arsnt review hm <proposal>` shows it, and you type `accept`, or reject it with a comment. On acceptance the
 matcher raises one study request per owner (`raise_request(name, "geo", "match", "PERMX x 0.62 in zone Lower ...")`).
 The modelers build new versions with those values, and say in their assumptions where they came from ("history
 match proposal 3"). From there everything is the normal path: review, approval, deck, initialisation gate, Flow run.
@@ -141,7 +141,7 @@ the same deck; a difference is a finding.
   sensitivities; parameter maps (for example the PERMX multiplier per zone).
 - **Search:** convergence (misfit against run number), and for an ensemble, the spread of each parameter and of
   each well's forecast.
-- **In ResInsight:** base and best variants open side by side (`opmagent results open --hm <proposal>`), with the
+- **In ResInsight:** base and best variants open side by side (`arsnt results open --hm <proposal>`), with the
   difference in pressure and water saturation at the end of history.
 
 ### 7. Agent and servers
@@ -151,9 +151,9 @@ The `history-matcher` agent uses two servers:
 - **The data server, profile `hm`** (read-only on models): reads all four approved models, `data_production`,
   `well_events` and the study, and runs the study task `match` (`start_task`, `complete_task`, `fail_task`,
   `raise_request` for missing data). It can't write any model.
-- **A new HM server, `opmagent-hm`**, for everything that runs Flow on variants. Not `opmagent-sim`: that server's
+- **A new HM server, `arsnt-hm`**, for everything that runs Flow on variants. Not `arsnt-sim`: that server's
   rule is "only validated decks whose initial state a person accepted", and variants are neither. Keeping them apart
-  keeps that rule simple. The HM server reuses `opmagent.sim.runner` to start and watch Flow, and writes only the
+  keeps that rule simple. The HM server reuses `arsnt.sim.runner` to start and watch Flow, and writes only the
   `hm_*` tables and its own folder under `<file_store>/hm/`.
 
 **Capacity.** Ordinary runs and variants share the machine. A variant starts only while
@@ -206,7 +206,7 @@ All tools return `{ok, ..., spoken_summary}` and fail with `ToolError` like the 
 | `hm_propose(hm_id, case, note)` | Makes a match proposal from a case: the parameter changes written as modeler requests ("geo: PERMX x 0.62 in zone Lower (layers 12-18)"), flags for parameters at a bound and for wells whose misfit got worse, and the report. It doesn't raise the requests: that happens when you accept. One open proposal per match: `BUSY` while one is `proposed` or `accepted`; after a rejection the matcher can propose again. The report lists the next best cases (misfit and how their parameters differ) for context only. |
 | `hm_confirm(proposal_id, run_id)` | After the modelers' new versions are approved and their deck has run: compares that run with the proposal's case (`compare_runs`-style, `rel_tol` 1e-4, on all matched vectors). Equal: the proposal is `confirmed` and the study's `match` task can complete. Not equal: `differs`, with the vectors and the first time they part; a finding for you and the modelers, not something the matcher fixes. |
 
-**Not tools (yours only):** `opmagent review hm <proposal>` shows the proposal and its report; `accept` raises one
+**Not tools (yours only):** `arsnt review hm <proposal>` shows the proposal and its report; `accept` raises one
 study request per owner (kind `match`, from task `match`) with the exact values, `reject "<comment>"` sends the
 comment back to the matcher. The agent can't accept its own proposal, as modelers can't approve their own versions.
 
@@ -234,10 +234,10 @@ imported deck) is refused by `hm_setup` until its data has a model home.
   the study has a proposal in status `confirmed`. A proposal that `differs` keeps the task open until the
   difference is resolved and a new run confirms it.
 - **Commands** (the same functions as the tools, for the engineer at a terminal):
-  `opmagent hm observations <study>`, `hm targets <study>`, `hm setup <study> --params hm.json`,
+  `arsnt hm observations <study>`, `hm targets <study>`, `hm setup <study> --params hm.json`,
   `hm base <hm>`, `hm sensitivity <hm>`, `hm optimise <hm> [--method esmda] [--budget-runs N]`,
   `hm status <job>`, `hm watch <job>` (live, like `runs watch`), `hm stop <job>`, `hm cases <hm>`,
-  `hm report <hm>`, `opmagent results open --hm <proposal>`, and `opmagent review hm <proposal>`.
+  `hm report <hm>`, `arsnt results open --hm <proposal>`, and `arsnt review hm <proposal>`.
 - **Skill:** `skills/history-matcher/SKILL.md`, in the run agent's style: observations first, propose parameters
   from `hm_targets` with ranges and reasons, read back, base, sensitivity and the tornado, drop dead parameters
   with the engineer's yes, optimise, report, propose. Rules: never widen a range, never propose a case with a
@@ -263,13 +263,13 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 | 4. Norne | The Norne study from its deck: base misfit against its WCONHIST history, a sensitivity on zone PERMX multipliers, MULTFLT and aquifer support | reported, not a pass mark: the base case is the benchmark's starting model |
 | 5. Ensemble (optional) | ES-MDA, the parameter and forecast spread | the synthetic truth inside the ensemble's spread |
 
-**Phase 1 as built** (`opmagent/hm/`, `opmagent/servers/hm_server.py`, `opmagent hm`):
+**Phase 1 as built** (`arsnt/hm/`, `arsnt/servers/hm_server.py`, `arsnt hm`):
 
-- `opmagent-hm` serves `hm_observations`, `hm_misfit` and `hm_report`, read only. `hm_observations` is on the HM
+- `arsnt-hm` serves `hm_observations`, `hm_misfit` and `hm_report`, read only. `hm_observations` is on the HM
   server rather than the data server for now: the `deck_history` source reads the run's summary file. The data
   server's `hm` profile and `hm_targets` come with the parameters in phase 2.
-- `opmagent setup` doesn't add `opm-hm` to a workspace's `.mcp.json` yet: no agent uses it until the
-  `history-matcher` agent and its profile exist (phase 2). Phase 1 is used through `opmagent hm`.
+- `arsnt setup` doesn't add `opm-hm` to a workspace's `.mcp.json` yet: no agent uses it until the
+  `history-matcher` agent and its profile exist (phase 2). Phase 1 is used through `arsnt hm`.
 - `hm_misfit(run_id, ...)` is the misfit of any finished run. `hm_base` (case 0 of a setup) wraps it once setups and
   the `hm_*` tables exist (phase 2).
 - Observation sources: `data_production` (volumes to monthly rates on producing days, as `monthly_history`),
@@ -278,7 +278,7 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 - Simulated rates are the time-weighted monthly mean of the summary rate over the calendar month.
 - The deck builder's default summary gains `WGPR`, `WGIR` and the history vectors `WOPRH`, `WWPRH`, `WGPRH`,
   `WWIRH`, `WGIRH`, `WBHPH`.
-**Phase 2 as built** (`opmagent/hm/params.py`, `opmagent/hm/jobs.py`):
+**Phase 2 as built** (`arsnt/hm/params.py`, `arsnt/hm/jobs.py`):
 
 - Tables `hm_studies`, `hm_parameters`, `hm_jobs`, `hm_cases`, `hm_misfits` (a migration). Triggers refuse
   changes to a frozen setup's parameters and objective. `hm_proposals` comes with phase 3.
@@ -289,7 +289,7 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 - New HM server tools: `hm_targets`, `hm_setup`, `hm_resolve`, `hm_base`, `hm_sensitivity`, `hm_status`, `hm_stop`,
   `hm_cases`, `hm_case` and `hm_match_report`. `hm_targets` is on the HM server, not the data server.
 - The `history-matcher` agent uses a new read-only `hm` data-server profile and the `history-matcher` skill.
-  `opmagent setup` now adds `opm-hm`.
+  `arsnt setup` now adds `opm-hm`.
 - `hm_base` uses the deck's latest finished run, never the synthetic truth's. Without one it runs the base deck
   as a variant.
 - Capacity is `[hm] parallel` (default: cores / (2 × threads)), less the ordinary runs in progress. A case starts
@@ -300,7 +300,7 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 - Found on the way: the Corey builders produced complex numbers for non-integer exponents (rounding took the
   normalised saturation past 1). They now clamp it to [0, 1].
 
-**Phase 3 as built** (`opmagent/hm/jobs.py` optimiser, `opmagent/hm/proposals.py`):
+**Phase 3 as built** (`arsnt/hm/jobs.py` optimiser, `arsnt/hm/proposals.py`):
 
 - `hm_optimise`: bounded least squares (`scipy.optimize.least_squares`, trf). The search space is log10 for log
   parameters. The residuals are fixed for the whole search: sqrt(w / N) · (sim − obs) / σ over the observations the
@@ -311,7 +311,7 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 - `hm_propose`: the best case's values rounded to 3 significant figures (`digits`) and run as their own case, so
   the proposal is exactly what the modelers will type. The changes are written per owner, with flags at a bound and
   for wells worse than the base. One open proposal per match (a unique index).
-- `opmagent review hm show / accept / reject`, the engineer's only. Accept raises one study request per owner (kind
+- `arsnt review hm show / accept / reject`, the engineer's only. Accept raises one study request per owner (kind
   `match`, from task `match`); without a study it prints the changes. Agents can't raise `match` requests.
 - `hm_confirm`: a run of a deck other than the base deck, compared with the proposal's case on every matched
   quantity, monthly (rel_tol 1e-4 of each series' largest value). `confirmed` or `differs`.
@@ -354,6 +354,6 @@ imported deck) is refused by `hm_setup` until its data has a model home.
 3. **Parameters first:** decided: geo multipliers, res SCAL and aquifers in phases 2-3. Contact depths and well
    skins come later.
 4. **Search:** decided: bounded least squares first (phase 3); the ES-MDA ensemble comes in phase 5.
-5. **Server:** decided: a separate `opmagent-hm` server for variant runs, so `opmagent-sim` keeps its "validated
+5. **Server:** decided: a separate `arsnt-hm` server for variant runs, so `arsnt-sim` keeps its "validated
    and accepted decks only" rule.
 6. **Confirm step:** decided: `hm_confirm` must pass before the study's `match` task completes.

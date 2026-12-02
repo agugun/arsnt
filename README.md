@@ -11,22 +11,22 @@ Design: see the architecture and user-guide docs (links in `docs/README.md`).
 | Agent / part | How it runs | State |
 | --- | --- | --- |
 | Database + human approval gate (optional auto-approve) | SQLite, triggers | done, tested |
-| Data server (profiles: fluid, geo, res, well, import, deck, run, data, view, reviewer) | MCP `opmagent-data` | done, tested |
-| Studies: task board, requests between agents, coordinator skill | `opmagent study`, `study` skill | done, tested |
-| Data manager (study inbox -> modeler input formats) | `opmagent data check / load / show / verify` | done, tested |
-| Reverse process: a study from an existing deck, or from another study's input | `opmagent data from-deck / from-study` | done, tested |
-| Model views before simulation (fluid, geo, res, well QC reports from deck data) | `opmagent study view` | done, tested |
-| Deck comparison (same simulation deck, without a run) | `opmagent deck compare`, `study compare --deck-only` | done, tested |
-| Results viewer (ResInsight) | `opmagent results open` | done, tested |
-| Fluid modeler (NeqSim, Excel lab report) | MCP `opmagent-pvt` + `opmagent fluid build` | done, tested |
-| Geo modeler (tops + LAS -> corner-point grid, kriging, QC notebook) | `opmagent geo build / qc / investigate` | done, tested |
-| Res modeler (SCAL, rock, contacts and initial pressure, region arrays on a geo grid) | `opmagent res build / qc / investigate` | done, tested (SCAL workbook, analytical aquifers, QC notebook) |
-| Well modeler (surveys, perforations, history incl. Volve, controls, QC notebook) | `opmagent well build / qc / investigate` | done, tested |
-| Deck builder | `opmagent deck build` | done, tested |
-| Run agent (runs, results, compare, VS Code debug) | MCP `opmagent-sim` | done, tested |
-| Deck importer + round trip (SPE1, SPE9, Norne) | `opmagent import deck / verify` | done, tested |
-| `hello` end-to-end demo | `opmagent hello` | done, tested |
-| Local setup for Claude Code | `opmagent setup` | done |
+| Data server (profiles: fluid, geo, res, well, import, deck, run, data, view, reviewer) | MCP `arsnt-data` | done, tested |
+| Studies: task board, requests between agents, coordinator skill | `arsnt study`, `study` skill | done, tested |
+| Data manager (study inbox -> modeler input formats) | `arsnt data check / load / show / verify` | done, tested |
+| Reverse process: a study from an existing deck, or from another study's input | `arsnt data from-deck / from-study` | done, tested |
+| Model views before simulation (fluid, geo, res, well QC reports from deck data) | `arsnt study view` | done, tested |
+| Deck comparison (same simulation deck, without a run) | `arsnt deck compare`, `study compare --deck-only` | done, tested |
+| Results viewer (ResInsight) | `arsnt results open` | done, tested |
+| Fluid modeler (NeqSim, Excel lab report) | MCP `arsnt-pvt` + `arsnt fluid build` | done, tested |
+| Geo modeler (tops + LAS -> corner-point grid, kriging, QC notebook) | `arsnt geo build / qc / investigate` | done, tested |
+| Res modeler (SCAL, rock, contacts and initial pressure, region arrays on a geo grid) | `arsnt res build / qc / investigate` | done, tested (SCAL workbook, analytical aquifers, QC notebook) |
+| Well modeler (surveys, perforations, history incl. Volve, controls, QC notebook) | `arsnt well build / qc / investigate` | done, tested |
+| Deck builder | `arsnt deck build` | done, tested |
+| Run agent (runs, results, compare, VS Code debug) | MCP `arsnt-sim` | done, tested |
+| Deck importer + round trip (SPE1, SPE9, Norne) | `arsnt import deck / verify` | done, tested |
+| `hello` end-to-end demo | `arsnt hello` | done, tested |
+| Local setup for Claude Code | `arsnt setup` | done |
 | Testing scenarios (SPE9 reverse loop) | `testing/spe9_loop.sh`, [testing/](testing/README.md) | done, run on SPE9 |
 
 ## Laptop setup (Ubuntu)
@@ -35,12 +35,12 @@ Install the latest **release** (the default), then make the agents' workspace:
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash   # ~/arsnt at the latest release, then tools/install.sh
-opmagent workspace create ~/opm-agents   # the agents' workspace, checked with opmagent doctor, then hello
+arsnt workspace create ~/opm-agents   # the agents' workspace, checked with arsnt doctor, then hello
 ```
 
 **Two channels.** Releases (`vX.Y.Z` tags, [GitHub releases](https://github.com/agugun/arsnt/releases)) are what to
 install. `main` is the development channel, for early adoption: the latest work, which may change or break between
-releases. `opmagent --version` says which one you're on (`opmagent 0.3.0 (release v0.3.0)`, or `(main, 4 commits
+releases. `arsnt --version` says which one you're on (`arsnt 0.3.0 (release v0.3.0)`, or `(main, 4 commits
 after v0.3.0, …)`).
 
 - `tools/get.sh` (the release asset above, or from a clone) clones into `~/arsnt` and checks out the latest release,
@@ -51,42 +51,42 @@ after v0.3.0, …)`).
 
 - `tools/install.sh` (safe to run again): `sudo apt` installs Python venv, git, Java 17 (NeqSim) and gdb, and OPM
   Flow from the OPM packages (skipped if `flow` is already there); creates `.venv` and runs
-  `pip install -e ".[dev,geo,opm]"`; fetches SPE1, SPE9 and Norne into `~/.local/share/opmagent/open-data` (`tools/fetch_open_data.sh`).
+  `pip install -e ".[dev,geo,opm]"`; fetches SPE1, SPE9 and Norne into `~/.local/share/arsnt/open-data` (`tools/fetch_open_data.sh`).
   The venv is made from the system `/usr/bin/python3` (a conda or pyenv Python breaks the venv when it's updated);
-  `opmagent` is linked into `~/.local/bin`, so it works without activating the venv.
+  `arsnt` is put in `~/.local/bin` (a small launcher that runs this install's `arsnt`, or another mode's:
+  below), so it works without activating the venv.
   If ResInsight isn't found, it installs the latest release into `~/.local/opt/ResInsight`
   (`tools/install_resinsight.sh`, below).
   `SKIP_APT=1` (no sudo), `SKIP_DATA=1`, `RUN_TESTS=1` (the test suite at the end), `PYTHON=<python 3.11+>`,
   `NO_LINK=1`, `SKIP_RESINSIGHT=1`.
-- `opmagent workspace create [folder]` (default `~/opm-agents`; the folder must be new or empty): `opmagent setup`
+- `arsnt workspace create [folder]` (default `~/opm-agents`; the folder must be new or empty): `arsnt setup`
   (config, database, file store, `.mcp.json`, `.claude/agents` and skills, `CLAUDE.md`, `reviewer-mcp.json`), the
-  default workspace link, the shell variables (below), then `opmagent doctor` and `opmagent hello`. `--auto-approve`
+  default workspace link, the shell variables (below), then `arsnt doctor` and `arsnt hello`. `--auto-approve`
   (models that pass their validator are approved; hello then runs to the end), `--approve-servers` (pre-approve the
   MCP servers for Claude Code), `--resinsight <launcher>` (if it isn't on PATH or in `/opt/ResInsight`),
   `--skip-hello`, `--no-default`, `--no-opws`. `tools/create_workspace.sh [folder]` does the same with this repo's
   environment, taking the options as variables (`AUTO_APPROVE=1`, `APPROVE_SERVERS=1`, `RESINSIGHT=…`,
   `SKIP_HELLO=1`, `NO_DEFAULT=1`, `NO_OPWS=1`). Without auto-approve, hello stops twice for you: after the
-  four models (`opmagent review approve-hello`, you type `approve`, then `opmagent hello` again), and after the deck
-  initialises (`opmagent review approve-hello` again accepts its initial state, then `opmagent hello` runs it). On a new workspace the doctor warns
+  four models (`arsnt review approve-hello`, you type `approve`, then `arsnt hello` again), and after the deck
+  initialises (`arsnt review approve-hello` again accepts its initial state, then `arsnt hello` runs it). On a new workspace the doctor warns
   "server not approved" for every agent until Claude Code approves the servers at its first start (it asks once per
   server), or `--approve-servers` approves them up front. Answered "don't use", the servers are recorded as
   disabled in `.claude/settings.local.json`, the doctor fails every agent, and `/mcp` no longer lists them: close
   Claude Code, rename `disabledMcpjsonServers` to `enabledMcpjsonServers` in that file, and start it again.
-- The first workspace becomes the **default workspace**: `~/.config/opmagent/opmagent.toml` links to its config, so
-  `opmagent` works on it from any folder (the config is found from `--config`, then `OPMAGENT_CONFIG`, then
-  `opmagent.toml` in the current folder, then the default). A later workspace leaves the link as it is
-  (`--no-default` skips it); `opmagent doctor` says which config it uses and why.
+- The first workspace becomes the **default workspace**: `~/.config/arsnt/arsnt.toml` links to its config, so
+  `arsnt` works on it from any folder (the config is found from `--config`, then `ARSNT_CONFIG`, then
+  `arsnt.toml` in the current folder, then the default). A later workspace leaves the link as it is
+  (`--no-default` skips it); `arsnt doctor` says which config it uses and why.
 - **Shell variables:** `~/.bashrc` (or `~/.zshrc` for zsh) gets `$OPWS` (the workspace) and `$OPWS_FILES`,
   `$OPWS_INBOX`, `$OPWS_STUDIES`, `$OPWS_QC`, `$OPWS_RUNS` and `$OPWS_DECKS`, between marker lines, so commands stay
   short: `cd $OPWS_RUNS`. An OPWS pointing to another workspace, or set by hand, is left as it is; `--no-opws` skips
   it.
-- `opmagent setup` writes `.claude/settings.json` allowing `opmagent` commands and the workspace's MCP tools, so the
+- `arsnt setup` writes `.claude/settings.json` allowing `arsnt` commands and the workspace's MCP tools, so the
   agents don't ask for each call. The reviewer is never allowed: approvals stay with you.
 
 ### User and developer modes
 
-To develop ARSNT and also use it, keep two installs side by side and switch between them with `arsnt` (installed by
-`tools/install.sh` into `~/.local/bin`):
+To develop ARSNT and also use it, keep two installs side by side and switch between them with `arsnt mode`:
 
 | Mode | Install | Workspace | For |
 | --- | --- | --- | --- |
@@ -94,20 +94,30 @@ To develop ARSNT and also use it, keep two installs side by side and switch betw
 | `dev` | your clone on `main` or a feature branch, e.g. `~/repo/arsnt` | `~/opm-agents-dev` (or the one it already runs) | developing it |
 
 ```bash
-arsnt              # which mode is on; both installs, their versions and workspaces
-arsnt user         # the latest release (installed, with its workspace, the first time)
-arsnt dev          # back to your development clone
-arsnt upgrade      # the user install to the newest release, and its workspace (from either mode)
-arsnt sync         # dev: new dependencies, and the dev workspace's agents and skills from your working tree
-arsnt set dev-dir ~/repo/arsnt      # also user-dir, user-workspace, dev-workspace
+arsnt mode                       # which mode is on; both installs, their versions and workspaces
+arsnt mode user                  # the latest release (installed, with its workspace, the first time)
+arsnt mode dev                   # back to your development clone
+arsnt mode upgrade               # the user install to the newest release, and its workspace (from either mode)
+arsnt mode sync                  # dev: new dependencies, and the dev workspace's agents and skills from your tree
+arsnt mode set dev-dir ~/repo/arsnt   # also user-dir, user-workspace, dev-workspace
 ```
 
-A switch points `opmagent` on PATH at that mode's install and makes its workspace the current one (the default
-workspace link and `$OPWS`: open a new terminal), then restart Claude Code in that workspace. Each workspace's MCP
-servers run its own mode's install, and each has its own database, so a development schema never touches the
-release's data. On the first run `arsnt` takes the clone behind `opmagent` and the workspace it already runs as the
-dev mode. With modes on, `tools/install.sh` leaves `opmagent` on PATH with the active mode, and `tools/upgrade.sh`
-doesn't update a workspace that runs the other install.
+`arsnt` on PATH (`~/.local/bin/arsnt`, put there by `tools/install.sh`) is a small launcher: inside a workspace it
+runs that workspace's own install (the one its MCP servers run), elsewhere the active mode's. A switch changes the
+active mode and makes its workspace the current one (the default workspace link and `$OPWS`: open a new terminal),
+then restart Claude Code in that workspace. Each mode has its own database, so a development schema never touches
+the release's data. On the first run `arsnt mode` takes the clone you installed from, and the workspace it already
+runs, as the dev mode. With modes on, `tools/upgrade.sh` doesn't update a workspace that runs the other install.
+
+**From 0.3 (`opmagent`).** The command, the package and the MCP server commands are `arsnt` now (`arsnt-data`,
+`arsnt-pvt`, `arsnt-sim`, `arsnt-hm`); the config is `arsnt.toml`, the settings `~/.config/arsnt`, the data
+`~/.local/share/arsnt`, the variables `ARSNT_CONFIG` and `ARSNT_REVIEWER`. The old names still work for now:
+`opmagent` (with a note), `opmagent.toml`, `~/.config/opmagent` and `OPMAGENT_*` are read after the new ones.
+`arsnt workspace update` (or `arsnt mode sync`) moves a workspace over: `opmagent.toml` becomes `arsnt.toml` (the
+old name stays as a link), `.mcp.json` runs the `arsnt-*` servers, and `.claude/settings.json` allows `arsnt`
+instead of `opmagent`. `tools/install.sh` removes the old `opmagent` package from the venv and moves
+`~/.local/share/opmagent` to `~/.local/share/arsnt` (leaving a link). A 0.3 release still runs as `opmagent` under
+`arsnt mode user` until you upgrade it.
 
 ### Upgrade
 
@@ -119,20 +129,20 @@ doesn't update a workspace that runs the other install.
 `main`. `CHANNEL=main` moves a release checkout to `main` (early adoption), `CHANNEL=release` back to the latest
 release, `VERSION=v0.3.0` to a given release (also an older one). It refuses a clone with local changes. Then it
 runs `tools/install.sh` (new dependencies; without apt, the open decks and ResInsight unless you set `SKIP_APT=0`
-etc.) and `opmagent workspace update` on the current workspace (`NO_WORKSPACE=1` skips it). Read the CHANGELOG
+etc.) and `arsnt workspace update` on the current workspace (`NO_WORKSPACE=1` skips it). Read the CHANGELOG
 before an upgrade: some releases need a fresh database.
 
-`workspace update` (or `tools/create_workspace.sh --update`) keeps `opmagent.toml`, the database and the data, and
+`workspace update` (or `tools/create_workspace.sh --update`) keeps `arsnt.toml`, the database and the data, and
 adds or refreshes the shell variables; restart Claude Code in the workspace afterwards. With no folder it updates
 the current workspace: `$OPWS`, else the default workspace, else the OPWS your shell's startup file sets.
 
-**More than one workspace.** `opmagent workspace switch <folder>` makes another workspace the current one: the default
+**More than one workspace.** `arsnt workspace switch <folder>` makes another workspace the current one: the default
 workspace link and `$OPWS` (and its folder variables) point to it; open a new terminal, or `source ~/.bashrc`, to
-pick it up. `opmagent workspace show` says which workspace is current and where `$OPWS`, the startup file and the
-default link point. `opmagent workspace list` lists every workspace this machine knows (the current one starred, a
-missing folder flagged, the studies in each); `opmagent workspace remove <folder>` forgets one, and `--delete` also
+pick it up. `arsnt workspace show` says which workspace is current and where `$OPWS`, the startup file and the
+default link point. `arsnt workspace list` lists every workspace this machine knows (the current one starred, a
+missing folder flagged, the studies in each); `arsnt workspace remove <folder>` forgets one, and `--delete` also
 deletes its folder after you type its name. The current workspace is never removed: switch first. Known workspaces
-are kept in `~/.config/opmagent/workspaces.json`. To
+are kept in `~/.config/arsnt/workspaces.json`. To
 rebuild the venv (e.g. a new Python), remove `.venv` and run `tools/install.sh` again.
 
 The same by hand:
@@ -147,19 +157,19 @@ sudo apt install -y mpi-default-bin libopm-simulators-bin
 # project
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,geo,opm]"     # opm + opm-simulators wheels: parser and simulator bindings
-tools/fetch_open_data.sh            # SPE1, SPE9, Norne into ~/.local/share/opmagent/open-data
+tools/fetch_open_data.sh            # SPE1, SPE9, Norne into ~/.local/share/arsnt/open-data
 pytest -q                           # scratch databases; nothing to configure
 pytest -q -m e2e                    # a whole study, every decision yours, history match and forecast (~1 min, Flow)
-OPM_TESTS_DIR=~/.local/share/opmagent/open-data/opm-tests pytest -q             # also the SPE1/SPE9 round trips
-OPMAGENT_SLOW=1 OPM_TESTS_DIR=~/.local/share/opmagent/open-data/opm-tests pytest -q -k norne   # Norne (~20 min)
+OPM_TESTS_DIR=~/.local/share/arsnt/open-data/opm-tests pytest -q             # also the SPE1/SPE9 round trips
+ARSNT_SLOW=1 OPM_TESTS_DIR=~/.local/share/arsnt/open-data/opm-tests pytest -q -k norne   # Norne (~20 min)
 
 # the agents' workspace (MCP servers, agents, skills, config, database)
-opmagent setup ~/opm-agents
+arsnt setup ~/opm-agents
 cd ~/opm-agents
-opmagent doctor                      # prerequisites and every agent
-opmagent hello                       # builds the 4 demo models, waits for you
-opmagent review approve-hello        # you approve (interactive: type 'approve')
-opmagent hello                       # builds the HELLO deck, initialises it, parses it with OPM, runs it 5 years
+arsnt doctor                      # prerequisites and every agent
+arsnt hello                       # builds the 4 demo models, waits for you
+arsnt review approve-hello        # you approve (interactive: type 'approve')
+arsnt hello                       # builds the HELLO deck, initialises it, parses it with OPM, runs it 5 years
 
 # testing scenarios, from the repo, each in a fresh temporary workspace (see testing/)
 NO_VIEWER=1 testing/spe9_loop.sh     # SPE9 reverse loop, about 30 s
@@ -190,36 +200,36 @@ deck builder starts it -> data manager loads the data into the database -> fluid
 The database is the hub:
 - **Tabular data.** The data manager converts tables (tops, wells, surveys, perforations, controls, production, the lab report) into the study data tables (`data_*`), each row linked to its source file.
 - **File-native data.** LAS logs, SEG-Y, surfaces, grids, documents and images stay files, as they came, in `<study>/data/<category>/`, so Techlog, Petrel or ResInsight can open them. The database catalogs them (`data_files`; each LAS curve's unit, depth range and statistics in `data_log_curves`).
-- **One way to read.** The modelers read both through one Python layer (`opmagent.data.store`). It checks every file against the checksum it was loaded with, and its checks combine both sides, for example tops against the porosity logs or the OWC against the SW logs.
+- **One way to read.** The modelers read both through one Python layer (`arsnt.data.store`). It checks every file against the checksum it was loaded with, and its checks combine both sides, for example tops against the porosity logs or the OWC against the SW logs.
 - **Models.** The modelers analyse the data and build their models from it.
 - **Review.** Review comments (`review_feedback`, with the modeler's answers) and approvals are stored next to the models.
 
 ```bash
-opmagent study init FieldA_WF --requirement "Waterflood with 2 injectors, 20 years" --years 20 --report quarterly
+arsnt study init FieldA_WF --requirement "Waterflood with 2 injectors, 20 years" --years 20 --report quarterly
 # put the raw data in data/files/studies/FieldA_WF/inbox/ (lab report workbook, LAS, tops, well tables, Volve exports, geo.json)
-opmagent data check FieldA_WF          # what each modeler will get, and what is missing (writes nothing)
-opmagent data load FieldA_WF           # tables -> database; LAS, SEG-Y, docs ... filed in studies/FieldA_WF/data/ and catalogued
-opmagent data show FieldA_WF [logs|files|wells|tops|history ...] [--well W]   # what is loaded; rows; log statistics; catalog
-opmagent data verify FieldA_WF         # the filed originals are still the files that were loaded
-opmagent study build geo FieldA_WF     # likewise fluid, res and well (after geo), then deck: from the database, with the study's names
-opmagent review comment geo 12 "PERMX too high in layer 3" --item "PERMX L3"   # feedback the modeler answers
-opmagent review feedback --all         # comments and answers
+arsnt data check FieldA_WF          # what each modeler will get, and what is missing (writes nothing)
+arsnt data load FieldA_WF           # tables -> database; LAS, SEG-Y, docs ... filed in studies/FieldA_WF/data/ and catalogued
+arsnt data show FieldA_WF [logs|files|wells|tops|history ...] [--well W]   # what is loaded; rows; log statistics; catalog
+arsnt data verify FieldA_WF         # the filed originals are still the files that were loaded
+arsnt study build geo FieldA_WF     # likewise fluid, res and well (after geo), then deck: from the database, with the study's names
+arsnt review comment geo 12 "PERMX too high in layer 3" --item "PERMX L3"   # feedback the modeler answers
+arsnt review feedback --all         # comments and answers
 
 # the reverse process: a study that rebuilds an existing deck
-opmagent study init SPE9_RB --requirement "rebuild SPE9"
-opmagent data from-deck SPE9_RB ~/.local/share/opmagent/open-data/opm-tests/spe9/SPE9.DATA   # tables -> database, arrays -> files
-opmagent study build geo SPE9_RB --complete   # likewise fluid, then res and well (after geo), then deck: the deck's data as given
-opmagent study view SPE9_RB --open     # each model's QC report (PVT curves, layer maps, SCAL and contacts, wells), no simulation
-opmagent study init SPE9_B --requirement "rebuild SPE9 from SPE9_RB's input"
-opmagent data from-study SPE9_B SPE9_RB   # SPE9_B takes that input (tables copied, files copied and checked)
-opmagent study compare SPE9_RB --deck-only   # same simulation deck? (parsed: grid, tables, arrays, schedule; no run)
-opmagent study run SPE9_RB             # run the study's deck, store it, complete the run task
-opmagent study compare SPE9_RB         # decks, then runs: static, initial state, every summary vector
-opmagent deck compare A.DATA B.DATA    # any two decks
-opmagent study task SPE9_RB data start|complete [--result JSON]   # the board from a terminal
-opmagent study status FieldA_WF        # the board: tasks, open requests, what is next
-opmagent study events FieldA_WF        # its history
-opmagent results open --study FieldA_WF   # open the study's run in ResInsight (--geo <id>: a geo model's static view)
+arsnt study init SPE9_RB --requirement "rebuild SPE9"
+arsnt data from-deck SPE9_RB ~/.local/share/arsnt/open-data/opm-tests/spe9/SPE9.DATA   # tables -> database, arrays -> files
+arsnt study build geo SPE9_RB --complete   # likewise fluid, then res and well (after geo), then deck: the deck's data as given
+arsnt study view SPE9_RB --open     # each model's QC report (PVT curves, layer maps, SCAL and contacts, wells), no simulation
+arsnt study init SPE9_B --requirement "rebuild SPE9 from SPE9_RB's input"
+arsnt data from-study SPE9_B SPE9_RB   # SPE9_B takes that input (tables copied, files copied and checked)
+arsnt study compare SPE9_RB --deck-only   # same simulation deck? (parsed: grid, tables, arrays, schedule; no run)
+arsnt study run SPE9_RB             # run the study's deck, store it, complete the run task
+arsnt study compare SPE9_RB         # decks, then runs: static, initial state, every summary vector
+arsnt deck compare A.DATA B.DATA    # any two decks
+arsnt study task SPE9_RB data start|complete [--result JSON]   # the board from a terminal
+arsnt study status FieldA_WF        # the board: tasks, open requests, what is next
+arsnt study events FieldA_WF        # its history
+arsnt results open --study FieldA_WF   # open the study's run in ResInsight (--geo <id>: a geo model's static view)
 ```
 
 In Claude Code you don't type these: in your own session in the workspace, ask "start a study ..." and then "run
@@ -236,12 +246,12 @@ the SPE9 deck again. `testing/spe9_loop.sh` runs both from a terminal. The geo s
 (`testing/geo-static-view.md`, `testing/geo_static_view.sh`) checks the geo modeler's static model opens in
 ResInsight and gives SPE9's and Norne's own INIT.
 
-**Approval.** `[study] auto_approve = true` in `opmagent.toml` approves a model as soon as it passes its
+**Approval.** `[study] auto_approve = true` in `arsnt.toml` approves a model as soon as it passes its
 validator, recorded in `approvals` as `auto (approval disabled)`; models with validator errors still stop.
 With `false` (the default) you approve each model as before, and the study waits for it.
 
 **ResInsight.** `tools/install_resinsight.sh` installs the latest release from github.com/OPM/ResInsight (its el8
-build, which brings its own Qt) outside any workspace, where opmagent finds it without a setting (`opmagent doctor`
+build, which brings its own Qt) outside any workspace, where arsnt finds it without a setting (`arsnt doctor`
 shows where). `tools/install.sh` runs it when ResInsight isn't found.
 
 ```bash
@@ -259,9 +269,9 @@ work, the launcher finds its files from its own folder). On a Wayland desktop th
 ## Fluid modeler
 
 ```bash
-opmagent fluid template lab.xlsx            # empty template (add --example for the demo oil)
-opmagent fluid build --input lab.xlsx --check            # list missing data
-opmagent fluid build --input lab.xlsx --name FieldA_Oil  # build, QC report, submit for review
+arsnt fluid template lab.xlsx            # empty template (add --example for the demo oil)
+arsnt fluid build --input lab.xlsx --check            # list missing data
+arsnt fluid build --input lab.xlsx --name FieldA_Oil  # build, QC report, submit for review
 ```
 
 Exit code 0 means the model is waiting for review; the QC report path is in the JSON output. If Bo, Rs or
@@ -270,7 +280,7 @@ viscosity miss tolerance, nothing is written and the result says `needs_decision
 ### QC notebooks
 
 The QC report is a Jupyter notebook. Every build runs the standard template
-(`opmagent/notebooks/fluid_qc.ipynb`) headlessly in a fresh kernel of the opmagent environment and keeps the
+(`arsnt/notebooks/fluid_qc.ipynb`) headlessly in a fresh kernel of the arsnt environment and keeps the
 results per version in `data/files/qc/fluid_<model>_v<N>/`:
 
 | File | What it is |
@@ -293,9 +303,9 @@ Warn and fail findings don't block the build. They are listed for the reviewer a
 cell fails, the version stays a draft and the error points at the notebook.
 
 ```bash
-opmagent fluid investigate 12 --purpose "C7+ MW sensitivity on the DL match" --open   # starter notebook in VS Code
-opmagent fluid run-notebook data/files/qc/fluid_FieldA_Oil_v3/investigations/01_C7_MW_sensitivity.ipynb
-opmagent fluid qc 12          # re-run the standard QC for a draft (after return_to_draft), then resubmit
+arsnt fluid investigate 12 --purpose "C7+ MW sensitivity on the DL match" --open   # starter notebook in VS Code
+arsnt fluid run-notebook data/files/qc/fluid_FieldA_Oil_v3/investigations/01_C7_MW_sensitivity.ipynb
+arsnt fluid qc 12          # re-run the standard QC for a draft (after return_to_draft), then resubmit
 ```
 
 The agent has the same commands as MCP tools on the fluid profile: `create_investigation_notebook`,
@@ -308,13 +318,13 @@ The agent skill is in `skills/fluid-modeler/SKILL.md`. For Claude Code, copy or 
 ## Geo modeler
 
 ```bash
-opmagent geo build --tops tops.csv --logs *.las --spec geo.json --name FieldX_Geo   # grid, QC notebook, submit
-opmagent geo investigate 7 --purpose "porosity at B in layer 2" --open    # starter notebook in VS Code
-opmagent geo run-notebook data/files/qc/geo_FieldX_Geo_v1/investigations/01_porosity_at_B_in_layer_2.ipynb
-opmagent geo qc 7             # re-run the standard QC for a draft (after return_to_draft), then resubmit
+arsnt geo build --tops tops.csv --logs *.las --spec geo.json --name FieldX_Geo   # grid, QC notebook, submit
+arsnt geo investigate 7 --purpose "porosity at B in layer 2" --open    # starter notebook in VS Code
+arsnt geo run-notebook data/files/qc/geo_FieldX_Geo_v1/investigations/01_porosity_at_B_in_layer_2.ipynb
+arsnt geo qc 7             # re-run the standard QC for a draft (after return_to_draft), then resubmit
 ```
 
-The geo QC report is a notebook too (`opmagent/notebooks/geo_qc.ipynb`), kept per version in
+The geo QC report is a notebook too (`arsnt/notebooks/geo_qc.ipynb`), kept per version in
 `data/files/qc/geo_<model>_v<N>/` with `payload.json`, `logs.csv` (the logs the build used), the executed
 notebook, the HTML (the registered report) and `qc_summary.json`. It reads the cell arrays from their
 registered files (sha256 checked) and the tables from the database. It covers:
@@ -336,12 +346,12 @@ that geo version, its region arrays and SWATINIT are included; a geo model rebui
 GRID passthrough (e.g. MULTREGT), so SPE9 and Norne match their own decks' INIT exactly.
 
 ```bash
-opmagent results open --geo 7        # open geo version 7's static view (made if needed)
-opmagent geo view 7 [--res 4 | --no-res] [--open]   # (re)make it; files in data/files/qc/geo_<model>_v<N>/static/
+arsnt results open --geo 7        # open geo version 7's static view (made if needed)
+arsnt geo view 7 [--res 4 | --no-res] [--open]   # (re)make it; files in data/files/qc/geo_<model>_v<N>/static/
 ```
 
 Findings don't block the build; they are listed for the reviewer. The geo and well profiles have the same notebook
-tools as the fluid profile. Models from a deck keep their model view (`opmagent study view`).
+tools as the fluid profile. Models from a deck keep their model view (`arsnt study view`).
 
 ## Res modeler
 
@@ -351,10 +361,10 @@ EQLNUM, FIPNUM, ROCKNUM; SWATINIT from imported decks). A deck takes four approv
 be defined on the deck's geo version.
 
 ```bash
-opmagent res build --spec res.json --geo-version 7 --name FieldX_Res
-opmagent study build res FieldA_WF     # in a study: after geo, from the study's contacts, SCAL workbook, geo.json rock/regions
-opmagent res template scal.xlsx --example   # the SCAL workbook: Info, RockTypes (one row per SATNUM), SWOF, SGOF
-opmagent res build --spec res.json --geo-version 7 --name FieldX_Res --scal scal.xlsx   # its rock types replace the spec's scal
+arsnt res build --spec res.json --geo-version 7 --name FieldX_Res
+arsnt study build res FieldA_WF     # in a study: after geo, from the study's contacts, SCAL workbook, geo.json rock/regions
+arsnt res template scal.xlsx --example   # the SCAL workbook: Info, RockTypes (one row per SATNUM), SWOF, SGOF
+arsnt res build --spec res.json --geo-version 7 --name FieldX_Res --scal scal.xlsx   # its rock types replace the spec's scal
 ```
 
 ```json
@@ -378,11 +388,11 @@ FIPNUM per cell):
 - aquifers: connected cells active, size against the reservoir's pore volume; a plan view of the connections.
 
 ```bash
-opmagent res qc 12                                     # re-run it for a draft version
-opmagent res investigate 12 --purpose "kr end points" --open
+arsnt res qc 12                                     # re-run it for a draft version
+arsnt res investigate 12 --purpose "kr end points" --open
 ```
 
-**SCAL workbook.** `opmagent res template` writes it: `Info` (unit system: METRIC with Pc in bar, or FIELD with Pc
+**SCAL workbook.** `arsnt res template` writes it: `Info` (unit system: METRIC with Pc in bar, or FIELD with Pc
 in psi), `RockTypes` (one row per SATNUM: name, method `corey` or `tables`, source, and the Corey Swc, Sorw, Sorg,
 Sgc, exponents and kr end points; blanks take the defaults and are noted), `SWOF` and `SGOF` (measured points per
 SATNUM, for method `tables`). In a study's inbox the data manager recognises it by its RockTypes sheet, files it in
@@ -414,13 +424,13 @@ coverage report says why
 ## Well modeler
 
 ```bash
-opmagent well build --wells w.csv --surveys s.csv --perforations p.csv --history h.xlsx --history-format volve \
+arsnt well build --wells w.csv --surveys s.csv --perforations p.csv --history h.xlsx --history-format volve \
     --controls c.csv --name FieldX_Wells --geo-version 7      # the geo version: perforations placed in its grid
-opmagent well investigate 9 --purpose "P1 oil volume above measured" --open
-opmagent well qc 9            # re-run the standard QC for a draft, then resubmit
+arsnt well investigate 9 --purpose "P1 oil volume above measured" --open
+arsnt well qc 9            # re-run the standard QC for a draft, then resubmit
 ```
 
-The well QC report is a notebook as well (`opmagent/notebooks/well_qc.ipynb`), kept in
+The well QC report is a notebook as well (`arsnt/notebooks/well_qc.ipynb`), kept in
 `data/files/qc/well_<model>_v<N>/` with `history.csv`, the measured history as it came in. It covers:
 - **Wells and trajectories:** heads against the surveys, wells inside the geo grid, impossible station spacing,
   dogleg severity; a plan view over the top layer's porosity.
@@ -436,21 +446,21 @@ The well QC report is a notebook as well (`opmagent/notebooks/well_qc.ipynb`), k
 ## Deck builder and runs
 
 ```bash
-opmagent deck build --spec spec.json   # spec: see skills/deck-builder/SKILL.md
-opmagent run --deck FieldA_WF20        # runs the latest validated deck with that name, live progress on stderr
-opmagent runs list                     # runs the run agent started
-opmagent runs watch 12                 # follow run 12 live (default: the latest run); Ctrl-C stops watching only
-opmagent review list                   # what's waiting for your review, with QC report paths
-opmagent review approve fluid 12       # or: reject geo 7 --comment "OWC should be 2165 m" (interactive only)
-opmagent import deck --input FIELD.DATA --name FieldX    # reverse a deck into models for review
-opmagent import verify --name FieldX                    # after approval: rebuild, run both, compare
+arsnt deck build --spec spec.json   # spec: see skills/deck-builder/SKILL.md
+arsnt run --deck FieldA_WF20        # runs the latest validated deck with that name, live progress on stderr
+arsnt runs list                     # runs the run agent started
+arsnt runs watch 12                 # follow run 12 live (default: the latest run); Ctrl-C stops watching only
+arsnt review list                   # what's waiting for your review, with QC report paths
+arsnt review approve fluid 12       # or: reject geo 7 --comment "OWC should be 2165 m" (interactive only)
+arsnt import deck --input FIELD.DATA --name FieldX    # reverse a deck into models for review
+arsnt import verify --name FieldX                    # after approval: rebuild, run both, compare
 ```
 
 **Watching a run.** Progress comes from Flow's log: report step, simulated date, percent of simulated time,
 elapsed time and an estimate of the time left, for example
 `running, report step 188/247, 03-Jul-2004, 73.4% of simulated time, 4m00s elapsed, about 1m27s left`.
-`opmagent run` and `opmagent import verify` show it while they run. `opmagent runs watch` follows a run the agent
-started, or any run folder (`opmagent runs watch data/files/imports/NORNE/import-001/run_rebuilt`). It warns when the
+`arsnt run` and `arsnt import verify` show it while they run. `arsnt runs watch` follows a run the agent
+started, or any run folder (`arsnt runs watch data/files/imports/NORNE/import-001/run_rebuilt`). It warns when the
 log has had no new output for 2 minutes, and stops with the last log lines if Flow exits without finishing. The run
 agent's `job_status` returns the same progress. The full log is `run.log` in the run folder (`tail -f` works too).
 
@@ -462,31 +472,31 @@ and per FIPNUM region, the average pressure, and checks against the res model's 
 **The initialisation gate.** A deck runs in full only after a person accepts its initial state, typed at a
 terminal like an approval (`init_reviews`, append-only; agents can't). A rejection's comment goes to the model you
 name as review feedback. With `[study] auto_approve` it is accepted automatically, but only when every check
-passes or is n/a. `run_simulation`, `opmagent run` and `opmagent study run` refuse a deck that isn't accepted, and
-a study's deck task completes only after it. Import round trips (`opmagent import verify`) are exempt: they compare
-a rebuilt deck with its source. `opmagent review list` and `opmagent doctor` show decks waiting.
+passes or is n/a. `run_simulation`, `arsnt run` and `arsnt study run` refuse a deck that isn't accepted, and
+a study's deck task completes only after it. Import round trips (`arsnt import verify`) are exempt: they compare
+a rebuilt deck with its source. `arsnt review list` and `arsnt doctor` show decks waiting.
 
 ```bash
-opmagent deck init 2 [--open]                # (re)make it; prints in-place totals, checks, region totals
-opmagent results open --deck 2 --init        # open it in ResInsight
-opmagent review accept-init 2                # shows the initial state, then you type 'accept'
-opmagent review reject-init 2 --to res --comment "oil below the OWC in EQLNUM 2"
+arsnt deck init 2 [--open]                # (re)make it; prints in-place totals, checks, region totals
+arsnt results open --deck 2 --init        # open it in ResInsight
+arsnt review accept-init 2                # shows the initial state, then you type 'accept'
+arsnt review reject-init 2 --to res --comment "oil below the OWC in EQLNUM 2"
 ```
 
 ## Agents' condition (doctor)
 
 ```bash
-opmagent doctor              # prerequisites, then one line per agent
-opmagent doctor -v           # every check, and each agent's tasks, requests, reviews and runs
-opmagent doctor --deep       # also start each MCP server over stdio and list its tools (about 10 s)
-opmagent doctor --json       # the agents report as JSON
+arsnt doctor              # prerequisites, then one line per agent
+arsnt doctor -v           # every check, and each agent's tasks, requests, reviews and runs
+arsnt doctor --deep       # also start each MCP server over stdio and list its tools (about 10 s)
+arsnt doctor --json       # the agents report as JSON
 ```
 
 Run it in the workspace (or pass `--workspace`). In Claude Code, the `opm-doctor` skill does the same: type
 `/opm-doctor` or ask "how are the agents?", and it runs the doctor and tells you what needs attention and the fix.
 (Claude Code's own `/doctor` checks Claude Code itself.) For each agent it checks:
 - **installed:** `.claude/agents/<agent>.md` exists and names its MCP servers;
-- **skill:** `.claude/skills/<skill>/SKILL.md` is the repo's current version (if not: `opmagent setup` again);
+- **skill:** `.claude/skills/<skill>/SKILL.md` is the repo's current version (if not: `arsnt setup` again);
 - **servers:** each server it uses is in `.mcp.json`, its command exists, and Claude Code has approved it in
   `.claude/settings.local.json` (a new server, such as `opm-data-res` after an upgrade, stays unused until
   approved); with `--deep`, each one starts and lists the tools its profile should have;
@@ -500,10 +510,10 @@ set up; warnings (a skill out of date, a server not approved yet, failed writes)
 ## Backup and clean
 
 ```bash
-opmagent backup                  # ~/.local/share/opmagent/backups/<workspace>-<time>.tar.gz: opm.db, opmagent.toml, manifest.json
-opmagent backup --files          # also the file store (data/files), without the views
-opmagent clean                   # lists what can go, with sizes, and the size of each file-store folder; removes nothing
-opmagent clean --yes             # removes it (--runs, --imports, --views: only those)
+arsnt backup                  # ~/.local/share/arsnt/backups/<workspace>-<time>.tar.gz: opm.db, arsnt.toml, manifest.json
+arsnt backup --files          # also the file store (data/files), without the views
+arsnt clean                   # lists what can go, with sizes, and the size of each file-store folder; removes nothing
+arsnt clean --yes             # removes it (--runs, --imports, --views: only those)
 ```
 
 - **backup** copies the database with SQLite's online backup, so it is consistent while agents write. `--out <dir>`
@@ -511,10 +521,10 @@ opmagent clean --yes             # removes it (--runs, --imports, --views: only 
   Claude Code, `mv data/opm.db data/opm.db.before-restore`, then `tar -xzf <archive> -C /tmp/restore` and copy
   `opm.db` (and `files/` for a `--files` backup) back into `data/`.
 - **clean** removes only what is safe to remove, inside the file store:
-  - **runs**: the output folders of failed runs; the run rows stay, noted "files removed by opmagent clean";
+  - **runs**: the output folders of failed runs; the run rows stay, noted "files removed by arsnt clean";
   - **imports**: older import folders none of whose models are approved; the newest import of each deck is kept;
-  - **views**: initialisation views and geo static views, made again when opened (`opmagent results open`).
-- The workspace's `.claude/settings.json` makes the agents ask you before `opmagent clean`.
+  - **views**: initialisation views and geo static views, made again when opened (`arsnt results open`).
+- The workspace's `.claude/settings.json` makes the agents ask you before `arsnt clean`.
 
 ## Registering the data server
 
@@ -524,19 +534,19 @@ Each agent starts the data server with its own profile. Example MCP client confi
 {
   "mcpServers": {
     "opm-data-fluid": {
-      "command": "/path/to/arsnt/.venv/bin/opmagent-data",
-      "args": ["--profile", "fluid", "--config", "/path/to/opmagent.toml"]
+      "command": "/path/to/arsnt/.venv/bin/arsnt-data",
+      "args": ["--profile", "fluid", "--config", "/path/to/arsnt.toml"]
     }
   }
 }
 ```
 
-The PVT engine server takes no profile: `opmagent-pvt --config /path/to/opmagent.toml`.
+The PVT engine server takes no profile: `arsnt-pvt --config /path/to/arsnt.toml`.
 
 Profiles: `fluid`, `geo`, `res`, `well`, `import` (model writers; `res` also reads geo models), `data` (study data: inbox, deck or another study's
 input), `deck`, `run`, `view` (read approved models only), `reviewer` (approve/reject).
 Put the `reviewer` profile **only** in your own client, never in an agent's config. Approvals are recorded under
-`$OPMAGENT_REVIEWER` (or your OS user name).
+`$ARSNT_REVIEWER` (or your OS user name).
 
 ## Monitoring the agents (DBeaver)
 
@@ -552,7 +562,7 @@ download). Under **Connection details**, tick **Read-only connection** before **
 
 Read-only matters. The database's triggers protect the approval gate (a decided model's status, the data of approved
 or rejected versions, and the `approvals` and `audit_log` rows cannot be changed), but other tables such as `files`
-(paths and checksums), `decks` and `runs` are not guarded. Approve and reject only with `opmagent review` or the
+(paths and checksums), `decks` and `runs` are not guarded. Approve and reject only with `arsnt review` or the
 reviewer MCP server, never by editing tables.
 
 Where to look:
@@ -573,14 +583,14 @@ FROM audit_log GROUP BY profile ORDER BY last_seen DESC;
 ```
 
 DBeaver does not refresh by itself: press F5 on a table. Not in the database: calls to the PVT and simulation
-servers, the Flow runs that `opmagent import verify` makes (their logs are under
+servers, the Flow runs that `arsnt import verify` makes (their logs are under
 `data/files/imports/<name>/import-NNN/run_*`), and the agents' own reasoning, which is in the Claude Code sessions
 of the workspace.
 
 ## Layout
 
 ```
-opmagent/
+arsnt/
   core/         schema_base.sql, schema.sql (generated), db.py, config.py
   validators/   fluid, geo, res, well, cross-model rules
   servers/      data_server, pvt_server, sim_server (MCP)
@@ -602,4 +612,4 @@ docs/           links to the design docs; design/ for in-repo designs (res model
 tests/
 ```
 
-Edit `opmagent/core/schema_base.sql`, then run `python tools/build_schema.py`.
+Edit `arsnt/core/schema_base.sql`, then run `python tools/build_schema.py`.

@@ -1,6 +1,6 @@
 # Testing scenarios
 
-Scenarios anyone can follow to check that opmagent's logic works end to end, with the agents or from a terminal.
+Scenarios anyone can follow to check that arsnt's logic works end to end, with the agents or from a terminal.
 Each one says what to do, what you should see, and when it counts as passed.
 
 | Scenario | What it proves | Time |
@@ -16,22 +16,22 @@ through the steps an engineer takes, and show the results you can look at (QC re
 
 ## Before any scenario
 
-1. **opmagent installed** from this repo, in a virtual environment:
+1. **arsnt installed** from this repo, in a virtual environment:
    ```bash
    python -m venv .venv && source .venv/bin/activate && pip install -e .
    ```
-2. **OPM Flow** on `PATH` (`flow --version`). `opmagent doctor` checks the rest.
+2. **OPM Flow** on `PATH` (`flow --version`). `arsnt doctor` checks the rest.
 3. **Open decks** (SPE1, SPE9, Norne from OPM's opm-tests):
    ```bash
-   tools/fetch_open_data.sh          # into ~/.local/share/opmagent/open-data/opm-tests/
+   tools/fetch_open_data.sh          # into ~/.local/share/arsnt/open-data/opm-tests/
    ```
 4. **ResInsight**, to look at runs. Optional; the scenarios say what to do without it.
 5. **A workspace just for testing**, so the test studies stay out of your real one:
    ```bash
-   opmagent setup ~/opmagent-testing
-   export OPMAGENT_CONFIG=~/opmagent-testing/opmagent.toml
+   arsnt setup ~/arsnt-testing
+   export ARSNT_CONFIG=~/arsnt-testing/arsnt.toml
    ```
-   In `~/opmagent-testing/opmagent.toml`, set the ResInsight path under `[viewer]`. If you won't review each model
+   In `~/arsnt-testing/arsnt.toml`, set the ResInsight path under `[viewer]`. If you won't review each model
    yourself, also set `[study] auto_approve = true`.
 
 ## Recording a result

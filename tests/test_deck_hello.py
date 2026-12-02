@@ -2,11 +2,11 @@
 import pytest
 import shutil
 
-from opmagent.core.errors import ToolError
-from opmagent.deck import build as b
-from opmagent.deck.build import build_deck
-from opmagent.hello.run import clean, hello, latest_demo
-from opmagent.servers.data_server import DataService
+from arsnt.core.errors import ToolError
+from arsnt.deck import build as b
+from arsnt.deck.build import build_deck
+from arsnt.hello.run import clean, hello, latest_demo
+from arsnt.servers.data_server import DataService
 
 opm = pytest.importorskip("opm.io")
 
@@ -20,7 +20,7 @@ def approve_hello(cfg):
 
 
 def accept_hello_init(cfg):
-    from opmagent.deck.init_review import accept, pending
+    from arsnt.deck.init_review import accept, pending
     con = DataService("reviewer", cfg).con
     for p in pending(con):
         if p["name"] == "HELLO":
@@ -71,7 +71,7 @@ def test_cross_check_pressure_outside_pvt(cfg):
 
 def test_deck_needs_the_res_model_of_its_geo(cfg):
     """A deck takes four approved models; the res version must be defined on the deck's geo version."""
-    from opmagent.hello import models as hm
+    from arsnt.hello import models as hm
     hello(cfg, log=lambda *_: None)
     approve_hello(cfg)
     ids = {k: m["version_id"] for k, m in latest_demo(DataService("reviewer", cfg).con).items()}

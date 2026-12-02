@@ -5,9 +5,9 @@ from dataclasses import replace
 
 import pytest
 
-from opmagent.core import db, studies
-from opmagent.core.errors import ToolError
-from opmagent.deck import init_review as ir
+from arsnt.core import db, studies
+from arsnt.core.errors import ToolError
+from arsnt.deck import init_review as ir
 
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="the initialisation view needs the OPM Flow binary")
 
@@ -18,7 +18,7 @@ def _hello_deck(cfg):
 
 
 def test_full_run_waits_for_acceptance(cfg):
-    from opmagent.servers.sim_server import SimService, wrap
+    from arsnt.servers.sim_server import SimService, wrap
     d = _hello_deck(cfg)
     con = db.connect(cfg.database)
     assert d["init_review"] == "waiting" and "accept-init" in d["spoken_summary"]
@@ -38,7 +38,7 @@ def test_full_run_waits_for_acceptance(cfg):
 
 
 def test_rejection_goes_to_the_model(cfg):
-    from opmagent.servers.data_server import DataService, wrap
+    from arsnt.servers.data_server import DataService, wrap
     d = _hello_deck(cfg)
     con = db.connect(cfg.database)
     with pytest.raises(ToolError, match="needs a comment"):
@@ -50,12 +50,12 @@ def test_rejection_goes_to_the_model(cfg):
     v = wrap(DataService("run", cfg), "init_view")(deck_id=d["deck_id"])
     assert v["init_review"]["decision"] == "rejected"
     # agents can't accept: the tools are on the reviewer profile only
-    from opmagent.servers.data_server import TOOLS
+    from arsnt.servers.data_server import TOOLS
     assert all("accept_init_view" not in TOOLS[p] for p in TOOLS if p != "reviewer")
 
 
 def test_auto_accept_only_when_every_check_passes(cfg):
-    from opmagent.deck.build import build_deck
+    from arsnt.deck.build import build_deck
     _hello_deck(cfg)
     con = db.connect(cfg.database)
     auto = replace(cfg, auto_approve=True)
@@ -84,9 +84,9 @@ def test_study_deck_task_needs_acceptance(cfg):
 
 
 def test_cli_needs_a_person(cfg, monkeypatch, capsys, tmp_path):
-    from opmagent.cli import main
+    from arsnt.cli import main
     d = _hello_deck(cfg)
-    toml = tmp_path / "opmagent.toml"
+    toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     with pytest.raises(SystemExit, match="interactive terminal"):

@@ -3,10 +3,10 @@ deck's own passthrough text rewrites the keyword after the model's array. No Flo
 import pandas as pd
 import pytest
 
-from opmagent.core.errors import ToolError
-from opmagent.hm import misfit as mf
-from opmagent.hm import params as pm
-from opmagent.hm import series
+from arsnt.core.errors import ToolError
+from arsnt.hm import misfit as mf
+from arsnt.hm import params as pm
+from arsnt.hm import series
 
 
 def test_honoured_month_by_month():
@@ -59,7 +59,7 @@ def test_rewritten_keywords_are_refused():
 
 
 def test_grid_output_dropped_and_disk_check(tmp_path, cfg):
-    from opmagent.hm import jobs
+    from arsnt.hm import jobs
     run = tmp_path / "run"
     run.mkdir()
     for name, size in (("C.UNRST", 1000), ("C.INIT", 10), ("C.EGRID", 10), ("C.SMSPEC", 5), ("C.UNSMRY", 5),

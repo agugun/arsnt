@@ -1,7 +1,7 @@
 """Where the results viewer finds ResInsight: the configured path, PATH, then /opt/ResInsight and ~/.local/opt."""
 from pathlib import Path
 
-from opmagent import viewer
+from arsnt import viewer
 
 
 def _launcher(path: Path) -> Path:
@@ -30,11 +30,11 @@ def test_path_then_standard_places(tmp_path, monkeypatch):
 
 
 def test_setup_no_longer_looks_in_the_workspace(tmp_path, monkeypatch):
-    from opmagent.cli import main
+    from arsnt.cli import main
     monkeypatch.setenv("PATH", str(tmp_path / "empty") + ":" + __import__("os").environ["PATH"])
     monkeypatch.setattr(viewer, "STANDARD_PLACES", ())
     ws = tmp_path / "ws"
     _launcher(ws / "ResInsight" / "bin" / "resinsight")             # the old place, inside the workspace
     main(["setup", str(ws)])
-    line = next(ln for ln in (ws / "opmagent.toml").read_text().splitlines() if "resinsight_bin" in ln)
+    line = next(ln for ln in (ws / "arsnt.toml").read_text().splitlines() if "resinsight_bin" in ln)
     assert line.startswith("#") and "/ws/ResInsight" not in line

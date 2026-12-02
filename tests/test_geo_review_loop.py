@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from opmagent.core import db, proposals, review
-from opmagent.geo.review_app import ReviewApp
-from opmagent.servers.data_server import TOOLS, DataService, wrap
+from arsnt.core import db, proposals, review
+from arsnt.geo.review_app import ReviewApp
+from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_qc_notebook import build  # noqa: E402
@@ -91,7 +91,7 @@ def test_review_loop(cfg, loop):
     assert {c["key"] for c in p["changes"]} == {"petro.vsh_cutoff", "layers"}
     # only the engineer decides; only an accepted proposal is built
     assert "decide_geo_proposal" not in TOOLS["geo"] and "propose_geo_change" not in TOOLS["reviewer"]
-    from opmagent.geo.proposal_build import build_from_proposal
+    from arsnt.geo.proposal_build import build_from_proposal
     with pytest.raises(Exception, match="only an accepted proposal"):
         build_from_proposal(cfg, p["id"])
     assert post(app, "/api/proposals/decide", {"proposal_id": p["id"], "action": "accept"}, token="nope")[0] == 403

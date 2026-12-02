@@ -20,8 +20,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from opmagent.core import config as cfgmod
-from opmagent.servers.data_server import DataService, wrap
+from arsnt.core import config as cfgmod
+from arsnt.servers.data_server import DataService, wrap
 
 FAILS = 0
 
@@ -52,7 +52,7 @@ class Engineer:
 
 def loop(url: str, v1: int) -> None:
     eng = Engineer(url)
-    geo = DataService("geo", cfgmod.load(os.environ.get("OPMAGENT_CONFIG")))
+    geo = DataService("geo", cfgmod.load(os.environ.get("ARSNT_CONFIG")))
     agent = lambda name, **kw: wrap(geo, name)(**kw)  # noqa: E731
 
     st, m = eng.call(f"/api/meta?version_id={v1}")
@@ -98,11 +98,11 @@ def loop(url: str, v1: int) -> None:
               expected="B layer 2 PORO about the same; more NTG contrast")
     pid = p.get("proposal", {}).get("id")
     say(p.get("ok"), f"proposal #{pid}: {p.get('spoken_summary')}")
-    out = subprocess.run(["opmagent", "geo", "build", "--from-proposal", str(pid)], capture_output=True, text=True)
+    out = subprocess.run(["arsnt", "geo", "build", "--from-proposal", str(pid)], capture_output=True, text=True)
     say(out.returncode != 0 and "only an accepted proposal" in out.stdout, "an unaccepted proposal isn't built")
     st, r = eng.call("/api/proposals/decide", {"proposal_id": pid, "action": "accept"})
     say(st == 200 and r["proposal"]["status"] == "accepted", "the engineer accepts it in the workbench")
-    out = subprocess.run(["opmagent", "geo", "build", "--from-proposal", str(pid)], capture_output=True, text=True)
+    out = subprocess.run(["arsnt", "geo", "build", "--from-proposal", str(pid)], capture_output=True, text=True)
     b = json.loads(out.stdout) if out.stdout.strip().startswith("{") else {}
     v2 = b.get("version_id")
     say(b.get("ok") and b.get("grid", "").endswith("x 6"), f"built v{b.get('version')} ({b.get('grid')}) from the "
@@ -136,7 +136,7 @@ def loop(url: str, v1: int) -> None:
     w = agent("await_review_activity", version_id=v2, timeout_s=10)
     say(w.get("event") == "waiting_on_you" and any(t["last"]["kind"] == "accepted" for t in w["threads"]),
         "the agent hears it")
-    out = subprocess.run(["opmagent", "geo", "build", "--from-proposal", str(rp.get("id"))], capture_output=True, text=True)
+    out = subprocess.run(["arsnt", "geo", "build", "--from-proposal", str(rp.get("id"))], capture_output=True, text=True)
     b3 = json.loads(out.stdout) if out.stdout.strip().startswith("{") else {}
     st, d3 = eng.call(f"/api/diff?version_id={b3.get('version_id')}")
     m3 = {n["key"]: n for n in d3.get("diff", {}).get("numbers", []) if n["change"]}
@@ -189,11 +189,11 @@ def inputs(d: str) -> None:
 
 
 def _service(profile: str):
-    return DataService(profile, cfgmod.load(os.environ.get("OPMAGENT_CONFIG")))
+    return DataService(profile, cfgmod.load(os.environ.get("ARSNT_CONFIG")))
 
 
 def _build(*args) -> dict:
-    out = subprocess.run(["opmagent", *args], capture_output=True, text=True)
+    out = subprocess.run(["arsnt", *args], capture_output=True, text=True)
     return json.loads(out.stdout) if out.stdout.strip().startswith("{") else {"ok": False, "message": out.stderr[-500:]}
 
 
@@ -237,7 +237,7 @@ def res(url: str, v1: int) -> None:
     say(st == 200 and r["proposal"]["status"] == "accepted", "the engineer accepts it in the workbench")
     b = _build("res", "build", "--from-proposal", str(prop))
     v2 = b.get("version_id")
-    say(b.get("ok") and b.get("status") == "qc_ready", f"res v{b.get('version')} built from it with `opmagent res build "
+    say(b.get("ok") and b.get("status") == "qc_ready", f"res v{b.get('version')} built from it with `arsnt res build "
         "--from-proposal`", "" if b.get("ok") else str(b.get("message")))
     if not v2:
         return

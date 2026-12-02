@@ -3,13 +3,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from opmagent.deck.build import build_deck
-from opmagent.geo.build import interpolate
-from opmagent.geo.pipeline import build_geo_model
-from opmagent.hello import models as hm
-from opmagent.servers.data_server import DataService
-from opmagent.sim.runner import run_deck, summary_values
-from opmagent.well.pipeline import build_well_model
+from arsnt.deck.build import build_deck
+from arsnt.geo.build import interpolate
+from arsnt.geo.pipeline import build_geo_model
+from arsnt.hello import models as hm
+from arsnt.servers.data_server import DataService
+from arsnt.sim.runner import run_deck, summary_values
+from arsnt.well.pipeline import build_well_model
 
 lasio = pytest.importorskip("lasio")
 
@@ -62,7 +62,7 @@ def test_geo_to_running_deck(cfg, tmp_path):
     assert g["ok"] and g["status"] == "qc_ready", g
     assert g["grid"] == "10 x 10 x 5" and g["zones"][0]["hcpv_rm3"] > 0
     approve(cfg, "geo", g["version_id"])
-    from opmagent.res.pipeline import build_res_model
+    from arsnt.res.pipeline import build_res_model
     r = build_res_model(cfg, spec={"scal": {"swc": 0.2, "sorw": 0.2}, "contacts": SPEC["contacts"],
                                    "regions": {"SATNUM": {"by": "zone", "values": {"TopRes": 1, "MidRes": 1}}}},
                         name="FieldG_Res", geo_version_id=g["version_id"])
