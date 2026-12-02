@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Docs published with every release:** a release now requires its documentation. `tools/release.sh wiki-check`
+  (run by `tag` and by the release workflow before anything is released) refuses a `docs/wiki/` built for another
+  version, and the workflow's `wiki` job publishes it with the release. Building it is quicker: `build_wiki.py`
+  records where each picture came from (`docs/wiki/.sources.json`) and reuses the unchanged ones, so a release
+  fetches only new or changed pictures. The `publish-docs` skill first checks the guides are ready (unaccepted
+  suggestions, open comments, CHANGELOG entries the guides don't cover). A repo `CLAUDE.md` asks Claude sessions to
+  update the guides as suggestions with each change, and the pull request template has a **Docs** line.
 - **README:** the User Guide and Developer Guide links point to the [wiki](https://github.com/agugun/arsnt/wiki),
   the published documentation; `docs/README.md` says so and keeps the Claude Docs links as the working copies.
 - **Documentation in the GitHub wiki, at each release:** the guides stay in Claude Docs (where they are written);

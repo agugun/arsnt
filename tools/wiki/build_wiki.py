@@ -10,15 +10,21 @@ wiki pages:
   - `[embedded content: <caption>]` and `[image: <alt>]`, the placeholders the export leaves for diagrams and
     pictures, become `![<caption>](images/<slug>.png)`; every picture must be in the images folder;
   - links to a guide in Claude Docs become links to its wiki page; the export's byline becomes the version line;
-  - Home, _Sidebar and _Footer are written for the whole wiki.
+  - Home, _Sidebar and _Footer are written for the whole wiki;
+  - `.sources.json` records where each picture came from (its image or diagram id and version), so the next build
+    reuses an unchanged picture from the previous docs/wiki/ instead of fetching it again.
 
 Usage: tools/wiki/build_wiki.py --src <exports dir> --out docs/wiki --version 0.4.0
   <exports dir>/user-guide.md, <exports dir>/developer-guide.md, <exports dir>/images/<slug>.png
+  <exports dir>/sources.json (optional): {"<caption>": {"kind": "image"|"diagram", "source": "<id>", "rev": "<version>"}}
+    for every picture in the guides; a picture whose source and rev match the previous build's needs no file in
+    images/, and the build lists only the pictures to fetch.
 Standard library only. The output is replaced whole (docs/wiki/ holds nothing else).
 """
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import sys
@@ -30,6 +36,7 @@ GUIDES = (
     ("user-guide", "User-Guide", "User Guide", "NY3YXVNUeaPvYQz9354zT9"),
     ("developer-guide", "Developer-Guide", "Developer Guide", "YJTQpNy3WAjp16oEix3enY"),
 )
+MANIFEST = ".sources.json"
 PLACEHOLDER = re.compile(r"&#91;(embedded content|image): (.+?)\\\]")
 BYLINE = re.compile(r"^[A-Z][a-z]{2} \d{1,2}, \d{4} · @.*$")
 
@@ -85,16 +92,37 @@ class Builder:
         self.src, self.out, self.version = src, out, version
         self.images_used: set[str] = set()
         self.missing: list[str] = []
+        self.reused: list[str] = []
+        sources = src / "sources.json"
+        self.sources: dict = json.loads(sources.read_text()) if sources.is_file() else {}
+        self.manifest: dict = {}
+        self.previous: dict = {}
+        self.previous_dir: Path | None = None
 
     def pictures(self, text: str) -> str:
         def repl(m: re.Match) -> str:
             kind, caption = m.group(1), m.group(2).replace("\\_", "_")
             name = slug(caption) + ".png"
-            if not (self.src / "images" / name).is_file():
+            known = self.sources.get(caption, {})
+            entry = {"caption": caption, "kind": "diagram" if kind == "embedded content" else "image",
+                     "source": known.get("source"), "rev": known.get("rev")}
+            if (self.src / "images" / name).is_file():
+                pass
+            elif self.reusable(name, entry):
+                self.reused.append(name)
+            else:
                 self.missing.append(f"{name}  ({kind}: {caption})")
+            self.manifest[name] = entry
             self.images_used.add(name)
             return f"![{caption}](images/{name})"
         return PLACEHOLDER.sub(repl, text)
+
+    def reusable(self, name: str, entry: dict) -> bool:
+        """The previous build has this picture from the same source and version."""
+        old = self.previous.get(name, {})
+        return bool(entry["source"]) and self.previous_dir is not None \
+            and (self.previous_dir / "images" / name).is_file() \
+            and (old.get("source"), old.get("rev")) == (entry["source"], entry["rev"])
 
     def links(self, text: str) -> str:
         for _, prefix, _, doc_id in GUIDES:
@@ -107,7 +135,14 @@ class Builder:
 
     def build(self) -> list[tuple[str, str, list[tuple[str, str]]]]:
         if self.out.exists():
-            shutil.rmtree(self.out)
+            # keep the previous build's pictures and manifest until the new build has picked what it reuses
+            prev = self.out.parent / (self.out.name + ".previous")
+            if prev.exists():
+                shutil.rmtree(prev)
+            self.out.rename(prev)
+            self.previous_dir = prev
+            if (prev / MANIFEST).is_file():
+                self.previous = json.loads((prev / MANIFEST).read_text())
         (self.out / "images").mkdir(parents=True)
         toc = []
         for stem, prefix, short, _ in GUIDES:
@@ -128,6 +163,9 @@ class Builder:
         for name in sorted(self.images_used):
             if (self.src / "images" / name).is_file():
                 shutil.copy2(self.src / "images" / name, self.out / "images" / name)
+            elif name in self.reused:
+                shutil.copy2(self.previous_dir / "images" / name, self.out / "images" / name)
+        (self.out / MANIFEST).write_text(json.dumps(self.manifest, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
         self.home(toc)
         self.sidebar(toc)
         (self.out / "_Footer.md").write_text(
@@ -170,13 +208,19 @@ def main(argv=None) -> int:
     b = Builder(a.src, a.out, a.version)
     toc = b.build()
     if b.missing:
+        # leave the previous build as it was
+        shutil.rmtree(a.out)
+        if b.previous_dir is not None:
+            b.previous_dir.rename(a.out)
         print("missing pictures (save each under <src>/images/ by this name):", file=sys.stderr)
         for m in b.missing:
             print("  " + m, file=sys.stderr)
         return 1
+    if b.previous_dir is not None:
+        shutil.rmtree(b.previous_dir)
     pages = sum(len(p) for _, _, p in toc)
     print(f"wiki: {pages} section pages, {len(toc)} guide pages, Home, sidebar, footer, "
-          f"{len(b.images_used)} pictures -> {a.out}")
+          f"{len(b.images_used)} pictures ({len(b.reused)} unchanged, reused) -> {a.out}")
     return 0
 
 

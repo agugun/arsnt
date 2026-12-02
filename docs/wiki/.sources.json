@@ -1,0 +1,170 @@
+{
+ "a-review-session-7-steps-between-you-and-the-modeler.png": {
+  "caption": "a review session · 7 steps between you and the modeler",
+  "kind": "diagram",
+  "rev": "pub 1",
+  "source": "node/053f976a-96c7"
+ },
+ "code-structure-6-layers-ai-above-the-tool-boundary-code-below.png": {
+  "caption": "Code structure · 6 layers, AI above the tool boundary, code below",
+  "kind": "diagram",
+  "rev": "pub 5",
+  "source": "node/211d396f-1a29"
+ },
+ "fluid-qc-report-phase-envelope-and-lab-experiments.png": {
+  "caption": "Fluid QC report: phase envelope and lab experiments",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/c70aec1d-6297"
+ },
+ "fluid-qc-report-summary-and-checks.png": {
+  "caption": "Fluid QC report: summary and checks",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/54e9ce2c-ee70"
+ },
+ "geo-qc-report-poro-permx-and-ntg-layer-maps.png": {
+  "caption": "Geo QC report: PORO, PERMX and NTG layer maps",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/5dc27986-6469"
+ },
+ "geo-qc-report-surfaces-and-well-tops.png": {
+  "caption": "Geo QC report: surfaces and well tops",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/cfd6125b-4698"
+ },
+ "geo-review-workbench-started-from-a-terminal-on-v3-the-step-strip-at-decide-the.png": {
+  "caption": "Geo review workbench started from a terminal, on v3: the step strip at Decide, the QC report tab with what changed from v2, and the Decision box",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/3fdb8a39-4c17"
+ },
+ "geo-review-workbench-the-step-strip-the-poro-layer-map-and-a-comment-thread-with.png": {
+  "caption": "Geo review workbench: the step strip, the PORO layer map, and a comment thread with an accepted proposal",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/31697a2e-e2a0"
+ },
+ "geo-review-workbench-what-if-preview-permz-difference-from-v2.png": {
+  "caption": "Geo review workbench: What-if preview, PERMZ difference from v2",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/ef542c75-3069"
+ },
+ "hm-report-on-norne-field-cumulatives-observed-against-simulated.png": {
+  "caption": "HM report on Norne: field cumulatives, observed against simulated",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/dcb0e871-74be"
+ },
+ "hm-report-on-norne-misfit-per-well-by-quantity-and-at-the-well-positions.png": {
+  "caption": "HM report on Norne: misfit per well by quantity, and at the well positions",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/7b9d7d91-b489"
+ },
+ "hm-report-on-norne-total-misfit-and-findings.png": {
+  "caption": "HM report on Norne: total misfit and findings",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/9c626e52-1787"
+ },
+ "hm-report-on-norne-well-b-3h-observed-against-simulated-oil-water-and-gas.png": {
+  "caption": "HM report on Norne: well B-3H, observed against simulated oil, water and gas",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/b3949404-2fce"
+ },
+ "match-report-on-hello-parameters-cases-evaluated-and-the-search-s-convergence.png": {
+  "caption": "Match report on hello: parameters, cases evaluated and the search's convergence",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/0ca5335e-f52c"
+ },
+ "match-report-on-norne-parameters-sensitivity-tornado-and-ranking.png": {
+  "caption": "Match report on Norne: parameters, sensitivity tornado and ranking",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/ddca5e2d-4daf"
+ },
+ "mcp-server-architecture-2-clients-3-servers-3-resources.png": {
+  "caption": "MCP server architecture · 2 clients, 3 servers, 3 resources",
+  "kind": "diagram",
+  "rev": "pub 3",
+  "source": "node/36978edb-4477"
+ },
+ "res-qc-report-summary-and-scal-curves.png": {
+  "caption": "Res QC report: summary and SCAL curves",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/ed5ea223-93d2"
+ },
+ "res-review-workbench-what-if-preview-of-an-owc-change-and-a-scal-proposal-thread.png": {
+  "caption": "Res review workbench: What-if preview of an OWC change, and a SCAL proposal thread",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/0ba7bbf9-44e3"
+ },
+ "resinsight-norne-s-initialisation-view-at-time-zero-oil-saturation.png": {
+  "caption": "ResInsight: Norne's initialisation view at time zero, oil saturation",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/1feb9bf1-941b"
+ },
+ "resinsight-norne-water-saturation-at-the-end-of-history-10-oct-2006.png": {
+  "caption": "ResInsight: Norne water saturation at the end of history, 10 Oct 2006",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/7f53eec7-db7c"
+ },
+ "resinsight-summary-plot-b-3h-water-rate-base-run-against-fault-e-01-opened-with.png": {
+  "caption": "ResInsight summary plot: B-3H water rate, base run against fault E_01 opened, with the history",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/7bd1ee41-891c"
+ },
+ "resinsight-summary-plot-norne-well-b-3h-water-production-rate-simulated-against.png": {
+  "caption": "ResInsight summary plot: Norne well B-3H water production rate, simulated against history",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/31a59279-59fc"
+ },
+ "reverse-deck-round-trip-import-approve-rebuild-run-both-compare.png": {
+  "caption": "Reverse deck round trip · import, approve, rebuild, run both, compare",
+  "kind": "diagram",
+  "rev": "pub 1",
+  "source": "node/0592354c-9953"
+ },
+ "study-task-chain-8-tasks-optional-match.png": {
+  "caption": "Study task chain · 8 tasks + optional match",
+  "kind": "diagram",
+  "rev": "pub 3",
+  "source": "node/5c113582-ab68"
+ },
+ "system-architecture-by-workflow-stage-8-stages-10-agents-1-database-human-gates.png": {
+  "caption": "System architecture by workflow stage · 8 stages, 10 agents, 1 database, human gates at stages 3 and 6",
+  "kind": "diagram",
+  "rev": "pub 6",
+  "source": "node/45fb4c4f-a1ad"
+ },
+ "well-qc-report-history-the-deck-applies-vs-measured.png": {
+  "caption": "Well QC report: history the deck applies vs measured",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/4e622cd5-29ef"
+ },
+ "well-qc-report-summary-wells-and-trajectories.png": {
+  "caption": "Well QC report: summary, wells and trajectories",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/5d43b15a-3ce7"
+ },
+ "well-review-workbench-perforated-cells-and-a-thread-on-p1-s-perforation.png": {
+  "caption": "Well review workbench: perforated cells, and a thread on P1's perforation",
+  "kind": "image",
+  "rev": "",
+  "source": "blob/fb6d167a-cd98"
+ }
+}

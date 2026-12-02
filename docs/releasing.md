@@ -23,6 +23,8 @@ for the next release.
 
 1. **Between releases, develop.** Every feature or fix goes in through a pull request, and each adds its entry to
    `CHANGELOG.md` under `## Unreleased` at the top (the first pull request after a release adds that heading).
+   When it changes what a reader of the guides sees, the guide sections it affects are updated in Claude Docs as
+   suggestions, for you to review there (the pull request's **Docs** line names them; `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
 2. **When it's worth shipping, prepare the release** in a pull request (below). Only then is the number chosen.
@@ -51,8 +53,10 @@ for the next release.
    version line if it says something about the previous release.
 
    Build the release's documentation: in a Claude session in the clone, "publish the docs" (the `publish-docs`
-   skill, `.claude/skills/publish-docs/SKILL.md`) exports the User Guide and the Developer Guide from Claude Docs
-   and writes them as wiki pages to `docs/wiki/` (`tools/wiki/build_wiki.py`), pictures included. Then:
+   skill, `.claude/skills/publish-docs/SKILL.md`). It first checks the guides are ready, and stops with a list if
+   not: unaccepted suggestions, open comments, CHANGELOG entries the guides don't cover. Then it exports the User
+   Guide and the Developer Guide and writes them as wiki pages to `docs/wiki/` (`tools/wiki/build_wiki.py`),
+   fetching only the pictures that are new or changed since the last release (`docs/wiki/.sources.json`). Then:
 
    ```bash
    git commit -am "Release 0.5.0" && git push -u origin HEAD
@@ -68,11 +72,11 @@ for the next release.
    ```
 
    `SKIP_TESTS=1` skips the tests; `YES=1` doesn't ask. It refuses until the release pull request is merged
-   (`main` still has `## Unreleased`), and when `docs/wiki/` was built for another version (`SKIP_WIKI=1` to tag
-   anyway).
+   (`main` still has `## Unreleased`), and when `docs/wiki/` isn't the documentation of this version
+   (`tools/release.sh wiki-check X.Y.Z`).
 
-3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version and a
-   dated CHANGELOG section, builds the wheel and sdist, and publishes the GitHub release with that section as the
+3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version, a
+   dated CHANGELOG section and `docs/wiki/` (no release without its documentation), builds the wheel and sdist, and publishes the GitHub release with that section as the
    notes and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Its `wiki` job then
    publishes the tag's `docs/wiki/` to the [wiki](https://github.com/agugun/arsnt/wiki)
    (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. Follow it with
@@ -80,9 +84,9 @@ for the next release.
 
 4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
 
-**The documentation.** The guides are written in Claude Docs; the wiki publishes them, one release at a time, from
-`docs/wiki/`. GitHub can't read Claude Docs, so the export runs in a Claude session (step 1); everything after it is
-automatic. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a
+**The documentation.** The guides are written and reviewed in Claude Docs (suggestions, comments); the wiki
+publishes them with each release, from `docs/wiki/`, in the same workflow as the release. GitHub can't read Claude
+Docs, so the export runs in a Claude session (step 1); everything after it is automatic. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a
 given tag's or branch's. The wiki needs its first page created once on GitHub (Wiki tab, Create the first page).
 
 A broken release is not re-tagged: fix it on `main` and release `X.Y.Z+1`. To withdraw one, delete its GitHub
