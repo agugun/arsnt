@@ -1,17 +1,28 @@
 # ARSNT — A Reservoir Simulation ageNT
 
-ARSNT takes a reservoir simulation study from raw field data to a validated, simulated and history-matched
-[OPM Flow](https://opm-project.org) model. AI agents do the routine work around each step: reading and checking
-field data, building the models, writing QC reports, running and comparing simulations. You make the engineering
-decisions.
+ARSNT runs the reservoir simulation workflow, from raw field data to a validated, simulated and history-matched
+model, on **free and open-source software and its own custom logic**, with **agentic AI as the integrator and
+orchestrator** that joins them into one workflow. You make the engineering decisions.
 
 Version 0.4.0: see [CHANGELOG.md](CHANGELOG.md).
 
-## Why
+## Objective
 
-Most of a simulation study's effort is coordination, not computing: finding what data is missing, reformatting
-tables, rebuilding a model after a review comment, re-running QC and writing down why. ARSNT gives that work to
-agents and keeps the calculations in open-source engines and tested code, so a study is:
+A simulation study needs many tools that were never built to work together, and most of its effort is the
+coordination between them: finding what data is missing, reformatting tables, handing results from one step to the
+next, rebuilding a model after a review comment, re-running QC and writing down why. ARSNT splits the work in three:
+
+- **Free and open-source software does the engineering.** [OPM Flow](https://opm-project.org) simulates and the OPM
+  parser checks decks, [NeqSim](https://equinor.github.io/neqsim/) does the fluid (PVT) work, lasio and GSTools build
+  the geological model, Jupyter and Plotly make the QC reports, and [ResInsight](https://resinsight.org) shows the
+  results. No commercial licence is needed.
+- **Custom logic fills the gaps between them.** ARSNT's own Python does what no single tool does: the corner-point
+  grid, the deck builder and importer, the validators and QC checks, history matching, the study database and its
+  approval rules.
+- **Agentic AI integrates and orchestrates.** Agents read messy field data, decide which step and which tool come
+  next, call the tools, hand the results along, and explain what they find. They never compute a number themselves.
+
+So a study is:
 
 - **Traceable.** Every model version has its QC report and the reason for each change. Every deck names the exact
   model versions it uses, and every write and decision is in an audit log.
@@ -36,9 +47,9 @@ aquifers, history matching, and existing OPM or Eclipse black-oil decks as a sta
 
 ## How it works
 
-- **Agents decide, code computes.** Agents run in [Claude Code](https://claude.com/claude-code) and reach the system
-  only through their own [MCP](https://modelcontextprotocol.io) tools. Every number comes from NeqSim, the OPM
-  parser and Flow, or tested Python.
+- **Agents orchestrate, engines and code compute.** Agents run in [Claude Code](https://claude.com/claude-code) and
+  reach the engines and the custom logic only through their own [MCP](https://modelcontextprotocol.io) tools. Every
+  number comes from OPM, NeqSim or tested Python.
 - **One database.** All work lands in one SQLite database and file store; agents never talk to each other.
 - **You approve.** Approvals go through a reviewer session only you have; the database refuses an approval from an
   agent.
