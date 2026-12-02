@@ -11,7 +11,8 @@
   Developer Guide ("Requirements alignment" became "Design safeguards").
 - **License:** ARSNT is licensed under the GNU GPL v3.0 or later (`LICENSE`), the same terms as OPM; `pyproject.toml`
   declares it (`license = "GPL-3.0-or-later"`), and the wheel carries the license file.
-- **README:** a short introduction (what ARSNT is for, what it does, how it works, getting started, where the
+- **README:** a short introduction around the objective (the reservoir simulation workflow on free and open-source
+  software and custom logic, with agentic AI as integrator and orchestrator; the Developer and User Guides say the same), what ARSNT is for, what it does, how it works, getting started, where the
   documentation is); the details moved to the two guides.
 - **Release flow:** pull requests write their CHANGELOG entry under `## Unreleased`; `tools/release.sh prepare X.Y.Z`
   turns it into the release's section and sets the version, so nothing is bumped or opened on `main` after a release
