@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-02)
 
 The reservoir-engineering model: a fourth model kind, `res`, with its own agent, review and approval.
 
