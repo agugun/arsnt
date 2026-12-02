@@ -10,6 +10,10 @@ Installs follow **releases**; `main` is the development channel (early adoption)
 
 `opmagent --version` says which one a clone is on.
 
+Developing and using it on one machine: `arsnt dev` and `arsnt user` switch between your clone and the latest
+release, each with its own workspace (README, "User and developer modes"). `arsnt user` after `tools/release.sh tag`
+and `arsnt upgrade` tries the release as a user would.
+
 ## Versions
 
 - `X.Y.Z`. A minor (`0.3` → `0.4`) can need a fresh database or other upgrade steps, which its CHANGELOG section

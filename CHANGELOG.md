@@ -2,6 +2,14 @@
 
 ## 0.4.0 (unreleased)
 
+- **User and developer modes:** `arsnt user` and `arsnt dev` switch between the latest release (`~/arsnt`, its own
+  workspace) and your development clone (its own workspace): the `opmagent` on PATH, the current workspace and
+  `$OPWS` move together, and each workspace's MCP servers keep running its own install and database. `arsnt
+  upgrade` moves the user install to the newest release from either mode; `arsnt sync` refreshes the dev install and
+  workspace from the working tree; `arsnt` shows both. A standalone script (`tools/arsnt`, copied to
+  `~/.local/bin/arsnt` by `tools/install.sh`), so it works whichever version is on. Guards: with modes on,
+  `tools/install.sh` doesn't move `opmagent` off the active mode, `tools/upgrade.sh` skips a workspace that runs the
+  other install, and `opmagent workspace update` says when it moves a workspace to another install.
 - **Release workflow on Node 24:** `actions/checkout@v7` and `actions/setup-python@v7` (the v4 and v5 ran on the
   deprecated Node 20).
 

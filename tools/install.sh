@@ -59,7 +59,13 @@ ok "$(opmagent --version 2>&1) in $REPO/.venv ($(python --version), from $(sed -
 if [ -z "${NO_LINK:-}" ]; then
   BIN="$HOME/.local/bin"
   mkdir -p "$BIN"
-  if [ -e "$BIN/opmagent" ] && [ ! -L "$BIN/opmagent" ]; then
+  # arsnt (the user/dev mode switcher) is a standalone copy, so it works whichever install is on PATH
+  install -m 755 "$REPO/tools/arsnt" "$BIN/arsnt"
+  ok "arsnt (user and dev modes) on PATH: $BIN/arsnt"
+  owner="$(python3 "$REPO/tools/arsnt" link-owner 2>/dev/null || true)"
+  if [ -n "$owner" ] && [ "$(cd "$owner" 2>/dev/null && pwd -P)" != "$(cd "$REPO" && pwd -P)" ]; then
+    ok "opmagent on PATH left on $owner (its mode is on: arsnt says which)"
+  elif [ -e "$BIN/opmagent" ] && [ ! -L "$BIN/opmagent" ]; then
     warn "$BIN/opmagent exists and isn't a link: left as it is"
   else
     ln -sfn "$REPO/.venv/bin/opmagent" "$BIN/opmagent"

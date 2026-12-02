@@ -410,6 +410,19 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
     return {"ok": True, "workspace": str(ws), "config": str(toml), "shell": shell, "hello_ok": hello_ok}
 
 
+def servers_install(ws: Path) -> Path | None:
+    """The install a workspace's MCP servers run: <install> of <install>/.venv/bin/opmagent-* in .mcp.json."""
+    try:
+        servers = json.loads((ws / ".mcp.json").read_text()).get("mcpServers", {})
+    except (OSError, ValueError):
+        return None
+    for spec in servers.values():
+        cmd = Path(spec.get("command", ""))
+        if cmd.parent.name == "bin" and cmd.parent.parent.name == ".venv":
+            return cmd.parent.parent.parent.resolve()
+    return None
+
+
 def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = False, doctor: bool = True,
            out=print) -> dict:
     """Refresh a workspace; with no folder, the current one ($OPWS, else the default workspace)."""
@@ -419,7 +432,12 @@ def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = F
         raise ToolError(INVALID_INPUT, f"{ws} has no opmagent.toml: not a workspace (create it: opmagent workspace "
                                        "create)")
     _step(f"Update workspace: {ws}", out)
+    was = servers_install(ws)
     _setup(ws, out)                                  # keeps opmagent.toml, and so the database and the data
+    now = servers_install(ws)
+    if was and now and was != now:
+        note(f"its MCP servers ran {was}; now {now} (this opmagent). `arsnt` switches user and dev modes "
+             "without moving workspaces between installs", out)
     from .core import config as cfgmod
     cfg = cfgmod.load(toml)
     shell = register_opws(ws, cfg.file_store, out) if opws else "skipped"

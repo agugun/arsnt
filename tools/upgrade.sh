@@ -32,7 +32,8 @@ elif [ -z "${CHANNEL:-}" ]; then
     *)    die "$REPO is on branch '$branch', not a release or main: set CHANNEL=release or CHANNEL=main" ;;
   esac
 fi
-before="$(PYTHONPATH="$REPO" python3 -c 'from opmagent.release import describe; print(describe())' 2>/dev/null || g rev-parse --short HEAD)"
+# from inside $REPO: python -c imports from the current folder first, which could be another clone
+before="$(cd "$REPO" && python3 -c 'from opmagent.release import describe; print(describe())' 2>/dev/null || g rev-parse --short HEAD)"
 
 g fetch -q --tags --force origin
 case "$CHANNEL" in
@@ -57,8 +58,16 @@ after="$("$REPO/.venv/bin/opmagent" --version)"
 printf '\nfrom: %s\nto:   %s\n' "$before" "$after"
 
 if [ -z "${NO_WORKSPACE:-}" ]; then
-  "$REPO/.venv/bin/opmagent" workspace update \
-    || warn "no workspace updated: run 'opmagent workspace update <folder>' for each workspace"
+  ws="$(cd "$REPO" && "$REPO/.venv/bin/python" -c 'from opmagent.workspace import current_workspace as c; print(c()[0] or "")' 2>/dev/null || true)"
+  if [ -z "$ws" ]; then
+    warn "no current workspace: run 'opmagent workspace update <folder>' for each workspace"
+  elif ! grep -q "\"$REPO/.venv/bin/" "$ws/.mcp.json" 2>/dev/null; then
+    # another install's workspace (the other of arsnt's user and dev modes): updating it would move it to this one
+    warn "the current workspace $ws runs another install: not updated (arsnt shows which)"
+  else
+    "$REPO/.venv/bin/opmagent" workspace update "$ws" \
+      || warn "workspace not updated: run 'opmagent workspace update $ws'"
+  fi
 fi
 echo "Read what changed in $REPO/CHANGELOG.md (some releases need a fresh database), and restart Claude Code in the workspace."
 exit
