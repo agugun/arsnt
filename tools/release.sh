@@ -4,8 +4,8 @@
 # (.github/workflows/release.yml: checks, wheel and sdist, notes from CHANGELOG.md, get.sh attached).
 #
 # Usage:
-#   tools/release.sh prepare X.Y.Z   on a branch: set the version (arsnt/__init__.py, README), date the
-#                                    CHANGELOG section "## X.Y.Z (unreleased)"; then commit, PR and merge it
+#   tools/release.sh prepare X.Y.Z   on a branch: set the version (arsnt/__init__.py, README) and turn the
+#                                    CHANGELOG's "## Unreleased" into "## X.Y.Z (date)"; then commit, PR, merge
 #   tools/release.sh tag             on main after the merge: check, run the tests, tag vX.Y.Z and push the tag
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
 #   tools/release.sh check X.Y.Z     the checks `tag` makes on the version files, without git (the workflow uses it)
@@ -77,7 +77,11 @@ EOF
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "local changes: commit or stash them first"
     git fetch -q --tags origin
     [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main isn't origin/main: git pull (or push) first"
-    ! git rev-parse -q --verify "refs/tags/$t" >/dev/null || die "$t already exists"
+    if git rev-parse -q --verify "refs/tags/$t" >/dev/null; then
+      ! grep -qE "^## Unreleased" CHANGELOG.md \
+        || die "$t is already released, and main has '## Unreleased': merge the release pull request first (tools/release.sh prepare X.Y.Z makes it)"
+      die "$t already exists"
+    fi
     check "$v"
     if [ -z "${SKIP_TESTS:-}" ]; then
       [ -x .venv/bin/pytest ] || die "no .venv/bin/pytest: run tools/install.sh, or SKIP_TESTS=1"

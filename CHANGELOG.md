@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Release flow:** pull requests write their CHANGELOG entry under `## Unreleased`; `tools/release.sh prepare X.Y.Z`
+  turns it into the release's section and sets the version, so nothing is bumped or opened on `main` after a release
+  ([docs/releasing.md](docs/releasing.md), "The cycle"). `tools/release.sh tag` before the release pull request is
+  merged now says so.
+
 ## 0.4.0 (2026-12-02)
 
 **Upgrade from 0.3:** `~/arsnt/tools/upgrade.sh` (or `arsnt mode upgrade` with modes on), then restart Claude Code in

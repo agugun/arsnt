@@ -77,3 +77,32 @@ def test_release_script_reads_and_checks_the_changelog(tmp_path):
     assert run("check", "1.2.0").returncode == 0
     assert run("check", "1.3.0").returncode == 1        # the package says 1.2.0
     assert run("notes", "9.9.9").returncode == 1
+
+
+def test_prepare_dates_the_unreleased_section_and_tag_waits_for_it(tmp_path):
+    """The convention: pull requests write under `## Unreleased`; prepare turns it into the release's section."""
+    for d in ("tools", "arsnt"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "tools" / "release.sh").write_bytes((REPO / "tools" / "release.sh").read_bytes())
+    (tmp_path / "arsnt" / "__init__.py").write_text('__version__ = "0.4.0"\n')
+    (tmp_path / "README.md").write_text("Version 0.4.0: see the CHANGELOG.\n")
+    (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\n## Unreleased\n\n- new\n\n## 0.4.0 (2026-12-02)\n\n- old\n")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    git(tmp_path, "tag", "-a", "v0.4.0", "-m", "r")
+    git(tmp_path, "remote", "add", "origin", str(tmp_path))
+    run = lambda *a: subprocess.run(["bash", str(tmp_path / "tools" / "release.sh"), *a], capture_output=True,
+                                    text=True, cwd=tmp_path)
+
+    r = run("tag")                                     # before the release PR: says what's missing
+    assert r.returncode == 1 and "merge the release pull request first" in r.stderr
+
+    git(tmp_path, "switch", "-qc", "release/0.5.0")
+    r = run("prepare", "0.5.0")
+    assert r.returncode == 0, r.stderr
+    log = (tmp_path / "CHANGELOG.md").read_text()
+    assert "## Unreleased" not in log and "## 0.5.0 (" in log and "## 0.4.0 (2026-12-02)" in log
+    assert (tmp_path / "arsnt" / "__init__.py").read_text() == '__version__ = "0.5.0"\n'
+    assert (tmp_path / "README.md").read_text().startswith("Version 0.5.0:")
+    assert run("notes", "0.5.0").stdout.strip() == "- new"
