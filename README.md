@@ -1,4 +1,4 @@
-# axscnt-agents
+# ARSNT — A Reservoir Simulation ageNT
 
 Agent system for OPM Flow reservoir simulation (black oil). For each **study**, a data manager prepares the raw data; fluid, geo, res (reservoir engineering) and well modeler agents build versioned models from it; you approve each one (or turn on auto-approve); a deck builder turns approved models into validated OPM decks; a run agent runs them and stores results; a results viewer opens them in ResInsight. A deck importer reverse-engineers existing decks with a round-trip check, and a study can be started from an existing deck: its data becomes the study input, the agents rebuild it, and the deck comparison checks that the generated deck is the same simulation deck.
 
@@ -34,7 +34,7 @@ Design: see the architecture and user-guide docs (links in `docs/README.md`).
 A script and a command do it, from a clone of this repo:
 
 ```bash
-git clone https://github.com/agugun/axscnt-agents.git && cd axscnt-agents
+git clone https://github.com/agugun/arsnt.git && cd arsnt
 tools/install.sh                       # system packages and OPM Flow (sudo), .venv with opmagent, the open test decks
 opmagent workspace create ~/opm-agents   # the agents' workspace, checked with opmagent doctor, then hello
 ```
@@ -76,7 +76,7 @@ opmagent workspace create ~/opm-agents   # the agents' workspace, checked with o
 ### Upgrade
 
 ```bash
-cd ~/repo/axscnt-agents && git pull
+cd ~/repo/arsnt && git pull
 tools/install.sh                                # new dependencies (SKIP_APT=1 SKIP_DATA=1 to skip the rest)
 opmagent workspace update                       # the current workspace: new agents, skills, MCP servers, CLAUDE.md
 ```
@@ -483,7 +483,7 @@ Each agent starts the data server with its own profile. Example MCP client confi
 {
   "mcpServers": {
     "opm-data-fluid": {
-      "command": "/path/to/axscnt-agents/.venv/bin/opmagent-data",
+      "command": "/path/to/arsnt/.venv/bin/opmagent-data",
       "args": ["--profile", "fluid", "--config", "/path/to/opmagent.toml"]
     }
   }

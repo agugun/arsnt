@@ -67,7 +67,7 @@ Do every step in **one terminal**: the variables set here (`REPO`, `WS`, `OPMAGE
 the terminal where you set them. In a new terminal, set them again (the second block) before going on.
 
 ```bash
-cd ~/repo/axscnt-agents                 # your clone of this repo
+cd ~/repo/arsnt                 # your clone of this repo
 source .venv/bin/activate               # opmagent and the checks run in its environment
 REPO=$PWD
 WS=~/opmagent-testing/geo-view          # a new folder: if it exists from an earlier try, remove it or pick another

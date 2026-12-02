@@ -9,6 +9,8 @@ to the res model, and SQLite can't change the existing tables in place. `opmagen
 so; move it aside and run `opmagent init-db` (or `opmagent setup <workspace>`), then rebuild the studies.
 No approvals are carried over. Design: [docs/design/res-model.md](docs/design/res-model.md).
 
+- **Repository renamed to ARSNT** (A Reservoir Simulation ageNT): `github.com/agugun/arsnt`; the old
+  `axscnt-agents` URL redirects, and the package and command stay `opmagent`.
 - **`opmagent workspace create|update`:** the workspace in one command (setup, options, the default workspace link,
   doctor, hello; `update` after a `git pull`, by default on the current workspace). `switch <folder>` makes another
   workspace current (the default link and `$OPWS`); `show` says which one is; `list` lists the known workspaces
