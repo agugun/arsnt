@@ -9,6 +9,8 @@
   `arsnt` names. `docs/README.md` links them. The published documentation is these two guides: the Business
   Requirements and Test Design docs are no longer linked, and their requirement and test-case IDs are gone from the
   Developer Guide ("Requirements alignment" became "Design safeguards").
+- **License:** ARSNT is licensed under the GNU GPL v3.0 or later (`LICENSE`), the same terms as OPM; `pyproject.toml`
+  declares it (`license = "GPL-3.0-or-later"`), and the wheel carries the license file.
 - **README:** a short introduction (what ARSNT is for, what it does, how it works, getting started, where the
   documentation is); the details moved to the two guides.
 - **Release flow:** pull requests write their CHANGELOG entry under `## Unreleased`; `tools/release.sh prepare X.Y.Z`

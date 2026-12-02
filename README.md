@@ -65,6 +65,11 @@ injectors, 20 years"*. Upgrade later with `~/arsnt/tools/upgrade.sh`.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release. [docs/releasing.md](docs/releasing.md): making a
   release.
 
+## License
+
+ARSNT is free software under the [GNU General Public License v3.0 or later](LICENSE), the same terms as OPM. You
+may use, change and share it; what you distribute that builds on it must be under the same license, with its source.
+
 ## Contributing
 
 Development happens on `main` through pull requests; installs follow tagged releases. Set up a development clone

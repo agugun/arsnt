@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]     # SPDX license expression (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "arsnt"
 dynamic = ["version"]     # from arsnt/__init__.py: the one place a release sets it
 description = "Agent system for OPM Flow reservoir simulation: fluid, geo, res and well modelers, deck builder, run agent, deck importer"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
   "mcp>=2.3",
