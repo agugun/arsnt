@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **README:** the User Guide and Developer Guide links point to the [wiki](https://github.com/agugun/arsnt/wiki),
+  the published documentation; `docs/README.md` says so and keeps the Claude Docs links as the working copies.
 - **Documentation in the GitHub wiki, at each release:** the guides stay in Claude Docs (where they are written);
   the `publish-docs` skill exports them into wiki pages in `docs/wiki/` (`tools/wiki/build_wiki.py`: a page per
   section, Home, sidebar, the diagrams and pictures as images), and the release workflow's new `wiki` job

@@ -69,9 +69,11 @@ injectors, 20 years"*. Upgrade later with `~/arsnt/tools/upgrade.sh`.
 
 ## Documentation
 
-- **[User Guide](https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9)**: for the reservoir engineer. What ARSNT
+In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
+
+- **[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide)**: for the reservoir engineer. What ARSNT
   does, installing and checking it, and working through a study in Claude and from the terminal, with every command.
-- **[Developer Guide](https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY)**: for developing and running it.
+- **[Developer Guide](https://github.com/agugun/arsnt/wiki/Developer-Guide)**: for developing and running it.
   Architecture, development setup, tests, releases, installation details, monitoring and troubleshooting.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release. [docs/releasing.md](docs/releasing.md): making a
   release.
@@ -84,5 +86,5 @@ may use, change and share it; what you distribute that builds on it must be unde
 ## Contributing
 
 Development happens on `main` through pull requests; installs follow tagged releases. Set up a development clone
-beside the release with `arsnt mode` (Developer Guide, "Development"), and add each change's entry under
+beside the release with `arsnt mode` ([Developer Guide, Development](https://github.com/agugun/arsnt/wiki/Developer-Guide-Development)), and add each change's entry under
 `## Unreleased` in the CHANGELOG.
