@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opmagent"
-version = "0.3.0"
+dynamic = ["version"]     # from opmagent/__init__.py: the one place a release sets it
 description = "Agent system for OPM Flow reservoir simulation: fluid, geo, res and well modelers, deck builder, run agent, deck importer"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -44,6 +44,9 @@ addopts = "-m 'not e2e'"
 
 [tool.setuptools.packages.find]
 include = ["opmagent*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "opmagent.__version__"}
 
 [tool.setuptools.package-data]
 opmagent = ["core/*.sql", "notebooks/*.ipynb", "geo/review_static/*"]

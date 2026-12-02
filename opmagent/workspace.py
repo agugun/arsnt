@@ -2,7 +2,7 @@
 
 create  a new workspace: the files Claude Code needs (opmagent setup), the options below, the default workspace
         link, the shell variables ($OPWS and its folders), then the doctor check and hello (the end-to-end check)
-update  after a git pull: refresh the agents, skills, MCP servers and CLAUDE.md, keep opmagent.toml, the database
+update  after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md, keep opmagent.toml, the database
         and the data; the shell variables are added or refreshed; then the doctor check. With no folder, the
         current workspace: $OPWS, else the default workspace
 switch  make another workspace current: the default workspace link and $OPWS point to it

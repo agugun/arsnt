@@ -9,6 +9,13 @@ to the res model, and SQLite can't change the existing tables in place. `opmagen
 so; move it aside and run `opmagent init-db` (or `opmagent setup <workspace>`), then rebuild the studies.
 No approvals are carried over. Design: [docs/design/res-model.md](docs/design/res-model.md).
 
+- **Releases:** installs follow releases, not `main`. `tools/get.sh` (attached to every GitHub release:
+  `curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash`) clones the latest `vX.Y.Z`
+  release and installs it; `CHANNEL=main` follows the main branch instead, for early adoption. `tools/upgrade.sh`
+  moves a clone to the newest release of its channel (or `CHANNEL=…`, `VERSION=…`), reinstalls and updates the
+  workspace. `opmagent --version` says the channel (`0.3.0 (release v0.3.0)`, `(main, 4 commits after v0.3.0, …)`).
+  Making one: `tools/release.sh prepare|tag`, and a workflow that publishes the GitHub release for each tag
+  ([docs/releasing.md](docs/releasing.md)). The version lives only in `opmagent/__init__.py`.
 - **Repository renamed to ARSNT** (A Reservoir Simulation ageNT): `github.com/agugun/arsnt`; the old
   `axscnt-agents` URL redirects, and the package and command stay `opmagent`.
 - **`opmagent workspace create|update`:** the workspace in one command (setup, options, the default workspace link,

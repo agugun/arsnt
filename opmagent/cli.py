@@ -11,6 +11,14 @@ from . import __version__
 from .core import config as cfgmod
 from .core import db
 
+def _version_line() -> str:
+    from .release import describe
+    try:
+        return describe()
+    except Exception:       # never let git trouble break the command line
+        return f"opmagent {__version__}"
+
+
 MODEL_KINDS = ("fluid", "geo", "res", "well")   # res: the dynamic model (SCAL, rock, contacts, regions) on a geo grid
 
 
@@ -1320,7 +1328,8 @@ def cmd_clean(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="opmagent")
-    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--version", action="version", version=_version_line(),
+                   help="the version, and the release or main-branch commit it runs from")
     p.add_argument("--config", help="path to opmagent.toml")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init-db", help="create the SQLite database and file store").set_defaults(fn=cmd_init_db)
@@ -1356,7 +1365,7 @@ def main(argv=None):
                                                           "startup file")
     x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
     x.set_defaults(fn=cmd_workspace)
-    x = wk.add_parser("update", help="after a git pull: refresh the agents, skills, MCP servers and CLAUDE.md; keep "
+    x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
                                      "opmagent.toml, the database and the data")
     x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $OPWS, else "
                                                                 "the default workspace)")

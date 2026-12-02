@@ -5,7 +5,7 @@
 # this repo's environment, so the workspace's MCP servers run this repo's code.
 #
 # Usage: tools/create_workspace.sh [workspace]          (default: ~/opm-agents; must not exist yet)
-#        tools/create_workspace.sh --update [workspace]  after a git pull: refresh the agents, skills, MCP servers
+#        tools/create_workspace.sh --update [workspace]  after an upgrade: refresh the agents, skills, MCP servers
 #                                                         and CLAUDE.md; keeps opmagent.toml, the database and the data
 #                                                         (no folder: the current workspace, $OPWS or the default)
 #   AUTO_APPROVE=1     approve models that pass their validator ([study] auto_approve = true); default: you approve
