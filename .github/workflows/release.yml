@@ -1,6 +1,7 @@
 # A GitHub release for every vX.Y.Z tag (made by tools/release.sh tag): check the tag against the version and the
 # CHANGELOG, build the wheel and sdist, and publish them with the CHANGELOG section as notes and tools/get.sh
-# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release.
+# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release. Then
+# publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub wiki.
 name: release
 
 on:
@@ -43,3 +44,20 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
+
+  wiki:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publish the documentation to the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIKI_VERSION: ${{ github.ref_name }}
+        run: |
+          if [ ! -f docs/wiki/Home.md ]; then
+            echo "::warning::$GITHUB_REF_NAME has no docs/wiki/: the wiki is left as it is"
+            exit 0
+          fi
+          tools/wiki/publish_wiki.sh docs/wiki

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Documentation in the GitHub wiki, at each release:** the guides stay in Claude Docs (where they are written);
+  the `publish-docs` skill exports them into wiki pages in `docs/wiki/` (`tools/wiki/build_wiki.py`: a page per
+  section, Home, sidebar, the diagrams and pictures as images), and the release workflow's new `wiki` job
+  publishes the tag's `docs/wiki/` to the wiki (`tools/wiki/publish_wiki.sh`). A `wiki` workflow publishes again by
+  hand. `tools/release.sh tag` refuses a `docs/wiki/` built for another version (`SKIP_WIKI=1`). Steps in
+  `docs/releasing.md`.
 - **Docs:** the Architecture doc is now the **Developer Guide**: architecture and internals plus a new Development
   section (setup and user/dev modes, testing, releases, conventions) and the IT side (installation details for
   releases and clones, monitoring, backup, troubleshooting). The **User Guide** is for the reservoir engineer:
