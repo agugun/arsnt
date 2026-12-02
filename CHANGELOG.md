@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-02)
+
+**Upgrade from 0.3:** `~/arsnt/tools/upgrade.sh` (or `arsnt mode upgrade` with modes on), then restart Claude Code in
+the workspace. The database is the same as 0.3's: no fresh database this time. The upgrade moves the workspace to the
+new names below; `opmagent` keeps working for now.
 
 **Renamed: `opmagent` is `arsnt`.** The command, the Python package (`import arsnt`), the MCP server commands
 (`arsnt-data`, `arsnt-pvt`, `arsnt-sim`, `arsnt-hm`), the workspace config (`arsnt.toml`), the settings folder
