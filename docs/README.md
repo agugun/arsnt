@@ -1,9 +1,9 @@
-# Design docs
+# Docs
 
-- Business requirements: https://claude.ai/artifact/DTX2aBxu4ZBnqBAYumW6ny
-- Architecture: https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY
-- User guide: https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9
-- Test design: https://claude.ai/artifact/Vtd8pwG1RRbxKFbmMxkefQ
+- User Guide (the reservoir engineer: what it does, installing, checking the install, using it from the terminal and
+  in Claude): https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9
+- Developer Guide (developing and running it: architecture and internals, development setup and modes, tests,
+  releases, installation details, monitoring, backup, troubleshooting): https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY
 
 The docs are private to their owner until shared.
 

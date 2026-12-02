@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Docs:** the Architecture doc is now the **Developer Guide**: architecture and internals plus a new Development
+  section (setup and user/dev modes, testing, releases, conventions) and the IT side (installation details for
+  releases and clones, monitoring, backup, troubleshooting). The **User Guide** is for the reservoir engineer:
+  installing from a release, upgrading, checking the install, using it from the terminal and in Claude. Both use the
+  `arsnt` names. `docs/README.md` links them. The published documentation is these two guides: the Business
+  Requirements and Test Design docs are no longer linked, and their requirement and test-case IDs are gone from the
+  Developer Guide ("Requirements alignment" became "Design safeguards").
+- **License:** ARSNT is licensed under the GNU GPL v3.0 or later (`LICENSE`), the same terms as OPM; `pyproject.toml`
+  declares it (`license = "GPL-3.0-or-later"`), and the wheel carries the license file.
+- **README:** a short introduction (what ARSNT is for, what it does, how it works, getting started, where the
+  documentation is); the details moved to the two guides.
 - **Release flow:** pull requests write their CHANGELOG entry under `## Unreleased`; `tools/release.sh prepare X.Y.Z`
   turns it into the release's section and sets the version, so nothing is bumped or opened on `main` after a release
   ([docs/releasing.md](docs/releasing.md), "The cycle"). `tools/release.sh tag` before the release pull request is

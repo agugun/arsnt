@@ -187,7 +187,7 @@ yourself.
 | `geo version <n> not found (database ~/opm-agents/...)` | `ARSNT_CONFIG` isn't set in this terminal | `export ARSNT_CONFIG=$WS/arsnt.toml`, or add `--config $WS/arsnt.toml` |
 | `can't open file .../testing/geo_static_check.py` | the check was run outside the repo folder | use `$CHECK` as set above, or the full path to the file |
 | `a study named SPE9_GV already exists` | a rerun in the same workspace | a new `WS`, or a new study name |
-| `ResInsight not found (...)` | ResInsight isn't on PATH or in /opt/ResInsight | install it in `/opt/ResInsight` (README), or set `[viewer] resinsight_bin` in `$WS/arsnt.toml` |
+| `ResInsight not found (...)` | ResInsight isn't on PATH or in /opt/ResInsight | install it with `tools/install_resinsight.sh` (or in `/opt/ResInsight`), or set `[viewer] resinsight_bin` in `$WS/arsnt.toml` |
 | `Nothing to open` / ResInsight doesn't start | `[viewer] resinsight_bin` not set, or no desktop session | set it in `arsnt.toml`; ResInsight needs a display |
 
 ## What the scenario covers
