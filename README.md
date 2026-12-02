@@ -4,7 +4,7 @@ Agent system for OPM Flow reservoir simulation (black oil). For each **study**, 
 
 Version 0.4.0: see [CHANGELOG.md](CHANGELOG.md); making a release: [docs/releasing.md](docs/releasing.md). 0.4 renames `opmagent` to `arsnt`; upgrading from 0.3 keeps the database and moves the workspace over (see the CHANGELOG).
 
-Design: see the architecture and user-guide docs (links in `docs/README.md`).
+Docs: the User Guide (using it) and the Developer Guide (developing and running it); links in `docs/README.md`.
 
 ## Status
 

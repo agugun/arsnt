@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Docs:** the Architecture doc is now the **Developer Guide**: architecture and internals plus a new Development
+  section (setup and user/dev modes, testing, releases, conventions) and the IT side (installation details for
+  releases and clones, monitoring, backup, troubleshooting). The **User Guide** is for the reservoir engineer:
+  installing from a release, upgrading, checking the install, using it from the terminal and in Claude. Both use the
+  `arsnt` names. `docs/README.md` links them.
 - **Release flow:** pull requests write their CHANGELOG entry under `## Unreleased`; `tools/release.sh prepare X.Y.Z`
   turns it into the release's section and sets the version, so nothing is bumped or opened on `main` after a release
   ([docs/releasing.md](docs/releasing.md), "The cycle"). `tools/release.sh tag` before the release pull request is

@@ -1,5 +1,7 @@
 # Releasing ARSNT
 
+The cycle in short, with the development setup and tests around it, is in the Developer Guide (docs/README.md has the link).
+
 Installs follow **releases**; `main` is the development channel (early adoption). A release is an annotated
 `vX.Y.Z` tag on a `main` commit, and a GitHub release made from it.
 
