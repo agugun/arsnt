@@ -2,7 +2,7 @@
 
 Agent system for OPM Flow reservoir simulation (black oil). For each **study**, a data manager prepares the raw data; fluid, geo, res (reservoir engineering) and well modeler agents build versioned models from it; you approve each one (or turn on auto-approve); a deck builder turns approved models into validated OPM decks; a run agent runs them and stores results; a results viewer opens them in ResInsight. A deck importer reverse-engineers existing decks with a round-trip check, and a study can be started from an existing deck: its data becomes the study input, the agents rebuild it, and the deck comparison checks that the generated deck is the same simulation deck.
 
-Version 0.3.0: see [CHANGELOG.md](CHANGELOG.md); making a release: [docs/releasing.md](docs/releasing.md). 0.3 needs a fresh database (see the CHANGELOG).
+Version 0.4.0: see [CHANGELOG.md](CHANGELOG.md); making a release: [docs/releasing.md](docs/releasing.md). 0.4 renames `opmagent` to `arsnt`; upgrading from 0.3 keeps the database and moves the workspace over (see the CHANGELOG).
 
 Design: see the architecture and user-guide docs (links in `docs/README.md`).
 
