@@ -1,2 +1,2 @@
 """opmagent: agent system for OPM Flow reservoir simulation."""
-__version__ = "0.3.0"
+__version__ = "0.4.0"
