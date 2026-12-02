@@ -6,3 +6,5 @@
 - Test design: https://claude.ai/artifact/Vtd8pwG1RRbxKFbmMxkefQ
 
 The docs are private to their owner until shared.
+
+In this repo: [releasing.md](releasing.md) (how a release is made), [design/](design/).

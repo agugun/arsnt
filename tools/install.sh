@@ -53,7 +53,7 @@ step "Virtual environment: $REPO/.venv"
 source "$REPO/.venv/bin/activate"
 python -m pip install -q --upgrade pip
 python -m pip install -q -e "$REPO[dev,geo,opm]"     # neqsim, mcp, lasio, gstools, opm, opm-simulators, nbclient ...
-ok "opmagent $(opmagent --version 2>&1 | awk '{print $NF}') in $REPO/.venv ($(python --version), from $(sed -n 's/^home = //p' "$REPO/.venv/pyvenv.cfg"))"
+ok "$(opmagent --version 2>&1) in $REPO/.venv ($(python --version), from $(sed -n 's/^home = //p' "$REPO/.venv/pyvenv.cfg"))"
 
 # ------------------------------------------------------------------ opmagent on PATH
 if [ -z "${NO_LINK:-}" ]; then

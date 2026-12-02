@@ -2,7 +2,7 @@
 
 Agent system for OPM Flow reservoir simulation (black oil). For each **study**, a data manager prepares the raw data; fluid, geo, res (reservoir engineering) and well modeler agents build versioned models from it; you approve each one (or turn on auto-approve); a deck builder turns approved models into validated OPM decks; a run agent runs them and stores results; a results viewer opens them in ResInsight. A deck importer reverse-engineers existing decks with a round-trip check, and a study can be started from an existing deck: its data becomes the study input, the agents rebuild it, and the deck comparison checks that the generated deck is the same simulation deck.
 
-Version 0.3.0: see [CHANGELOG.md](CHANGELOG.md). 0.3 needs a fresh database (see the CHANGELOG).
+Version 0.3.0: see [CHANGELOG.md](CHANGELOG.md); making a release: [docs/releasing.md](docs/releasing.md). 0.3 needs a fresh database (see the CHANGELOG).
 
 Design: see the architecture and user-guide docs (links in `docs/README.md`).
 
@@ -31,13 +31,23 @@ Design: see the architecture and user-guide docs (links in `docs/README.md`).
 
 ## Laptop setup (Ubuntu)
 
-A script and a command do it, from a clone of this repo:
+Install the latest **release** (the default), then make the agents' workspace:
 
 ```bash
-git clone https://github.com/agugun/arsnt.git && cd arsnt
-tools/install.sh                       # system packages and OPM Flow (sudo), .venv with opmagent, the open test decks
+curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash   # ~/arsnt at the latest release, then tools/install.sh
 opmagent workspace create ~/opm-agents   # the agents' workspace, checked with opmagent doctor, then hello
 ```
+
+**Two channels.** Releases (`vX.Y.Z` tags, [GitHub releases](https://github.com/agugun/arsnt/releases)) are what to
+install. `main` is the development channel, for early adoption: the latest work, which may change or break between
+releases. `opmagent --version` says which one you're on (`opmagent 0.3.0 (release v0.3.0)`, or `(main, 4 commits
+after v0.3.0, …)`).
+
+- `tools/get.sh` (the release asset above, or from a clone) clones into `~/arsnt` and checks out the latest release,
+  then runs `tools/install.sh`. `ARSNT_DIR=<folder>` clones elsewhere, `VERSION=v0.3.0` a given release,
+  `CHANNEL=main` the main branch, `NO_INSTALL=1` clones only; `tools/install.sh`'s variables are passed on.
+- By hand: `git clone https://github.com/agugun/arsnt.git && cd arsnt && git checkout v0.3.0` (a release tag; skip
+  the checkout to stay on `main`), then `tools/install.sh`.
 
 - `tools/install.sh` (safe to run again): `sudo apt` installs Python venv, git, Java 17 (NeqSim) and gdb, and OPM
   Flow from the OPM packages (skipped if `flow` is already there); creates `.venv` and runs
@@ -76,10 +86,15 @@ opmagent workspace create ~/opm-agents   # the agents' workspace, checked with o
 ### Upgrade
 
 ```bash
-cd ~/repo/arsnt && git pull
-tools/install.sh                                # new dependencies (SKIP_APT=1 SKIP_DATA=1 to skip the rest)
-opmagent workspace update                       # the current workspace: new agents, skills, MCP servers, CLAUDE.md
+~/arsnt/tools/upgrade.sh                         # the newest release of your channel, reinstall, workspace update
 ```
+
+`tools/upgrade.sh` stays on your channel: a release checkout moves to the newest release, a `main` checkout pulls
+`main`. `CHANNEL=main` moves a release checkout to `main` (early adoption), `CHANNEL=release` back to the latest
+release, `VERSION=v0.3.0` to a given release (also an older one). It refuses a clone with local changes. Then it
+runs `tools/install.sh` (new dependencies; without apt, the open decks and ResInsight unless you set `SKIP_APT=0`
+etc.) and `opmagent workspace update` on the current workspace (`NO_WORKSPACE=1` skips it). Read the CHANGELOG
+before an upgrade: some releases need a fresh database.
 
 `workspace update` (or `tools/create_workspace.sh --update`) keeps `opmagent.toml`, the database and the data, and
 adds or refreshes the shell variables; restart Claude Code in the workspace afterwards. With no folder it updates
