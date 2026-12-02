@@ -14,22 +14,42 @@ Developing and using it on one machine: `arsnt mode dev` and `arsnt mode user` s
 release, each with its own workspace (README, "User and developer modes"). `arsnt mode user` after `tools/release.sh tag`
 and `arsnt mode upgrade` tries the release as a user would.
 
+## The cycle
+
+`main` never stops; a release is a tag put on it when there is enough worth shipping. Nothing is set up in advance
+for the next release.
+
+1. **Between releases, develop.** Every feature or fix goes in through a pull request, and each adds its entry to
+   `CHANGELOG.md` under `## Unreleased` at the top (the first pull request after a release adds that heading).
+   `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
+   v0.4.0, ...)`.
+2. **When it's worth shipping, prepare the release** in a pull request (below). Only then is the number chosen.
+3. **After it's merged, tag it.** The workflow publishes the GitHub release; installs and upgrades get it from there.
+4. **Back to 1.** No version bump or empty section to open: the next pull request starts a new `## Unreleased`.
+
 ## Versions
 
-- `X.Y.Z`. A minor (`0.3` → `0.4`) can need a fresh database or other upgrade steps, which its CHANGELOG section
-  says at the top. A patch (`0.3.0` → `0.3.1`) needs none.
-- The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it).
-- On `main`, the next version's section is `## X.Y.Z (unreleased)` at the top of `CHANGELOG.md`, and every pull
-  request adds its entry there. Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
+- `X.Y.Z`, chosen at `prepare` from what `## Unreleased` holds:
+  - a patch (`0.4.0` → `0.4.1`): fixes only, nothing to do on upgrade;
+  - a minor (`0.4` → `0.5`): new features, or anything that needs an upgrade step (a fresh database, a renamed
+    command), which its CHANGELOG section then says at the top.
+- The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
+- Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 
 ## Making a release
 
 1. On a branch, prepare it:
 
    ```bash
-   git switch -c release/0.3.0
-   tools/release.sh prepare 0.3.0     # version in arsnt/__init__.py and README, CHANGELOG "## 0.3.0 (2026-12-02)"
-   git commit -am "Release 0.3.0" && git push -u origin HEAD
+   git switch main && git pull && git switch -c release/0.5.0
+   tools/release.sh prepare 0.5.0     # ## Unreleased -> ## 0.5.0 (date); version in arsnt/__init__.py and README
+   ```
+
+   Read the section it dated. Put an **Upgrade** line at the top if users have something to do, and fix the README's
+   version line if it says something about the previous release. Then:
+
+   ```bash
+   git commit -am "Release 0.5.0" && git push -u origin HEAD
    ```
 
    Open the pull request into `main` and merge it.
@@ -38,17 +58,18 @@ and `arsnt mode upgrade` tries the release as a user would.
 
    ```bash
    git switch main && git pull
-   tools/release.sh tag               # checks, runs the tests, shows the notes, asks, tags v0.3.0 and pushes the tag
+   tools/release.sh tag               # checks, runs the tests, shows the notes, asks, tags v0.5.0 and pushes the tag
    ```
 
-   `SKIP_TESTS=1` skips the tests; `YES=1` doesn't ask.
+   `SKIP_TESTS=1` skips the tests; `YES=1` doesn't ask. It refuses until the release pull request is merged
+   (`main` still has `## Unreleased`).
 
 3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version and a
    dated CHANGELOG section, builds the wheel and sdist, and publishes the GitHub release with that section as the
    notes and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Follow it with
    `gh run watch`.
 
-4. Back on `main`, start the next section: `## 0.4.0 (unreleased)` in `CHANGELOG.md` and `__version__ = "0.4.0"`.
+4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
 
 A broken release is not re-tagged: fix it on `main` and release `X.Y.Z+1`. To withdraw one, delete its GitHub
 release (and the tag) so the installer no longer picks it.
