@@ -85,8 +85,10 @@ def _permissions(ws: Path, servers: dict) -> Path:
     want = ["Bash(opmagent:*)"] + [f"mcp__{name}" for name in sorted(servers) if "reviewer" not in name]
     perms["allow"] = list(dict.fromkeys(list(perms.get("allow", [])) + want))
     # removing files asks you first, even though opmagent is allowed (in Claude Code, ask wins over allow); so does the
-    # review workbench, which writes comments as the reviewer (`review open <kind>`, or `<kind> review`)
-    perms["ask"] = list(dict.fromkeys(list(perms.get("ask", [])) + ["Bash(opmagent clean:*)", "Bash(opmagent review open:*)",
+    # review workbench, which writes comments as the reviewer (`review open <kind>`, or `<kind> review`); so does
+    # `workspace`, which writes the shell's startup file
+    perms["ask"] = list(dict.fromkeys(list(perms.get("ask", [])) + ["Bash(opmagent clean:*)", "Bash(opmagent workspace:*)",
+                                                         "Bash(opmagent review open:*)",
                                                          "Bash(opmagent fluid review:*)", "Bash(opmagent geo review:*)",
                                                          "Bash(opmagent res review:*)", "Bash(opmagent well review:*)"]))
     p.write_text(json.dumps(s, indent=2) + "\n")

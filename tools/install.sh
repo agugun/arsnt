@@ -102,6 +102,7 @@ fi
 cat <<EOF
 
 Installed. Next:
-  $REPO/tools/create_workspace.sh ~/opm-agents        # the agents' workspace (a new one)
-  $REPO/tools/create_workspace.sh --update ~/opm-agents   # or: refresh an existing one after an upgrade
+  opmagent workspace create ~/opm-agents        # the agents' workspace (a new one)
+  opmagent workspace update                     # or: refresh the current one after an upgrade
+  (or $REPO/tools/create_workspace.sh [--update] ~/opm-agents, the same with this repo's environment)
 EOF

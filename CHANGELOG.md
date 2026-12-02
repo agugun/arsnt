@@ -9,6 +9,13 @@ to the res model, and SQLite can't change the existing tables in place. `opmagen
 so; move it aside and run `opmagent init-db` (or `opmagent setup <workspace>`), then rebuild the studies.
 No approvals are carried over. Design: [docs/design/res-model.md](docs/design/res-model.md).
 
+- **`opmagent workspace create|update`:** the workspace in one command (setup, options, the default workspace link,
+  doctor, hello; `update` after a `git pull`, by default on the current workspace). `switch <folder>` makes another
+  workspace current (the default link and `$OPWS`); `show` says which one is; `list` lists the known workspaces
+  (`~/.config/opmagent/workspaces.json`); `remove` forgets one, and with `--delete` deletes its folder after you
+  type its name (never the current one). `tools/create_workspace.sh` now calls it, its variables mapped to the
+  flags. Both write `$OPWS` and its folder variables (`$OPWS_INBOX`, `$OPWS_STUDIES`, `$OPWS_QC`, `$OPWS_RUNS`,
+  `$OPWS_DECKS`) to the shell's startup file, between marker lines.
 - **QC notebook kernels talk over IPC:** on Linux and macOS they use Unix sockets in a private temporary folder
   (removed after each run), not TCP on localhost. So no ports, and no more "Kernel is running over TCP without
   encryption" warning on every build. Windows keeps TCP. Also: the kernel's working folder is made before it starts
