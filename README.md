@@ -83,6 +83,32 @@ after v0.3.0, …)`).
 - `opmagent setup` writes `.claude/settings.json` allowing `opmagent` commands and the workspace's MCP tools, so the
   agents don't ask for each call. The reviewer is never allowed: approvals stay with you.
 
+### User and developer modes
+
+To develop ARSNT and also use it, keep two installs side by side and switch between them with `arsnt` (installed by
+`tools/install.sh` into `~/.local/bin`):
+
+| Mode | Install | Workspace | For |
+| --- | --- | --- | --- |
+| `user` | the latest release, `~/arsnt` | `~/opm-agents` (or `~/opm-agents-user`) | using it: studies, real data |
+| `dev` | your clone on `main` or a feature branch, e.g. `~/repo/arsnt` | `~/opm-agents-dev` (or the one it already runs) | developing it |
+
+```bash
+arsnt              # which mode is on; both installs, their versions and workspaces
+arsnt user         # the latest release (installed, with its workspace, the first time)
+arsnt dev          # back to your development clone
+arsnt upgrade      # the user install to the newest release, and its workspace (from either mode)
+arsnt sync         # dev: new dependencies, and the dev workspace's agents and skills from your working tree
+arsnt set dev-dir ~/repo/arsnt      # also user-dir, user-workspace, dev-workspace
+```
+
+A switch points `opmagent` on PATH at that mode's install and makes its workspace the current one (the default
+workspace link and `$OPWS`: open a new terminal), then restart Claude Code in that workspace. Each workspace's MCP
+servers run its own mode's install, and each has its own database, so a development schema never touches the
+release's data. On the first run `arsnt` takes the clone behind `opmagent` and the workspace it already runs as the
+dev mode. With modes on, `tools/install.sh` leaves `opmagent` on PATH with the active mode, and `tools/upgrade.sh`
+doesn't update a workspace that runs the other install.
+
 ### Upgrade
 
 ```bash
