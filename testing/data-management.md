@@ -186,8 +186,8 @@ testing/deck_study_check.py --decks spe9 --keep
 The eight that fail, two per study, are one bug: the study's period isn't read back after loading
 ([#90](https://github.com/agugun/arsnt/issues/90)). `study.json` keeps the period given at `study init`, and
 `study_data` doesn't report the deck's (SPE9 2015-01-01 to 2017-06-19, Norne 1997-11-06 to 2006-12-01). The built
-decks are right, as they take the period from the deck's stored spec. Also found: `data from-deck --json` prints
-its text summary before the JSON ([#91](https://github.com/agugun/arsnt/issues/91)); the script skips it.
+decks are right, as they take the period from the deck's stored spec. Also found: `data from-deck --json` printed
+its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/arsnt/issues/91).
 
 **Volve** (108 × 100 × 63, 203,522 active cells) is refused before anything is read:
 

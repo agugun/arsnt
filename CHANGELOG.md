@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`--json` prints the JSON alone:** `arsnt data from-deck`, `data from-study`, `data check` / `load`, `deck
+  compare` and `hello` printed their text summary before the JSON, so the output didn't parse. With `--json` they
+  now print only the JSON (the summary is its `spoken_summary`); `hello` reports its progress on stderr. (#91)
 - **Data management on real data, decks:** `testing/deck_study_check.py` takes SPE9 and Norne through `data
   from-deck` and `data from-study`: stored, read back, the four models rebuilt and the source deck found again by
   `study compare`, and `from-study` stopping on a changed source file. 66 of 74 checks pass; the study's period isn't
