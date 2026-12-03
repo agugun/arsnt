@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Every pull request closes an issue, and main only changes through pull requests:** a new `pr-issue` workflow's
+  `issue` check fails a pull request that closes no issue in this repository (`Closes #n` in its description, or an
+  issue linked in its Development box). Release pull requests (`release/X.Y.Z`) are exempt; they close a milestone.
+  A small fix gets a short issue too. `main` is protected by the "Main Branch Protection" ruleset, with no bypass:
+  no direct push, force push or deletion, and a pull request merges only with the `issue` and `pytest` checks passing
+  and its branch up to date. `CLAUDE.md`, the `issue` skill, the pull request template and `docs/releasing.md` say
+  so. (#66)
 - **Tests in GitHub Actions:** a new `tests` workflow runs the suite on every pull request and every push to `main`.
   It runs on Ubuntu with Java 17 and OPM Flow from the OPM packages, installed as `tools/install.sh` does, so the
   tests that need `flow` run instead of skipping. The pull request shows the result before merging. The slow
