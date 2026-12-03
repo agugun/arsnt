@@ -60,6 +60,9 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
     tuned = P("tune", fluid_handle=ch["fluid_handle"], psat_lab=fi["psat_lab"],
               lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None)
     h = tuned["fluid_handle"]
+    if fi.get("dl"):
+        assumptions.append("DL Rs: the gas liberated at each stage counted as PVT labs do, every mole as ideal gas at "
+                           "standard conditions (liquid dropout included); the PVTO Rs is the separator train's gas")
     vt = tuned.get("viscosity_tuning")
     if vt:
         assumptions.append(f"viscosity: oil viscosity by LBC, its five coefficients regressed to the {vt['points']} lab "

@@ -240,30 +240,42 @@ def simulate_cce(spec: FluidSpec, pressures: list[float]) -> list[dict]:
     return out
 
 
+# Standard volume of one mole of gas as PVT labs count it: ideal gas at standard conditions (m3/mol)
+V_SC_IDEAL = 8.314462618 * (273.15 + T_SC) / (P_SC * 1e5)
+
+
 def simulate_dl(spec: FluidSpec, pressures: list[float]) -> list[dict]:
-    """Differential liberation at reservoir T: Rs_D and Bo_D relative to residual oil at SC."""
+    """Differential liberation at reservoir T: Rs_D and Bo_D relative to residual oil at SC.
+
+    The gas liberated at each stage is counted as PVT labs count it (#82): every mole of it, as ideal gas at standard
+    conditions, including what would condense at standard conditions (labs measure the gas and the liquid dropping
+    out of it, and report them together: "liquid dropout included"). Two lab reports' own Bo, density and liberated
+    gas molecular weights give their Rs this way to 0.3-0.4% (Sodir 15/12-4, 31/2-14). Counting only what is still
+    gas at standard conditions undercounts the rich gas of the last stages. The black-oil Rs (PVTO) is a different
+    quantity: the gas a separator train gives, counted as gas."""
     psat = saturation_pressure(spec)
     steps = sorted({float(p) for p in pressures if p < psat} | {P_SC}, reverse=True)
     s = _flash(build(spec), psat + 0.01, spec.temperature_c)
-    records = [{"pressure": psat, "oil_volume": _volume(_liquid(s)), "gas_sc": 0.0,
+    records = [{"pressure": psat, "oil_volume": _volume(_liquid(s)), "gas_sc": 0.0, "gas_mw": None,
                 "oil_density": _liquid(s).getDensity("kg/m3")}]
     for p in steps:
         _flash(s, p, spec.temperature_c)
-        gas_sc = 0.0
+        gas_sc, gas_mw = 0.0, None
         if s.getNumberOfPhases() > 1 and _phase(s, "gas") is not None:
             g = s.phaseToSystem("gas")
-            _flash(g, P_SC, T_SC)
-            gas_sc = _volume(g.getPhase(0))
+            gas_sc = g.getTotalNumberOfMoles() * V_SC_IDEAL
+            gas_mw = 1000.0 * g.getMolarMass()
             s = s.phaseToSystem("oil")
             _flash(s, p, spec.temperature_c)
-        records.append({"pressure": p, "oil_volume": _volume(_liquid(s)), "gas_sc": gas_sc,
+        records.append({"pressure": p, "oil_volume": _volume(_liquid(s)), "gas_sc": gas_sc, "gas_mw": gas_mw,
                         "oil_density": _liquid(s).getDensity("kg/m3")})
     resid = _flash(s.clone(), P_SC, T_SC)
     v_resid = _volume(_liquid(resid))
     out, cum_below = [], 0.0
     for rec in reversed(records):          # from lowest pressure up
         out.append({"pressure": rec["pressure"], "rs_d": cum_below / v_resid,
-                    "bo_d": rec["oil_volume"] / v_resid, "oil_density": rec["oil_density"]})
+                    "bo_d": rec["oil_volume"] / v_resid, "oil_density": rec["oil_density"],
+                    "gas_mw": rec["gas_mw"]})          # g/mol of the gas liberated on reaching this pressure
         cum_below += rec["gas_sc"]
     out.reverse()
     return out
