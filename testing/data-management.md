@@ -69,6 +69,7 @@ arsnt data load PVT1512
 arsnt data show PVT1512 pvt_samples
 arsnt data show PVT1512 sources
 arsnt study build fluid PVT1512   # stops with needs_decision (below)
+arsnt study build fluid PVT1512 --accept-tolerance-miss   # only once you accept the miss
 ```
 
 Read back as the fluid modeler does (the MCP tools `fluid_sample` and `study_data_rows`), from Python:
@@ -106,10 +107,11 @@ warnings are DL oil density (3.3%) and the single flash GOR (model 141 vs 149.9,
 API 34.8 vs 34.2).
 
 **Found on this report** (each its own issue):
-- `arsnt study build fluid` can't accept a tolerance miss. Only `arsnt fluid build --input <workbook>` has
-  `--accept-tolerance-miss`, so a study's fluid model can't be finished from the CLI after the user accepts.
-  Here it was built by calling `build_fluid_model(..., accept_tolerance_miss=True)` on `store.fluid_input`, which is
-  what `study build fluid` calls. ([#70](https://github.com/agugun/arsnt/issues/70))
+- `arsnt study build fluid` couldn't accept a tolerance miss: only `arsnt fluid build --input <workbook>` had
+  `--accept-tolerance-miss`. On 2026-12-03 the model was built by calling `build_fluid_model(...,
+  accept_tolerance_miss=True)` on `store.fluid_input`, which is what `study build fluid` calls. **Fixed** in
+  [#70](https://github.com/agugun/arsnt/issues/70): `study build fluid` now takes `--accept-tolerance-miss`,
+  `--allow-default-stages` and the EOS options.
 - Volume shift doesn't reach Bo. Bo, Rs, CCE and the separator Bo use NeqSim's `getVolume`, which ignores the
   Peneloux shift; the densities use it. So Bo and density don't agree. With corrected volumes this oil's Bo would
   be +6%, not +4.7%: the fix is for consistency, not for this miss. ([#71](https://github.com/agugun/arsnt/issues/71))

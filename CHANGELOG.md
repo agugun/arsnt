@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`arsnt study build fluid` takes the user's decisions:** `--accept-tolerance-miss` (after `needs_decision`)
+  and `--allow-default-stages` (a report with no separator stages; the missing stages no longer stop the build as
+  "not ready"), and the EOS options `--eos`, `--volume-shift/--no-volume-shift` and `--pseudo-components`, as
+  `arsnt fluid build` has them. A study's fluid model can now be finished from the database once the user accepts.
+  The options are refused for other builds and for a study read from a deck. (#70)
 - **Data management on real data:** a new testing scenario, `testing/data-management.md`, takes each data type
   from real open data through the data manager to its modeler. First, a PVT lab report: Sodir's 15/12-4 FMT 4B
   report, typed into the template as the lab wrote it, is stored, read back by `fluid_sample` and consumed by the
