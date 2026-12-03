@@ -28,7 +28,7 @@ work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`)
   merges only with the `issue` and `pytest` checks passing and its branch up to date with `main`.
 - Before pushing more commits to a pull request's branch, check the pull request is still open
   (`gh pr view <n> --json state`); if it was merged, put the commits on a new branch from `main`.
-- Tests: `.venv/bin/pytest -q` (scratch databases only). Releases: `docs/releasing.md`.
+- Tests: `.venv/bin/pytest -q` (scratch databases only; in parallel, `-n 0` for one process). Releases: `docs/releasing.md`.
 
 ## Documentation: the guides
 

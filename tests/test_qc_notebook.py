@@ -135,10 +135,11 @@ def test_no_kernel_left_running(tmp_path, fail):
     assert set(_kernel_children()) - before == set()
 
 
-def test_notebook_kernel_talks_over_ipc(tmp_path, capfd):
+def test_notebook_kernel_talks_over_ipc(tmp_path, capfd, monkeypatch, request):
     """QC kernels use IPC sockets in a private folder (removed after), not TCP: no ports, and no 'Kernel is running
     over TCP without encryption' warning on every QC run."""
     import os
+    import shutil
     import tempfile
 
     import nbformat
@@ -146,6 +147,12 @@ def test_notebook_kernel_talks_over_ipc(tmp_path, capfd):
     from arsnt.notebooks import runner
     if os.name != "posix":
         pytest.skip("IPC transport is POSIX only")
+    # a temp folder of this test's own: tests running in parallel start kernels of their own in the shared one.
+    # Short, under the system's: a socket path has a length limit.
+    own = tempfile.mkdtemp(prefix="ipc")
+    monkeypatch.setattr(tempfile, "tempdir", own)
+    monkeypatch.setenv("TMPDIR", own)
+    request.addfinalizer(lambda: shutil.rmtree(own, ignore_errors=True))
     km = runner._kernel_manager()
     assert km.transport == "ipc" and oct(km._arsnt_socket_dir.stat().st_mode & 0o777) == "0o700"
     km._arsnt_socket_dir.rmdir()

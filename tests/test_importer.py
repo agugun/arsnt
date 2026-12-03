@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from arsnt.deck.import_pipeline import import_to_drafts, verify
-from arsnt.hello.run import hello, latest_demo
 from arsnt.servers.data_server import DataService
 
 pytest.importorskip("opm.simulators")
@@ -20,12 +19,9 @@ def approve(cfg, name):
 
 
 def hello_deck(cfg):
-    hello(cfg, log=lambda *_: None)
-    approve_all = DataService("reviewer", cfg)
-    for kind, m in latest_demo(approve_all.con).items():
-        rid = approve_all.get_qc_report(kind=kind, version_id=m["version_id"])["qc_report"]["id"]
-        approve_all.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid)
-    return hello(cfg, log=lambda *_: None)["deck"]["path"]
+    """The HELLO deck's path, its four models approved: a copy of the run's hello template (tests/hello_template.py)."""
+    from tests.hello_template import clone
+    return clone(cfg)["path"]
 
 
 def roundtrip(cfg, deck, name):

@@ -10,11 +10,10 @@ pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM 
 
 
 def hello_deck(cfg):
-    from arsnt.hello.run import hello
-    from tests.test_deck_hello import approve_hello
-    hello(cfg, log=lambda *_: None)
-    approve_hello(cfg)
-    return hello(cfg, log=lambda *_: None)["deck"]
+    """The four hello models approved and the HELLO deck built and initialised, its initial state waiting: a copy
+    of the run's hello template (tests/hello_template.py)."""
+    from tests.hello_template import clone
+    return clone(cfg)
 
 
 def test_init_deck_replaces_summary_and_schedule():

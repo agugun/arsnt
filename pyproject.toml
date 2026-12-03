@@ -29,7 +29,7 @@ dependencies = [
 geo = ["lasio", "gstools"]
 # all agents need these at runtime; kept as extras so the core installs without them
 opm = ["opm>=2025.10", "opm-simulators>=2025.10"]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [project.scripts]
 arsnt = "arsnt.cli:main"
@@ -43,8 +43,11 @@ opmagent = "arsnt.cli:legacy_main"
 [tool.pytest.ini_options]
 # e2e: the whole study cycle with Flow and history matching (tests/test_study_e2e.py). Opt-in: `pytest -m e2e`;
 # `pytest -m ""` runs everything.
+# -n auto: the tests run in parallel (pytest-xdist), one worker per CPU, at most 8: each worker has its own JVM
+# (NeqSim) and notebook kernels, so memory runs out before CPUs do. `-n 0` runs them in one process (one test, a
+# debugger). The hello models and deck are built once per run and copied for each test (tests/hello_template.py).
 markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with -m e2e"]
-addopts = "-m 'not e2e'"
+addopts = "-m 'not e2e' -n auto --maxprocesses=8"
 
 [tool.setuptools.packages.find]
 include = ["arsnt*"]
