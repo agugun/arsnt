@@ -13,6 +13,8 @@ from arsnt.servers.data_server import DataService, wrap
 pytest.importorskip("lasio")
 from tests.test_geo_modeler import SPEC, write_inputs  # noqa: E402
 
+pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
+
 
 def call(svc, name, **kw):
     return wrap(svc, name)(**kw)

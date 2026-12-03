@@ -8,6 +8,26 @@ from arsnt.core import db
 from arsnt.core.config import Config
 
 
+def pytest_addoption(parser):
+    parser.addoption("--real-qc", action="store_true",
+                     help="run every QC notebook for real, not only in tests marked qc (tests/qc_stand_in.py)")
+
+
+def pytest_configure(config):
+    from tests import hello_template
+    hello_template.REAL_QC = bool(config.getoption("--real-qc"))
+
+
+@pytest.fixture(autouse=True)
+def _qc_stand_in(request, monkeypatch):
+    """The QC notebook's stand-in (tests/qc_stand_in.py), unless the test is marked qc or the run has --real-qc."""
+    if request.config.getoption("--real-qc") or request.node.get_closest_marker("qc"):
+        return
+    from arsnt.notebooks import runner
+    from tests.qc_stand_in import stand_in_run_qc
+    monkeypatch.setattr(runner, "run_qc", stand_in_run_qc)
+
+
 @pytest.fixture(autouse=True)
 def _no_default_workspace(monkeypatch):
     """Tests never fall back to the user's real workspace (cwd or ~/.config/arsnt/arsnt.toml): a config is
@@ -26,7 +46,9 @@ def _hello_template_root(tmp_path_factory):
 
 @pytest.fixture
 def cfg(tmp_path):
-    c = Config(database=tmp_path / "opm.db", file_store=tmp_path / "files")
+    # history matching: 2 cases at once, 1 Flow thread each. The suite already runs a test per CPU, and the test decks
+    # are tiny: the default (cores / 2 x 2 threads) oversubscribes the CPUs and slows every test (#88)
+    c = Config(database=tmp_path / "opm.db", file_store=tmp_path / "files", hm_threads=1, hm_parallel=2)
     db.init_db(c.database)
     for sub in ("inbox", "qc"):
         (c.file_store / sub).mkdir(parents=True, exist_ok=True)

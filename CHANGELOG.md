@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The test suite in about 1½ minutes instead of 2½:** tests that build a model but don't read its QC report get a
+  stand-in for the QC notebook (`tests/qc_stand_in.py`): the same files (notebook, HTML report, `qc_summary.json`)
+  without starting a kernel. QC notebooks took 39% of the suite's time (109 runs in 60 tests). Tests that read a
+  report, and the QC notebook tests of every kind, are marked `qc` and run it for real (23 tests); `pytest --real-qc`
+  runs every notebook for real, and so does CI's weekly run, which now runs everything, the end-to-end study
+  included. In the tests, history matching runs 2 cases at a time with 1 Flow thread each, so it doesn't
+  oversubscribe the CPUs the parallel suite already uses. (#88)
 - **CI: OPM Flow from OPM's Docker image, and no tests for docs-only changes:** the `tests` workflow takes OPM Flow
   from OPM's own Docker image (`openporousmedia/opmreleases`, the release pinned in
   `.github/scripts/opm-flow-from-docker.sh`), copying `flow` and the libraries the runner lacks, in about 50 s. It

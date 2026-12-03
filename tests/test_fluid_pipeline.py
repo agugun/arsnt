@@ -54,6 +54,7 @@ def test_empty_template_lists_required_gaps(tmp_path):
     assert {"reservoir_temperature_c", "saturation_pressure_bar", "composition", "separator"} <= req
 
 
+@pytest.mark.qc                      # reads the QC report (#88)
 def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     fi, gaps = read_lab_report(lab_workbook(tmp_path / "lab.xlsx", truth))
     r = build_fluid_model(fi, "FieldA_Oil", data=DataService("fluid", cfg), pvt=pvt, gaps=gaps, inline_js=False)

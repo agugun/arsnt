@@ -17,6 +17,7 @@ import sqlite3
 from pathlib import Path
 
 _ROOT: Path | None = None          # set once per session by conftest (shared by every xdist worker)
+REAL_QC = False                    # --real-qc (conftest): the template's QC notebooks run for real, else stand-ins
 TEXT = {".json", ".ipynb", ".log", ".PRT", ".DBG", ".DATA", ".INC", ".txt", ".csv", ".html", ".py", ".md"}
 
 
@@ -26,6 +27,20 @@ def set_root(root: Path) -> None:
 
 
 def _build(folder: Path) -> dict:
+    """The template is shared by every test and worker, so its QC reports don't depend on which test asked first:
+    stand-ins, or real notebooks with --real-qc (tests/qc_stand_in.py)."""
+    from arsnt.notebooks import runner
+    from tests.qc_stand_in import stand_in_run_qc
+    real = runner.__dict__.get("_real_run_qc") or runner.run_qc
+    runner._real_run_qc = real
+    before, runner.run_qc = runner.run_qc, (real if REAL_QC else stand_in_run_qc)
+    try:
+        return _build_models(folder)
+    finally:
+        runner.run_qc = before
+
+
+def _build_models(folder: Path) -> dict:
     from arsnt.core import db
     from arsnt.core.config import Config
     from arsnt.hello.run import hello, latest_demo

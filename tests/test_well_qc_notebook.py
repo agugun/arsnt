@@ -12,6 +12,8 @@ from arsnt.servers.data_server import DataService, wrap
 from arsnt.well.pipeline import build_well_model
 from tests.test_well_modeler import write_inputs
 
+pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
+
 
 def call(svc, name, **kw):
     return wrap(svc, name)(**kw)
