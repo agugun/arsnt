@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Data management on real data, SCAL and contacts:** `testing/scal_contacts_check.py` takes SCAL workbooks typed
+  from Sodir's 31/2-5 core analysis (measured tables, and Corey parameters fitted to them) and Norne's contacts
+  through the data manager to the res model. 27 of 37 checks pass; what fails is filed: contacts read back (#98),
+  blank Pc (#99), an SGOF ending before kro 0 (#100), Corey with Sgc 0 (#101), contacts per EQLNUM (#102). The
+  scenario is in `testing/data-management.md`. (#58)
 - **A study read from a deck takes the deck's period:** after `arsnt data from-deck` or `data from-study`, the
   study's start and end dates are the deck's, in both the studies table and `study.json` (an end date replaces the
   init's `years`), an event records the period it had, and `study_data`'s deck dataset reports them. Before, the
