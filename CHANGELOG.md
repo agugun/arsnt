@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The DL Rs is counted as PVT labs count it:** the fluid modeler's differential liberation now counts the gas
+  liberated at each stage as labs do, every mole of it as ideal gas at standard conditions, including what would
+  condense there ("liquid dropout included"). Before, only what was still gas at standard conditions counted, which
+  undercounts the rich gas of the last stages, so the Rs check compared two different quantities. Two lab reports'
+  own numbers give their Rs this way to 0.3–0.4% (Sodir 15/12-4, 31/2-14). The model's DL also gives each stage's
+  liberated gas molecular weight, and the assumptions say which Rs is compared. The black-oil Rs (PVTO, through the
+  separator) is unchanged. (#82)
 - **The fluid modeler tunes the oil viscosity:** when a lab report's oil viscosity misses its tolerance with NeqSim's
   default model (and there are 5 or more points), the five coefficients of the LBC viscosity model are regressed to
   it. The model uses them for every oil viscosity (the lab comparison and the PVTO table), the gas keeps the default,
