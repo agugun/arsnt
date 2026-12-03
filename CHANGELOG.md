@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Tests in GitHub Actions:** a new `tests` workflow runs the suite on every pull request and every push to `main`.
+  It runs on Ubuntu with Java 17 and OPM Flow from the OPM packages, installed as `tools/install.sh` does, so the
+  tests that need `flow` run instead of skipping. The pull request shows the result before merging. The slow
+  end-to-end study (`pytest -m e2e`) runs weekly, and any suite (`unit`, `e2e`, `all`) can be run by hand from the
+  Actions tab. The README has the workflow's badge.
 - **Issues:** bugs, features and ideas agreed in a Claude session become GitHub issues, and the work follows from
   them. The new `issue` skill drafts an issue in the chat and publishes it only on your go-ahead. "Work on 57" reads
   the issue and its comments, then branches `fix/57-…` or `feat/57-…`. The pull request says `Closes #57`, and the

@@ -1,0 +1,68 @@
+# The test suite, on a machine like a user's: Ubuntu with Java 17 (NeqSim) and OPM Flow from the OPM packages, the
+# way tools/install.sh sets them up, so the tests that need `flow` run instead of skipping.
+#   - every pull request and every push to main: `pytest -q` (the suite without the end-to-end test);
+#   - weekly, and by hand (Actions tab, Run workflow): the end-to-end study (`pytest -m e2e`, slow), or any suite.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"         # Mondays 03:17 UTC: the end-to-end test
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Which tests"
+        type: choice
+        options: [unit, e2e, all]
+        default: unit
+
+permissions:
+  contents: read
+
+concurrency:
+  # a new push to a pull request cancels its older run; main and the weekly run always finish
+  group: tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Java 17 and OPM Flow (as tools/install.sh)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq openjdk-17-jdk-headless software-properties-common
+          sudo apt-add-repository -y ppa:opm/ppa
+          sudo apt-get update -q
+          sudo apt-get install -yq mpi-default-bin libopm-simulators-bin
+          java -version 2>&1 | head -1
+          flow --version 2>/dev/null | head -1 || command -v flow
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install ARSNT (dev, geo, opm)
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -e ".[dev,geo,opm]"
+          arsnt --version
+
+      - name: Tests
+        env:
+          SUITE: ${{ github.event_name == 'schedule' && 'e2e' || inputs.suite || 'unit' }}
+        run: |
+          case "$SUITE" in
+            e2e) marks="e2e" ;;
+            all) marks="" ;;
+            *)   marks="not e2e" ;;
+          esac
+          echo "suite: $SUITE"
+          python -m pytest -q -m "$marks" -rs --durations=10

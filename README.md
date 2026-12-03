@@ -1,5 +1,7 @@
 # ARSNT — A Reservoir Simulation ageNT
 
+[![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
+
 ARSNT runs the reservoir simulation workflow, from raw field data to a validated, simulated and history-matched
 model, on **free and open-source software and its own custom logic**, with **agentic AI as the integrator and
 orchestrator** that joins them into one workflow. You make the engineering decisions.
