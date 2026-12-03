@@ -40,6 +40,8 @@ class FluidSpec:
     volume_shift: bool = True
     pseudo_components: int = 6
     kij_c1_plus: float | None = None         # methane / plus-fraction pseudo-components BIP (None = NeqSim default)
+    lbc_parameters: list[float] | None = None  # oil and gas viscosity by LBC with these five dense-fluid coefficients,
+    #                                        regressed to the lab viscosity (None = NeqSim's default model, PFCT)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -77,6 +79,23 @@ def build(spec: FluidSpec, pressure: float = 100.0):
     sys_.useVolumeCorrection(bool(spec.volume_shift))
     sys_.init(0)
     return sys_
+
+
+LBC_DEFAULT = [0.1023, 0.023364, 0.058533, -0.040758, 0.0093324]   # Lohrenz-Bray-Clark (1964)
+
+
+def _viscosity_model(s, spec: FluidSpec):
+    """Set the spec's oil viscosity model on a flashed system, just before its oil viscosity is read: LBC with the
+    coefficients regressed to the lab's oil viscosity, or NeqSim's default. Only the oil: the gas keeps the default
+    (no gas viscosity was regressed). A flash can replace a phase's physical properties (a single oil phase gets the
+    default model back), so this is done after every flash whose oil viscosity is used."""
+    oil = _liquid(s)
+    if spec.lbc_parameters and oil is not None:
+        pp = oil.getPhysicalProperties()
+        pp.setViscosityModel("LBC")
+        pp.setLbcParameters([float(x) for x in spec.lbc_parameters])
+        oil.initPhysicalProperties()
+    return s
 
 
 def _set_kij_c1_plus(sys_, k: float):
@@ -255,7 +274,7 @@ def simulate_viscosity(spec: FluidSpec, pressures: list[float]) -> list[dict]:
     base = build(spec)
     out = []
     for p in pressures:
-        s = _flash(base.clone(), p, spec.temperature_c)
+        s = _viscosity_model(_flash(base.clone(), p, spec.temperature_c), spec)
         oil, gas = _liquid(s), _phase(s, "gas") if s.getNumberOfPhases() > 1 else None
         out.append({"pressure": p, "mu_o": oil.getViscosity("cP") if oil else None,
                     "mu_g": gas.getViscosity("cP") if gas is not None else None})
@@ -294,6 +313,42 @@ def tune_psat(spec: FluidSpec, psat_lab: float, tol: float = 0.002, max_iter: in
     return tuned, {"parameter": "kij_c1_plus", "before": spec.kij_c1_plus, "after": tuned.kij_c1_plus,
                    "psat_lab": psat_lab, "psat_before": before, "psat_after": after,
                    "psat_error_before": (before - psat_lab) / psat_lab, "psat_error_after": (after - psat_lab) / psat_lab}
+
+
+def tune_viscosity(spec: FluidSpec, lab: list[dict], max_nfev: int = 400) -> tuple[FluidSpec, dict]:
+    """Match the lab oil viscosity (reservoir fluid at reservoir T) with LBC: its five dense-fluid coefficients
+    regressed by least squares on the relative errors, starting from LBC's own (1964). The phase equilibrium is
+    not touched (Psat, Bo and Rs stay as they are): each lab pressure is flashed once and only the viscosity
+    model's coefficients change. Returns the spec with lbc_parameters and a report."""
+    import numpy as np
+    from scipy.optimize import least_squares
+
+    rows = [r for r in lab if r.get("mu_o")]
+    if len(rows) < 5:
+        raise ValueError(f"regressing LBC's five coefficients needs at least 5 lab viscosity points, not {len(rows)}")
+    pressures, measured = [float(r["pressure"]) for r in rows], np.array([float(r["mu_o"]) for r in rows])
+    base = build(spec)
+    oils = [_liquid(_flash(base.clone(), p, spec.temperature_c)) for p in pressures]
+
+    def mu(params):
+        out = []
+        for oil in oils:
+            pp = oil.getPhysicalProperties()
+            pp.setViscosityModel("LBC")
+            pp.setLbcParameters([float(x) for x in params])
+            oil.initPhysicalProperties()
+            out.append(oil.getViscosity("cP"))
+        return np.array(out)
+
+    def errors(model):
+        return [(m - v) / v for m, v in zip(model, measured)]
+
+    before = errors([r["mu_o"] for r in simulate_viscosity(spec, pressures)])
+    fit = least_squares(lambda x: (mu(x) - measured) / measured, LBC_DEFAULT, diff_step=1e-3, max_nfev=max_nfev)
+    tuned = FluidSpec(**{**spec.to_dict(), "lbc_parameters": [round(float(x), 8) for x in fit.x]})
+    after = errors([r["mu_o"] for r in simulate_viscosity(tuned, pressures)])
+    return tuned, {"parameter": "lbc_parameters", "points": len(rows), "lbc_parameters": tuned.lbc_parameters,
+                   "max_error_before": float(max(before, key=abs)), "max_error_after": float(max(after, key=abs))}
 
 
 # ---------------------------------------------------------------- black-oil tables
@@ -354,11 +409,11 @@ def generate_black_oil(spec: FluidSpec, p_min: float, p_max: float, *, n: int = 
         sep = separator_flash(oil, stages)
         v_sto = sep["sto_volume"]
         rs = sep["gas_volume_sc"] / v_sto
-        o = _flash(oil.clone(), p_i, t)
+        o = _viscosity_model(_flash(oil.clone(), p_i, t), spec)
         pvto.append({"rs": rs, "pressure": p_i, "bo": _total_volume(o) / v_sto,
                      "mu_o": _liquid(o).getViscosity("cP"), "is_saturated": 1})
         for p_u in [p for p in grid if p > p_i + 1e-9]:
-            u = _flash(oil.clone(), p_u, t)
+            u = _viscosity_model(_flash(oil.clone(), p_u, t), spec)
             pvto.append({"rs": rs, "pressure": p_u, "bo": _total_volume(u) / v_sto,
                          "mu_o": _liquid(u).getViscosity("cP"), "is_saturated": 0})
     pvto.sort(key=lambda r: (r["rs"], r["pressure"]))

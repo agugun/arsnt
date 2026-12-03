@@ -35,7 +35,8 @@ the user, run the pipeline, and report the result in plain words (short enough t
 4. **EOS options.** Use the user's choices if given (`--eos PR|PR78|SRK`, `--volume-shift/--no-volume-shift`,
    `--pseudo-components N`), otherwise leave them unset so the config defaults apply.
 5. **Build.** `arsnt fluid build --input <file> --name <name> [--description "<user's words>"] [options]`.
-   The pipeline characterises, tunes Psat automatically, checks Bo/Rs/viscosity against tolerance,
+   The pipeline characterises, tunes Psat automatically, tunes the oil viscosity (LBC regressed to the lab's, when
+   NeqSim's default misses and there are 5 or more points; listed in the assumptions), checks Bo/Rs/viscosity against tolerance,
    generates the tables, writes the draft, runs the validator, runs the standard QC notebook (its HTML is the
    QC report) and submits it.
 6. **Read the result** (JSON on stdout):

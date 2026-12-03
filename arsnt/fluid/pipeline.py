@@ -60,6 +60,12 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
     tuned = P("tune", fluid_handle=ch["fluid_handle"], psat_lab=fi["psat_lab"],
               lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None)
     h = tuned["fluid_handle"]
+    vt = tuned.get("viscosity_tuning")
+    if vt:
+        assumptions.append(f"viscosity: oil viscosity by LBC, its five coefficients regressed to the {vt['points']} lab "
+                           f"points (max error {vt['max_error_before']*100:+.1f}% with NeqSim's default model, "
+                           f"{vt['max_error_after']*100:+.1f}% after): {', '.join(f'{x:.6g}' for x in vt['lbc_parameters'])}; "
+                           f"gas viscosity: NeqSim's default")
     if not tuned["within_tolerance"] and not accept_tolerance_miss:
         return {"ok": False, "status": "needs_decision", "checks": tuned["checks"], "psat_tuning": tuned["psat_tuning"],
                 "spoken_summary": tuned["spoken_summary"] + " I stopped before writing the model; tell me to accept "

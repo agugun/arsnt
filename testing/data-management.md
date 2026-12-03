@@ -12,7 +12,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
-| [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; the EOS misses Bo, Rs and viscosity tolerance (accepted) |
+| [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; the EOS misses Bo and Rs tolerance (accepted); viscosity tuned since #73 |
 
 ## Before you start
 
@@ -119,6 +119,10 @@ API 34.8 vs 34.2).
   the fix is for consistency, not for this miss.
 - A blank salinity was stored as 0 ppm with no gap, so PVTW used fresh water and nothing said so. **Fixed** in
   [#72](https://github.com/agugun/arsnt/issues/72): it stays blank and is a warning gap, listed in the assumptions.
-- Real oils miss Bo, Rs and viscosity with Psat tuning alone. The only way forward is to accept the miss. ([#73](https://github.com/agugun/arsnt/issues/73))
+- Real oils miss Bo, Rs and viscosity with Psat tuning alone. **Viscosity fixed** in
+  [#73](https://github.com/agugun/arsnt/issues/73): LBC regressed to the 17 lab points, +52.3% → +5.7% (passes). Bo
+  and Rs are still only checked: regressing the C1–plus kij, the C10+ MW and the pseudo-components' Tc, Pc and ω
+  brought Bo to about 3% only at the cost of density (3–5% off), and left Rs 28–33% low at 19.7 barg in every
+  combination: the last stage's gas (MW 65) and how the lab counted it at standard conditions, not the EOS (see #73).
 - The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
   condensate. The fluid modeler builds black oils only. ([#74](https://github.com/agugun/arsnt/issues/74), an idea)

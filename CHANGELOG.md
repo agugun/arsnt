@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The fluid modeler tunes the oil viscosity:** when a lab report's oil viscosity misses its tolerance with NeqSim's
+  default model (and there are 5 or more points), the five coefficients of the LBC viscosity model are regressed to
+  it. The model uses them for every oil viscosity (the lab comparison and the PVTO table), the gas keeps the default,
+  and the assumptions list the coefficients and the error before and after. On the 15/12-4 report the viscosity error
+  goes from +52% to +5.7%. Bo and Rs are still checked, not tuned. Also, the lab's first DL point is now compared even
+  when it lies just above the tuned Psat (it was left out). `scipy` is now a declared dependency. (#73)
 - **The test suite runs in about 2 minutes locally instead of 12, 6½ on CI instead of 11:** `pytest` now runs the tests in parallel
   (pytest-xdist, in the `dev` extra: one worker per CPU, at most 8; `-n 0` for one process), and the hello models
   and deck that many tests start from are built once per run and copied for each test
