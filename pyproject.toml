@@ -14,6 +14,7 @@ dependencies = [
   "mcp>=2.3",
   "neqsim>=3.29",
   "numpy",
+  "scipy",                 # least squares: the fluid modeler's viscosity regression, history matching
   "pandas",
   "openpyxl",
   "jinja2",

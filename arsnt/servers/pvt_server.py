@@ -119,8 +119,10 @@ class PVTService:
 
     def tune(self, fluid_handle: str, psat_lab: float, lab_dl: list[dict] | None = None,
              lab_viscosity: list[dict] | None = None) -> dict:
-        """Tune the EOS to the lab saturation pressure (C7+ molar mass), then report Bo, Rs and
-        viscosity errors against lab DL / viscosity data and the configured tolerances."""
+        """Tune the EOS to the lab saturation pressure (the C1 / plus-fraction interaction coefficient), then check
+        Bo, Rs and viscosity against the lab DL and viscosity data and the configured tolerances. If the oil viscosity
+        misses its tolerance, LBC's coefficients are regressed to the lab viscosity (viscosity_tuning) and it is
+        checked again; Bo and Rs are checked, not tuned."""
         spec = self._spec(fluid_handle)
         try:
             tuned, psat_report = engine.tune_psat(spec, float(psat_lab))
@@ -129,10 +131,15 @@ class PVTService:
         tol = self.cfg.tolerances if self.cfg else {"psat": 0.02, "bo": 0.02, "rs": 0.03, "mu_o": 0.10}
         checks = {"psat": {"error": psat_report["psat_error_after"], "tolerance": tol["psat"]}}
         if lab_dl:
-            model = {round(r["pressure"], 3): r for r in engine.simulate_dl(tuned, [d["pressure"] for d in lab_dl])}
+            dl = engine.simulate_dl(tuned, [d["pressure"] for d in lab_dl])
+            model = {round(r["pressure"], 3): r for r in dl}
+            at_psat = max(dl, key=lambda r: r["pressure"])
             bo_err, rs_err = [], []
             for d in lab_dl:
                 m = model.get(round(float(d["pressure"]), 3))
+                if not m and float(d["pressure"]) >= at_psat["pressure"]:
+                    m = at_psat        # the lab's first DL point, above the tuned Psat (within its tolerance): the
+                    #                  model's saturated oil, rather than leaving the point out
                 if not m:
                     continue
                 if d.get("bo") is not None:
@@ -143,21 +150,33 @@ class PVTService:
                 checks["bo"] = {"error": max(bo_err, key=abs), "tolerance": tol["bo"]}
             if rs_err:
                 checks["rs"] = {"error": max(rs_err, key=abs), "tolerance": tol["rs"]}
+        viscosity_tuning = None
         if lab_viscosity:
-            model = engine.simulate_viscosity(tuned, [v["pressure"] for v in lab_viscosity])
-            errs = [(m["mu_o"] - v["mu_o"]) / v["mu_o"] for m, v in zip(model, lab_viscosity) if m["mu_o"] and v.get("mu_o")]
-            if errs:
-                checks["mu_o"] = {"error": max(errs, key=abs), "tolerance": tol["mu_o"]}
+            def mu_error(spec):
+                model = engine.simulate_viscosity(spec, [v["pressure"] for v in lab_viscosity])
+                errs = [(m["mu_o"] - v["mu_o"]) / v["mu_o"] for m, v in zip(model, lab_viscosity)
+                        if m["mu_o"] and v.get("mu_o")]
+                return max(errs, key=abs) if errs else None
+            err = mu_error(tuned)
+            if err is not None and abs(err) > tol["mu_o"] and sum(1 for v in lab_viscosity if v.get("mu_o")) >= 5:
+                tuned, viscosity_tuning = engine.tune_viscosity(tuned, lab_viscosity)
+                err = mu_error(tuned)
+            if err is not None:
+                checks["mu_o"] = {"error": err, "tolerance": tol["mu_o"]}
         for c in checks.values():
             c["passed"] = abs(c["error"]) <= c["tolerance"]
         failed = [k for k, c in checks.items() if not c["passed"]]
         h = self._store(tuned)
         say = ("All matches within tolerance." if not failed else
                "Outside tolerance: " + ", ".join(f"{k} {checks[k]['error']*100:+.1f} percent" for k in failed) + ".")
-        return {"ok": True, "fluid_handle": h, "spec": tuned.to_dict(), "psat_tuning": psat_report, "checks": checks,
-                "within_tolerance": not failed,
-                "note": "Bo/Rs/viscosity are checked, not yet tuned; a miss needs your decision.",
-                "spoken_summary": f"Tuned saturation pressure to {psat_report['psat_after']:.0f} bar. {say}"}
+        tuned_mu = (f" Regressed the oil viscosity model (LBC) to {viscosity_tuning['points']} lab points: "
+                    f"{viscosity_tuning['max_error_before']*100:+.0f} percent before, "
+                    f"{viscosity_tuning['max_error_after']*100:+.1f} percent after." if viscosity_tuning else "")
+        return {"ok": True, "fluid_handle": h, "spec": tuned.to_dict(), "psat_tuning": psat_report,
+                "viscosity_tuning": viscosity_tuning, "checks": checks, "within_tolerance": not failed,
+                "note": "Psat and the oil viscosity are tuned; Bo and Rs are checked, not tuned: a miss needs your "
+                        "decision.",
+                "spoken_summary": f"Tuned saturation pressure to {psat_report['psat_after']:.0f} bar.{tuned_mu} {say}"}
 
     def generate_black_oil(self, fluid_handle: str, p_min: float, p_max: float, n: int = 12,
                            stages: list[dict] | None = None, salinity_ppm: float = 0.0) -> dict:
