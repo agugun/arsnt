@@ -3,8 +3,6 @@ import json
 
 import pytest
 
-from arsnt.hello.run import hello, latest_demo
-from arsnt.servers.data_server import DataService
 from arsnt.servers.sim_server import SimService
 from arsnt.servers.sim_server import wrap as swrap
 
@@ -12,17 +10,9 @@ pytest.importorskip("opm.simulators")
 
 
 @pytest.fixture
-def deck_id(cfg):
-    hello(cfg, log=lambda *_: None)
-    rv = DataService("reviewer", cfg)
-    for kind, m in latest_demo(rv.con).items():
-        rid = rv.get_qc_report(kind=kind, version_id=m["version_id"])["qc_report"]["id"]
-        rv.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid)
-    r = hello(cfg, log=lambda *_: None)
-    from arsnt.deck.init_review import accept, state
-    if state(rv.con, r["deck"]["deck_id"]) == "waiting":   # the initialisation gate, as a person would
-        accept(cfg, rv.con, r["deck"]["deck_id"], "tester")
-    return r["deck"]["deck_id"]
+def deck_id(hello_deck):
+    """The hello deck, its models approved and its initial state accepted (conftest: a copy of the run's template)."""
+    return hello_deck
 
 
 def test_run_store_query_compare(cfg, deck_id):

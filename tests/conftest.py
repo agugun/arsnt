@@ -15,6 +15,15 @@ def _no_default_workspace(monkeypatch):
     monkeypatch.setattr(cfgmod, "DEFAULT_PATHS", [Path(os.environ.get("ARSNT_CONFIG", ""))])
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _hello_template_root(tmp_path_factory):
+    """Where the hello template is built once for the run (tests/hello_template.py): with pytest-xdist, the folder
+    every worker shares, so one worker builds it and the others copy it."""
+    from tests import hello_template
+    base = tmp_path_factory.getbasetemp()
+    hello_template.set_root(base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base)
+
+
 @pytest.fixture
 def cfg(tmp_path):
     c = Config(database=tmp_path / "opm.db", file_store=tmp_path / "files")
@@ -29,16 +38,11 @@ def hello_deck(cfg):
     """The hello deck: its four demo models approved and its initial state accepted, as a person would."""
     pytest.importorskip("opm.simulators")
     from arsnt.deck.init_review import accept, state
-    from arsnt.hello.run import hello, latest_demo
-    from arsnt.servers.data_server import DataService
-    hello(cfg, log=lambda *_: None)
-    rv = DataService("reviewer", cfg)
-    for kind, m in latest_demo(rv.con).items():
-        rid = rv.get_qc_report(kind=kind, version_id=m["version_id"])["qc_report"]["id"]
-        rv.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid)
-    deck = hello(cfg, log=lambda *_: None)["deck"]["deck_id"]
-    if state(rv.con, deck) == "waiting":
-        accept(cfg, rv.con, deck, "tester")
+    from tests.hello_template import clone
+    deck = clone(cfg)["deck_id"]                 # built once per run, copied for this test
+    con = db.connect(cfg.database)
+    if state(con, deck) == "waiting":
+        accept(cfg, con, deck, "tester")
     return deck
 
 

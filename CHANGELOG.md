@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The test suite runs in about 2 minutes instead of 12:** `pytest` now runs the tests in parallel
+  (pytest-xdist, in the `dev` extra: one worker per CPU, at most 8; `-n 0` for one process), and the hello models
+  and deck that many tests start from are built once per run and copied for each test
+  (`tests/hello_template.py`), instead of being built again for each one. Locally the full run went from 11 min 51 s
+  to 2 min 7 s; no test was dropped. Reinstall the dev extra (`pip install -e ".[dev]"`) to get pytest-xdist. (#79)
 - **A blank salinity is said, not stored as 0:** a PVT workbook whose `salinity_ppm` is blank now gets a warning
   gap ("salinity not given; PVTW at 0 ppm (fresh water)"), listed in the model's assumptions, and the data manager
   stores no salinity instead of 0. An explicit 0 is still fresh water with no gap. The template says "blank if
