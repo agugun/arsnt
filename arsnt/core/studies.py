@@ -106,6 +106,32 @@ def default_spec(name: str, requirement: str, **kw) -> dict:
     return spec
 
 
+def set_period(con, study_id: int, start_date: str, end_date: str | None, actor: str | None = None,
+               why: str = "") -> dict:
+    """Set the study's period (start, end) in both places its spec is kept: the studies table and study.json. An end
+    date replaces the `years` the study was given at init. Returns the spec; an event records what it was."""
+    row = con.execute("SELECT spec_json, folder FROM studies WHERE id = ?", (study_id,)).fetchone()
+    old = json.loads(row[0])
+    spec = {**old, "start_date": start_date}
+    if end_date:
+        spec["end_date"] = end_date
+        spec.pop("years", None)
+    if spec == old:
+        return spec
+    before = {k: old[k] for k in ("start_date", "end_date", "years") if old.get(k) is not None}
+    con.execute("UPDATE studies SET spec_json = ?, updated_at = datetime('now') WHERE id = ?",
+                (json.dumps(spec), study_id))
+    path = Path(row[1]) / "study.json"
+    on_disk = json.loads(path.read_text()) if path.is_file() else {}
+    on_disk.update({k: spec[k] for k in ("start_date", "end_date") if k in spec})
+    if end_date:
+        on_disk.pop("years", None)
+    path.write_text(json.dumps(on_disk, indent=2))
+    _event(con, study_id, "data", "period", {"from": before, "to": {"start_date": start_date, "end_date": end_date},
+                                             "why": why}, actor)
+    return spec
+
+
 def init_study(con, studies_dir: Path, name: str, requirement: str, actor: str | None = None, **spec_kw) -> dict:
     """Create the study, its folder and its task chain; the data task is ready."""
     import re

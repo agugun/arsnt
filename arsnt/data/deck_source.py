@@ -155,6 +155,8 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
     else:
         studies._event(con, sid, "data", "loaded", {"deck": str(deck_path), "rows": rows,
                                                     "coverage": imp["coverage"]["counts"]}, "data")
+        studies.set_period(con, sid, imp["spec"]["start_date"], imp["spec"]["end_date"], "data",
+                           why=f"read from {deck_path.name}")     # the study's period is the deck's (#90)
     summary["loaded"] = write
     summary["deck"] = {"source": str(deck_path), "grid": imp["grid"], "coverage": imp["coverage"]["counts"],
                        "schedule_mode": imp["coverage"]["schedule_mode"], "start_date": imp["spec"]["start_date"],
@@ -234,6 +236,8 @@ def copy_input(con, name: str, source_study: str, *, write: bool = True) -> dict
         shutil.rmtree(folder, ignore_errors=True)
     else:
         studies._event(con, sid, "data", "loaded", {"from_study": source_study, "rows": n, "files": copied}, "data")
+        studies.set_period(con, sid, info["spec"]["start_date"], info["spec"]["end_date"], "data",
+                           why=f"from study {source_study}")      # the period of the deck it was read from (#90)
     g = info["grid"]
     summary.update(loaded=write, from_study=source_study, rows=n, files=copied, folder=str(folder),
                    spoken_summary=f"Took study {source_study}'s input ({Path(info['source_path']).name}): {n} table "

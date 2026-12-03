@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A study read from a deck takes the deck's period:** after `arsnt data from-deck` or `data from-study`, the
+  study's start and end dates are the deck's, in both the studies table and `study.json` (an end date replaces the
+  init's `years`), an event records the period it had, and `study_data`'s deck dataset reports them. Before, the
+  study kept the period given at `study init`. Built decks were already right. (#90)
 - **Data management on real data, decks:** `testing/deck_study_check.py` takes SPE9 and Norne through `data
   from-deck` and `data from-study`: stored, read back, the four models rebuilt and the source deck found again by
   `study compare`, and `from-study` stopping on a changed source file. 66 of 74 checks pass; the study's period isn't
