@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Data management on real data, decks:** `testing/deck_study_check.py` takes SPE9 and Norne through `data
+  from-deck` and `data from-study`: stored, read back, the four models rebuilt and the source deck found again by
+  `study compare`, and `from-study` stopping on a changed source file. 66 of 74 checks pass; the study's period isn't
+  read back after loading (#90). Volve's reservoir model (`VOLVE_DECK`) is refused: by the parser (#92), then
+  because MINPV and PINCH deactivate cells (#93), both for 0.6.0. The scenario is in `testing/data-management.md`.
+  (#63)
 - **The test suite in about 1½ minutes instead of 2½:** tests that build a model but don't read its QC report get a
   stand-in for the QC notebook (`tests/qc_stand_in.py`): the same files (notebook, HTML report, `qc_summary.json`)
   without starting a kernel. QC notebooks took 39% of the suite's time (109 runs in 60 tests). Tests that read a

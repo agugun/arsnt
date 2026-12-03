@@ -13,11 +13,13 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
+| [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 66 of 74 checks pass, the period isn't read back (#90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
 
-Follow [testing/README.md](README.md#before-any-scenario) for arsnt and a testing workspace. You don't need OPM
-Flow or ResInsight here.
+Follow [testing/README.md](README.md#before-any-scenario) for arsnt and a testing workspace. You don't need
+ResInsight here, nor OPM Flow for the PVT lab report; the deck section needs Flow and the open decks
+(`tools/fetch_open_data.sh`).
 
 ```bash
 cd ~/repo/arsnt && source .venv/bin/activate
@@ -139,3 +141,61 @@ API 34.8 vs 34.2).
   136 vs 149.9, −9.1%), 0 fail.
 - The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
   condensate. The fluid modeler builds black oils only. ([#74](https://github.com/agugun/arsnt/issues/74), an idea)
+
+## Study input from a deck, or from another study
+
+**Source.** SPE9 (`spe9/SPE9.DATA`) and Norne (`norne/NORNE_ATW2013.DATA`) from OPM's
+[opm-tests](https://github.com/OPM/opm-tests), fetched by `tools/fetch_open_data.sh` into
+`~/.local/share/arsnt/open-data/opm-tests/` (ODbL for Norne, as opm-tests gives it). And Volve's reservoir model,
+`VOLVE_2016.DATA` and the 32 files it includes (about 190 MB), from Equinor's
+[Volve data village](https://www.equinor.com/energy/volve-data-sharing) (the Volve volume's
+`Reservoir_Model-Eclipse_model/Volve_sim_model_PPA-Eclipse Res Model/`); its licence, based on CC BY 4.0, asks for
+credit to Equinor and the former Volve licence partners and a link to its terms, and forbids selling the data. Set
+`VOLVE_DECK` to its `VOLVE_2016.DATA`. Nothing is typed by hand: the data manager reads each deck itself.
+
+**What it checks** (`testing/deck_study_check.py`, in a new workspace with auto-approve, about a minute per deck):
+
+1. `arsnt data from-deck <study> <deck> --check --json` writes nothing; then the load, and `arsnt data verify`.
+   - **Stored**: every table in `data_deck_rows` (fluid, res and well tables, per the report). The deck's spec and
+     grid are in `data_deck`, and the grid and arrays are filed in `data/deck/load-NNN/` with their sha256.
+   - **Read back**: `study_data`'s deck dataset has the check report's grid, schedule mode, coverage, tables per
+     model and wells. The period is read back from it and from the study.
+   - **Consumed**: `arsnt study build` fluid, geo, res and well, then the deck; `arsnt study compare --deck-only`
+     finds the source deck again.
+2. `arsnt data from-study` into a new study: the same three checks.
+3. A file in the source study's `load-NNN/` changed after loading: `from-study` stops and names it (the file is
+   restored after).
+
+```bash
+testing/deck_study_check.py --decks spe9,norne,volve    # prints PASS or FAIL per check
+testing/deck_study_check.py --decks spe9 --keep
+```
+
+**Last run (2026-12-03, commit `a0e98c1`): SPE9 and Norne, 66 of 74 checks pass; Volve is refused.**
+
+| | SPE9 | Norne |
+| --- | --- | --- |
+| Grid (active cells) | 24 × 25 × 15 (9,000) | 46 × 112 × 22 (44,927) |
+| Wells | 26 | 36 |
+| Table rows stored, tables | 198 in 13 | 5,773 in 15 |
+| Grid and array files in `load-001/` | 6 | 29 |
+| Schedule | carried verbatim | carried verbatim |
+| Models rebuilt, deck compared | all four; the source deck again | all four; the source deck again |
+| `from-study` | the same | the same; stops on a changed `EQLNUM.INC` |
+
+The eight that fail, two per study, are one bug: the study's period isn't read back after loading
+([#90](https://github.com/agugun/arsnt/issues/90)). `study.json` keeps the period given at `study init`, and
+`study_data` doesn't report the deck's (SPE9 2015-01-01 to 2017-06-19, Norne 1997-11-06 to 2006-12-01). The built
+decks are right, as they take the period from the deck's stored spec. Also found: `data from-deck --json` prints
+its text summary before the JSON ([#91](https://github.com/agugun/arsnt/issues/91)); the script skips it.
+
+**Volve** (108 × 100 × 63, 203,522 active cells) is refused before anything is read:
+
+- **OPM's parser stops on what Eclipse accepts**: `ROCK` has 13 records where `TABDIMS` declares 12 PVT regions (the
+  13th marked `#13`), and `RSVD` likewise has more tables than `EQLDIMS` declares. `data from-deck` ends in a Python
+  traceback rather than a message ([#92](https://github.com/agugun/arsnt/issues/92), 0.6.0). Tolerating extra records and stray text, as Eclipse does, the deck
+  parses in about a second.
+- **Then the importer refuses it on purpose**: "active cell count changed by MINPV/PINCH (386892 -> 203522); array
+  mapping would be ambiguous". Volve's `ACTNUM` leaves 386,892 cells active, and its minimum pore volume and pinch-out
+  rules remove 183,370 more; the importer maps the deck's arrays onto active cells and stops when the two counts
+  differ ([#93](https://github.com/agugun/arsnt/issues/93), 0.6.0).
