@@ -20,17 +20,29 @@ When we've agreed, write the draft in your reply, in the form of its template (`
 | idea (parked, not agreed) | `idea` | Idea |
 | docs only | `documentation` | Why · What we agreed · Docs |
 
-Plus a title (a short statement of the problem or the outcome, not "Fix bug") and a milestone: the next release
-(`0.5.0`), or none for an idea. Write it in the user's words where they gave them; say what was decided, and what
+Plus a title (a short statement of the problem or the outcome, not "Fix bug") and a milestone (below), or none
+for an idea. Write it in the user's words where they gave them; say what was decided, and what
 was left out on purpose. Ask "publish?" and stop.
 
 Not every change needs one: a fix we make on the spot goes straight to a pull request.
 
+## Milestones are releases
+
+A milestone is a planned release, named by its version (`0.5.0`), holding the issues it ships. Releases check it:
+`tools/release.sh prepare` and `tag` refuse a version whose milestone still has open issues, and the release
+workflow links the milestone in the release notes and closes it.
+
+- An agreed bug or feature goes in the next release's milestone: the open one with the lowest version
+  (`gh api repos/agugun/arsnt/milestones --jq '.[].title'`). None open: propose the next minor after the latest
+  release (`0.4.0` → `0.5.0`), or a patch (`0.4.1`) for a fix that should ship alone.
+- A later one (`0.6.0`) only when the user plans it so. An `idea` has no milestone until it's agreed.
+- If the release ends up with another number than its milestone (a patch instead of a minor), rename the milestone
+  at `prepare`: `gh api -X PATCH repos/agugun/arsnt/milestones/<number> -f title=X.Y.Z`.
+
 ## Publish (only on the user's go-ahead in chat)
 
 ```bash
-gh api repos/agugun/arsnt/milestones --jq '.[].title'          # create it if missing:
-gh api repos/agugun/arsnt/milestones -f title=0.5.0 >/dev/null
+gh api repos/agugun/arsnt/milestones -f title=0.5.0 >/dev/null      # only if it doesn't exist yet
 gh issue create --title "..." --label enhancement --milestone 0.5.0 --body-file <scratch>/issue.md
 ```
 
@@ -50,12 +62,7 @@ Several issues agreed at once: one draft each, one go-ahead may cover all of the
 
 ## Before a release
 
-Before `tools/release.sh prepare X.Y.Z` (docs/releasing.md), list what is still open in its milestone:
-
-```bash
-gh issue list --milestone X.Y.Z --state open
-```
-
-Ask the user, for each: finish it first, or move it to the next milestone (`gh issue edit <n> --milestone ...`).
-After the release is tagged, close the milestone (`gh api -X PATCH repos/agugun/arsnt/milestones/<number> -f
-state=closed`).
+`tools/release.sh prepare X.Y.Z` stops while milestone X.Y.Z has open issues and lists them (`tools/release.sh
+milestone-check X.Y.Z` runs the check alone). Ask the user, for each: finish it first, or move it to the next
+milestone (`gh issue edit <n> --milestone ...`, creating that milestone if needed). Nothing to do after the release:
+the workflow closes the milestone.

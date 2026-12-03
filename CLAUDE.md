@@ -14,8 +14,9 @@ work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`)
 - Working on issue `#n`: read it with its comments first (`gh issue view n --comments`), branch `fix/n-…` or
   `feat/n-…`, write `Closes #n` in the pull request and end the CHANGELOG entry with `(#n)`. Record changes of plan
   as issue comments.
-- Each issue goes in the milestone of the release it's planned for; before `tools/release.sh prepare`, list what is
-  still open in it.
+- Milestones are releases, named by version (`0.5.0`): an agreed issue goes in the milestone of the release it's
+  planned for, normally the next one. `tools/release.sh prepare` and `tag` refuse while it has open issues; the
+  release workflow closes it.
 - A small fix made on the spot needs no issue.
 
 ## Changes

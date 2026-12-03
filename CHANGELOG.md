@@ -5,8 +5,10 @@
 - **Issues:** bugs, features and ideas agreed in a Claude session become GitHub issues, and the work follows from
   them. The new `issue` skill drafts an issue in the chat and publishes it only on your go-ahead. "Work on 57" reads
   the issue and its comments, then branches `fix/57-…` or `feat/57-…`. The pull request says `Closes #57`, and the
-  CHANGELOG entry ends with `(#57)`. Issues go in the milestone of their release, and the release steps check that
-  milestone first. New issue templates for bugs, features and ideas, with an `idea` label for parked ideas, and a
+  CHANGELOG entry ends with `(#57)`. **Milestones are releases:** an issue goes in the milestone named by the version
+  it's planned for (`0.5.0`). `tools/release.sh prepare` and `tag` refuse a version whose milestone has open issues
+  (`tools/release.sh milestone-check X.Y.Z`). The release workflow checks it too, links the milestone in the release
+  notes and closes it. New issue templates for bugs, features and ideas, with an `idea` label for parked ideas, and a
   `Closes #` line in the pull request template. The rules are in `CLAUDE.md`, and the steps in `docs/releasing.md`.
 - **Docs published with every release:** a release now requires its documentation. `tools/release.sh wiki-check`
   (run by `tag` and by the release workflow before anything is released) refuses a `docs/wiki/` built for another

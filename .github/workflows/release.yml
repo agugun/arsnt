@@ -2,7 +2,8 @@
 # CHANGELOG, build the wheel and sdist, and publish them with the CHANGELOG section as notes and tools/get.sh
 # attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release; and
 # publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub
-# wiki. A tag without docs/wiki/ for its version is refused before anything is released.
+# wiki. A tag without docs/wiki/ for its version, or whose milestone (the issues planned for it) has open issues,
+# is refused before anything is released; the notes link the milestone, and the release closes it.
 name: release
 
 on:
@@ -11,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  issues: write        # read and close the release's milestone
 
 jobs:
   release:
@@ -20,14 +22,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: The tag is a main commit, and matches the version, the CHANGELOG and the documentation
+      - name: The tag is a main commit, and matches the version, the CHANGELOG, the documentation and the milestone
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_REF_NAME isn't on main"; exit 1; }
           tools/release.sh check "$v"
           tools/release.sh wiki-check "$v"     # no release without its documentation
+          tools/release.sh milestone-check "$v"  # nothing planned for it left open
           tools/release.sh notes "$v" > notes.md
+          m="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq ".[] | select(.title == \"$v\") | .number")"
+          if [ -n "$m" ]; then
+            printf '\n**Issues:** [milestone %s](%s/%s/milestone/%s?closed=1)\n' "$v" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$m" >> notes.md
+            echo "MILESTONE=$m" >> "$GITHUB_ENV"
+          fi
 
       - uses: actions/setup-python@v7
         with:
@@ -46,6 +56,12 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
+
+      - name: Close the milestone
+        if: env.MILESTONE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/milestones/$MILESTONE" -f state=closed --jq '"closed milestone " + .title'
 
   wiki:
     needs: release
