@@ -112,8 +112,14 @@ def _liquid(s):
     return s.getPhase(0) if s.getNumberOfPhases() == 1 else None
 
 
+def _volume(ph) -> float:
+    """A phase's volume, m3, with the Peneloux volume shift when the spec has it on (getVolume leaves the shift
+    out; getDensity uses it): every Bo, Rs, Bg and relative volume then agrees with the densities."""
+    return float(ph.getCorrectedVolume())
+
+
 def _total_volume(s) -> float:
-    return sum(s.getPhase(i).getVolume("m3") for i in range(s.getNumberOfPhases()))
+    return sum(_volume(s.getPhase(i)) for i in range(s.getNumberOfPhases()))
 
 
 def components(spec: FluidSpec) -> list[dict]:
@@ -166,7 +172,7 @@ def separator_flash(oil_system, stages: list[Stage]) -> dict:
             _flash(gsys, P_SC, T_SC)
             for i in range(gsys.getNumberOfPhases()):  # liquid dropped at SC is counted as gas mass (small)
                 ph = gsys.getPhase(i)
-                gas_vol_sc += ph.getVolume("m3") if i == 0 else 0.0
+                gas_vol_sc += _volume(ph) if i == 0 else 0.0
                 gas_mass += ph.getNumberOfMolesInPhase() * ph.getMolarMass()
             s = s.phaseToSystem("oil")
         elif g is not None:  # all gas: nothing left as oil
@@ -175,10 +181,10 @@ def separator_flash(oil_system, stages: list[Stage]) -> dict:
     oil = _liquid(s)
     if s.getNumberOfPhases() > 1 and _phase(s, "gas") is not None:  # last bit of gas at SC
         g = s.getPhase("gas")
-        gas_vol_sc += g.getVolume("m3")
+        gas_vol_sc += _volume(g)
         gas_mass += g.getNumberOfMolesInPhase() * g.getMolarMass()
     return {
-        "sto_volume": oil.getVolume("m3"),
+        "sto_volume": _volume(oil),
         "gas_volume_sc": gas_vol_sc,
         "sto_density": oil.getDensity("kg/m3"),
         "gas_density_sc": gas_mass / gas_vol_sc if gas_vol_sc > 0 else None,
@@ -220,7 +226,7 @@ def simulate_dl(spec: FluidSpec, pressures: list[float]) -> list[dict]:
     psat = saturation_pressure(spec)
     steps = sorted({float(p) for p in pressures if p < psat} | {P_SC}, reverse=True)
     s = _flash(build(spec), psat + 0.01, spec.temperature_c)
-    records = [{"pressure": psat, "oil_volume": _liquid(s).getVolume("m3"), "gas_sc": 0.0,
+    records = [{"pressure": psat, "oil_volume": _volume(_liquid(s)), "gas_sc": 0.0,
                 "oil_density": _liquid(s).getDensity("kg/m3")}]
     for p in steps:
         _flash(s, p, spec.temperature_c)
@@ -228,13 +234,13 @@ def simulate_dl(spec: FluidSpec, pressures: list[float]) -> list[dict]:
         if s.getNumberOfPhases() > 1 and _phase(s, "gas") is not None:
             g = s.phaseToSystem("gas")
             _flash(g, P_SC, T_SC)
-            gas_sc = g.getPhase(0).getVolume("m3")
+            gas_sc = _volume(g.getPhase(0))
             s = s.phaseToSystem("oil")
             _flash(s, p, spec.temperature_c)
-        records.append({"pressure": p, "oil_volume": _liquid(s).getVolume("m3"), "gas_sc": gas_sc,
+        records.append({"pressure": p, "oil_volume": _volume(_liquid(s)), "gas_sc": gas_sc,
                         "oil_density": _liquid(s).getDensity("kg/m3")})
     resid = _flash(s.clone(), P_SC, T_SC)
-    v_resid = _liquid(resid).getVolume("m3")
+    v_resid = _volume(_liquid(resid))
     out, cum_below = [], 0.0
     for rec in reversed(records):          # from lowest pressure up
         out.append({"pressure": rec["pressure"], "rs_d": cum_below / v_resid,
@@ -363,7 +369,7 @@ def generate_black_oil(spec: FluidSpec, p_min: float, p_max: float, *, n: int = 
         g = _flash(gsys.clone(), p, t)
         v_res = _total_volume(g)
         sc = _flash(gsys.clone(), P_SC, T_SC)
-        v_sc = sc.getPhase(0).getVolume("m3")
+        v_sc = _volume(sc.getPhase(0))
         ph = _phase(g, "gas") or g.getPhase(0)
         return {"pressure": p, "bg": v_res / v_sc, "mu_g": ph.getViscosity("cP")}
     for p, gsys in gases:

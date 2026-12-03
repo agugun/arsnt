@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Volume shift reaches Bo:** with the Peneloux volume shift on (the default), the fluid modeler now computes
+  every volume with it, as NeqSim's densities already were: Bo (DL, separator and PVTO), Rs, Bg and the CCE
+  relative volume. Before, they were computed without it, so turning the shift on or off changed the densities but
+  not Bo, and Bo and the densities didn't agree. Fluid models built with the shift on get somewhat higher Bo
+  (about 2% on the demo oil). (#71)
 - **`arsnt study build fluid` takes the user's decisions:** `--accept-tolerance-miss` (after `needs_decision`)
   and `--allow-default-stages` (a report with no separator stages; the missing stages no longer stop the build as
   "not ready"), and the EOS options `--eos`, `--volume-shift/--no-volume-shift` and `--pseudo-components`, as
