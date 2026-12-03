@@ -27,6 +27,8 @@ for the next release.
    suggestions, for you to review there (the pull request's **Docs** line names them; `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
+   Agreed work is tracked as GitHub issues, each in the milestone of the release it's planned for; a pull request
+   says `Closes #n` and its CHANGELOG entry ends with `(#n)` (the `issue` skill, `CLAUDE.md`).
 2. **When it's worth shipping, prepare the release** in a pull request (below). Only then is the number chosen.
 3. **After it's merged, tag it.** The workflow publishes the GitHub release; installs and upgrades get it from there.
 4. **Back to 1.** No version bump or empty section to open: the next pull request starts a new `## Unreleased`.
@@ -42,7 +44,8 @@ for the next release.
 
 ## Making a release
 
-1. On a branch, prepare it:
+1. Check the milestone: `gh issue list --milestone 0.5.0 --state open`. Finish what's left, or move it to the next
+   milestone. On a branch, prepare it:
 
    ```bash
    git switch main && git pull && git switch -c release/0.5.0
@@ -82,7 +85,8 @@ for the next release.
    (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. Follow it with
    `gh run watch`.
 
-4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
+4. Try it as a user: `arsnt mode upgrade` moves the user install to it, and close the release's milestone on
+   GitHub. Nothing else to do on `main`.
 
 **The documentation.** The guides are written and reviewed in Claude Docs (suggestions, comments); the wiki
 publishes them with each release, from `docs/wiki/`, in the same workflow as the release. GitHub can't read Claude

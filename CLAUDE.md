@@ -4,6 +4,20 @@ ARSNT runs the reservoir simulation workflow on open-source software and its own
 orchestrator. This file is for Claude sessions developing it (this clone); the agents' own rules are the workspace's
 `CLAUDE.md`, written by `arsnt setup`.
 
+## Issues
+
+Bugs, features and ideas are discussed in the conversation first; once agreed, they become GitHub issues, and the
+work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`).
+
+- Draft the issue in chat; publish it (`gh issue create`) only when the user says so in chat. The repository is
+  public.
+- Working on issue `#n`: read it with its comments first (`gh issue view n --comments`), branch `fix/n-…` or
+  `feat/n-…`, write `Closes #n` in the pull request and end the CHANGELOG entry with `(#n)`. Record changes of plan
+  as issue comments.
+- Each issue goes in the milestone of the release it's planned for; before `tools/release.sh prepare`, list what is
+  still open in it.
+- A small fix made on the spot needs no issue.
+
 ## Changes
 
 - Work on a branch and open a pull request into `main`; never commit to `main`. Each pull request adds its entry
