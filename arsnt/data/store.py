@@ -106,7 +106,7 @@ def fluid_input(con, study) -> tuple[dict, list[dict]]:
         t[r["test"]].append(r)
     fi = {
         "sample_name": s["sample_name"], "temperature_c": s["temperature_c"], "psat_lab": s["psat_bar"],
-        "unit_system": s["unit_system"] or "METRIC", "salinity_ppm": s["salinity_ppm"] or 0.0,
+        "unit_system": s["unit_system"] or "METRIC", "salinity_ppm": s["salinity_ppm"],
         "p_min": s["p_min_bar"], "p_max": s["p_max_bar"], "composition": comp, "scn_fractions": scn,
         "plus_fraction": plus,
         "separator_stages": [{"pressure": r["pressure"], "temperature": r["temperature"]} for r in t["separator"]],

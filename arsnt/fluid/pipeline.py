@@ -81,7 +81,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
 
     # 3. black-oil tables
     bo = P("generate_black_oil", fluid_handle=h, p_min=p_min, p_max=p_max, n=n, stages=stages,
-           salinity_ppm=fi.get("salinity_ppm", 0.0))
+           salinity_ppm=fi.get("salinity_ppm") or 0.0)   # blank: fresh water, a gap
     assumptions += bo["summary"]["assumptions"]
     if not fi.get("rsvd"):
         rs_pb = max(r["rs"] for r in bo["tables"]["pvto"] if r["is_saturated"])  # exactly the table value

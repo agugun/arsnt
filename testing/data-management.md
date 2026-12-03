@@ -117,7 +117,8 @@ API 34.8 vs 34.2).
   [#71](https://github.com/agugun/arsnt/issues/71): every volume is shifted as the densities are. On this oil the
   checks are now Bo +6.0%, Rs −33.8%, viscosity +52.3% (the table above is the 2026-12-03 run, before the fix):
   the fix is for consistency, not for this miss.
-- A blank salinity is stored as 0 ppm with no gap, so PVTW uses fresh water and nothing says so. ([#72](https://github.com/agugun/arsnt/issues/72))
+- A blank salinity was stored as 0 ppm with no gap, so PVTW used fresh water and nothing said so. **Fixed** in
+  [#72](https://github.com/agugun/arsnt/issues/72): it stays blank and is a warning gap, listed in the assumptions.
 - Real oils miss Bo, Rs and viscosity with Psat tuning alone. The only way forward is to accept the miss. ([#73](https://github.com/agugun/arsnt/issues/73))
 - The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
   condensate. The fluid modeler builds black oils only. ([#74](https://github.com/agugun/arsnt/issues/74), an idea)

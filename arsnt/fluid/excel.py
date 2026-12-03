@@ -23,7 +23,7 @@ INFO_FIELDS = [
     ("unit_system", "METRIC (only METRIC supported now)", True),
     ("pressure_reference", "absolute (default) or gauge: how every pressure in this workbook is given; "
                            "gauge adds 1.01325 bar to each", False),
-    ("salinity_ppm", "Formation water salinity, ppm (0 if unknown)", False),
+    ("salinity_ppm", "Formation water salinity, ppm (blank if unknown: PVTW then uses fresh water, and says so)", False),
     ("p_min_bar", "Lowest table pressure, bar", False),
     ("p_max_bar", "Highest table pressure, bar", False),
     ("measured_gor_sm3_sm3", "Separator test GOR, sm3/sm3", False),
@@ -199,7 +199,7 @@ def read_lab_report(path: str | Path) -> tuple[dict, list[dict]]:
         "temperature_c": _num(info.get("reservoir_temperature_c")),
         "psat_lab": psat,
         "unit_system": "METRIC",
-        "salinity_ppm": _num(info.get("salinity_ppm")) or 0.0,
+        "salinity_ppm": _num(info.get("salinity_ppm")),   # blank stays blank
         "p_min": absolute(_num(info.get("p_min_bar"))),
         "p_max": absolute(_num(info.get("p_max_bar"))),
         "composition": comp,
@@ -210,6 +210,8 @@ def read_lab_report(path: str | Path) -> tuple[dict, list[dict]]:
         "cce": cce, "dl": dl, "viscosity": visc,
         "source_file": str(Path(path).resolve()),
     }
+    if fluid_input["salinity_ppm"] is None:
+        gap("recommended", "salinity_ppm", "salinity not given; PVTW at 0 ppm (fresh water)")
     if fluid_input["p_min"] is None and psat:
         gap("recommended", "p_min_bar", "lowest table pressure not given; will use 10% of Psat")
     if fluid_input["p_max"] is None and psat:

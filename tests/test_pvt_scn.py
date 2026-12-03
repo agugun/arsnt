@@ -156,3 +156,4 @@ def test_the_fluid_modeler_builds_from_it_to_qc_ready(tmp_path, cfg):
     model = DataService("fluid", cfg).get_model(kind="fluid", version_id=r["version_id"], include_tables=False)
     text = str(model)
     assert "C8 SG not in the lab report" in text and "gauge" in text
+    assert "salinity not given; PVTW at 0 ppm" in text and "PVTW from McCain correlations at 0 ppm" in text  # #72

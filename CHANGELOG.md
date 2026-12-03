@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A blank salinity is said, not stored as 0:** a PVT workbook whose `salinity_ppm` is blank now gets a warning
+  gap ("salinity not given; PVTW at 0 ppm (fresh water)"), listed in the model's assumptions, and the data manager
+  stores no salinity instead of 0. An explicit 0 is still fresh water with no gap. The template says "blank if
+  unknown" instead of "0 if unknown". (#72)
 - **Volume shift reaches Bo:** with the Peneloux volume shift on (the default), the fluid modeler now computes
   every volume with it, as NeqSim's densities already were: Bo (DL, separator and PVTO), Rs, Bg and the CCE
   relative volume. Before, they were computed without it, so turning the shift on or off changed the densities but
