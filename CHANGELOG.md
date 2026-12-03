@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Data management on real data:** a new testing scenario, `testing/data-management.md`, takes each data type
+  from real open data through the data manager to its modeler. First, a PVT lab report: Sodir's 15/12-4 FMT 4B
+  report, typed into the template as the lab wrote it, is stored, read back by `fluid_sample` and consumed by the
+  fluid modeler. The scenario records what was typed by hand, the EOS's misses on this oil and what they showed. (#57)
 - **PVT lab reports as labs write them:** the template's Composition sheet now takes single carbon numbers (`C7`,
   `C8`, `C9` ... `C29`), each with its MW and SG, and a plus fraction at any carbon number (`C7+` ... `C30+`, e.g.
   `C10+`), as most lab reports give them. A single carbon number whose MW or SG the report doesn't give takes the
