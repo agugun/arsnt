@@ -10,6 +10,7 @@ Each one says what to do, what you should see, and when it counts as passed.
 | [History matching on Norne](history-match-norne.md) | The history matcher on a real field: Norne imported, rebuilt and run, its misfit against its own 1997-2006 history, and a sensitivity on PERMX per formation and four faults. Reported, not a pass mark. | about 45 min scripted |
 | [Review loops](geo-review.md) | The engineer and the geo, res and well agents go back and forth in the review workbench: pinned comments, the agents' replies with views, proposals accepted and built (geo and res), what-if previews (the engineer's own changes built and equal to their previews), diffs, sessions ended; well reviewed without proposals. | about 10 min by hand, about 50 s scripted |
 | [Initialisation view](init-view.md) | The dynamic model (fluid, geo, res, well in a deck) initialises as its models say, and opens in ResInsight at time zero: SPE9's and Norne's rebuilt decks start exactly as their own decks do. | about 15 min by hand, about 45 s scripted |
+| [Data management on real data](data-management.md) | Each data type the agents use, from real open data: stored, read back by the modelers' data tools, and consumed by its modeler. PVT lab report so far. | about 15 min per data type by hand |
 
 The automated test suite (`pytest`) covers the same logic on small decks. These scenarios run it on a real deck,
 through the steps an engineer takes, and show the results you can look at (QC reports, ResInsight).

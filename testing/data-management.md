@@ -1,0 +1,121 @@
+# Data management on real data
+
+This scenario checks that the data manager handles real open data, one data type at a time (#57–#64). Each data
+type has to pass three checks:
+1. **Stored**: it is in the study's data tables, or filed under `data/<category>/` in the catalog, with its source.
+2. **Read back**: the modelers' data tools return it as the source gives it.
+3. **Consumed**: the modeler that needs it builds from it.
+
+The data comes from public sources, and their files are **never committed** here: some carry third-party rights.
+Each section links to the source, says what was typed in by hand, and gives the last result. Keep your downloads
+outside the repository (for example `~/subsurface-data-sample/`), with a note of where each came from.
+
+| Data type | Source | Modeler | Last result |
+| --- | --- | --- | --- |
+| [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; the EOS misses Bo, Rs and viscosity tolerance (accepted) |
+
+## Before you start
+
+Follow [testing/README.md](README.md#before-any-scenario) for arsnt and a testing workspace. You don't need OPM
+Flow or ResInsight here.
+
+```bash
+cd ~/repo/arsnt && source .venv/bin/activate
+arsnt setup ~/arsnt-testing                  # once
+export ARSNT_CONFIG=~/arsnt-testing/arsnt.toml
+```
+
+## PVT lab report
+
+**Source.** [438_04_15_12_4_PVT_Analysis.pdf](https://factpages.sodir.no/pbl/wellbore_documents/438_04_15_12_4_PVT_Analysis.pdf):
+a 19-page scanned PVT report on well 15/12-4 from the Norwegian Offshore Directorate (Sodir) factpages. It's by
+Statoil Lab, on an FMT sample from test 4B at 2912 mRKB, dated 1984. The report is a black oil at 120 °C with Pb 256.1 barg. Licence: Norwegian
+Licence for Open Government Data (NLOD); the factpages note that reports may carry third-party rights, so the
+PDF and the typed workbook stay out of the repository.
+
+**What the report holds, and where.** Report pages 4–6 and 9 (PDF pages 7–9 and 12):
+- **Composition** of the recombined reservoir fluid, from a single flash: N2 to C6, C7–C9 with their MW, and C10+
+  with MW 287.8 and density 0.877 g/cm3.
+- **Single flash to stock tank:** GOR 149.9 Sm3/Sm3, Bo 1.445, STO density 0.854 g/cm3.
+- **CCE:** 18 points.
+- **Differential depletion:** 9 points, giving Bod, Rsd and oil density.
+- **Oil viscosity:** 17 points.
+
+All pressures are barg. The report has **no separator tests and no water salinity**.
+
+The OCR text layer (`pdftotext -layout`) is mostly right but sometimes scrambles a table, so check each value against the page image.
+
+### Typing it into the template
+
+`arsnt fluid template <file>` writes the template. Type the report in as the lab wrote it. Each decision below is
+one made while typing, and each is recorded in the model's assumptions or here:
+
+| Sheet | Typed | Decision |
+| --- | --- | --- |
+| Info | sample `15/12-4 FMT 4B`, 120 °C, saturation pressure 256.1, `pressure_reference = gauge`, GOR 149.9, Bo 1.445, API 34.2 | API converted from the STO density (141.5/0.854 − 131.5). Salinity left blank: not in the report. |
+| Composition | N2 … C6, `C7` 3.56 / 90.1, `C8` 3.96 / 103.7, `C9` 2.80 / 117.4, `C10+` 25.06 / 287.8 / 0.877 | HEXANES is C6. C7–C9 have no SG in the report; the reader uses the generalized values and says so. |
+| Separator | one stage, 0 barg, 15 °C | The lab's single flash to stock tank, the only separation in the report (its GOR and Bo are the measured ones). Not the default two-stage separator. |
+| CCE | the 18 points, V/Vb | as printed |
+| DL | 9 points: P, Rsd, Bod, density × 1000 | The 0 barg row's Rsd is blank in the report: 0 by its definition. The "0 barg at 15 °C" row (Bod 1.000) is not at reservoir temperature: left out. |
+| Viscosity | the 17 points | as printed |
+
+### Steps
+
+```bash
+arsnt study init PVT1512 --requirement "a real PVT lab report through the data manager to the fluid modeler"
+cp "PVT 15-12-4 FMT-4B.xlsx" ~/arsnt-testing/data/files/studies/PVT1512/inbox/
+arsnt data check PVT1512          # exits 2: geo, res and well have no data; "fluid: ready"
+arsnt data load PVT1512
+arsnt data show PVT1512 pvt_samples
+arsnt data show PVT1512 sources
+arsnt study build fluid PVT1512   # stops with needs_decision (below)
+arsnt study build fluid PVT1512 --accept-tolerance-miss   # only once you accept the miss
+```
+
+Read back as the fluid modeler does (the MCP tools `fluid_sample` and `study_data_rows`), from Python:
+
+```python
+from arsnt.core import config
+from arsnt.servers.data_server import DataService
+ds = DataService("fluid", config.load())
+ds.fluid_sample("PVT1512")["fluid_input"]            # composition, scn_fractions, plus_fraction, cce, dl, ...
+ds.study_data_rows("PVT1512", "pvt_samples")
+```
+
+### Success criteria
+
+| # | Check | Pass when | 2026-12-03 |
+| --- | --- | --- | --- |
+| 1 | Check | `fluid: ready`; the fluid warnings are gauge pressures, the C7, C8 and C9 SGs (generalized), and p_min and p_max (defaults); no `required` fluid gap | PASS |
+| 2 | Stored | `data_pvt_samples` 1 row (120 °C, Psat 257.11 bar absolute, GOR 149.9, Bo 1.445); `data_pvt_composition` 14 rows, C7–C9 with the lab's MW and **no SG**, C10+ 287.8 / 0.877; `data_pvt_tests` 18 CCE, 9 DL, 17 viscosity and 1 separator rows, each pressure + 1.01325; the workbook filed in `data/pvt/`, with a `data_sources` row naming it (each test's rows correspond to one sheet) | PASS |
+| 3 | Read back | `fluid_sample` gives the same numbers, `scn_fractions` C7–C9 with `sg: None` | PASS |
+| 4 | Consumed | the fluid model is built from the study's data, Psat tuned within 2%, and the QC report compares the model with the CCE, DL, viscosity and single flash | PASS, with the tolerance miss accepted (below) |
+
+**The fluid build on this oil (commit `bd4ad32`).** Psat is tuned to 257.4 bar, 0.1% from the lab's (kij C1–C10+
+0.033). Then the build stops (`needs_decision`), because three checks miss their tolerance:
+
+| Check | Max error | Tolerance | Where |
+| --- | --- | --- | --- |
+| DL Bo | +4.7% | 2% | about 3% high over the whole depletion |
+| DL Rs | −35.4% | 3% | 157.7 vs 157.3 at Pb, then low as pressure falls: 16.2 vs 25.1 at 19.7 barg |
+| Oil viscosity | +52.3% | 10% | about 25% low above Pb; the +52% is the 1.9 barg point (1.60 vs 1.05 cP) |
+
+No EOS option changes this: PR, PR78 and SRK, volume shift on or off, 6 or 12 pseudo-components all miss
+the same three checks (SRK: viscosity −32%). The build tunes Psat only. With the miss accepted, version 1 is
+written for review. Its QC report gives 21 pass, 2 warn and 3 fail. The fails are the three checks above. The
+warnings are DL oil density (3.3%) and the single flash GOR (model 141 vs 149.9, −6%; Bo 1.433 vs 1.445;
+API 34.8 vs 34.2).
+
+**Found on this report** (each its own issue):
+- `arsnt study build fluid` couldn't accept a tolerance miss: only `arsnt fluid build --input <workbook>` had
+  `--accept-tolerance-miss`. On 2026-12-03 the model was built by calling `build_fluid_model(...,
+  accept_tolerance_miss=True)` on `store.fluid_input`, which is what `study build fluid` calls. **Fixed** in
+  [#70](https://github.com/agugun/arsnt/issues/70): `study build fluid` now takes `--accept-tolerance-miss`,
+  `--allow-default-stages` and the EOS options.
+- Volume shift doesn't reach Bo. Bo, Rs, CCE and the separator Bo use NeqSim's `getVolume`, which ignores the
+  Peneloux shift; the densities use it. So Bo and density don't agree. With corrected volumes this oil's Bo would
+  be +6%, not +4.7%: the fix is for consistency, not for this miss. ([#71](https://github.com/agugun/arsnt/issues/71))
+- A blank salinity is stored as 0 ppm with no gap, so PVTW uses fresh water and nothing says so. ([#72](https://github.com/agugun/arsnt/issues/72))
+- Real oils miss Bo, Rs and viscosity with Psat tuning alone. The only way forward is to accept the miss. ([#73](https://github.com/agugun/arsnt/issues/73))
+- The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
+  condensate. The fluid modeler builds black oils only. ([#74](https://github.com/agugun/arsnt/issues/74), an idea)
