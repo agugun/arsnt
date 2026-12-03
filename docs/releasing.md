@@ -27,8 +27,9 @@ for the next release.
    suggestions, for you to review there (the pull request's **Docs** line names them; `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
-   Agreed work is tracked as GitHub issues; a pull request says `Closes #n` and its CHANGELOG entry ends with
-   `(#n)` (the `issue` skill, `CLAUDE.md`). **Milestones are releases:** each issue goes in the milestone named
+   Every change is a GitHub issue first: a pull request must close one (`Closes #n`; the `issue` check) and its
+   CHANGELOG entry ends with `(#n)` (the `issue` skill, `CLAUDE.md`). `main` takes no direct push: a pull request
+   merges only with the `issue` and `pytest` checks passing (the "Main Branch Protection" ruleset). **Milestones are releases:** each issue goes in the milestone named
    by the version it's planned for (`0.5.0`), normally the next one, so the milestone shows what's left before
    that release.
 2. **When it's worth shipping, prepare the release** in a pull request (below). Only then is the number chosen.
@@ -71,7 +72,8 @@ for the next release.
    git commit -am "Release 0.5.0" && git push -u origin HEAD
    ```
 
-   Open the pull request into `main` and merge it.
+   Open the pull request into `main` and merge it once `pytest` passes (a `release/X.Y.Z` pull request needs no
+   issue).
 
 2. On `main`, tag it:
 

@@ -2,11 +2,11 @@
 
 <!-- the change and the reason for it -->
 
-Closes #<!-- the issue, if any -->
+Closes #<!-- the issue: required (the `issue` check); only release/X.Y.Z pull requests have none -->
 
 ## Checks
 
-- [ ] CHANGELOG entry under `## Unreleased`, ending with `(#issue)` when there is one
+- [ ] CHANGELOG entry under `## Unreleased`, ending with `(#issue)`
 - [ ] Tests: `.venv/bin/pytest -q`
 
 **Docs:** <!-- the guide sections updated as suggestions in Claude Docs, e.g. "User Guide › Installation, suggested";

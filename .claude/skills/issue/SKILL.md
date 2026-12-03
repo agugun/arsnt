@@ -24,7 +24,9 @@ Plus a title (a short statement of the problem or the outcome, not "Fix bug") an
 for an idea. Write it in the user's words where they gave them; say what was decided, and what
 was left out on purpose. Ask "publish?" and stop.
 
-Not every change needs one: a fix we make on the spot goes straight to a pull request.
+Every change needs one: a pull request that closes no issue fails the `issue` check (`pr-issue` workflow) and can't
+merge into `main`. For a fix made on the spot, draft a short issue (a bug in three lines is fine), publish it on the
+user's go-ahead, then open the pull request. Only release pull requests (`release/X.Y.Z`) are exempt.
 
 ## Milestones are releases
 
