@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`arsnt study build fluid` takes the user's decisions:** `--accept-tolerance-miss` (after `needs_decision`)
+  and `--allow-default-stages` (a report with no separator stages; the missing stages no longer stop the build as
+  "not ready"), and the EOS options `--eos`, `--volume-shift/--no-volume-shift` and `--pseudo-components`, as
+  `arsnt fluid build` has them. A study's fluid model can now be finished from the database once the user accepts.
+  The options are refused for other builds and for a study read from a deck. (#70)
 - **PVT lab reports as labs write them:** the template's Composition sheet now takes single carbon numbers (`C7`,
   `C8`, `C9` ... `C29`), each with its MW and SG, and a plus fraction at any carbon number (`C7+` ... `C30+`, e.g.
   `C10+`), as most lab reports give them. A single carbon number whose MW or SG the report doesn't give takes the

@@ -805,7 +805,8 @@ def cmd_study(args):
             raise SystemExit(0 if r["ok"] else 2)
         if args.complete:
             studies.start_task(con, args.name, args.what, actor=getpass.getuser())
-        r = _study_build(cfg, con, args.what, args.name, getattr(args, "from_proposal", None))
+        r = _study_build(cfg, con, args.what, args.name, getattr(args, "from_proposal", None),
+                         fluid_options=_fluid_build_flags(args))
         if args.complete and r.get("ok"):
             key = "deck_id" if args.what == "deck" else "version_id"
             from .deck.init_review import state as init_state
@@ -897,13 +898,26 @@ def _study_view(con, name, kinds, open_=False, cfg=None):
     return {"ok": all(v.get("qc_report") for v in views if v["kind"] != "deck"), "views": views}
 
 
-def _study_build(cfg, con, what, name, from_proposal=None):
+def _fluid_build_flags(args) -> dict:
+    """The fluid options given on `study build`: EOS options, and the user's decisions (a default separator, an
+    accepted tolerance miss). Only those given."""
+    flags = {k: getattr(args, k, None) for k in ("eos", "volume_shift", "pseudo_components")}
+    flags.update({k: True for k in ("allow_default_stages", "accept_tolerance_miss") if getattr(args, k, False)})
+    return {k: v for k, v in flags.items() if v is not None}
+
+
+def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict | None = None):
     """Run a modeler or the deck builder on the study's data in the database, with the study's names.
-    from_proposal: geo only, an accepted review proposal on one of the study's geo versions."""
+    from_proposal: geo only, an accepted review proposal on one of the study's geo versions.
+    fluid_options: fluid only, from _fluid_build_flags."""
     import json
     from .core import studies
     from .core.errors import INVALID_INPUT, ToolError
     from .data import store
+    fluid_options = dict(fluid_options or {})
+    if fluid_options and what != "fluid":
+        raise ToolError(INVALID_INPUT, f"--{', --'.join(k.replace('_', '-') for k in fluid_options)} only "
+                                       f"apply to a fluid build, not {what}")
     if from_proposal is not None:
         from .core import models as mdl
         from .core import proposals as props
@@ -921,13 +935,21 @@ def _study_build(cfg, con, what, name, from_proposal=None):
     st = studies.status(con, name)
     spec, folder = st["study"]["spec"], Path(st["study"]["folder"])
     if what != "deck" and not store.ready(con, name, what):
-        todo = [i["message"] for i in store.issues(con, name, what) if i["severity"] in ("required", "decision")]
-        raise ToolError(INVALID_INPUT, f"the {what} data isn't ready: " + ("; ".join(todo) if todo else
-                        f"nothing loaded; the data manager runs `arsnt data load {name}`"))
+        blocking = [i for i in store.issues(con, name, what) if i["severity"] in ("required", "decision")]
+        # the user's OK for the default separator settles the missing separator stages; the build records it
+        waived = [i for i in blocking if what == "fluid" and fluid_options.get("allow_default_stages")
+                  and i["item"] == "separator"]
+        todo = [i["message"] for i in blocking if i not in waived]
+        if todo or not waived:
+            raise ToolError(INVALID_INPUT, f"the {what} data isn't ready: " + ("; ".join(todo) if todo else
+                            f"nothing loaded; the data manager runs `arsnt data load {name}`"))
     res = {t["task"]: t["result"] for t in st["tasks"]}
     src = {"study": name}
     from .data import deck_source
     if deck_source.has_deck(con, name):   # data read from a deck: rebuild it as it was
+        if fluid_options:
+            raise ToolError(INVALID_INPUT, f"study {name} was read from a deck: its fluid model is the deck's PVT, "
+                                           f"rebuilt as it was, so the fluid build options don't apply")
         if what in ("fluid", "geo", "res", "well"):
             geo_v = (res.get("geo") or {}).get("version_id") if what in ("well", "res") else None
             return deck_source.build_model(cfg, con, name, what, spec["models"][what], geo_version_id=geo_v,
@@ -947,8 +969,10 @@ def _study_build(cfg, con, what, name, from_proposal=None):
         from .servers.data_server import DataService
         from .servers.pvt_server import PVTService
         fi, gaps = store.fluid_input(con, name)
+        decisions = {k: fluid_options.pop(k, False) for k in ("allow_default_stages", "accept_tolerance_miss")}
         return build_fluid_model(fi, spec["models"]["fluid"], data=DataService("fluid", cfg), pvt=PVTService(cfg),
-                                 options={}, origin="built", user_description=f"study {name}", gaps=gaps)
+                                 options=fluid_options, origin="built", user_description=f"study {name}", gaps=gaps,
+                                 **decisions)
     if what == "geo":
         from .geo.pipeline import build_geo_model
         gspec = store.geo_spec(con, name)
@@ -1599,6 +1623,16 @@ def main(argv=None):
                    help="start the task first and complete it with the result (a model only once it is approved)")
     x.add_argument("--from-proposal", dest="from_proposal", type=int,
                    help="geo or res: build from an accepted review proposal (the base version's spec with its patch)")
+    x.add_argument("--eos", choices=["PR", "PR78", "SRK"], help="fluid: the equation of state (default PR)")
+    x.add_argument("--volume-shift", dest="volume_shift", action=argparse.BooleanOptionalAction, default=None,
+                   help="fluid: Peneloux volume shift (default on)")
+    x.add_argument("--pseudo-components", dest="pseudo_components", type=int,
+                   help="fluid: pseudo-components the plus fraction is split into (default 6)")
+    x.add_argument("--allow-default-stages", action="store_true",
+                   help="fluid, only with the user's OK: the default 2-stage separator when the lab report has none")
+    x.add_argument("--accept-tolerance-miss", action="store_true",
+                   help="fluid, only with the user's OK: write the model although Bo, Rs or viscosity miss tolerance "
+                        "(recorded in its assumptions)")
     x.set_defaults(fn=cmd_study)
     da = sub.add_parser("data", help="data manager: load a study's raw data into the database").add_subparsers(
         dest="dcmd", required=True)
