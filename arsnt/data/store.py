@@ -328,11 +328,13 @@ def inventory(con, study) -> dict:
                    "categories": {r[0]: r[1] for r in con.execute(
                        "SELECT category, COUNT(*) FROM data_files WHERE study_id = ? GROUP BY category", (sid,))},
                    "not_ok": one("SELECT COUNT(*) FROM data_files WHERE study_id = ? AND status != 'ok'")}
-    dk = con.execute("SELECT source_path, coverage_json, grid_json FROM data_deck WHERE study_id = ?", (sid,)).fetchone()
+    dk = con.execute("SELECT source_path, coverage_json, grid_json, spec_json FROM data_deck WHERE study_id = ?",
+                     (sid,)).fetchone()
     ds["deck"] = {"rows": one("SELECT COUNT(*) FROM data_deck_rows WHERE study_id = ?")}
     if dk:
-        cov = json.loads(dk["coverage_json"] or "{}")
+        cov, spec = json.loads(dk["coverage_json"] or "{}"), json.loads(dk["spec_json"] or "{}")
         ds["deck"].update(source=dk["source_path"], grid=json.loads(dk["grid_json"] or "{}"),
+                          start_date=spec.get("start_date"), end_date=spec.get("end_date"),    # the deck's period (#90)
                           schedule_mode=cov.get("schedule_mode"), coverage=cov.get("counts"),
                           tables={r[0] + "." + r[1]: r[2] for r in con.execute(
                               "SELECT kind, tbl, COUNT(*) FROM data_deck_rows WHERE study_id = ? GROUP BY kind, tbl",

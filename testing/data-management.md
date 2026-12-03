@@ -13,7 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
-| [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 66 of 74 checks pass, the period isn't read back (#90); Volve's deck is refused (#92, #93, in 0.6.0) |
+| [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
 
@@ -171,7 +171,8 @@ testing/deck_study_check.py --decks spe9,norne,volve    # prints PASS or FAIL pe
 testing/deck_study_check.py --decks spe9 --keep
 ```
 
-**Last run (2026-12-03, commit `a0e98c1`): SPE9 and Norne, 66 of 74 checks pass; Volve is refused.**
+**Last run (2026-12-03, commit `3269181` with the fix for #90): SPE9 and Norne, 74 of 74 checks pass; Volve is
+refused.**
 
 | | SPE9 | Norne |
 | --- | --- | --- |
@@ -183,10 +184,10 @@ testing/deck_study_check.py --decks spe9 --keep
 | Models rebuilt, deck compared | all four; the source deck again | all four; the source deck again |
 | `from-study` | the same | the same; stops on a changed `EQLNUM.INC` |
 
-The eight that fail, two per study, are one bug: the study's period isn't read back after loading
-([#90](https://github.com/agugun/arsnt/issues/90)). `study.json` keeps the period given at `study init`, and
-`study_data` doesn't report the deck's (SPE9 2015-01-01 to 2017-06-19, Norne 1997-11-06 to 2006-12-01). The built
-decks are right, as they take the period from the deck's stored spec. Also found: `data from-deck --json` printed
+Before [#90](https://github.com/agugun/arsnt/issues/90), eight failed, two per study: the study's period wasn't
+read back after loading (`study.json` kept the period given at `study init`, and `study_data` didn't report the
+deck's). **Fixed**: from-deck and from-study now set the study's period to the deck's (SPE9 2015-01-01 to
+2017-06-19, Norne 1997-11-06 to 2006-12-01), and `study_data` reports it. Also found: `data from-deck --json` printed
 its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/arsnt/issues/91).
 
 **Volve** (108 × 100 × 63, 203,522 active cells) is refused before anything is read:
