@@ -1,7 +1,8 @@
 # The test suite, on a machine like a user's: Ubuntu with Java 17 (NeqSim) and OPM Flow from the OPM packages, so the
 # tests that need `flow` run instead of skipping.
 #   - every pull request and every push to main: `pytest -q` (the suite without the end-to-end test);
-#   - weekly, and by hand (Actions tab, Run workflow): the end-to-end study (`pytest -m e2e`, slow), or any suite.
+#   - weekly: everything, the end-to-end study included, with every QC notebook for real (`--real-qc`, #88);
+#   - by hand (Actions tab, Run workflow): unit, e2e or all, with or without --real-qc.
 # A pull request that changes only docs (DOCS_ONLY below) passes without installing anything (#85): the job still runs,
 # because the "Main Branch Protection" ruleset requires its `pytest` check, and a workflow skipped by `paths-ignore`
 # never reports it. OPM Flow comes from OPM's Docker image (.github/scripts/opm-flow-from-docker.sh, #85), not from
@@ -13,7 +14,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 3 * * 1"         # Mondays 03:17 UTC: the end-to-end test
+    - cron: "17 3 * * 1"         # Mondays 03:17 UTC: everything, every QC notebook for real
   workflow_dispatch:
     inputs:
       suite:
@@ -21,6 +22,10 @@ on:
         type: choice
         options: [unit, e2e, all]
         default: unit
+      real_qc:
+        description: "Every QC notebook for real (tests not marked qc get a stand-in otherwise, tests/qc_stand_in.py)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,12 +104,14 @@ jobs:
       - name: Tests
         if: steps.changes.outputs.docs_only != 'true'
         env:
-          SUITE: ${{ github.event_name == 'schedule' && 'e2e' || inputs.suite || 'unit' }}
+          # weekly: everything, the end-to-end study included, with every QC notebook run for real (#88)
+          SUITE: ${{ github.event_name == 'schedule' && 'all' || inputs.suite || 'unit' }}
+          REAL_QC: ${{ (github.event_name == 'schedule' || inputs.real_qc) && '--real-qc' || '' }}
         run: |
           case "$SUITE" in
             e2e) marks="e2e" ;;
             all) marks="" ;;
             *)   marks="not e2e" ;;
           esac
-          echo "suite: $SUITE"
-          python -m pytest -q -m "$marks" -rs --durations=10
+          echo "suite: $SUITE ${REAL_QC}"
+          python -m pytest -q -m "$marks" $REAL_QC -rs --durations=10

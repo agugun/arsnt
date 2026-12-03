@@ -47,7 +47,8 @@ opmagent = "arsnt.cli:legacy_main"
 # -n auto: the tests run in parallel (pytest-xdist), one worker per CPU, at most 8: each worker has its own JVM
 # (NeqSim) and notebook kernels, so memory runs out before CPUs do. `-n 0` runs them in one process (one test, a
 # debugger). The hello models and deck are built once per run and copied for each test (tests/hello_template.py).
-markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with -m e2e"]
+markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with -m e2e",
+           "qc: runs the real QC notebook (the others get a stand-in, tests/qc_stand_in.py; --real-qc: all real)"]
 addopts = "-m 'not e2e' -n auto --maxprocesses=8"
 
 [tool.setuptools.packages.find]

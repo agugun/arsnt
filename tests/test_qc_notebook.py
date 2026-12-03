@@ -13,6 +13,8 @@ from arsnt.servers.pvt_server import PVTService
 from tests.conftest import fluid_rows
 from tests.test_fluid_pipeline import lab_workbook, truth  # noqa: F401  (fixture)
 
+pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
+
 
 @pytest.fixture(scope="module")
 def pvt():

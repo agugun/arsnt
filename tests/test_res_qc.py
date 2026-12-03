@@ -82,6 +82,7 @@ def test_aquifer_checks():
 
 
 @pytest.mark.skipif(not shutil.which("flow"), reason="the static view needs the OPM Flow binary")
+@pytest.mark.qc                      # reads the QC report (#88)
 def test_res_build_runs_the_notebook(cfg):
     from arsnt.core import db
     from arsnt.hello.models import build_fluid, build_geo, build_res  # noqa: F401

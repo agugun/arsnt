@@ -158,6 +158,7 @@ def test_tools_and_profiles():
     assert not [t for p in ("geo", "res", "well") for t in TOOLS[p] if t.startswith(("decide", "request"))]
 
 
+@pytest.mark.qc                      # reads the QC report (#88)
 def test_served_on_localhost_only(cfg, geo):
     app = ReviewApp(cfg, geo)
     srv = make_server(app, 0)

@@ -49,7 +49,7 @@ from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from arsnt.viewer import open_in_resinsight  # noqa: E402
 from tests.study_data import write_raw  # noqa: E402
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.qc]      # the whole study: its QC notebooks for real (#88)
 
 NAME = "FieldE2E"
 SCAL = {"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 2.0, "now": 2.0, "ng": 2.0, "nog": 2.0,
