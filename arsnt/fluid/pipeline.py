@@ -52,7 +52,11 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
 
     # 1. characterise and tune
     ch = P("characterize", composition=fi["composition"], plus_fraction=fi["plus_fraction"],
-           temperature_c=fi["temperature_c"], **{k: v for k, v in options.items() if v is not None})
+           scn_fractions=fi.get("scn_fractions") or None, temperature_c=fi["temperature_c"],
+           **{k: v for k, v in options.items() if v is not None})
+    for g in ch.get("generalized") or []:  # also listed by the reader's gaps; here when they didn't come through
+        if f"composition: {g}" not in assumptions:
+            assumptions.append(f"composition: {g}")
     tuned = P("tune", fluid_handle=ch["fluid_handle"], psat_lab=fi["psat_lab"],
               lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None)
     h = tuned["fluid_handle"]
@@ -120,6 +124,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
             "db_path": str(data.cfg.database), "spec": tuned["spec"], "metrics": metrics, "checks": tuned["checks"],
             "assumptions": assumptions, "validator_warnings": val["warnings"], "p_range": [p_min, p_max],
             "lab": {**lab, "composition": fi["composition"], "plus_fraction": fi["plus_fraction"],
+                    "scn_fractions": fi.get("scn_fractions") or [],
                     "separator_stages": stages or [{"pressure": s.pressure, "temperature": s.temperature}
                                                    for s in DEFAULT_STAGES], "measured": m},
             "model": {**qc_sim, "separator": sep,

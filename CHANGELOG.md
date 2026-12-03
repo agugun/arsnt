@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **PVT lab reports as labs write them:** the template's Composition sheet now takes single carbon numbers (`C7`,
+  `C8`, `C9` ... `C29`), each with its MW and SG, and a plus fraction at any carbon number (`C7+` ... `C30+`, e.g.
+  `C10+`), as most lab reports give them. A single carbon number whose MW or SG the report doesn't give takes the
+  generalized value (Katz-Firoozabadi): each one is a warning gap and is listed in the model's assumptions. The plus
+  fraction still needs the lab's MW and SG. A new Info field, `pressure_reference` (`absolute`, the default, or
+  `gauge`), converts a report's barg to bar absolute: 1.01325 bar is added to every pressure in the workbook, and
+  this is recorded too. The data manager loads the rows as the lab gave them, nothing filled in, and `fluid_sample`
+  returns them as `scn_fractions`. NeqSim gets them as TBP fractions ahead of the plus fraction. Older workbooks
+  with C7+ read as before. (#68)
 - **Every pull request closes an issue, and main only changes through pull requests:** a new `pr-issue` workflow's
   `issue` check fails a pull request that closes no issue in this repository (`Closes #n` in its description, or an
   issue linked in its Development box). Release pull requests (`release/X.Y.Z`) are exempt; they close a milestone.

@@ -358,6 +358,8 @@ def _load_fluid(L: _Loader, f: dict) -> None:
              fi.get("salinity_ppm"), fi.get("p_min"), fi.get("p_max"), m.get("measured_gor_sm3_sm3"),
              m.get("measured_bo_fb"), m.get("measured_api"), int(n == 0))).lastrowid
         comp = [(sid, lab.get(c, c), mol, None, None) for c, mol in (fi.get("composition") or {}).items()]
+        comp += [(sid, r["name"], r["mol_percent"], r.get("mw_g_mol"), r.get("sg"))  # as the lab gave them
+                 for r in fi.get("scn_fractions") or []]
         if fi.get("plus_fraction"):
             pf = fi["plus_fraction"]
             comp.append((sid, pf["name"] + "+", pf["mol_percent"], pf.get("mw_g_mol"), pf.get("sg")))
