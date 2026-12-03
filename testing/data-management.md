@@ -13,6 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
+| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-03: 27 of 37 checks pass; read back, Pc, SGOF end point, Corey Sgc 0 and contacts per EQLNUM fail (#98–#102) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -200,3 +201,54 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
   mapping would be ambiguous". Volve's `ACTNUM` leaves 386,892 cells active, and its minimum pore volume and pinch-out
   rules remove 183,370 more; the importer maps the deck's arrays onto active cells and stops when the two counts
   differ ([#93](https://github.com/agugun/arsnt/issues/93), 0.6.0).
+
+## SCAL workbook and contacts
+
+**Sources.**
+- **SCAL:** [Sodir's 31/2-5 special core analysis](https://factpages.sodir.no/pbl/wellbore_documents/210_15_Special_core_analysis_by_CORELAB.pdf)
+  (Core Laboratories UK, file UKSCAL 311-81039, for A/S Norske Shell; NLOD, possibly with third-party rights, so not
+  committed). Plugs **9B** (7,785 mD air, Swi 25.0 %) and **5B** (1,004 mD, Swi 26.4 %) were tested both water-oil
+  and gas-oil, so each is one rock type from one plug: SATNUM 1 and 2. Capillary pressure wasn't measured.
+- **Contacts:** Norne's EQUIL (`INCLUDE/PETRO/E3.prop` in opm-tests): five regions; EQLNUM 1 (C+D, Garn) is datum
+  2,582 m at 268.56 bar, WOC 2,692 m, GOC 2,582 m.
+- **The geo model** the res model sits on is the test suite's synthetic one (`tests/study_data.py`), moved down
+  580 m into Norne's EQLNUM 1 depths, with SATNUM by zone (TopRes 1, MidRes 2): a carrier, not data under test.
+
+**Typed by hand** (scripts in `~/subsurface-data-sample/scripts/`, every value with its page):
+- the **measured** workbook: the two plugs' tables as printed, in fractions, with Sg = 1 − liquid saturation; Pc left
+  blank;
+- the **Corey** workbook: parameters **fitted** to those tables, since the report gives none. Swc, Sorw and krw_max
+  come from the end points; nw, now and the gas-oil parameters are least-squares fits (rms 0.01–0.035). The gas-oil
+  tests stop before residual oil (Sg 0.24 and 0.34), so Sorg is a fit: 9B's nog reaches its bound (8), 5B's krg_max
+  its bound (1);
+- a **measured, completed by hand** workbook (made by the script): each gas-oil table gets one end point, kro 0 at
+  Sg = 1 − Swc − Sorg, with Sorg and krg_max from the Corey fit. An engineer would do this; it lets the rest of the
+  path be checked.
+
+```bash
+testing/scal_contacts_check.py      # SCAL_MEASURED= / SCAL_COREY= for the workbooks; prints PASS or FAIL per check
+```
+
+**Last run (2026-12-03): 27 of 37 checks pass.**
+
+| | Measured | Corey | Measured, completed by hand |
+| --- | --- | --- | --- |
+| Stored: `data_scal` (SATNUM 1, 2), workbook in `data/scal/`, contacts, sources | pass | pass | pass |
+| Read back: the rock types (`study_data_rows scal`) | pass | pass | pass |
+| Read back: the contacts, and their source | **fail** ([#98](https://github.com/agugun/arsnt/issues/98)) | **fail** | **fail** |
+| Res built | **fail**: validator, "krog must be 0 at the last row" ([#100](https://github.com/agugun/arsnt/issues/100)) | **fail**: crash, duplicate SGOF row ([#101](https://github.com/agugun/arsnt/issues/101)) | pass |
+| SWOF per SATNUM, EQUIL | — | — | pass: SWOF is the workbook's points; EQUIL is Norne's EQLNUM 1 |
+| Assumptions | — | — | invent nothing, but don't say Pc was blank ([#99](https://github.com/agugun/arsnt/issues/99)) |
+
+The workbook gaps #58 names are reported, not filled in: no unit system, and Sw not increasing, are required gaps.
+
+**Found:**
+- **Contacts can't be read back** ([#98](https://github.com/agugun/arsnt/issues/98)): `study_data_rows` has no contacts dataset, and `study_data` shows only a
+  count, with no source, although they came from `grid.json`. The res modeler reads them internally.
+- **A blank Pc becomes 0 silently** ([#99](https://github.com/agugun/arsnt/issues/99)): the reader fills Pcow and Pcog with 0 and nothing says so.
+- **An SGOF that ends before kro = 0 passes as ready** ([#100](https://github.com/agugun/arsnt/issues/100)): the reader reports it as recommended, the data
+  manager says res is ready, then the res validator rejects it.
+- **Corey with Sgc = 0 crashes the res build** ([#101](https://github.com/agugun/arsnt/issues/101)): the SGOF gets two rows at Sg = 0.
+- **Contacts per EQLNUM can't be loaded** ([#102](https://github.com/agugun/arsnt/issues/102)): a list of contacts in `geo.json` (Norne's five) crashes the loader
+  with `'list' object has no attribute 'get'`, though the res modeler takes contacts per EQLNUM.
+
