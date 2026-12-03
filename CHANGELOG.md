@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The fluid modeler tunes Bo and Rs:** when the DL Bo or Rs misses its tolerance after the Psat tuning, the
+  EOS is regressed to the DL (Bo, Rs, oil density) and Psat together: the C1–plus kij, the plus fraction's molar mass
+  and the pseudo-components' critical temperature and pressure (multipliers within bounds, kept in the fluid's spec
+  and used by every simulation and table). The oil viscosity is tuned after it, on the regressed fluid. The
+  assumptions list each parameter before and after and the errors; a miss left still needs the user's decision. On
+  the 15/12-4 report every check is now within tolerance (Bo −1.4%, Rs +2.4%, viscosity +5.5%), with no miss to
+  accept. A fluid that already matches is unchanged. The regression stops as soon as everything is within tolerance,
+  or when it stops improving (about 10 s on 15/12-4, a few seconds on data no fluid can match).
+  `--no-eos-regression` (`arsnt fluid build`, `arsnt study build fluid`) keeps the EOS as characterised and tuned to
+  Psat: Bo and Rs are then only checked, as before. (#84)
 - **The DL Rs is counted as PVT labs count it:** the fluid modeler's differential liberation now counts the gas
   liberated at each stage as labs do, every mole of it as ideal gas at standard conditions, including what would
   condense there ("liquid dropout included"). Before, only what was still gas at standard conditions counted, which

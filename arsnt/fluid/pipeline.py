@@ -37,7 +37,8 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
                       origin: str = "built", user_description: str | None = None, allow_default_stages: bool = False,
                       accept_tolerance_miss: bool = False, gaps: list[dict] | None = None, n: int = 12,
                       inline_js: bool = True) -> dict:
-    options = options or {}
+    options = dict(options or {})
+    regress_dl = options.pop("eos_regression", True)      # False: Bo and Rs checked, the EOS not regressed to them
     gaps = gaps or []
     required = [g for g in gaps if g["severity"] == "required" and not (allow_default_stages and g["item"] == "separator")]
     if required:
@@ -58,11 +59,22 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
         if f"composition: {g}" not in assumptions:
             assumptions.append(f"composition: {g}")
     tuned = P("tune", fluid_handle=ch["fluid_handle"], psat_lab=fi["psat_lab"],
-              lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None)
+              lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None, regress_dl=regress_dl)
     h = tuned["fluid_handle"]
     if fi.get("dl"):
         assumptions.append("DL Rs: the gas liberated at each stage counted as PVT labs do, every mole as ideal gas at "
                            "standard conditions (liquid dropout included); the PVTO Rs is the separator train's gas")
+    bt = tuned.get("bo_rs_tuning")
+    if bt:
+        label = {"kij_c1_plus": "C1-plus kij", "plus_mw_multiplier": "plus fraction molar mass x",
+                 "pseudo_tc_multiplier": "pseudo-component Tc x", "pseudo_pc_multiplier": "pseudo-component Pc x"}
+        b, a = bt["max_error_before"], bt["max_error_after"]
+        assumptions.append(
+            f"EOS regressed to the DL ({bt['points']} points) and Psat: "
+            + ", ".join(f"{label[k]} {v['before']:.4f} -> {v['after']:.4f}" if k == "kij_c1_plus" else
+                        f"{label[k]} {v['before']:.3f} -> {v['after']:.3f}" for k, v in bt["parameters"].items())
+            + f"; Bo {b['bo']*100:+.1f}% -> {a['bo']*100:+.1f}%, Rs {b['rs']*100:+.1f}% -> {a['rs']*100:+.1f}%"
+            + (f"; at a bound: {', '.join(label[k].rstrip(' x') for k in bt['at_bound'])}" if bt["at_bound"] else ""))
     vt = tuned.get("viscosity_tuning")
     if vt:
         assumptions.append(f"viscosity: oil viscosity by LBC, its five coefficients regressed to the {vt['points']} lab "

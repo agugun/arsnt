@@ -52,8 +52,8 @@ def test_tuning_hits_lab_psat(pvt, demo):
 def test_tune_reports_dl_mismatch(pvt, demo):
     dl = pwrap(pvt, "simulate_dl")(fluid_handle=demo["fluid_handle"], pressures=[100, 60, 20])["rows"]
     lab = [{"pressure": d["pressure"], "bo": d["bo_d"] * 1.10, "rs": d["rs_d"]} for d in dl if d["pressure"] < demo["psat_bar"] - 1 and d["pressure"] > 2]
-    r = pwrap(pvt, "tune")(fluid_handle=demo["fluid_handle"], psat_lab=demo["psat_bar"], lab_dl=lab)
-    assert r["ok"] and not r["checks"]["bo"]["passed"] and not r["within_tolerance"]
+    r = pwrap(pvt, "tune")(fluid_handle=demo["fluid_handle"], psat_lab=demo["psat_bar"], lab_dl=lab, regress_dl=False)
+    assert r["ok"] and not r["checks"]["bo"]["passed"] and not r["within_tolerance"] and r["bo_rs_tuning"] is None
 
 
 def test_lab_simulations(pvt, demo):

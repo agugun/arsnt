@@ -12,7 +12,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
-| [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; the EOS misses Bo and Rs tolerance (accepted); viscosity tuned since #73 |
+| [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 
 ## Before you start
 
@@ -89,7 +89,7 @@ ds.study_data_rows("PVT1512", "pvt_samples")
 | 1 | Check | `fluid: ready`; the fluid warnings are gauge pressures, the C7, C8 and C9 SGs (generalized), and p_min and p_max (defaults); no `required` fluid gap | PASS |
 | 2 | Stored | `data_pvt_samples` 1 row (120 °C, Psat 257.11 bar absolute, GOR 149.9, Bo 1.445); `data_pvt_composition` 14 rows, C7–C9 with the lab's MW and **no SG**, C10+ 287.8 / 0.877; `data_pvt_tests` 18 CCE, 9 DL, 17 viscosity and 1 separator rows, each pressure + 1.01325; the workbook filed in `data/pvt/`, with a `data_sources` row naming it (each test's rows correspond to one sheet) | PASS |
 | 3 | Read back | `fluid_sample` gives the same numbers, `scn_fractions` C7–C9 with `sg: None` | PASS |
-| 4 | Consumed | the fluid model is built from the study's data, Psat tuned within 2%, and the QC report compares the model with the CCE, DL, viscosity and single flash | PASS, with the tolerance miss accepted (below) |
+| 4 | Consumed | the fluid model is built from the study's data, Psat tuned within 2%, and the QC report compares the model with the CCE, DL, viscosity and single flash | PASS: on 2026-12-03 with the tolerance miss accepted (below); since #82–#84 within tolerance, no miss to accept |
 
 **The fluid build on this oil (commit `bd4ad32`).** Psat is tuned to 257.4 bar, 0.1% from the lab's (kij C1–C10+
 0.033). Then the build stops (`needs_decision`), because three checks miss their tolerance:
@@ -131,6 +131,11 @@ API 34.8 vs 34.2).
   [#82](https://github.com/agugun/arsnt/issues/82): the model's DL counts it as labs do. On this oil the Rs check
   is now +30.9% (the model's oil holds too much gas, consistent with Bo +6.0%), no longer a shape the EOS can't
   follow: regressing kij, the C10+ MW and the pseudo-components' Tc and Pc against this Rs gives Bo 1.3%, Rs 2.4%
-  and density within 1.8%, all within tolerance (not done by the fluid modeler yet).
+  and density within 1.8%, all within tolerance.
+- **Since [#84](https://github.com/agugun/arsnt/issues/84)** the fluid modeler does that regression when Bo or Rs
+  miss: `arsnt study build fluid PVT1512` builds to `qc_ready` with no miss to accept. kij 0.0328 → −0.0203, C10+
+  molar mass ×1.070, pseudo-component Tc ×1.050 and Pc ×1.047 (no bound reached); Psat +0.1%, Bo −1.4%, Rs +2.4%,
+  viscosity +5.5% (LBC, regressed after). The QC report: 24 pass, 2 warn (CCE relative volume 2.5%, single-flash GOR
+  136 vs 149.9, −9.1%), 0 fail.
 - The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
   condensate. The fluid modeler builds black oils only. ([#74](https://github.com/agugun/arsnt/issues/74), an idea)
