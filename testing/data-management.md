@@ -188,8 +188,8 @@ refused.**
 Before [#90](https://github.com/agugun/arsnt/issues/90), eight failed, two per study: the study's period wasn't
 read back after loading (`study.json` kept the period given at `study init`, and `study_data` didn't report the
 deck's). **Fixed**: from-deck and from-study now set the study's period to the deck's (SPE9 2015-01-01 to
-2017-06-19, Norne 1997-11-06 to 2006-12-01), and `study_data` reports it. Also found: `data from-deck --json` prints
-its text summary before the JSON ([#91](https://github.com/agugun/arsnt/issues/91)); the script skips it.
+2017-06-19, Norne 1997-11-06 to 2006-12-01), and `study_data` reports it. Also found: `data from-deck --json` printed
+its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/arsnt/issues/91).
 
 **Volve** (108 × 100 × 63, 203,522 active cells) is refused before anything is read:
 

@@ -53,7 +53,7 @@ def arsnt(*args, ok_codes=(0,)) -> subprocess.CompletedProcess:
 
 
 def json_out(r: subprocess.CompletedProcess) -> dict:
-    """The JSON a command printed. `data from-deck --json` prints its text summary first (#91): skip it."""
+    """The JSON a command printed. Before #91, `data from-deck --json` printed its text summary first: skipped."""
     t = r.stdout
     i = t.find("\n{") + 1 if not t.lstrip().startswith("{") else t.index("{")
     return json.loads(t[i:])

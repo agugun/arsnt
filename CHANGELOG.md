@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`--json` prints the JSON alone:** `arsnt data from-deck`, `data from-study`, `data check` / `load`, `deck
+  compare` and `hello` printed their text summary before the JSON, so the output didn't parse. With `--json` they
+  now print only the JSON (the summary is its `spoken_summary`); `hello` reports its progress on stderr. (#91)
 - **Data management on real data, SCAL and contacts:** `testing/scal_contacts_check.py` takes SCAL workbooks typed
   from Sodir's 31/2-5 core analysis (measured tables, and Corey parameters fitted to them) and Norne's contacts
   through the data manager to the res model. 27 of 37 checks pass; what fails is filed: contacts read back (#98),

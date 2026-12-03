@@ -430,6 +430,9 @@ def cmd_deck_compare(args):
     import json
     from .deck.deck_compare import compare_decks
     r = compare_decks(args.original, args.generated)
+    if args.json:                            # the JSON alone, so it parses (#91)
+        print(json.dumps(r, indent=2, default=str))
+        raise SystemExit(0 if r["passed"] else 2)
     print(r["spoken_summary"])
     for s_ in r["sections"]:
         print(f"  {s_['section']:<9} {'same' if s_['passed'] else 'DIFFERENT'}")
@@ -437,8 +440,6 @@ def cmd_deck_compare(args):
             print(f"      {d}"[:220])
         if s_.get("output_only_differences"):
             print(f"      output-only keywords differ (not compared): {', '.join(s_['output_only_differences'])}")
-    if args.json:
-        print(json.dumps(r, indent=2, default=str))
     raise SystemExit(0 if r["passed"] else 2)
 
 
@@ -583,10 +584,9 @@ def cmd_hello(args):
     import json
     from .hello.run import clean, hello
     cfg = cfgmod.load(args.config)
-    r = clean(cfg) if args.clean else hello(cfg)
-    print(r["spoken_summary"])
-    if args.json:
-        print(json.dumps(r, indent=2, default=str))
+    log = (lambda *a, **k: print(*a, **k, file=sys.stderr)) if args.json else print   # stdout: the JSON only
+    r = clean(cfg) if args.clean else hello(cfg, log=log)
+    print(json.dumps(r, indent=2, default=str) if args.json else r["spoken_summary"])     # JSON alone (#91)
     raise SystemExit(0 if r.get("ok") else 2)
 
 
@@ -1029,21 +1029,20 @@ def cmd_data(args):
         if args.dcmd == "from-deck":
             from .data.deck_source import load_deck
             m = load_deck(con, args.name, args.deck, write=not args.check)
+            if args.json:                    # the JSON alone, so it parses (the summary is its spoken_summary, #91)
+                print(json.dumps(m, indent=2, default=str))
+                raise SystemExit(0 if m["all_ready"] else 2)
             print(m["spoken_summary"])
             for kind, tabs in m["deck"]["tables"].items():
                 print(f"  {kind:<6} " + ", ".join(f"{t} {n}" for t, n in tabs.items()))
             print(f"  coverage: {m['deck']['coverage']}  period {m['deck']['start_date']} to {m['deck']['end_date']}")
             for i in m["issues"]:
                 print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
-            if args.json:
-                print(json.dumps(m, indent=2, default=str))
             raise SystemExit(0 if m["all_ready"] else 2)
         if args.dcmd == "from-study":
             from .data.deck_source import copy_input
             m = copy_input(con, args.name, args.source, write=not args.check)
-            print(m["spoken_summary"])
-            if args.json:
-                print(json.dumps(m, indent=2, default=str))
+            print(json.dumps(m, indent=2, default=str) if args.json else m["spoken_summary"])
             raise SystemExit(0 if m["all_ready"] else 2)
         if args.dcmd == "verify":
             v = store.verify(con, args.name)
@@ -1073,6 +1072,9 @@ def cmd_data(args):
             m = load(con, args.name, write=args.dcmd == "load")
     except ToolError as e:
         raise SystemExit(str(e))
+    if args.json:                            # the JSON alone, so it parses (#91)
+        print(json.dumps(m, indent=2, default=str))
+        raise SystemExit(0 if m["all_ready"] else 2)
     print(m["spoken_summary"] + ("" if m.get("loaded", True) else "  (check only: nothing was written)"))
     for k, d in m["datasets"].items():
         if d["rows"] or args.dcmd != "show":
@@ -1085,8 +1087,6 @@ def cmd_data(args):
         print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
     if m.get("unrecognised"):
         print(f"  not recognised (left in the inbox): {', '.join(m['unrecognised'])}")
-    if args.json:
-        print(json.dumps(m, indent=2, default=str))
     raise SystemExit(0 if m["all_ready"] else 2)
 
 
