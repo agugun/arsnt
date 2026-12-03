@@ -84,25 +84,31 @@ def ready(con, study, modeler: str) -> bool:
 def fluid_input(con, study) -> tuple[dict, list[dict]]:
     """The selected lab sample as the fluid modeler's fluid_input, with the data manager's fluid issues as gaps."""
     from ..fluid.excel import COMPONENT_NAMES
+    from ..pvt.scn import scn_number
     sid = study_id(con, study)
     s = con.execute("SELECT p.*, d.path FROM data_pvt_samples p LEFT JOIN data_sources d ON d.id = p.source_id "
                     "WHERE p.study_id = ? ORDER BY p.selected DESC, p.id LIMIT 1", (sid,)).fetchone()
     if not s:
         raise ToolError(INVALID_INPUT, "no lab report loaded for this study (data manager: arsnt data load)")
-    comp, plus = {}, None
+    comp, scn, plus = {}, [], None
     for r in con.execute("SELECT * FROM data_pvt_composition WHERE sample_id = ?", (s["id"],)):
         if r["component"].endswith("+"):
             plus = {"name": r["component"].rstrip("+"), "mol_percent": r["mol_percent"], "mw_g_mol": r["mw_g_mol"],
                     "sg": r["sg"]}
+        elif r["component"].upper() not in COMPONENT_NAMES and scn_number(r["component"]):
+            scn.append({"name": r["component"].upper(), "mol_percent": r["mol_percent"], "mw_g_mol": r["mw_g_mol"],
+                        "sg": r["sg"]})
         else:
             comp[COMPONENT_NAMES.get(r["component"].upper(), r["component"])] = r["mol_percent"]
+    scn.sort(key=lambda r: scn_number(r["name"]))
     t = {k: [] for k in ("separator", "cce", "dl", "viscosity")}
     for r in con.execute("SELECT * FROM data_pvt_tests WHERE sample_id = ? ORDER BY test, stage, id", (s["id"],)):
         t[r["test"]].append(r)
     fi = {
         "sample_name": s["sample_name"], "temperature_c": s["temperature_c"], "psat_lab": s["psat_bar"],
         "unit_system": s["unit_system"] or "METRIC", "salinity_ppm": s["salinity_ppm"] or 0.0,
-        "p_min": s["p_min_bar"], "p_max": s["p_max_bar"], "composition": comp, "plus_fraction": plus,
+        "p_min": s["p_min_bar"], "p_max": s["p_max_bar"], "composition": comp, "scn_fractions": scn,
+        "plus_fraction": plus,
         "separator_stages": [{"pressure": r["pressure"], "temperature": r["temperature"]} for r in t["separator"]],
         "measured": {"measured_gor_sm3_sm3": s["gor_sm3_sm3"], "measured_bo_fb": s["bo_fb"], "measured_api": s["api"]},
         "cce": [{"pressure": r["pressure"], "relative_volume": r["relative_volume"]} for r in t["cce"]],

@@ -122,7 +122,8 @@ def _monotonic(values: list[float], increasing: bool, strict: bool = False) -> b
 
 def lab_checks(data: dict) -> list[dict]:
     lab, out, area = data["lab"], [], "lab data"
-    total = sum(lab["composition"].values()) + (lab.get("plus_fraction") or {}).get("mol_percent", 0.0)
+    total = (sum(lab["composition"].values()) + sum(r["mol_percent"] for r in lab.get("scn_fractions") or [])
+             + (lab.get("plus_fraction") or {}).get("mol_percent", 0.0))
     dev = abs(total - 100.0)
     out.append(finding(area, "Composition sums to 100 mol %", "pass" if dev < 0.1 else "warn" if dev <= 1 else "fail",
                        f"{total:.2f} mol %"))

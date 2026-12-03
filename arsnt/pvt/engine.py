@@ -29,6 +29,8 @@ _Ops = jneqsim.thermodynamicoperations.ThermodynamicOperations
 class FluidSpec:
     """Everything needed to rebuild a characterised fluid deterministically."""
     composition: dict[str, float]            # NeqSim component name -> mol %
+    tbp_fractions: list[dict] = field(default_factory=list)  # single carbon numbers ahead of the plus fraction:
+    #                                        {name: "C7", mol: mol %, mw: kg/mol, density: g/cm3 (specific gravity)}
     plus_name: str = "C7"
     plus_mol: float = 0.0                    # mol %
     plus_mw: float = 0.200                   # kg/mol
@@ -60,6 +62,9 @@ def build(spec: FluidSpec, pressure: float = 100.0):
     for name, mol in spec.composition.items():
         if mol > 0:
             sys_.addComponent(name, float(mol))
+    for f in spec.tbp_fractions:
+        if f["mol"] > 0:
+            sys_.addTBPfraction(f["name"], float(f["mol"]), float(f["mw"]), float(f["density"]))
     if spec.plus_mol > 0:
         sys_.addPlusFraction(spec.plus_name, float(spec.plus_mol), float(spec.plus_mw), float(spec.plus_density))
         ch = sys_.getCharacterization()

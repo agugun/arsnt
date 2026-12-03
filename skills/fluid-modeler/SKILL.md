@@ -83,7 +83,7 @@ files (tops vs porosity logs, perforations vs surveys, OWC vs SW logs, productio
 
 When the coordinator hands you a study's **fluid** task:
 1. `study_status(name)`, then `start_task(name)`.
-2. **Analyse the data first.** `fluid_sample(name)`: composition, plus fraction, separator stages, CCE, DL, viscosity. Check the composition sums to 100, Psat against the CCE break, and that the DL Rs and Bo are monotonic. Note what you will match and what you won't trust.
+2. **Analyse the data first.** `fluid_sample(name)`: composition, single carbon numbers (`scn_fractions`: C7, C8 ... as the lab gave them, an SG or MW left empty when the report has none), plus fraction, separator stages, CCE, DL, viscosity. A generalized SCN value used in place of a missing one is a warning gap: say so in the review. Check the composition sums to 100, Psat against the CCE break, and that the DL Rs and Bo are monotonic. Note what you will match and what you won't trust.
 3. `arsnt study build fluid <name>`: builds from the study's lab sample in the database with the study's model name.
 4. Data missing or not good enough (the build reports it, or your analysis or the result says so)? Don't work
    around it. Call `raise_request(name, "data", "missing_data" | "improve_data", "<exactly what and why>")` and

@@ -18,6 +18,7 @@ from ..core import config as cfgmod
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
 from ..pvt import engine
 from ..pvt.defaults import DEFAULT_STAGES, default_spec
+from ..pvt.scn import complete_scn, scn_number
 
 
 class PVTService:
@@ -48,9 +49,12 @@ class PVTService:
     # ------------------------------------------------------------ tools
     def characterize(self, composition: dict | None = None, plus_fraction: dict | None = None,
                      temperature_c: float | None = None, eos: str | None = None, volume_shift: bool | None = None,
-                     pseudo_components: int | None = None, use_default: bool = False) -> dict:
+                     pseudo_components: int | None = None, use_default: bool = False,
+                     scn_fractions: list | None = None) -> dict:
         """Build an EOS fluid. composition: {NeqSim name: mol %}; plus_fraction: {name, mol_percent,
-        mw_g_mol, sg}. Unset EOS options use the config defaults. use_default=true gives the built-in demo oil."""
+        mw_g_mol, sg}; scn_fractions: the lab's single carbon numbers between C6 and the plus fraction,
+        [{name: "C7", mol_percent, mw_g_mol, sg}] (a missing MW or SG takes the generalized value, listed in
+        `generalized`). Unset EOS options use the config defaults. use_default=true gives the built-in demo oil."""
         if self.cfg and self.cfg.unit_system != "METRIC":
             raise ToolError(INVALID_INPUT, "only METRIC units are supported by the PVT engine so far")
         if use_default:
@@ -60,15 +64,21 @@ class PVTService:
                 raise ToolError(INVALID_INPUT, "composition and temperature_c are required (or use_default=true)")
             pf = plus_fraction or {}
             d = self.cfg
+            bad = [r.get("name") for r in scn_fractions or [] if scn_number(r.get("name", "")) is None]
+            if bad:
+                raise ToolError(INVALID_INPUT, f"scn_fractions must be single carbon numbers C7-C29, not {bad}")
+            scn, generalized = complete_scn(scn_fractions)
             spec = engine.FluidSpec(
                 composition={k: float(v) for k, v in composition.items()},
+                tbp_fractions=[{"name": r["name"].upper(), "mol": float(r["mol_percent"]),
+                                "mw": float(r["mw_g_mol"]) / 1000.0, "density": float(r["sg"])} for r in scn],
                 plus_name=pf.get("name", "C7"), plus_mol=float(pf.get("mol_percent", 0.0)),
                 plus_mw=float(pf.get("mw_g_mol", 200.0)) / 1000.0, plus_density=float(pf.get("sg", 0.85)),
                 temperature_c=float(temperature_c),
                 eos=eos or (d.eos if d else "PR"),
                 volume_shift=volume_shift if volume_shift is not None else (d.volume_shift if d else True),
                 pseudo_components=pseudo_components or (d.pseudo_components if d else 6))
-        total = sum(spec.composition.values()) + spec.plus_mol
+        total = sum(spec.composition.values()) + sum(f["mol"] for f in spec.tbp_fractions) + spec.plus_mol
         if not 99.0 <= total <= 101.0:
             raise ToolError(INVALID_INPUT, f"composition sums to {total:.2f} mol %, expected 100")
         try:
@@ -77,6 +87,7 @@ class PVTService:
             raise ToolError(INVALID_INPUT, f"NeqSim could not build this fluid: {e}") from e
         h = self._store(spec)
         return {"ok": True, "fluid_handle": h, "spec": spec.to_dict(), "psat_bar": psat,
+                "generalized": [] if use_default else generalized,
                 "spoken_summary": f"Fluid characterised with {spec.eos}; saturation pressure {psat:.0f} bar "
                                   f"at {spec.temperature_c:.0f} degrees C."}
 
