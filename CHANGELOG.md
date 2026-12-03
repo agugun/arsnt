@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Corey rock types with Sgc, Sorg or Sorw of 0 build:** the Corey SGOF and SWOF added their fixed rows (Sg 0;
+  Sg 1 − Swc; Sw 1) even where the curve already had that point, so a rock type with Sgc = 0 (gas mobile from the
+  first step), Sorg = 0 or Sorw = 0 crashed the res build on a duplicate saturation. The fixed row is now added only
+  where the curve has no point, and at a shared end point the Corey values (krg_max, krw_max) stay. (#101)
 - **`--json` prints the JSON alone:** `arsnt data from-deck`, `data from-study`, `data check` / `load`, `deck
   compare` and `hello` printed their text summary before the JSON, so the output didn't parse. With `--json` they
   now print only the JSON (the summary is its `spoken_summary`); `hello` reports its progress on stderr. (#91)
