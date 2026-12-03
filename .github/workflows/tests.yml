@@ -4,8 +4,8 @@
 #   - weekly, and by hand (Actions tab, Run workflow): the end-to-end study (`pytest -m e2e`, slow), or any suite.
 # A pull request that changes only docs (DOCS_ONLY below) passes without installing anything (#85): the job still runs,
 # because the "Main Branch Protection" ruleset requires its `pytest` check, and a workflow skipped by `paths-ignore`
-# never reports it. OPM Flow's packages are cached (#85), so most runs don't download them from Launchpad; if neither
-# the cache nor Launchpad has them, flow comes from OPM's Docker image (.github/scripts/opm-flow-from-docker.sh).
+# never reports it. OPM Flow comes from OPM's Docker image (.github/scripts/opm-flow-from-docker.sh, #85), not from
+# Launchpad, whose outage failed runs on 2026-12-03; the OPM PPA is the fallback (.github/scripts/opm-flow-from-ppa.sh).
 name: tests
 
 on:
@@ -67,48 +67,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # OPM Flow's packages: from the cache when it has them (no Launchpad), else from the OPM PPA, saved for the next
-      # runs. The key changes with this workflow and each month, so a new OPM release is picked up within a month.
-      - name: Cache key
-        id: key
-        if: steps.changes.outputs.docs_only != 'true'
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache/restore@v5
-        id: opm-cache
-        if: steps.changes.outputs.docs_only != 'true'
-        with:
-          path: ~/opm-debs
-          key: opm-debs-ubuntu-24.04-${{ hashFiles('.github/workflows/tests.yml') }}-${{ steps.key.outputs.month }}
-
-      - name: OPM Flow (cached packages, else the OPM PPA, else OPM's Docker image)
-        id: opm
+      # OPM Flow from OPM's own Docker image, the release pinned in the script (about 50 s, no Launchpad); if Docker Hub
+      # fails, from the OPM PPA on Launchpad as before. The tests need only the `flow` binary.
+      - name: OPM Flow (OPM's Docker image, else the OPM PPA)
         if: steps.changes.outputs.docs_only != 'true'
         run: |
-          # Cached: dpkg installs the saved .debs (exactly what this runner image lacked when they were downloaded),
-          # with no package lists and no Launchpad. Not cached, or that fails: apt from the OPM PPA, keeping the .debs
-          # for the cache. Launchpad down too: flow copied from OPM's Docker image (same release, same Ubuntu).
-          if ls ~/opm-debs/*.deb >/dev/null 2>&1 && sudo dpkg -i ~/opm-debs/*.deb >/dev/null && command -v flow >/dev/null; then
-            echo "OPM Flow from the cache ($(ls ~/opm-debs/*.deb | wc -l) packages)"
-            echo "source=cache" >> "$GITHUB_OUTPUT"
-          elif echo "OPM Flow from the OPM PPA" && .github/scripts/opm-flow-from-ppa.sh; then
-            echo "source=ppa" >> "$GITHUB_OUTPUT"
+          if .github/scripts/opm-flow-from-docker.sh; then
+            echo "OPM Flow from OPM's Docker image"
           else
-            echo "The OPM PPA can't be reached: OPM Flow from OPM's Docker image"
-            sudo rm -rf ~/opm-debs
-            .github/scripts/opm-flow-from-docker.sh
-            echo "source=docker" >> "$GITHUB_OUTPUT"
+            echo "OPM's Docker image failed: OPM Flow from the OPM PPA"
+            sudo rm -rf /usr/local/bin/flow /opt/opm          # nothing half-copied left ahead of the PPA's flow
+            .github/scripts/opm-flow-from-ppa.sh
           fi
           java -version 2>&1 | head -1
           flow --version 2>/dev/null | head -1 || command -v flow
-
-      # Saved as soon as the packages are installed, not at the end of the job: a test that fails later doesn't lose a
-      # download that worked (Launchpad may be down the next time). Only a download from the PPA is saved.
-      - uses: actions/cache/save@v5
-        if: steps.changes.outputs.docs_only != 'true' && steps.opm.outputs.source == 'ppa'
-        with:
-          path: ~/opm-debs
-          key: ${{ steps.opm-cache.outputs.cache-primary-key }}
 
       - uses: actions/setup-python@v7
         if: steps.changes.outputs.docs_only != 'true'

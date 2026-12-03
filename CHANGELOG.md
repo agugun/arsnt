@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-- **CI: OPM Flow from a cache, and no tests for docs-only changes:** the `tests` workflow keeps OPM Flow's packages
-  in a cache (refreshed monthly and when the workflow changes), so most runs install them without contacting
-  Launchpad, whose outage failed a run on 2026-12-03; when it does download, apt retries. Java 17 comes from
-  `actions/setup-java`. A pull request that changes only docs (`docs/`, top-level Markdown, `testing/*.md`, `LICENSE`,
-  the issue and pull request templates) passes its `pytest` check in seconds without installing anything; the job
-  still runs, as the ruleset requires that check. Code, tests, skills, scripts and workflows run the full suite, and
-  so do `main`, the weekly run and runs by hand. (#85)
+- **CI: OPM Flow from OPM's Docker image, and no tests for docs-only changes:** the `tests` workflow takes OPM Flow
+  from OPM's own Docker image (`openporousmedia/opmreleases`, the release pinned in
+  `.github/scripts/opm-flow-from-docker.sh`), copying `flow` and the libraries the runner lacks, in about 50 s. It
+  no longer depends on Launchpad, whose outage failed every run on 2026-12-03; the OPM PPA is the fallback if
+  Docker Hub fails. Java 17 comes from `actions/setup-java`. A pull request that changes only docs (`docs/`,
+  top-level Markdown, `testing/*.md`, `LICENSE`, the issue and pull request templates) passes its `pytest` check in
+  seconds without installing anything; the job still runs, as the ruleset requires that check. Code, tests, skills,
+  scripts and workflows run the full suite, and so do `main`, the weekly run and runs by hand. (#85)
 - **The fluid modeler tunes Bo and Rs:** when the DL Bo or Rs misses its tolerance after the Psat tuning, the
   EOS is regressed to the DL (Bo, Rs, oil density) and Psat together: the C1–plus kij, the plus fraction's molar mass
   and the pseudo-components' critical temperature and pressure (multipliers within bounds, kept in the fluid's spec

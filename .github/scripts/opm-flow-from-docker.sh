@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# OPM Flow from OPM's own Docker image, for CI when the OPM PPA on Launchpad can't be reached (#85).
+# OPM Flow from OPM's own Docker image, for CI (#85): no Launchpad, whose outage failed CI runs on 2026-12-03.
 #
 # The image (openporousmedia/opmreleases) is Ubuntu 24.04 with OPM installed from that same PPA, so its binaries are
 # built for the runner's system. This copies `flow` and the shared libraries it needs that the runner doesn't have
 # into /opt/opm, and puts a `flow` wrapper on the PATH that finds them. OpenMPI comes from Ubuntu's own archive (not
 # Launchpad): flow is built against it, and OpenMPI loads its plugins from where it is installed.
 #
-#   .github/scripts/opm-flow-from-docker.sh [image]     (default: the OPM release the PPA has, below)
+# About 50 s on a GitHub runner (OpenMPI 22 s, the pull 18 s, the copy 7 s).
+#
+#   .github/scripts/opm-flow-from-docker.sh [image]
+#
+# The default is pinned to an OPM release, so a new release never changes a CI run on its own: when OPM releases
+# (April and October), move it to the new tag (hub.docker.com/r/openporousmedia/opmreleases/tags) in its own PR.
 set -euo pipefail
 IMAGE="${1:-openporousmedia/opmreleases:2026.10}"
 retry="-o Acquire::Retries=3"
 
-sudo add-apt-repository -r -y ppa:opm/ppa >/dev/null 2>&1 || true   # Launchpad is what failed: Ubuntu's archive only
-sudo apt-get update -q $retry || true
+sudo apt-get update -q $retry
 sudo apt-get install -yq $retry mpi-default-bin
 
 docker pull -q "$IMAGE"
