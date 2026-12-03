@@ -63,7 +63,7 @@ def test_the_first_dl_point_above_the_tuned_psat_is_compared():
     dl = [{"pressure": r["pressure"], "rs": r["rs_d"], "bo": r["bo_d"], "oil_density": r["oil_density"]}
           for r in engine.simulate_dl(default_spec(), [100.0, 50.0])]
     above = {**dl[0], "pressure": psat * 1.001, "bo": dl[0]["bo"] * 1.5}   # the lab's Pb point, a hair above the model's
-    r = pvt.tune(h, psat, lab_dl=[above, *dl[1:]])
+    r = pvt.tune(h, psat, lab_dl=[above, *dl[1:]], regress_dl=False)      # the comparison, not the regression
     assert r["checks"]["bo"]["error"] < -0.3                       # compared with the model's saturated oil, not left out
 
 

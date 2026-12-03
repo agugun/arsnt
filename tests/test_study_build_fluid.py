@@ -36,10 +36,11 @@ def study(cfg):
 def test_the_user_s_decisions_reach_the_study_build(cfg, tmp_path, capsys, study):
     code, r = study_build(cfg, tmp_path, capsys, "fluid", "P1")
     assert code == 2 and "separator stages are missing" in r["message"]   # not ready: no separator
-    code, r = study_build(cfg, tmp_path, capsys, "fluid", "P1", "--allow-default-stages")
+    # the user's decisions, not the EOS regression (#84), are what this tests: the EOS stays as tuned to Psat
+    code, r = study_build(cfg, tmp_path, capsys, "fluid", "P1", "--allow-default-stages", "--no-eos-regression")
     assert code == 2 and r["status"] == "needs_decision"                         # Bo/Rs miss tolerance
     code, r = study_build(cfg, tmp_path, capsys, "fluid", "P1", "--allow-default-stages", "--accept-tolerance-miss",
-                          "--eos", "SRK", "--pseudo-components", "4")
+                          "--eos", "SRK", "--pseudo-components", "4", "--no-eos-regression")
     assert code == 0 and r["ok"], r
     said = "\n".join(r["assumptions"])
     assert "tolerance miss accepted by the user" in said and "default 2-stage separator" in said

@@ -42,6 +42,10 @@ class FluidSpec:
     kij_c1_plus: float | None = None         # methane / plus-fraction pseudo-components BIP (None = NeqSim default)
     lbc_parameters: list[float] | None = None  # oil and gas viscosity by LBC with these five dense-fluid coefficients,
     #                                        regressed to the lab viscosity (None = NeqSim's default model, PFCT)
+    # regressed to the lab DL (Bo, Rs, oil density) when they miss (#84); 1.0 = as characterised from the lab's data
+    plus_mw_multiplier: float = 1.0          # on the plus fraction's molar mass (plus_mw stays the lab's)
+    pseudo_tc_multiplier: float = 1.0        # on the critical temperature of every pseudo-component (_PC)
+    pseudo_pc_multiplier: float = 1.0        # on the critical pressure of every pseudo-component (_PC)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -68,11 +72,20 @@ def build(spec: FluidSpec, pressure: float = 100.0):
         if f["mol"] > 0:
             sys_.addTBPfraction(f["name"], float(f["mol"]), float(f["mw"]), float(f["density"]))
     if spec.plus_mol > 0:
-        sys_.addPlusFraction(spec.plus_name, float(spec.plus_mol), float(spec.plus_mw), float(spec.plus_density))
+        sys_.addPlusFraction(spec.plus_name, float(spec.plus_mol), float(spec.plus_mw * spec.plus_mw_multiplier),
+                             float(spec.plus_density))
         ch = sys_.getCharacterization()
         ch.setLumpingModel("PVTlumpingModel")
         ch.getLumpingModel().setNumberOfPseudoComponents(int(spec.pseudo_components))
         ch.characterisePlusFraction()
+        if spec.pseudo_tc_multiplier != 1.0 or spec.pseudo_pc_multiplier != 1.0:
+            for i in range(sys_.getMaxNumberOfPhases()):
+                ph = sys_.getPhase(i)
+                for j in range(ph.getNumberOfComponents()):
+                    c = ph.getComponent(j)
+                    if str(c.getComponentName()).endswith("_PC"):
+                        c.setTC(c.getTC() * spec.pseudo_tc_multiplier)
+                        c.setPC(c.getPC() * spec.pseudo_pc_multiplier)
     sys_.setMixingRule("classic")
     if spec.kij_c1_plus is not None:
         _set_kij_c1_plus(sys_, float(spec.kij_c1_plus))
@@ -361,6 +374,111 @@ def tune_viscosity(spec: FluidSpec, lab: list[dict], max_nfev: int = 400) -> tup
     after = errors([r["mu_o"] for r in simulate_viscosity(tuned, pressures)])
     return tuned, {"parameter": "lbc_parameters", "points": len(rows), "lbc_parameters": tuned.lbc_parameters,
                    "max_error_before": float(max(before, key=abs)), "max_error_after": float(max(after, key=abs))}
+
+
+def compare_dl(spec: FluidSpec, lab_dl: list[dict], dl: list[dict] | None = None) -> list[dict]:
+    """The model's DL at the lab's pressures, row by row with the lab's: relative errors of Bo, Rs and oil density
+    (None where the lab gives no value; Rs only where the lab's is above 0). The lab's first point, if it lies above
+    the model's Psat (within the Psat tolerance), is compared with the model's saturated oil. dl: the model's DL
+    already simulated at the lab's pressures (simulate_dl), to save simulating it again."""
+    dl = dl if dl is not None else simulate_dl(spec, [d["pressure"] for d in lab_dl])
+    model = {round(r["pressure"], 3): r for r in dl}
+    at_psat = max(dl, key=lambda r: r["pressure"])
+    rows = []
+    for d in lab_dl:
+        m = model.get(round(float(d["pressure"]), 3))
+        if not m and float(d["pressure"]) >= at_psat["pressure"]:
+            m = at_psat
+        if not m:
+            continue
+        rel = lambda k, mk: (m[mk] - d[k]) / d[k] if d.get(k) else None  # noqa: E731
+        rows.append({"pressure": float(d["pressure"]), "lab": d, "model": m, "bo": rel("bo", "bo_d"),
+                     "rs": rel("rs", "rs_d") if (d.get("rs") or 0) > 0 else None,
+                     "oil_density": rel("oil_density", "oil_density")})
+    return rows
+
+
+def _worst(rows: list[dict]) -> dict:
+    pick = lambda k: max((x[k] for x in rows if x[k] is not None), key=abs, default=None)  # noqa: E731
+    return {"bo": pick("bo"), "rs": pick("rs"), "oil_density": pick("oil_density")}
+
+
+# Bounds of the Bo/Rs regression: wide enough for a characterisation's usual error, narrow enough to stay physical
+BO_RS_BOUNDS = {"kij_c1_plus": (-0.10, 0.30), "plus_mw_multiplier": (0.85, 1.15),
+                "pseudo_tc_multiplier": (0.90, 1.10), "pseudo_pc_multiplier": (0.80, 1.20)}
+
+
+class _Matched(Exception):
+    """Raised inside the least squares once Psat, Bo and Rs are well within tolerance: no need to go further."""
+
+
+def regress_bo_rs(spec: FluidSpec, psat_lab: float, lab_dl: list[dict], tolerances: dict | None = None,
+                  max_nfev: int = 30) -> tuple[FluidSpec, dict]:
+    """Match the lab DL (Bo, Rs, oil density) and Psat together (#84): least squares on the C1 / plus-fraction kij,
+    the plus fraction's molar mass and the pseudo-components' critical temperature and pressure (multipliers, within
+    BO_RS_BOUNDS). Psat is weighted heavily so it stays matched, and is tuned again at the end (kij) to its usual
+    precision. Rs below 30 sm3/m3 counts as an absolute error (over 30), so the last stages' small Rs don't dominate.
+
+    Each evaluation is one DL simulation (its Psat comes with it). The fit stops as soon as Psat, Bo and Rs are well
+    within their tolerances (half for Psat, 70 % for Bo and Rs, so the final Psat tuning keeps them in), or when it
+    stops improving (lab data no fluid can match: it gives up early rather than spending its evaluations), and
+    returns the best point it saw. Returns the regressed spec and a report: each parameter before and after, those at
+    a bound, and the largest Bo and Rs errors before and after."""
+    import numpy as np
+    from scipy.optimize import least_squares
+
+    tol = {"psat": 0.02, "bo": 0.02, "rs": 0.03, **(tolerances or {})}
+    names = list(BO_RS_BOUNDS)
+    x0 = [spec.kij_c1_plus if spec.kij_c1_plus is not None else 0.0, spec.plus_mw_multiplier,
+          spec.pseudo_tc_multiplier, spec.pseudo_pc_multiplier]
+    x0 = [min(max(v, BO_RS_BOUNDS[n][0]), BO_RS_BOUNDS[n][1]) for n, v in zip(names, x0)]
+    pressures = [d["pressure"] for d in lab_dl]
+    size = 1 + 3 * len(lab_dl)
+    best = {"cost": float("inf"), "x": list(x0), "evaluations": 0}
+
+    def at(x) -> FluidSpec:
+        return FluidSpec(**{**spec.to_dict(), **{n: float(v) for n, v in zip(names, x)}})
+
+    def residuals(x):
+        best["evaluations"] += 1
+        try:
+            dl = simulate_dl(at(x), pressures)
+            psat = max(r["pressure"] for r in dl)
+            rows = compare_dl(None, lab_dl, dl)
+        except Exception:                      # a flash that fails far from the answer: steer away from it
+            return np.full(size, 10.0)
+        r = [10.0 * (psat - psat_lab) / psat_lab]
+        for row in rows:
+            d, m = row["lab"], row["model"]
+            r += [row["bo"] or 0.0,
+                  (m["rs_d"] - d["rs"]) / max(d["rs"], 30.0) if d.get("rs") is not None else 0.0,
+                  0.5 * (row["oil_density"] or 0.0)]
+        r = np.array(r + [0.0] * (size - len(r)))
+        cost = float(r @ r)
+        if cost < best["cost"]:
+            best.update(cost=cost, x=[float(v) for v in x])
+        w = _worst(rows)
+        if (abs(psat - psat_lab) / psat_lab <= 0.5 * tol["psat"]
+                and all(w[k] is None or abs(w[k]) <= 0.7 * tol[k] for k in ("bo", "rs"))):
+            raise _Matched
+        return r
+
+    before = _worst(compare_dl(spec, lab_dl))
+    try:
+        fit = least_squares(residuals, x0, bounds=([BO_RS_BOUNDS[n][0] for n in names],
+                                                   [BO_RS_BOUNDS[n][1] for n in names]),
+                            diff_step=1e-3, x_scale="jac", ftol=1e-3, xtol=1e-3, max_nfev=max_nfev)
+        del fit
+    except _Matched:
+        pass
+    regressed, _ = tune_psat(at(best["x"]), psat_lab)
+    after = _worst(compare_dl(regressed, lab_dl))
+    params = {n: {"before": float(v0), "after": float(getattr(regressed, n)), "bounds": list(BO_RS_BOUNDS[n])}
+              for n, v0 in zip(names, x0)}
+    at_bound = [n for n, p in params.items() if n != "kij_c1_plus"
+                and min(abs(p["after"] - p["bounds"][0]), abs(p["after"] - p["bounds"][1])) < 1e-3]
+    return regressed, {"parameters": params, "at_bound": at_bound, "points": len(lab_dl),
+                       "max_error_before": before, "max_error_after": after, "evaluations": best["evaluations"]}
 
 
 # ---------------------------------------------------------------- black-oil tables

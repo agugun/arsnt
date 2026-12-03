@@ -69,8 +69,10 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
 def test_tolerance_miss_stops_for_decision(tmp_path, cfg, pvt, truth):
     fi, gaps = read_lab_report(lab_workbook(tmp_path / "lab.xlsx", truth, bo_scale=1.08))
     data = DataService("fluid", cfg)
-    r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False)
+    no_regression = {"eos_regression": False}          # the decision path, not the EOS regression (#84)
+    r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False, options=no_regression)
     assert not r["ok"] and r["status"] == "needs_decision" and not r["checks"]["bo"]["passed"]
     assert data.list_models(kind="fluid")["models"] == []  # nothing written
-    r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False, accept_tolerance_miss=True)
+    r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False, accept_tolerance_miss=True,
+                          options=no_regression)
     assert r["ok"] and any("tolerance miss accepted" in a for a in r["assumptions"])
