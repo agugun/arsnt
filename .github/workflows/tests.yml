@@ -73,7 +73,8 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: opm-cache
         if: steps.changes.outputs.docs_only != 'true'
         with:
           path: ~/opm-debs
@@ -102,6 +103,14 @@ jobs:
           fi
           java -version 2>&1 | head -1
           flow --version 2>/dev/null | head -1 || command -v flow
+
+      # Saved as soon as the packages are installed, not at the end of the job: a test that fails later doesn't lose a
+      # download that worked (Launchpad may be down the next time).
+      - uses: actions/cache/save@v5
+        if: steps.changes.outputs.docs_only != 'true' && steps.opm-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/opm-debs
+          key: ${{ steps.opm-cache.outputs.cache-primary-key }}
 
       - uses: actions/setup-python@v7
         if: steps.changes.outputs.docs_only != 'true'
