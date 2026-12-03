@@ -112,9 +112,11 @@ API 34.8 vs 34.2).
   accept_tolerance_miss=True)` on `store.fluid_input`, which is what `study build fluid` calls. **Fixed** in
   [#70](https://github.com/agugun/arsnt/issues/70): `study build fluid` now takes `--accept-tolerance-miss`,
   `--allow-default-stages` and the EOS options.
-- Volume shift doesn't reach Bo. Bo, Rs, CCE and the separator Bo use NeqSim's `getVolume`, which ignores the
-  Peneloux shift; the densities use it. So Bo and density don't agree. With corrected volumes this oil's Bo would
-  be +6%, not +4.7%: the fix is for consistency, not for this miss. ([#71](https://github.com/agugun/arsnt/issues/71))
+- Volume shift didn't reach Bo. Bo, Rs, CCE and the separator Bo used NeqSim's `getVolume`, which ignores the
+  Peneloux shift, while the densities used it, so Bo and density didn't agree. **Fixed** in
+  [#71](https://github.com/agugun/arsnt/issues/71): every volume is shifted as the densities are. On this oil the
+  checks are now Bo +6.0%, Rs −33.8%, viscosity +52.3% (the table above is the 2026-12-03 run, before the fix):
+  the fix is for consistency, not for this miss.
 - A blank salinity is stored as 0 ppm with no gap, so PVTW uses fresh water and nothing says so. ([#72](https://github.com/agugun/arsnt/issues/72))
 - Real oils miss Bo, Rs and viscosity with Psat tuning alone. The only way forward is to accept the miss. ([#73](https://github.com/agugun/arsnt/issues/73))
 - The first report found, 15/9-11 (Statoil Prolab LAB 82.10, dew point 292 barg at 103.5 °C), is a gas
