@@ -10,6 +10,8 @@
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
 #   tools/release.sh check X.Y.Z     the checks `tag` makes on the version files, without git (the workflow uses it)
 #   tools/release.sh wiki-check X.Y.Z  docs/wiki/ is the documentation of X.Y.Z (the release publishes it to the wiki)
+#   tools/release.sh milestone-check X.Y.Z  the GitHub milestone X.Y.Z (the issues planned for the release) has no
+#                                    open issues; `prepare` and `tag` run it (skipped without gh or a GitHub remote)
 #   SKIP_TESTS=1   tag without running the test suite
 #   YES=1          tag without asking
 set -euo pipefail
@@ -18,6 +20,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
+note() { printf '\033[33mnote\033[0m %s\n' "$*"; }
 
 version_of_package() { sed -n 's/^__version__ = "\(.*\)"$/\1/p' arsnt/__init__.py; }
 valid() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "a version is X.Y.Z, not '$1'"; }
@@ -51,6 +54,35 @@ wiki_check() {
   ok "docs/wiki/: the documentation of $v ($(find docs/wiki -name '*.md' ! -name '_*' | wc -l | tr -d ' ') pages, $(find docs/wiki/images -type f 2>/dev/null | wc -l | tr -d ' ') pictures)"
 }
 
+# owner/name of the GitHub repository, from the origin remote
+github_repo() {
+  git remote get-url origin 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:)##p' | sed 's#\.git$##'
+}
+
+# a milestone is a planned release, named by its version: its issues must all be closed before the release
+milestone_check() {
+  local v="$1" repo number open others closed
+  repo="$(github_repo)"
+  if [ -z "$repo" ] || ! command -v gh >/dev/null; then
+    note "milestone $v not checked (no GitHub remote, or no gh)"; return 0
+  fi
+  number="$(gh api "repos/$repo/milestones?state=all&per_page=100" --jq ".[] | select(.title == \"$v\") | .number")" \
+    || die "can't read the milestones of $repo (gh auth status)"
+  if [ -z "$number" ]; then
+    others="$(gh api "repos/$repo/milestones?state=open&per_page=100" --jq '[.[].title] | join(", ")')"
+    note "no milestone $v${others:+ (open: $others: if one of them is this release, rename it to $v)}"
+    return 0
+  fi
+  open="$(gh issue list -R "$repo" --milestone "$v" --state open --limit 200 --json number,title \
+    --jq '.[] | "  #\(.number) \(.title)"')"
+  if [ -n "$open" ]; then
+    printf '%s\n' "$open" >&2
+    die "milestone $v still has open issues (above): close them, or move them to the next milestone (gh issue edit <n> --milestone X.Y.Z)"
+  fi
+  closed="$(gh issue list -R "$repo" --milestone "$v" --state closed --limit 500 --json number --jq length)"
+  ok "milestone $v: $closed issues, all closed"
+}
+
 cmd="${1:-}"; shift || true
 case "$cmd" in
   notes) valid "${1:-}"; notes "$1" || die "CHANGELOG.md has no '## $1' section" ;;
@@ -59,12 +91,15 @@ case "$cmd" in
 
   wiki-check) valid "${1:-}"; wiki_check "$1" ;;
 
+  milestone-check) valid "${1:-}"; milestone_check "$1" ;;
+
   prepare)
     v="${1:-}"; valid "$v"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "local changes: commit or stash them first"
     [ "$(git symbolic-ref --short -q HEAD)" != main ] \
       || die "on main: make a branch first (git switch -c release/$v), the release goes in through a pull request"
     ! git rev-parse -q --verify "refs/tags/v$v" >/dev/null || die "v$v is already released"
+    milestone_check "$v"
     sed -i "s/^__version__ = \".*\"$/__version__ = \"$v\"/" arsnt/__init__.py
     sed -i -E "s/^Version [0-9]+\.[0-9]+\.[0-9]+:/Version $v:/" README.md
     today="$(date +%Y-%m-%d)"
@@ -98,6 +133,7 @@ EOF
     fi
     check "$v"
     wiki_check "$v"                  # no release without its documentation (the release workflow checks it too)
+    milestone_check "$v"             # nothing planned for it left open
     if [ -z "${SKIP_TESTS:-}" ]; then
       [ -x .venv/bin/pytest ] || die "no .venv/bin/pytest: run tools/install.sh, or SKIP_TESTS=1"
       .venv/bin/pytest -q

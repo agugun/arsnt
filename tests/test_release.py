@@ -106,3 +106,37 @@ def test_prepare_dates_the_unreleased_section_and_tag_waits_for_it(tmp_path):
     assert (tmp_path / "arsnt" / "__init__.py").read_text() == '__version__ = "0.5.0"\n'
     assert (tmp_path / "README.md").read_text().startswith("Version 0.5.0:")
     assert run("notes", "0.5.0").stdout.strip() == "- new"
+
+
+def test_milestone_check_refuses_open_issues(tmp_path):
+    """A milestone is the release's plan: prepare and tag refuse while it has open issues (gh is faked here)."""
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "tools" / "release.sh").write_bytes((REPO / "tools" / "release.sh").read_bytes())
+    gh = tmp_path / "bin" / "gh"
+    gh.write_text("""#!/usr/bin/env bash
+case "$*" in
+  *"milestones?state=all"*) [ -n "$FAKE_MILESTONE" ] && echo 7 ;;
+  *"milestones?state=open"*) echo "$FAKE_OPEN_MILESTONES" ;;
+  *"issue list"*"--state open"*) [ -n "$FAKE_OPEN" ] && echo "$FAKE_OPEN" ;;
+  *"issue list"*"--state closed"*) echo 2 ;;
+esac
+exit 0
+""")
+    gh.chmod(0o755)
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "remote", "add", "origin", "https://github.com/o/r.git")
+    import os
+
+    def run(**env):
+        e = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", 
+             "FAKE_MILESTONE": "", "FAKE_OPEN": "", "FAKE_OPEN_MILESTONES": "", **env}
+        return subprocess.run(["bash", str(tmp_path / "tools" / "release.sh"), "milestone-check", "0.5.0"],
+                              capture_output=True, text=True, env=e, cwd=tmp_path)
+
+    r = run(FAKE_OPEN_MILESTONES="0.6.0")
+    assert r.returncode == 0 and "no milestone 0.5.0" in r.stdout and "0.6.0" in r.stdout
+    r = run(FAKE_MILESTONE="1")
+    assert r.returncode == 0 and "2 issues, all closed" in r.stdout
+    r = run(FAKE_MILESTONE="1", FAKE_OPEN="  #57 the grid")
+    assert r.returncode == 1 and "#57 the grid" in r.stderr and "open issues" in r.stderr

@@ -27,6 +27,10 @@ for the next release.
    suggestions, for you to review there (the pull request's **Docs** line names them; `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
+   Agreed work is tracked as GitHub issues; a pull request says `Closes #n` and its CHANGELOG entry ends with
+   `(#n)` (the `issue` skill, `CLAUDE.md`). **Milestones are releases:** each issue goes in the milestone named
+   by the version it's planned for (`0.5.0`), normally the next one, so the milestone shows what's left before
+   that release.
 2. **When it's worth shipping, prepare the release** in a pull request (below). Only then is the number chosen.
 3. **After it's merged, tag it.** The workflow publishes the GitHub release; installs and upgrades get it from there.
 4. **Back to 1.** No version bump or empty section to open: the next pull request starts a new `## Unreleased`.
@@ -48,6 +52,11 @@ for the next release.
    git switch main && git pull && git switch -c release/0.5.0
    tools/release.sh prepare 0.5.0     # ## Unreleased -> ## 0.5.0 (date); version in arsnt/__init__.py and README
    ```
+
+   `prepare` refuses while milestone 0.5.0 has open issues, and lists them: finish each, or move it to the next
+   milestone (`gh issue edit <n> --milestone 0.6.0`). Releasing another number than the milestone's (a patch
+   instead)? Rename the milestone first. `tools/release.sh milestone-check 0.5.0` runs the check alone; without
+   `gh` or a GitHub remote it's skipped with a note.
 
    Read the section it dated. Put an **Upgrade** line at the top if users have something to do, and fix the README's
    version line if it says something about the previous release.
@@ -76,10 +85,12 @@ for the next release.
    (`tools/release.sh wiki-check X.Y.Z`).
 
 3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version, a
-   dated CHANGELOG section and `docs/wiki/` (no release without its documentation), builds the wheel and sdist, and publishes the GitHub release with that section as the
-   notes and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Its `wiki` job then
+   dated CHANGELOG section, `docs/wiki/` (no release without its documentation) and the milestone (no open
+   issues), builds the wheel and sdist, and publishes the GitHub release with that section as the
+   notes (plus a link to its milestone's issues) and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Its `wiki` job then
    publishes the tag's `docs/wiki/` to the [wiki](https://github.com/agugun/arsnt/wiki)
-   (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. Follow it with
+   (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. The release's
+   milestone is closed. Follow it with
    `gh run watch`.
 
 4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
