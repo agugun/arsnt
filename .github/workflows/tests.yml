@@ -4,7 +4,8 @@
 #   - weekly, and by hand (Actions tab, Run workflow): the end-to-end study (`pytest -m e2e`, slow), or any suite.
 # A pull request that changes only docs (DOCS_ONLY below) passes without installing anything (#85): the job still runs,
 # because the "Main Branch Protection" ruleset requires its `pytest` check, and a workflow skipped by `paths-ignore`
-# never reports it. OPM Flow's packages are cached (#85), so most runs don't download them from Launchpad.
+# never reports it. OPM Flow's packages are cached (#85), so most runs don't download them from Launchpad; if neither
+# the cache nor Launchpad has them, flow comes from OPM's Docker image (.github/scripts/opm-flow-from-docker.sh).
 name: tests
 
 on:
@@ -80,34 +81,31 @@ jobs:
           path: ~/opm-debs
           key: opm-debs-ubuntu-24.04-${{ hashFiles('.github/workflows/tests.yml') }}-${{ steps.key.outputs.month }}
 
-      - name: OPM Flow (cached packages, else the OPM PPA)
+      - name: OPM Flow (cached packages, else the OPM PPA, else OPM's Docker image)
+        id: opm
         if: steps.changes.outputs.docs_only != 'true'
         run: |
           # Cached: dpkg installs the saved .debs (exactly what this runner image lacked when they were downloaded),
-          # with no package lists and no Launchpad. Not cached, or that fails: apt from the OPM PPA, keeping the .debs.
+          # with no package lists and no Launchpad. Not cached, or that fails: apt from the OPM PPA, keeping the .debs
+          # for the cache. Launchpad down too: flow copied from OPM's Docker image (same release, same Ubuntu).
           if ls ~/opm-debs/*.deb >/dev/null 2>&1 && sudo dpkg -i ~/opm-debs/*.deb >/dev/null && command -v flow >/dev/null; then
             echo "OPM Flow from the cache ($(ls ~/opm-debs/*.deb | wc -l) packages)"
+            echo "source=cache" >> "$GITHUB_OUTPUT"
+          elif echo "OPM Flow from the OPM PPA" && .github/scripts/opm-flow-from-ppa.sh; then
+            echo "source=ppa" >> "$GITHUB_OUTPUT"
           else
-            echo "OPM Flow from the OPM PPA"
-            retry="-o Acquire::Retries=5"
-            sudo dpkg --configure -a || true
-            sudo rm -rf ~/opm-debs && mkdir -p ~/opm-debs/partial
-            sudo apt-get update -q $retry
-            sudo apt-get install -yq $retry software-properties-common
-            sudo apt-add-repository -y ppa:opm/ppa
-            sudo apt-get update -q $retry
-            sudo apt-get install -yq $retry -o Dir::Cache::archives="$HOME/opm-debs" \
-              -o APT::Keep-Downloaded-Packages=true mpi-default-bin libopm-simulators-bin
-            sudo rm -rf ~/opm-debs/partial ~/opm-debs/lock && sudo chown -R "$USER" ~/opm-debs
-            echo "saved for the cache: $(ls ~/opm-debs/*.deb | wc -l) packages"
+            echo "The OPM PPA can't be reached: OPM Flow from OPM's Docker image"
+            sudo rm -rf ~/opm-debs
+            .github/scripts/opm-flow-from-docker.sh
+            echo "source=docker" >> "$GITHUB_OUTPUT"
           fi
           java -version 2>&1 | head -1
           flow --version 2>/dev/null | head -1 || command -v flow
 
       # Saved as soon as the packages are installed, not at the end of the job: a test that fails later doesn't lose a
-      # download that worked (Launchpad may be down the next time).
+      # download that worked (Launchpad may be down the next time). Only a download from the PPA is saved.
       - uses: actions/cache/save@v5
-        if: steps.changes.outputs.docs_only != 'true' && steps.opm-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.docs_only != 'true' && steps.opm.outputs.source == 'ppa'
         with:
           path: ~/opm-debs
           key: ${{ steps.opm-cache.outputs.cache-primary-key }}
