@@ -14,6 +14,7 @@ publishes it. Nothing here writes to the wiki.
 | --- | --- | --- | --- | --- |
 | User Guide | https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9 | `ae658947-66ea-413f-8ed1-72fd35ac3a68` | `d8f72ea5-f300` | `efa6c0e1-e5d7` |
 | Developer Guide | https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY | `fd7b37fb-8f77-4029-908c-39ac5bba3f25` | `7b95c682-a9eb` | `b7d70670-d3a1` |
+| Troubleshooting | https://claude.ai/artifact/VXCxMWY48BjV9Ks91Gynhq | `e6f7900e-a63a-4291-bb15-6d87785a9644` | `79f1037c-bb60` | `be66d2f7-3de4` |
 
 ## When
 
@@ -30,14 +31,14 @@ Report everything found, in one list, and ask the user how to go on; don't expor
   <body node>}} )`: threads not resolved, with their first words and who wrote them.
 - **The CHANGELOG is covered.** Read the release's section in `CHANGELOG.md` (just dated by `prepare`). For each
   entry a user or developer would look for in the guides (a command, an option, a step, a changed behaviour), search
-  the guide that should have it (`read`, `kind: search`). List the ones neither guide mentions; offer to add them,
+  the guide that should have it (`read`, `kind: search`). List the ones no guide mentions; offer to add them,
   as suggestions, before going on.
 
 ## 2. Export
 
 For each guide, the docs connector's `export` (`container` = the doc, `file` = the tab id, `format` = `markdown`).
-The result is saved to a file; its `data.bytes_b64` is the Markdown. Decode it to `<scratch>/wiki-src/user-guide.md`
-and `<scratch>/wiki-src/developer-guide.md`.
+The result is saved to a file; its `data.bytes_b64` is the Markdown. Decode it to `<scratch>/wiki-src/user-guide.md`,
+`<scratch>/wiki-src/developer-guide.md` and `<scratch>/wiki-src/troubleshooting.md`.
 
 ## 3. Sources of the pictures
 
