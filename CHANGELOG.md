@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **A wellhead list is a wells table:** a table of well names with x, y is read as the wells table; type and phase
+  are needed only for wells with perforations, controls or history, and there they must be PRODUCER or INJECTOR
+  and OIL, WATER, GAS or LIQ (a required gap otherwise; any type but INJECTOR used to be taken as a producer).
+  Wells with none of these serve their trajectories and logs only: they stay out of the well model, and a warning
+  names them. (#118)
+
 - **Well inputs tested on real data:** `testing/well_inputs_check.py` loads Troll West's six wells (wellheads and
   deviation surveys in both forms, from the FORCE 2020 LAS positions); `testing/data-management.md` has the
   section. 5 of 12 checks pass; the failures are #118 and #119. Real perforations and controls

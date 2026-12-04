@@ -69,6 +69,7 @@ ROLES = [   # checked in this order: the first role whose columns a table has wi
     ("surveys", {"well_name", "md"}),
     ("wells", {"well_name", "type", "phase"}),
     ("history", {"well_name", "date"}),
+    ("wells", {"well_name", "x", "y"}),     # a wellhead list: positions, type and phase only if completed (#118)
 ]
 GEO_SPEC_KEYS = ("surfaces", "layers", "areal")
 CONTACT_KEYS = ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")
@@ -288,8 +289,9 @@ def _well_table(role: str, df: pd.DataFrame) -> pd.DataFrame:
     df["well_name"] = df["well_name"].astype(str).str.strip()
     if role == "wells":
         df = df.rename(columns={"type": "well_type", "group": "group_name"})
-        for c in ("well_type", "phase"):
-            df[c] = df[c].astype(str).str.strip().str.upper()
+        for c in ("well_type", "phase"):    # a wellhead list may have neither (#118)
+            df[c] = (df[c].where(df[c].notna()).astype(object).map(lambda v: str(v).strip().upper() if pd.notna(v)
+                                                                   else None) if c in df else None)
     if "date" in df.columns:
         df["date"] = _dates(df["date"])
     if role == "controls":
@@ -574,7 +576,8 @@ def _load_well(L: _Loader, f: dict) -> None:
             L.insert("data_production", DATASETS["history"][2], df, src)
             names.setdefault("history", set()).update(df["well_name"])
     if not names.get("wells"):
-        L.issue("well", "required", "wells", "no wells table (columns well_name, type, phase, x, y)")
+        L.issue("well", "required", "wells", "no wells table (columns well_name and x, y; type and phase for the "
+                                             "wells that are completed)")
         return
     for role in ("surveys", "perforations", "controls"):
         extra = sorted(names.get(role, set()) - names["wells"])

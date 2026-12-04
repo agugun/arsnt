@@ -15,7 +15,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
 | [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: all 17 checks pass (since #111) |
-| [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: 5 of 12 checks pass; a wellhead list isn't a wells table, inc/azi surveys start at 0, 0 and miss the KB (#118, #119) |
+| [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: 11 of 12 checks pass (since #118); inc/azi surveys miss the KB (#119) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -357,27 +357,28 @@ wells were never produced: real perforations and controls are Volve's, in 0.6.0 
 testing/well_inputs_check.py      # TROLL_WELLS= for the tables; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04): 5 of 12 checks pass.**
+**Last run (2026-12-04, with the fix for #118): 11 of 12 checks pass.**
 
 | Check | Result |
 | --- | --- |
 | Stored: `data_surveys`, both forms (488 stations), read back exactly | pass |
-| Stored: `data_wells`, the six wellheads; the originals in `data/tables/`; read back | **fail**: not read as a wells table ([#118](https://github.com/agugun/arsnt/issues/118)) |
+| Stored: `data_wells`, the six wellheads; the originals in `data/tables/`; read back | pass (since [#118](https://github.com/agugun/arsnt/issues/118)) |
 | Consumed: x/y/TVDSS trajectories, across and in TVDSS | pass: as given |
-| Consumed: inc/azi trajectories across | **fail**: they start at x = 0, y = 0 ([#119](https://github.com/agugun/arsnt/issues/119)) |
+| Consumed: inc/azi trajectories across | pass: from their wellheads, within 0.2–0.4 m (since [#118](https://github.com/agugun/arsnt/issues/118)) |
 | Consumed: inc/azi trajectories in TVDSS | **fail**: 25.0, 25.1 and 31.7 m too deep, each well's KB ([#119](https://github.com/agugun/arsnt/issues/119)) |
-| Gaps: no perforations (required) and no controls (reported) | **fail**: hidden behind "no wells table" ([#118](https://github.com/agugun/arsnt/issues/118)) |
+| Gaps: no perforations (required) and no controls (reported) | pass (since [#118](https://github.com/agugun/arsnt/issues/118)) |
 | Well not ready | pass |
-
-With a phase column added by hand (a probe, not in the script), the wells load, the perforation and control gaps are
-reported, and minimum curvature is within 0.4 m across: the TVD offset stays.
 
 **Found:**
 - **A wellhead list isn't a wells table** ([#118](https://github.com/agugun/arsnt/issues/118)): the table is recognised only with type **and** phase, so a
   list of wells with their positions (as wellhead data comes, and as exploration wells are) gives "no wells table",
   which hides the perforation and control gaps. Nor are type and phase checked: EXPLORATION is taken, and any type
   but INJECTOR is treated as a producer.
+  **Fixed**: a table of well names with x, y is a wells table; type and phase are needed only for the wells with
+  perforations, controls or history, and checked there (PRODUCER or INJECTOR; OIL, WATER, GAS or LIQ). Wells with
+  none of these serve their trajectories and logs only, stay out of the well model, and a warning names them.
 - **Inclination/azimuth surveys: start point and datum** ([#119](https://github.com/agugun/arsnt/issues/119)): with no wellhead for a well, minimum
-  curvature starts silently at x = 0, y = 0; and its TVD is measured from the MD datum (the rig floor), not sea
+  curvature starts silently at x = 0, y = 0 (with a wells table, as here since #118, it starts at the wellhead); and
+  its TVD is measured from the MD datum (the rig floor), not sea
   level, so it lies one KB (25–31 m here) below TVDSS tops and logs. The KB in the wells table isn't read.
 
