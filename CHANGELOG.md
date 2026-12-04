@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Geo inputs tested on real data:** `testing/geo_inputs_check.py` loads Troll West's six wells from the FORCE
+  2020 LAS files and Sodir's formation tops, as delivered and interpreted by hand, through to the geo model;
+  `testing/data-management.md` has the section. 11 of 14 checks pass; the three failures are #109, #110 and
+  #111. (#59)
+
 - **Contacts per EQLNUM from the study data:** `contacts` in `geo.json` can be a list with one set per
   equilibration region (`eqlnum`, else numbered in order); a list used to crash the data loader. `data_contacts`
   keeps the EQLNUM (existing databases keep their set as EQLNUM 1), the contacts read back per region, and the
