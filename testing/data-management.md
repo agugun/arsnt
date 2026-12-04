@@ -17,6 +17,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: all 17 checks pass (since #111) |
 | [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: all 12 checks pass (since #119) |
 | [Production history: a generic monthly table](#production-history-a-generic-monthly-table) | Norne's per-well history (OPM's opm-tests) | well | 2026-12-04: all 7 checks pass (since #124) |
+| [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: 10 of 11 checks pass; files can't be tied to a well, and SEG-Y inspection needs segyio (#128, #129) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -427,4 +428,45 @@ testing/history_check.py      # NORNE_HISTORY= for the tables; prints PASS or FA
   **Fixed**: each month's water and gas injection are their own events, with their phase (`well_events.inj_phase`);
   a month that took both (31 of the WAG well-months here) is two, the continuing phase first and the other from
   mid-month, each at its volume over its days, and the deck writes each with its phase.
+
+## File data: SEG-Y, surfaces, grids, documents, images
+
+**Sources** (`~/subsurface-data-sample/README.md`, "files/"):
+- **SEG-Y:** USGS Open-File Report 99-449, the GYRE 1997 cruise over the Bryant Canyon, Gulf of Mexico: processed
+  line 4, `line4pro.sgy` (10.8 MB; 334 traces, 8,000 samples at 0.5 ms), public domain. #62's first candidate, F3
+  Netherlands, is too large for this machine; USGS's NAMSS and ScienceBase stop at bot checks.
+- **Grids:** Norne's `NORNE_ATW2013.EGRID` and `IRAP_1005.GRDECL` (OPM's opm-tests, ODbL).
+- **Documents:** Sodir's 31/2-5 SCAL report and 15/12-4 PVT report (PDF, NLOD). No real open Word document was found.
+- **Images:** three Sodir core photos of 31/2-5's Sognefjord cores (JPEG, NLOD), dropped in an inbox folder named
+  after the well, `31_2-5/`.
+- **Surfaces:** no real open non-Volve IRAP or ZMAP surface was found, so Troll West's Sognefjord and Fensfjord
+  surfaces from the geo model of the geo section are written in both formats (**derived**;
+  `scripts/troll_surfaces.py`): they test the file path, not the surfaces.
+
+`segyio` is installed in the `.venv` for this script (#62 compares ARSNT's SEG-Y inspection with it). ResInsight and
+xtgeo aren't installed here, so "opens" is segyio for SEG-Y, `opm.io` for EGRID and GRDECL, the header for the
+surfaces, and the file signature for JPEG and PDF.
+
+```bash
+testing/file_data_check.py      # SAMPLES= and NORNE= for the data folders; prints PASS or FAIL per check
+```
+
+**Last run (2026-12-04): 10 of 11 checks pass.**
+
+| Check | Result |
+| --- | --- |
+| Stored: each file in `data/<category>/` (seismic, surfaces, grids, documents, images), byte for byte, sha256 in `data_files` | pass (12 files) |
+| Stored: the core photos tied to their well, 31/2-5 | **fail**: no well ([#128](https://github.com/agugun/arsnt/issues/128)) |
+| Read back: `study_files` by category lists each file | pass |
+| Read back: the SEG-Y inspection matches segyio (traces, samples, interval) | pass, with segyio installed ([#129](https://github.com/agugun/arsnt/issues/129)) |
+| Consumed: the geo modeler finds the grids and surfaces through `study_files` | pass |
+| Consumed: every stored file opens (segyio; `opm.io` EGrid 46 × 112 × 22, 44,431 active; GRDECL parsed; headers, signatures) | pass |
+
+**Found:**
+- **A file can't be tied to a well** ([#128](https://github.com/agugun/arsnt/issues/128)): only a LAS file gets a well (from its header). Core photos,
+  reports and other per-well files go in with none, even in an inbox folder named after the well, so
+  `study_files(well=…)` can't find them.
+- **SEG-Y inspection needs segyio, which isn't a dependency** ([#129](https://github.com/agugun/arsnt/issues/129)): without it the inspector returns
+  nothing, so a SEG-Y file is catalogued with no traces, samples or interval, and nothing says why. It worked here
+  only because the script installs segyio.
 
