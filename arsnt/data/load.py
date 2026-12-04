@@ -581,14 +581,35 @@ def _duplicate_curves(L: _Loader) -> None:
                                           f"where they overlap the later file is used")
 
 
+def _well_key(name: str) -> str:
+    """A well name as an inbox folder may write it: '31/2-5', '31_2-5' and '31 2-5' are one well."""
+    return re.sub(r"[\s/_]+", "_", str(name).strip()).upper()
+
+
+def _known_wells(L: _Loader) -> dict[str, str]:
+    """The study's well names (wells, tops, logs, surveys, history) by their folder key."""
+    q = " UNION ".join(f"SELECT well_name FROM {t} WHERE study_id = ?" for t in
+                       ("data_wells", "data_tops", "data_log_curves", "data_surveys", "data_production"))
+    return {_well_key(w): w for (w,) in L.con.execute(q, (L.sid,) * 5) if w}
+
+
 def _load_files(L: _Loader, f: dict) -> None:
-    """Other file-native data (SEG-Y, surfaces, grids, documents, images): filed and catalogued, not converted."""
+    """Other file-native data (SEG-Y, surfaces, grids, documents, images): filed and catalogued, not converted. A file
+    in an inbox folder named after one of the study's wells is that well's (#128)."""
+    known, unmatched = _known_wells(L), set()
     for p, fmt in f["files"]:
         try:
             meta = fmt.inspect(p) if fmt.inspect else {}
         except Exception:  # noqa: BLE001
             meta = {}
-        L.filed(p, fmt.category, fmt.file_kind, fmt.name, None, meta or None)
+        parts = Path(L.rel(p)).parts[:-1]
+        well = next((known[_well_key(x)] for x in reversed(parts) if _well_key(x) in known), None)   # the nearest
+        if well is None:
+            unmatched |= {x for x in parts if any(ch.isdigit() for ch in x)}   # looks like a well (categories don't)
+        L.filed(p, fmt.category, fmt.file_kind, fmt.name, well, meta or None)
+    for part in sorted(unmatched):
+        L.issue("data", "warning", part, f"inbox folder {part} names no well of the study (wells, tops, logs): its "
+                                         "files are kept without a well")
 
 
 # ---------------------------------------------------------------- well
