@@ -18,6 +18,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: all 12 checks pass (since #119) |
 | [Production history: a generic monthly table](#production-history-a-generic-monthly-table) | Norne's per-well history (OPM's opm-tests) | well | 2026-12-04: all 7 checks pass (since #124) |
 | [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: all 12 checks pass (since #128 and #129) |
+| [The whole study: Troll West to a run](#the-whole-study-troll-west-to-a-run) | Troll West: Sodir's 31/2-14 PVT, 31/2-5 SCAL and contacts, FORCE logs and tops; an engineer's development plan | all, the deck builder, Flow | 2026-12-04: 20 of 20, then 5 of 5 after the initial state was accepted by a person; Flow runs the deck |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -474,4 +475,55 @@ testing/file_data_check.py      # SAMPLES= and NORNE= for the data folders; prin
   only because the script installs segyio.
   **Fixed**: segyio is in ARSNT's geo extra (installed by `tools/install.sh` and CI) and checked by `arsnt doctor`; a
   file it can't inspect, or no segyio, is a data warning saying why, and the file is still catalogued.
+
+## The whole study: Troll West to a run
+
+One study, one inbox, everything from Troll West (block 31/2), taken through the data manager, the four modelers and
+the deck builder to a run of OPM Flow (#64). Where the open data stops, the gap is filled by hand and said so:
+
+| Input | From | By hand |
+| --- | --- | --- |
+| Fluid | Sodir's 31/2-14 PVT report (GECO for Norske Shell): composition, CCE, DL, viscosity, typed from its pages (`scripts/type_pvt_31_2_14.py`) | C10+ density 0.911, **derived** from the stock-tank oil's density (the report gives none) |
+| Geo | the six FORCE 2020 wells (logs interpreted as in the geo section), Sodir's whole tops workbook, their surveys; `geo.json`: Sognefjord, Fensfjord, Krossfjord, 10 + 10 layers, 125 m cells, SATNUM by zone | — |
+| Contacts | Sodir's wellbore history of 31/2-5 (gas 1536–1579 m, oil to an OWC at 1600 m RKB; KB 32 m): GOC 1547 m, OWC 1568 m TVDSS; 31/2-10 (GOC 1541 m sub-sea) and 31/2-17 B (1543 / 1558 m) agree | datum at the GOC at the bubble point, 157.0 barg |
+| SCAL | Sodir's 31/2-5 report, Corey fitted (the SCAL section) | — |
+| Wells | the six wellheads (the well section) | an engineer's **development plan** (`scripts/troll_development_plan.py`): two horizontal oil producers in the oil leg at 1560 m TVDSS, 1000 m perforated each, ORAT 1500 Sm³/d, BHP ≥ 130 bar. Not data: these wells were never produced |
+
+```bash
+testing/whole_study_check.py --ws ~/arsnt-testing/whole-troll    # phase 1: loads, checks, builds, stops at the initial state
+export ARSNT_CONFIG=~/arsnt-testing/whole-troll/arsnt.toml
+arsnt results open --deck 1 --init                                # you: look at it
+arsnt review accept-init 1                                        # you: accept it (a person, at a terminal)
+testing/whole_study_check.py --ws ~/arsnt-testing/whole-troll --after-accept    # phase 2: the run
+```
+
+Accepting the initial state is a person's decision: `accept-init` needs a terminal, and no agent can accept it, so the
+script stops there and says what to do.
+
+**Last run (2026-12-04): phase 1, 20 of 20; phase 2, 5 of 5, the initial state accepted by a person.**
+
+| Check | Result |
+| --- | --- |
+| Combined checks on the study: perforations vs surveys, production vs well types | pass: nothing reported (the six exploration wells are said to serve logs only) |
+| Broken cases, each in its own study: a raw log (no porosity), a perforation beyond its survey, a producer with injection | pass: each reported |
+| OWC vs SW logs | not run: the FORCE logs have no water saturation curve |
+| `study_data`: all four modelers ready; `complete_task` records the row counts and makes fluid, geo and well ready | pass |
+| A request from fluid to data (salinity) blocks fluid and reopens data; resolved, fluid unblocked | pass |
+| A log edited in `data/` after loading: refused by the modeler's read, named by `verify`, cleared by a reload | pass |
+| Fluid: stops for the engineer's decision (Bo −3.0 %, Rs +11.0 % after regression); accepted | pass |
+| Fluid, geo, res, well and the deck built; the deck initialises (oil in place 201 million Sm³, 158.3 bar) and waits | pass |
+| `accept-init` refuses without a person; accepted by a person; the deck task completes | pass |
+| OPM Flow runs the deck to its end (10 years, 79 s); both producers produce oil | pass: P1 0.058, P2 0.152 million Sm³ |
+
+The run is a test of the chain, not a forecast. With 10 layers over the 200 m Sognefjord zone, the 21 m oil leg and
+the GOC sit in one 21 m layer, so the producers draw the gas cap from the start (P1 3.3 billion Sm³ of gas): an engineer
+would refine the layers around the oil leg. The two warnings on the initial state (cells within ~10 m of the contacts)
+come from the same thick layers.
+
+**Found:**
+- **`arsnt results open` prints a traceback** ([#133](https://github.com/agugun/arsnt/issues/133)) for a deck the workspace doesn't have ("deck 1 not found"), where
+  `review accept-init` says it in a line (seen when a shell lacked `ARSNT_CONFIG`).
+- **The fluid misses tolerance after regression** (Bo −3.0 %, Rs +11.0 %; 15/12-4 regressed within it). The C10+
+  density here is derived and C7–C9 are generalized: worth looking at before calling it a modeler issue.
+- An inbox subfolder named after a category is kept under it: `logs/31_2-9.las` is filed as `data/logs/logs/31_2-9.las`.
 

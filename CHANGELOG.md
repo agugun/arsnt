@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **A whole study on real data, to a run:** `testing/whole_study_check.py` loads Troll West's data together (31/2-14
+  PVT, 31/2-5 SCAL and contacts, FORCE logs, Sodir's tops, wellheads and an engineer's development plan) and
+  takes it through the combined checks, a request round trip, an edited-file refusal, the four modelers and the
+  deck builder to an initial state a person accepts, and an OPM Flow run; `testing/data-management.md` is
+  finished and `testing/README.md` lists it. (#64)
+
 - **SEG-Y files are inspected, or say why not:** segyio is now in ARSNT's geo extra (with lasio and gstools, which
   `tools/install.sh` and CI install) and `arsnt doctor` checks it. A SEG-Y file it can't read, or no segyio, is a
   data warning giving the reason, and the file is still catalogued; before, it was catalogued with no traces,
