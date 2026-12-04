@@ -523,6 +523,7 @@ come from the same thick layers.
 **Found:**
 - **`arsnt results open` prints a traceback** ([#133](https://github.com/agugun/arsnt/issues/133)) for a deck the workspace doesn't have ("deck 1 not found"), where
   `review accept-init` says it in a line (seen when a shell lacked `ARSNT_CONFIG`).
+  **Fixed**: the CLI prints a refusal no command catches on one line and exits 2.
 - **The fluid misses tolerance after regression** (Bo −3.0 %, Rs +11.0 %; 15/12-4 regressed within it). The C10+
   density here is derived and C7–C9 are generalized: worth looking at before calling it a modeler issue.
 - An inbox subfolder named after a category is kept under it: `logs/31_2-9.las` is filed as `data/logs/logs/31_2-9.las`.

@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A refusal any command doesn't catch is one line:** `arsnt results open` for a deck the workspace doesn't have
+  printed a Python traceback; the CLI now prints the refusal's message on one line and exits 2, for every
+  command. (#133)
+
 - **A whole study on real data, to a run:** `testing/whole_study_check.py` loads Troll West's data together (31/2-14
   PVT, 31/2-5 SCAL and contacts, FORCE logs, Sodir's tops, wellheads and an engineer's development plan) and
   takes it through the combined checks, a request round trip, an edited-file refusal, the four modelers and the
