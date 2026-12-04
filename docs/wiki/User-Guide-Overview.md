@@ -26,13 +26,15 @@ OPM Flow is the open-source reservoir simulator of the [Open Porous Media (OPM) 
 
 Flow runs the deck, but each input in it comes from its own discipline, and each discipline has a mature open-source tool. The system builds on these tools rather than replacing them.
 
-**[pandas](https://pandas.pydata.org/)** and **[openpyxl](https://openpyxl.readthedocs.io/)** read the tables that arrive as CSV or Excel: tops, the well table, surveys, perforations, controls and production history, and the PVT lab report and SCAL workbooks. The data manager recognises each table by its content and maps its column names (WELL, EASTING, TVDSS …) to one standard before loading it.
+**[pandas](https://pandas.pydata.org/)** and **[openpyxl](https://openpyxl.readthedocs.io/)** read the tables that arrive as CSV or Excel: tops, the well table, surveys, perforations, controls and production history, and the PVT lab report and SCAL workbooks. The data manager recognises each table by its content and maps its column names (WELL, EASTING, TVDSS …) to one standard before loading it. A name may carry its unit ("Oil (Sm3)", "Gas \[Sm3\]"): it matches on the name, and the unit is kept with the table's source. A table it can't place is a warning naming the closest kind of table and the columns it lacks.
 
 **[lasio](https://lasio.readthedocs.io/)** reads LAS well logs. The data manager uses it to recognise each LAS file in the inbox and catalogue its curves; the geo modeler uses it to read porosity, permeability and shale volume at each well before upscaling them to the well's cells.
 
 **[GSTools](https://geostat-framework.readthedocs.io/projects/gstools/)** does geostatistics. The geo modeler krigs each surface through the well tops with it (ordinary kriging, or inverse distance with fewer than 3 wells), then krigs porosity, permeability and NTG between the wells. Its QC report checks how well the wells predict each other (leave one well out).
 
-**[NeqSim](https://equinor.github.io/neqsim/)** is a fluid-thermodynamics library from Equinor. The fluid modeler uses it, through the PVT server, to turn a PVT lab report into black-oil tables. It splits the heavy fraction into pseudo-components, tunes an equation of state (Peng-Robinson by default, or PR78 or SRK, with a volume shift) until the saturation pressure matches the lab within tolerance, then simulates the oil, gas and water properties over the pressure range and writes PVTO, PVDG, PVTW and DENSITY.
+**[segyio](https://segyio.readthedocs.io/)** reads SEG-Y files. The data manager uses it to catalogue each seismic file with its number of traces, samples and sample interval; a file it can't read is still kept, and a warning says why.
+
+**[NeqSim](https://equinor.github.io/neqsim/)** is a fluid-thermodynamics library from Equinor. The fluid modeler uses it, through the PVT server, to turn a PVT lab report into black-oil tables. It splits the heavy fraction into pseudo-components, tunes an equation of state (Peng-Robinson by default, or PR78 or SRK, with a volume shift) until the saturation pressure matches the lab within tolerance and, when the default viscosity model misses the lab's oil viscosity, fits the LBC viscosity model's coefficients to it, then simulates the oil, gas and water properties over the pressure range and writes PVTO, PVDG, PVTW and DENSITY. When the lab's differential liberation shows the oil's Bo or Rs outside tolerance, it also regresses the equation of state to it: the methane / heavy-fraction interaction, the heavy fraction's molar mass and the pseudo-components' critical temperature and pressure, within bounds, each listed in the model's assumptions.
 
 **arsnt's own code** covers the steps that have no open-source tool. It builds the corner-point grid (each zone split into its layers on vertical pillars), the res model (Corey SCAL tables, contacts, regions and aquifers on the geo grid) and the well model (trajectories and perforations placed in grid cells, with the history and the controls). Like the tools, it is deterministic, and each model's QC report checks what it built.
 
@@ -58,7 +60,7 @@ A large language model (LLM), such as Claude, reads and writes text: it can read
 
 The parts above meet in one product. The workflow in the table has eleven steps, and Flow needs every input from them to agree with the others (OPM Flow: the simulation engine). Most of a study's effort is therefore coordination, not computing: finding which data is missing, reformatting tables, chasing who owns a change, re-running QC and writing down why. That is the judgement work agents do well (An agentic AI approach): they read messy field data, decide what comes next, explain findings and act on review comments. They also join the open-source tools into one chain from the inbox to a run (Open-source tools before the deck). The calculations stay in those tools and deterministic code, and you approve every model.
 
-The OPM agent suite (`arsnt`, version 0.4.0) automates the workflow above: it takes you from raw field data to a validated, simulated and history-matched OPM Flow deck. Work goes through a **study**: one simulation activity with a specific goal, worked through by all the agents in order. How it is built and run is in the [ARSNT — Developer Guide](Developer-Guide).
+The OPM agent suite (`arsnt`, version 0.5.0) automates the workflow above: it takes you from raw field data to a validated, simulated and history-matched OPM Flow deck. Work goes through a **study**: one simulation activity with a specific goal, worked through by all the agents in order. How it is built and run is in the [ARSNT — Developer Guide](Developer-Guide).
 
 **The agents.** Ten agents, one per job. Each reaches the system only through its MCP servers: its own profile of the data server, so it sees only its own tools, and for some agents a calculation server.
 
@@ -79,7 +81,7 @@ The OPM agent suite (`arsnt`, version 0.4.0) automates the workflow above: it ta
 
 Everything is stored in one SQLite database with a file store beside it, and every write is in its audit log. Approvals go through a separate reviewer server that only your own review session has, so no agent can approve its own work.
 
-**In scope (version 0.4.0)**
+**In scope (version 0.5.0)**
 
 - Black-oil models: oil, gas and water, built from a PVT lab report
 - Corner-point grids from well tops and LAS logs

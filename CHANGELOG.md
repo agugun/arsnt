@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
   records every real-data test case and engine scenario (process, data sources, checks, results). Both are written

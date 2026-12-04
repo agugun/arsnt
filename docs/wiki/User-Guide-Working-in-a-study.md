@@ -82,8 +82,8 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 
 |  | Data manager |
 | --- | --- |
-| Input | Whatever you drop in the study inbox: the PVT lab report workbook, the SCAL workbook, tops, LAS logs, geo.json, the well table, surveys, perforations, controls and production history (CSV or any Excel sheet), and files such as SEG-Y, surfaces, grids, documents and images |
-| Process | Recognises each file by its content (any file name), maps column-name variants (WELL, EASTING, TVDSS, MD\_TOP …), checks tables against each other and the files (tops against logs, perforations against surveys, OWC against the water logs), and lists what each modeler still lacks; it never fills in a missing number |
+| Input | Whatever you drop in the study inbox: the PVT lab report workbook, the SCAL workbook, tops, LAS logs, geo.json, the well table, surveys, perforations, controls and production history (CSV or any Excel sheet), and files such as SEG-Y, surfaces, grids, documents and images (a file in a folder named after one of the study's wells, such as 31\_2-5 for 31/2-5, is filed as that well's) |
+| Process | Recognises each file by its content (any file name), maps column-name variants (WELL, EASTING, TVDSS, MD\_TOP …; a unit in the name, as in Oil (Sm3), is kept) (a tops Z that is negative throughout, as Sodir publishes it, is an elevation: read as TVDSS positive down, and said), checks tables against each other and the files (tops against logs, tops outside the grid's area, perforations against surveys, OWC against the water logs), and lists what each modeler still lacks; it never fills in a missing number |
 | Output | The study's data, ready for the modelers: tables in the database, file-native data filed and catalogued, every row pointing at its source file. Which model uses what is below. |
 
 | Data | Stored as | Used by |
@@ -234,7 +234,7 @@ The geo modeler builds the static model: surfaces from the well tops, a layer-ca
 | Process | Krigs each surface through the tops (ordinary kriging with GSTools; inverse distance below 3 wells), keeps surfaces from crossing, splits each zone into its layers on vertical pillars, upscales the logs (read with lasio) to the well cells, and krigs PORO, PERM and NTG between the wells |
 | In the deck | GRID section: COORD, ZCORN and ACTNUM, PORO, PERMX, PERMY, PERMZ and NTG; FAULTS and MULTFLT only for a geo model read from an existing deck |
 
-**Input files.** Formation tops (CSV or Excel: well, surface, x, y, TVD), LAS logs (TVD, or MD with deviation surveys), and a `geo.json` with the grid spec: surfaces in order, layers per zone, the areal grid (x0, y0, dx, dy, nx, ny), and optional curve and cut-off choices.
+**Input files.** Formation tops (CSV or Excel: well, surface, x, y, TVD), LAS logs (TVD, or MD with deviation surveys), and a `geo.json` with the grid spec: surfaces in order, layers per zone, the areal grid (x0, y0, dx, dy, nx, ny), and optional curve and cut-off choices. Tops more than 3 cells outside the areal grid (areal.tops\_margin\_cells) don't shape its surfaces: the build leaves them out and names their wells in its assumptions. Without an OWC (no contacts in geo.json, or one set per EQLNUM), the build reports the pore volume and says there is no hydrocarbon pore volume.
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "Corner-point grid from the tops, 4 layers per zone, 100 m cells."
 
@@ -380,8 +380,8 @@ The fluid modeler builds the black-oil PVT tables from the lab report: it charac
 
 | Sheet | Contents | Required |
 | --- | --- | --- |
-| `Info` | Sample name, reservoir temperature, unit system, salinity | Yes |
-| `Composition` | Component, mol%, plus-fraction MW and SG | Yes |
+| `Info` | Sample name, reservoir temperature, unit system, salinity (blank if the report doesn't give it: the water is then fresh water, listed in the model's assumptions), and whether pressures are absolute or gauge (pressure\_reference; gauge adds 1.01325 bar to every pressure in the workbook) | Yes |
+| `Composition` | Component and mol %, as the lab report lists them: N2, CO2, H2S, C1–C6, then single carbon numbers (C7, C8, C9 …) with their MW and SG, and last the plus fraction (C7+ … C30+) with the lab's MW and SG. A single carbon number with no MW or SG in the report takes the generalized value (Katz–Firoozabadi), which is listed as an assumption; the plus fraction never does | Yes |
 | `Saturation` | Measured saturation pressure | Yes |
 | `Separator` | Stage pressures and temperatures, GOR, Bo at bubble point, API | Yes |
 | `CCE` | Pressure, relative volume, Y-function | Recommended |
@@ -398,7 +398,7 @@ The agent tells you which recommended sheets are missing and what it will assume
 > build the fluid model for FieldA_WF
 ```
 
-> Fluid FieldA\_WF\_Oil version 2 is waiting for your review. Bubble point 132 bar, Rs 79, Bo 1.263; all checks within tolerance.
+> Fluid FieldA\_WF\_Oil version 2 is waiting for your review. Bubble point 132 bar, Rs 83, Bo 1.294; all checks within tolerance.
 
 **In the terminal**
 
@@ -408,7 +408,7 @@ $ arsnt study build fluid FieldA_WF
   "status": "qc_ready",
   "version_id": 3,
   …
-  "spoken_summary": "Fluid FieldA_WF_Oil version 2 is waiting for your review. Bubble point 132 bar, Rs 79, Bo 1.263; all checks within tolerance."
+  "spoken_summary": "Fluid FieldA_WF_Oil version 2 is waiting for your review. Bubble point 132 bar, Rs 83, Bo 1.294; all checks within tolerance."
 }
 ```
 
@@ -459,9 +459,9 @@ The res modeler builds on the geo grid: relative permeability and capillary pres
 | Process | Builds the relative permeability and capillary pressure tables per rock type, assigns the region arrays to the cells and sets up the initial equilibrium and the aquifer connections |
 | In the deck | PROPS: SWOF, SGOF and ROCK. REGIONS: SATNUM, EQLNUM and FIPNUM. SOLUTION: EQUIL with RSVD or PBVD, and the aquifers (AQUFETP or AQUCT with AQUANCON) |
 
-**Input files.** In the same `geo.json`: `contacts` (datum depth and pressure, OWC, GOC), and optionally `scal` (Corey parameters per rock type, with their source), `rock` (compressibility, reference pressure) and `regions` (SATNUM, EQLNUM, FIPNUM by zone or layer range). Outside a study the res modeler takes a `res.json` with the same keys.
+**Input files.** In the same `geo.json`: `contacts` (datum depth and pressure, OWC, GOC; one set, or a list with one set per equilibration region, each with its eqlnum, numbered 1..n), and optionally `scal` (Corey parameters per rock type, with their source), `rock` (compressibility, reference pressure) and `regions` (SATNUM, EQLNUM, FIPNUM by zone or layer range). Outside a study the res modeler takes a `res.json` with the same keys.
 
-**SCAL workbook** (instead of `scal` in geo.json): `arsnt res template scal.xlsx` writes it, and `--example` fills in one Corey and one measured rock type. Fill in **Info** (unit system: METRIC with Pc in bar, or FIELD with Pc in psi), **RockTypes** (one row per SATNUM: name, method `corey` or `tables`, the source, and the Corey parameters; blanks take the defaults), and **SWOF** / **SGOF** (measured points for `tables` rock types). The data manager recognises it by its RockTypes sheet, and the res modeler uses it ahead of geo.json. It stops on errors that would break the tables (no unit system, SATNUMs not 1..n, saturation not increasing, kr outside 0–1, Swc + Sorw ≥ 1, a `tables` rock type without rows) and warns on the rest.
+**SCAL workbook** (instead of `scal` in geo.json): `arsnt res template scal.xlsx` writes it, and `--example` fills in one Corey and one measured rock type. Fill in **Info** (unit system: METRIC with Pc in bar, or FIELD with Pc in psi), **RockTypes** (one row per SATNUM: name, method `corey` or `tables`, the source, and the Corey parameters; blanks take the defaults), and **SWOF** / **SGOF** (measured points for `tables` rock types; a blank Pcow or Pcog is taken as 0, no capillary transition, and the warning and the model's assumptions say so; an explicit 0 is taken as given). The data manager recognises it by its RockTypes sheet, and the res modeler uses it ahead of geo.json. It stops on errors that would break the tables (no unit system, SATNUMs not 1..n, saturation not increasing, kr outside 0–1, Swc + Sorw ≥ 1, a `tables` rock type without rows, a first krw or krg that isn't 0, an SGOF not starting at Sg 0, kr going the wrong way, and an oil kr that doesn't reach 0 at the last row: a test stopped before residual oil, where it asks for the end point, kro 0 at Sg = 1 − Swc − Sorg or Sw = 1 − Sorw, or a Corey rock type) and warns on the rest.
 
 **Aquifers** (optional, `aquifers` in geo.json or res.json): Fetkovich (`ct`, `water_volume`, `productivity_index`) or Carter-Tracy (`ct`, `permeability`, `porosity`, `inner_radius`, `thickness`, `angle`), each with `connections` to grid faces, e.g. `{"face": "I-", "layers": "2-3"}` or `{"face": "J+", "zone": "Lower"}`. A face alone connects that whole edge of the grid. Units follow the deck (METRIC: sm3, sm3/day/bar, 1/bar, mD, m). Say where the numbers come from (`source`: material balance, analogue, history match). The res QC page lists them, and the run reports influx per aquifer (AAQR, AAQT, AAQP).
 
@@ -566,7 +566,7 @@ The well modeler builds the wells: trajectories from the surveys, perforations, 
 | Process | Builds each trajectory from its survey, finds the grid cells each perforation crosses, turns the history into monthly rates and the controls into prediction events |
 | In the deck | SCHEDULE section: WELSPECS and COMPDAT; WCONHIST and WCONINJH for the history; WCONPROD and WCONINJE for the prediction; DATES for each report step |
 
-**Input files.** Well table (name, type, phase, group, x, y), deviation surveys, perforation records, production and injection history (one row per well per date, daily or monthly; the Volve daily production workbook works as it is), and prediction controls.
+**Input files.** Well table (name, x, y; type, phase and group for the wells that are completed: PRODUCER or INJECTOR, and OIL, WATER, GAS or LIQ. A wellhead list is enough for wells that only have logs: they stay out of the deck), deviation surveys (x, y and TVDSS; or MD, inclination and azimuth, which start at the wellhead and need the well's KB, the rig floor above sea level, in the well table to give TVDSS), perforation records, production and injection history (one row per well per date, daily or monthly; the Volve daily production workbook works as it is). An injector that took both water and gas (WAG) keeps both: each phase is its own injection event in the deck, and prediction controls.
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "History 2015–2025 for 6 producers and 2 water injectors; producers on BHP limit 120 bar in prediction."
 
