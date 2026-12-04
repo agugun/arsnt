@@ -245,13 +245,13 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
     pv = bulk * phi * ntg
     owc = (spec.get("contacts") or {}).get("owc_depth")
     centre = 0.5 * (lc[1:] + lc[:-1])
-    hcpv = pv * (centre < owc) if owc is not None else pv
+    hcpv = pv * (centre < owc) if owc is not None else None     # no OWC: no HCPV, rather than all of it (#111)
     zone_of_layer = np.repeat(np.arange(len(layers)), layers)
     zones = []
     for z, name in enumerate(surfaces[:-1]):
         m = zone_of_layer == z
         zones.append({"zone": name, "layers": int(layers[z]), "pore_volume_rm3": float(pv[m].sum()),
-                      "hcpv_rm3": float(hcpv[m].sum()), "mean_phi": float(phi[m].mean()), "mean_perm_md": float(np.exp(np.log(perm[m]).mean()))})
+                      "hcpv_rm3": float(hcpv[m].sum()) if hcpv is not None else None, "mean_phi": float(phi[m].mean()), "mean_perm_md": float(np.exp(np.log(perm[m]).mean()))})
     return {"nx": nx, "ny": ny, "nz": nz, "grid_file": str(grid_file), "layer_depths_file": str(depths_file),
             "layer_nodes_file": str(nodes_file),
             "areal": {"x0": x0, "y0": y0, "dx": dx, "dy": dy}, "files": files, "zones": zones,

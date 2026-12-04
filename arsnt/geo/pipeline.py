@@ -53,7 +53,8 @@ def _report(path, name, version, g, logs, spec, assumptions, warnings):
                           template="plotly_white", height=360)
         figs.append(fig)
     zones = _table(["Zone", "Layers", "Pore volume (rm3)", "HCPV above OWC (rm3)", "Mean phi", "Mean perm (mD)"],
-                   [[z["zone"], z["layers"], f"{z['pore_volume_rm3']:,.0f}", f"{z['hcpv_rm3']:,.0f}", f"{z['mean_phi']:.3f}",
+                   [[z["zone"], z["layers"], f"{z['pore_volume_rm3']:,.0f}",
+                     f"{z['hcpv_rm3']:,.0f}" if z["hcpv_rm3"] is not None else "— (no OWC)", f"{z['mean_phi']:.3f}",
                      f"{z['mean_perm_md']:.1f}"] for z in g["zones"]])
     ups = _table(["Well", "Layer", "phi", "perm (mD)", "NTG"],
                  [[u["well_name"], u["layer"], f"{u['phi']:.3f}", f"{u['perm']:.1f}", f"{u['ntg']:.2f}"] for u in g["upscaled"][:150]])
@@ -103,6 +104,11 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
         f"PERMY = PERMX; PERMZ = {spec.get('petro', {}).get('kv_kh', 0.1)} x PERMX",
         "no faults (vertical pillars)",
     ]
+    pv_tot = sum(z["pore_volume_rm3"] for z in g["zones"])
+    no_owc = any(z["hcpv_rm3"] is None for z in g["zones"])
+    if no_owc:          # said, not reported as hydrocarbon (#111)
+        assumptions.append(f"no OWC in the geo spec (contacts not given, or one set per EQLNUM): hydrocarbon pore volume "
+                           f"not computed; the pore volume is {pv_tot / 1e6:.1f} million rm3")
     lo = g["tops_left_out"]
     if lo["picks"]:
         w = lo["wells"]
@@ -162,9 +168,10 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
         rep = _report(cfg.file_store / "qc" / f"geo_{slug}_v{v['version']}.html", name, v["version"], g, lg, spec,
                       assumptions, val["warnings"])
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]
-    tot = sum(z["hcpv_rm3"] for z in g["zones"])
+    tot = None if no_owc else sum(z["hcpv_rm3"] for z in g["zones"])
     sub = D("submit_for_review", kind="geo", version_id=vid, qc_report_file_id=rid,
-            metrics={"cells": g["nx"] * g["ny"] * g["nz"], "hcpv_rm3": round(tot), "zones": len(g["zones"]),
+            metrics={"cells": g["nx"] * g["ny"] * g["nz"], "pore_volume_rm3": round(pv_tot),
+                     **({"hcpv_rm3": round(tot)} if tot is not None else {}), "zones": len(g["zones"]),
                      **{k: x for k, x in qc_extra.items() if k != "qc_notebook"}})
     from .static_view import after_build
     sv = after_build(cfg, svc.con, vid)
@@ -172,5 +179,8 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
     return {"ok": True, "status": sub["header"]["status"], "version_id": vid, "version": v["version"], "qc_report": str(rep),
             **qc_extra, **sv, "grid": f"{g['nx']} x {g['ny']} x {g['nz']}", "zones": g["zones"], "assumptions": assumptions,
             "spoken_summary": f"Geo model {name} version {v['version']} {review_state(sub)}: grid {g['nx']} by "
-                              f"{g['ny']} by {g['nz']}, hydrocarbon pore volume {tot / 1e6:.1f} million reservoir "
-                              f"cubic metres." + findings_say + say}
+                              f"{g['ny']} by {g['nz']}, "
+                              + (f"hydrocarbon pore volume {tot / 1e6:.1f} million reservoir cubic metres."
+                                 if tot is not None else
+                                 f"pore volume {pv_tot / 1e6:.1f} million reservoir cubic metres; no OWC was given, so "
+                                 "no hydrocarbon pore volume.") + findings_say + say}

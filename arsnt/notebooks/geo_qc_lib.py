@@ -317,7 +317,7 @@ def volumes(data: dict) -> pd.DataFrame:
     c = data["contacts"]
     owc = c[0].get("owc_depth") if c else None
     centre = 0.5 * (ld[1:] + ld[:-1])
-    hc = pv * (centre < owc) if owc is not None else pv
+    hc = pv * (centre < owc) if owc is not None else np.full_like(pv, np.nan)    # no OWC: no HCPV (#111)
     zone = np.repeat(np.arange(len(data["spec"]["layers"])), data["spec"]["layers"])
     rows = []
     for z, name in enumerate(data["spec"]["surfaces"][:-1]):
@@ -341,9 +341,14 @@ def volume_checks(data: dict) -> list[dict]:
         out.append(finding(area, "Stored arrays give the build's pore volumes", "pass" if worst <= 1e-4 else "fail",
                            f"largest relative difference {worst:.2e} (the arrays the deck builder reads vs the build's "
                            "own numbers)"))
-    tot, hc = v["pore_volume_rm3"].sum(), v["hcpv_rm3"].sum()
-    out.append(finding(area, "Hydrocarbon pore volume", "pass" if hc > 0 else "fail",
-                       f"{hc / 1e6:.2f} million rm3, {hc / tot:.0%} of the pore volume {tot / 1e6:.2f} million rm3"))
+    tot, hc = v["pore_volume_rm3"].sum(), v["hcpv_rm3"].sum(min_count=1)
+    if pd.isna(hc):
+        out.append(finding(area, "Hydrocarbon pore volume", "n/a",
+                           f"no OWC in the spec: not computed; the pore volume is {tot / 1e6:.2f} million rm3 (the res "
+                           "model's contacts initialise the model)"))
+    else:
+        out.append(finding(area, "Hydrocarbon pore volume", "pass" if hc > 0 else "fail",
+                           f"{hc / 1e6:.2f} million rm3, {hc / tot:.0%} of the pore volume {tot / 1e6:.2f} million rm3"))
     return out
 
 
