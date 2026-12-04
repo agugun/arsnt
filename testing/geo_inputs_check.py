@@ -228,11 +228,12 @@ def interpreted(cfg, con) -> None:
     check(f"{name}: QC: the surfaces honour the tops (at each pick, #110)",
           tops_ok and all(x["status"] in ("pass", "warn") for x in tops_ok),   # warn: within the reviewer's tolerance
           "; ".join(f"{x['check']}: {x['status']}" for x in tops_ok)[:200])
-    # geo.json gives no contacts (none are under test here): the summary's hydrocarbon pore volume is then the whole
-    # pore volume, which the build should say rather than report as hydrocarbon
-    said = [a for a in r.get("assumptions", []) if "contact" in a.lower() or "owc" in a.lower()]
-    check(f"{name}: assumptions: no contacts given, so the HCPV is said to be the whole pore volume", said,
-          r.get("spoken_summary", "")[-120:])
+    # geo.json gives no contacts (none are under test here): with no OWC there is no hydrocarbon pore volume, and the
+    # build says so rather than calling the whole pore volume hydrocarbon (#111)
+    said = [a for a in r.get("assumptions", []) if a.startswith("no OWC")]
+    check(f"{name}: no contacts given: no HCPV, the pore volume reported, and said (#111)",
+          said and all(z["hcpv_rm3"] is None for z in r.get("zones", [])) and "no OWC" in r.get("spoken_summary", ""),
+          said[0][:150] if said else r.get("spoken_summary", "")[-120:])
     up = [x for x in f if "upscaled logs" in x["check"]]
     check(f"{name}: QC: the model honours the upscaled logs at the wells",
           up and all(x["status"] in ("pass", "warn") for x in up),   # warn: within the reviewer's tolerance

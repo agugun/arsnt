@@ -23,7 +23,7 @@ Python only (lasio, numpy, gstools). Inputs:
 ## Workflow
 1. Find the files (`find_inbox_file`), write the spec from the user's words, read it back briefly.
 2. `arsnt geo build --tops T --logs L1.las L2.las --spec spec.json --name <Name> [--surveys S]`
-3. Report: grid size, hydrocarbon pore volume per zone, QC report path, and the assumptions
+3. Report: grid size, hydrocarbon pore volume per zone (or the pore volume, when no OWC was given: then say so), QC report path, and the assumptions
    (kriging, layering, poro-perm transform if no perm log, no faults).
    - `qc_overall` is `warn` or `fail` → read `qc_summary.json` next to the report, tell the user each
      finding in one line, and investigate before they review (see QC notebooks).

@@ -14,7 +14,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
-| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 16 of 17 checks pass (since #110); HCPV without contacts fails (#111) |
+| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: all 17 checks pass (since #111) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -291,7 +291,7 @@ build leaves out the 112 wells outside the grid and names them.
 testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04, with the fixes for #109, #113 and #110): 16 of 17 checks pass.**
+**Last run (2026-12-04, with the fixes for #109, #113, #110 and #111): all 17 checks pass.**
 
 | | As delivered | Interpreted by hand |
 | --- | --- | --- |
@@ -305,7 +305,7 @@ testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS 
 | Consumed: geo built; logs in MD placed in TVD with the surveys (31/2-21 S) | — | pass: 64 × 200 × 20 |
 | QC: the surfaces honour the tops, at each pick | — | pass (warn): largest +3.6 m (31/2-1, Fensfjord), mean 1.3 m (since [#110](https://github.com/agugun/arsnt/issues/110)) |
 | QC: the model honours the upscaled logs | — | pass |
-| Assumptions: with no contacts, the HCPV is the whole pore volume, and said | — | **fail** ([#111](https://github.com/agugun/arsnt/issues/111)) |
+| No contacts: no HCPV, the pore volume reported, and said | — | pass: pore volume 6,351 million rm³ (since [#111](https://github.com/agugun/arsnt/issues/111)) |
 
 The QC's other warnings are real and the reviewer's: Krossfjord is picked in two wells only, so 19 % of the Fensfjord
 zone is pinched to the minimum thickness; and the wells don't predict each other's porosity (leave-one-out RMSE 0.079),
@@ -332,6 +332,8 @@ as expected of six wells 2–25 km apart in a faulted field built without faults
   between corner points 250 m apart), so the spec here is 125 m.
 - **Without contacts the geo summary calls the whole pore volume hydrocarbon** ([#111](https://github.com/agugun/arsnt/issues/111)): 6,903 million rm³, 100 %
   of the pore volume, and no assumption says there was no OWC.
+  **Fixed**: with no OWC the zones' HCPV is left out; the assumptions and the spoken summary give the pore volume
+  and say there is no OWC, and the QC's HCPV finding is n/a.
 - Noted, not failing on this data: the build and the QC put each well in one column, at the mean x, y of **all** its
   tops (shallow ones too). For 31/2-21 S that is 112 m from where it crosses the Sognefjord (half a cell); for a well
   as deviated as 31/2-19 S (tops spread over 1.35 km) it could be several cells.

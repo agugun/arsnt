@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Without an OWC the geo build doesn't call the pore volume hydrocarbon:** with no contacts in the geo spec (or
+  one set per EQLNUM), the zones' HCPV was the whole pore volume and nothing said so. It is now left out: the
+  assumptions and the spoken summary give the pore volume and say there is no OWC, the review metrics carry
+  `pore_volume_rm3`, and the QC's HCPV finding is n/a. (#111)
+
 - **The geo QC measures the tops misfit at each pick:** "Surfaces honour the well tops" read the surface at the
   centre of the well's cell, so on a dipping structure it reported the dip times the offset as a misfit (+15.5 m
   on Troll West, where the surface is within 3 m of the pick). The build now keeps the grid's corner points
