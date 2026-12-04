@@ -41,7 +41,8 @@ from . import formats
 
 # canonical column -> accepted variants (lower case, spaces/dashes as underscores)
 SYN = {
-    "well_name": ["well_name", "well", "wellname", "wellbore", "well_bore", "uwi", "borehole"],
+    "well_name": ["well_name", "well", "wellname", "wellbore", "well_bore", "uwi", "borehole", "well_identifier",
+                  "wellbore_name"],
     "surface": ["surface", "horizon", "marker", "top_name", "formation", "pick"],
     "x": ["x", "easting", "utm_x", "x_coord", "xcoord", "east"],
     "y": ["y", "northing", "utm_y", "y_coord", "ycoord", "north"],
@@ -107,7 +108,9 @@ def canonical(df: pd.DataFrame) -> pd.DataFrame:
                 break
         else:
             rename[col] = n
-    return df.rename(columns=rename)
+    out = df.rename(columns=rename)
+    out.attrs["from"] = {v: str(k) for k, v in rename.items()}     # canonical -> the column as it came
+    return out
 
 
 def _role(df: pd.DataFrame) -> str | None:
@@ -388,7 +391,17 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
         L.issue("geo", "required", "tops", "no tops table (columns well_name, surface, x, y, tvd)")
     seen = {}
     for p, label, df in tops:
+        z = df.attrs.get("from", {}).get("tvd", "tvd")
         df = df[["well_name", "surface", "x", "y", "tvd"]].copy()
+        if _norm(z) == "z" and df["tvd"].notna().any():    # Z: an elevation, as Sodir gives it (#109)
+            if (df["tvd"] <= 0).all():
+                df["tvd"] = -df["tvd"]
+                L.issue("geo", "warning", label, f"{label}: {z} is negative throughout, an elevation: read as TVDSS "
+                                                 f"positive down (tvd = -{z})")
+            elif (df["tvd"] < 0).any():
+                L.issue("geo", "required", label, f"{label}: {z} has both signs, so it is neither an elevation nor a "
+                                                  "depth: give tvd (TVDSS, positive down)")
+                continue
         df["well_name"], df["surface"] = df["well_name"].astype(str).str.strip(), df["surface"].astype(str).str.strip()
         for key in zip(df["well_name"], df["surface"]):
             seen[key] = seen.get(key, 0) + 1

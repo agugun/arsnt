@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Sodir's formation tops load as published:** "Well identifier" and "wellbore name" are accepted as the well
+  column, and a tops Z that is negative throughout is read as an elevation (TVDSS positive down, tvd = −Z), with a
+  warning that says so; a Z with both signs is a required gap. A TVDSS column is taken as given. (#109)
+
 - **Geo inputs tested on real data:** `testing/geo_inputs_check.py` loads Troll West's six wells from the FORCE
   2020 LAS files and Sodir's formation tops, as delivered and interpreted by hand, through to the geo model;
   `testing/data-management.md` has the section. 11 of 14 checks pass; the three failures are #109, #110 and

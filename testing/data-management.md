@@ -14,7 +14,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
-| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 11 of 14 checks pass; tops workbook, QC tops misfit and HCPV without contacts fail (#109–#111) |
+| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 13 of 16 checks pass (since #109); tops outside the grid, QC tops misfit and HCPV without contacts fail (TOPS-OUTSIDE, #110, #111) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -282,21 +282,22 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
 **Interpreted by hand** (`~/subsurface-data-sample/scripts/interpret_force_31_2.py`), since the logs are raw:
 **derived** PHIE (density porosity, matrix 2.65 g/cm³, fluid 1.0, shale-corrected), VSH (GR index between the well's
 5th and 95th percentile) and PERM (10^(−2 + 15 PHIE) mD, a generic transform, not Troll core data); and a survey per
-well (md, x, y, tvd every 25 m) from the LAS position curves. The tops are retyped as `tops.csv` (well_name, surface,
-x, y, tvd = −Z).
+well (md, x, y, tvd every 25 m) from the LAS position curves. The tops are Sodir's workbook cut to the six wells'
+rows (since #109; columns and values as published), as an engineer selects the field's tops.
 
 ```bash
 testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04): 11 of 14 checks pass.**
+**Last run (2026-12-04, with the fix for #109): 13 of 16 checks pass.**
 
 | | As delivered | Interpreted by hand |
 | --- | --- | --- |
 | Stored: each LAS in `data/logs/` byte for byte, sha256 in `data_files` | pass (6 of 6) | — |
 | Read back: `log_stats` (unit, samples, depth range, min/mean/max) against lasio, every curve | pass | — |
 | Read back: `log_samples` (31/2-9, GR and RHOB, 1540–1560 m MD) against lasio | pass | — |
-| Stored: the tops | **fail**: Sodir's workbook isn't read as tops ([#109](https://github.com/agugun/arsnt/issues/109)) | pass: 67 rows, one per well and surface; the 4 picked twice are said |
+| Stored: the tops | pass: 67 rows for the six wells, one per well and surface; Z read as an elevation, and said (since [#109](https://github.com/agugun/arsnt/issues/109)) | pass: the same |
+| Gaps: tops outside the grid's area | **fail**: the 112 other wells' picks are loaded and nothing is said (TOPS-OUTSIDE) | — |
 | Gaps: no porosity log | pass: a required gap for each of the six wells; geo not ready | — |
 | Stored: a survey per well; geo ready | — | pass |
 | Consumed: geo built; logs in MD placed in TVD with the surveys (31/2-21 S) | — | pass: 32 × 100 × 20 |
@@ -312,6 +313,11 @@ as expected of six wells 2–25 km apart in a faulted field built without faults
 - **Sodir's tops workbook isn't read as tops** ([#109](https://github.com/agugun/arsnt/issues/109)): its well column is "Well identifier", which isn't a
   well-name variant, so the file goes to "other" and the study gets "no tops table". Its Z is TVDSS as an elevation
   (negative), where the tops' tvd is positive down.
+  **Fixed**: "Well identifier" and "wellbore name" are well-name variants; a Z that is negative throughout is read as
+  an elevation (tvd = −Z), and a warning says so; a Z with both signs is a required gap.
+- **Tops outside the grid's area shape its surfaces** (TOPS-OUTSIDE): with the whole workbook (118 wells), each surface
+  is kriged from every pick, including wells in other fields up to 100 km away: Sognefjord's surface misses by up to
+  1,680 m (35/8-4), and the wells outside are clamped onto the grid's edge columns. Nothing reports them.
 - **The QC reads the surface at the well's cell centre, not at the pick** ([#110](https://github.com/agugun/arsnt/issues/110)): the build krigs each surface
   exactly through the picks, but the check compares the pick with the surface at the centre of the cell the well is
   in, 128 m away on a 0.1 m/m dip: +15.5 m, over the 10 m limit. At the pick the surface is within 3 m.
