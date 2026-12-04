@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Contacts are read back:** `study_data_rows` (and `arsnt data show <study> contacts`) has a `contacts` dataset:
+  datum depth and pressure, OWC and GOC as stored, with their source. `study_data` names the geo spec they came
+  from as their source, and gives their values, where it gave only a count. (#98)
+
 - **A SCAL table the res validator would refuse is not ready:** a measured SGOF (or SWOF) whose oil kr stops above
   0, the lab having stopped before residual oil, was only a recommended gap, so the data manager said res was ready
   and the build then failed. That gap is now required and asks for the end point (kro 0 at Sg = 1 − Swc − Sorg, or
