@@ -16,6 +16,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
 | [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: all 17 checks pass (since #111) |
 | [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: all 12 checks pass (since #119) |
+| [Production history: a generic monthly table](#production-history-a-generic-monthly-table) | Norne's per-well history (OPM's opm-tests) | well | 2026-12-04: 1 of 6 checks pass; the table's column names aren't read, and WAG injectors lose their gas (#123, #124) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -383,4 +384,43 @@ testing/well_inputs_check.py      # TROLL_WELLS= for the tables; prints PASS or 
   level, so it lies one KB (25–31 m here) below TVDSS tops and logs. The KB in the wells table isn't read.
   **Fixed**: the wells table's KB (KB, RKB, "KB (m)", datum elevation …) is stored and brings the survey to TVDSS;
   an inc/azi survey with no start point is a required gap, and one with no KB a warning.
+
+## Production history: a generic monthly table
+
+**Source.** Norne's per-well history from OPM's opm-tests (ODbL), already local: the Eclipse run's history vectors
+(WOPTH, WWPTH, WGPTH: oil, water and gas produced) and its injection (WWIT, WGIT: Norne's schedule gives injection as
+rate controls from the reported volumes), 36 wells, November 1997 to December 2006. Sodir's monthly production is per
+field, and ARSNT's history is per well, so Norne stands in for it (#61's comment).
+
+**Written as a plain table** (`~/subsurface-data-sample/scripts/norne_history_table.py`), the format only: 
+`Norne monthly production.csv` with the column names a person would use (Wellbore, Month, Oil (Sm3), Water (Sm3), Gas
+(Sm3), Water injected (Sm3), Gas injected (Sm3), Days on), 1,626 well-months; `wells.csv` (Well, Type, Phase, Group,
+I, J, from the deck's WELSPECS, typed by the history: 9 injectors, 4 of them WAG); `totals.csv`, each well's totals,
+which the table sums to within 0.3 Sm³.
+
+```bash
+testing/history_check.py      # NORNE_HISTORY= for the tables; prints PASS or FAIL per check
+```
+
+**Last run (2026-12-04): 1 of 6 checks pass.**
+
+| Check | Result |
+| --- | --- |
+| Stored: `data_production`, one row per well and month; the original in `data/tables/` | **fail**: the table isn't recognised ([#123](https://github.com/agugun/arsnt/issues/123)) |
+| Read back: totals per well and phase (`study_data_rows history`) | **fail**: nothing stored ([#123](https://github.com/agugun/arsnt/issues/123)) |
+| Consumed: the well history gives the run's totals per well and phase; WAG injectors keep both phases | **fail**: nothing stored ([#123](https://github.com/agugun/arsnt/issues/123)) |
+| Combined: production vs well types holds | pass |
+| Combined: a producer given injection (B-1H) is reported | **fail**: nothing stored ([#123](https://github.com/agugun/arsnt/issues/123)) |
+
+With the columns renamed to Well, Date, Oil, Water, Gas, Water_Inj, Gas_Inj (a probe, not in the script) the table
+loads and 5 of 7 pass: stored, read back exactly, every well and phase in the well history within 3 × 10⁻⁷ of the
+run's, the broken case reported ("B-1H is a producer but reports injection"); the two failures are the WAG gas.
+
+**Found:**
+- **A production table with units in its column names isn't read** ([#123](https://github.com/agugun/arsnt/issues/123)): "Oil (Sm3)", "Water injected (Sm3)"
+  and "Month" match none of the variants, so the file is left "not recognised (left in the inbox)", without saying which
+  columns were missing. "Days on" isn't read either.
+- **A WAG injector's history keeps one phase** ([#124](https://github.com/agugun/arsnt/issues/124)): the well history takes only the injector's phase from the
+  wells table, so Norne's C-1H, C-3H, C-4AH and C-4H keep their water and lose their gas: 8.68 billion Sm³, all of
+  Norne's gas injection.
 
