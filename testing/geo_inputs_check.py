@@ -14,7 +14,8 @@ Two studies:
                  workbook (tvd = -Z)
       gaps:      no porosity log in any well: a required gap per well, and geo not ready
   GEO_INTERPRETED   the same wells interpreted by hand (scripts/interpret_force_31_2.py: PHIE, VSH, PERM derived from
-                    GR and RHOB, and a survey per well from the LAS positions), the tops retyped by hand as tops.csv
+                    GR and RHOB, and a survey per well from the LAS positions), with Sodir's tops workbook (since #109)
+                    cut to the field's six wells
       consumed:  geo ready and built; logs in MD placed with the surveys; QC: the surfaces honour the tops, the model
                  honours the upscaled logs
 
@@ -72,7 +73,15 @@ def sodir_tops():
                          "tvd": -t["Z"]})
 
 
-def load(cfg, name: str, inbox_files: dict[str, Path | str]) -> dict:
+def field_tops(out: Path) -> None:
+    """Sodir's workbook with only the field's rows (the six wells), as an engineer selects them: columns and values
+    as published."""
+    import pandas as pd
+    t = pd.read_excel(TOPS)
+    t[t["Well identifier"].isin(WELLS)].to_excel(out, index=False)
+
+
+def load(cfg, name: str, inbox_files: dict[str, Path | str], also=None) -> dict:
     folder = Path(call(cfg, "deck", "init_study", name=name, requirement="#59: geo inputs on real data")
                   ["study"]["folder"])
     for dst, src in inbox_files.items():
@@ -82,6 +91,8 @@ def load(cfg, name: str, inbox_files: dict[str, Path | str]) -> dict:
             shutil.copy(src, p)
         else:
             p.write_text(src)
+    if also:
+        also(folder / "inbox")
     call(cfg, "data", "start_task", name=name)
     return call(cfg, "data", "load_study_data", name=name)
 
@@ -138,15 +149,30 @@ def as_delivered(cfg, con) -> None:
     want = sodir_tops()
     back = call(cfg, "geo", "study_data_rows", name=name, dataset="tops", limit=2000)["rows"]
     back = [r for r in back if r["well_name"] in WELLS]
-    tops_msg = [i["message"] for i in m["issues"] if i["modeler"] == "geo" and "tops" in i["message"].lower()]
-    check(f"{name}: stored: Sodir's tops workbook read as tops ({len(want)} rows for the six wells)",
-          len(back) == len(want), f"{len(back)} stored; " + "; ".join(tops_msg)[:150])
+    tops_msg = [i["message"] for i in m["issues"] if i["modeler"] == "geo" and ("tops" in i["message"].lower()
+                                                                               or "elevation" in i["message"])]
+    uniq = len(want.drop_duplicates(["well_name", "surface"]))      # a formation picked twice: one row kept, said
+    check(f"{name}: stored: Sodir's tops workbook read as tops ({uniq} rows for the six wells, one per well and "
+          "surface; Z read as an elevation, and said)", len(back) == uniq and any("elevation" in x for x in tops_msg),
+          f"{len(back)} stored; " + "; ".join(tops_msg)[:150])
     if back:
         pairs = {(r["well_name"], r["surface"]): round(r["tvd"], 2) for r in back}
         check(f"{name}: read back: the tops' TVD as in the workbook (TVDSS, positive down: -Z)",
-              all(pairs.get((r.well_name, r.surface)) == round(r.tvd, 2) for r in want.itertuples()),
+              all(pairs.get((r.well_name, r.surface)) == round(r.tvd, 2)       # picked twice: the last is kept
+                  for r in want.drop_duplicates(["well_name", "surface"], keep="last").itertuples()),
               f"e.g. {next(iter(pairs.items()))}")
 
+    # the workbook holds all 118 FORCE wells; the grid covers Troll West: picks outside its area can't shape the
+    # surfaces, and the engineer should hear which wells they are
+    a = SPEC["areal"]
+    import pandas as pd
+    t = pd.read_excel(TOPS)
+    out = t[(t["X"] < a["x0"]) | (t["X"] > a["x0"] + a["dx"] * a["nx"]) | (t["Y"] < a["y0"])
+            | (t["Y"] > a["y0"] + a["dy"] * a["ny"])]["Well identifier"].nunique()
+    said = [i["message"] for i in m["issues"] if i["modeler"] == "geo" and "outside" in i["message"]
+            and "grid" in i["message"]]
+    check(f"{name}: gaps: tops outside the grid's area ({out} wells) are reported, not used for the surfaces", said,
+          "nothing said")
     req = [i for i in m["issues"] if i["modeler"] == "geo" and i["severity"] == "required"]
     nophi = [w for w in WELLS if any(w in i["message"] and "porosity" in i["message"] for i in req)]
     check(f"{name}: gaps: no porosity log is a required gap for each of the six wells", nophi == WELLS,
@@ -156,16 +182,16 @@ def as_delivered(cfg, con) -> None:
 
 def interpreted(cfg, con) -> None:
     name = "GEO_INTERPRETED"
-    print(f"\n== {name}: interpreted by hand (PHIE, VSH, PERM, surveys), tops retyped as tops.csv")
+    print(f"\n== {name}: interpreted by hand (PHIE, VSH, PERM, surveys), with Sodir's tops workbook")
     files = {f"logs/{las_file(INTERPRETED, w).name}": las_file(INTERPRETED, w) for w in WELLS}
-    files |= {"surveys.csv": INTERPRETED / "surveys.csv", "tops.csv": sodir_tops().to_csv(index=False),
-              "geo.json": json.dumps(SPEC, indent=2)}
-    m = load(cfg, name, files)
+    files |= {"surveys.csv": INTERPRETED / "surveys.csv", "geo.json": json.dumps(SPEC, indent=2)}
+    m = load(cfg, name, files, lambda inbox: field_tops(inbox / "NPD_Lithostratigraphy_31_2.xlsx"))
     sid = con.execute("SELECT id FROM studies WHERE name = ?", (name,)).fetchone()[0]
     # a formation picked twice in a well (Heather above and below Fensfjord, Amundsen in 31/2-8): one row is kept per
     # well and surface, and the data manager says so
     t = sodir_tops()
-    n = con.execute("SELECT COUNT(*) FROM data_tops WHERE study_id = ?", (sid,)).fetchone()[0]
+    n = con.execute(f"SELECT COUNT(*) FROM data_tops WHERE study_id = ? AND well_name IN ({','.join('?' * len(WELLS))})",
+                    (sid, *WELLS)).fetchone()[0]
     dup = len(t) - len(t.drop_duplicates(["well_name", "surface"]))
     said = any("duplicate" in i["message"] for i in m["issues"] if i["modeler"] == "geo")
     check(f"{name}: stored: the tops, one per well and surface ({len(t)} rows, {dup} picked twice, and said so)",
