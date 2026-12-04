@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Contacts per EQLNUM from the study data:** `contacts` in `geo.json` can be a list with one set per
+  equilibration region (`eqlnum`, else numbered in order); a list used to crash the data loader. `data_contacts`
+  keeps the EQLNUM (existing databases keep their set as EQLNUM 1), the contacts read back per region, and the
+  res modeler builds EQUIL per EQLNUM from them. A region without its datum depth or pressure, or EQLNUMs that
+  don't run 1..n, are required gaps. With several regions the geo volume summary leaves out the HCPV, and the
+  OWC-against-logs check is skipped (which region a well is in isn't known there). (#102)
+
 - **Contacts are read back:** `study_data_rows` (and `arsnt data show <study> contacts`) has a `contacts` dataset:
   datum depth and pressure, OWC and GOC as stored, with their source. `study_data` names the geo spec they came
   from as their source, and gives their values, where it gave only a count. (#98)

@@ -13,7 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
-| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: 32 of 33 checks pass (since #98); contacts per EQLNUM fail (#102) |
+| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -229,7 +229,7 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
 testing/scal_contacts_check.py      # SCAL_MEASURED= / SCAL_COREY= for the workbooks; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04, with the fixes for #101, #99, #100 and #98): 32 of 33 checks pass.** Since #100 the measured
+**Last run (2026-12-04, with #101, #99, #100, #98 and #102): all 38 checks pass.** Since #100 the measured
 workbook stops at the data manager, so it has 2 checks instead of 10.
 
 | | Measured | Corey | Measured, completed by hand |
@@ -260,4 +260,6 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
   **Fixed**: a fixed row is added only where the Corey curve has no point (also for Sorg = 0 and Sorw = 0).
 - **Contacts per EQLNUM can't be loaded** ([#102](https://github.com/agugun/arsnt/issues/102)): a list of contacts in `geo.json` (Norne's five) crashes the loader
   with `'list' object has no attribute 'get'`, though the res modeler takes contacts per EQLNUM.
+  **Fixed**: `data_contacts` keeps the EQLNUM. Norne's five load, read back per region with their source, and build
+  EQUIL per EQLNUM (EQLNUM by layer on the carrier's five layers, with the Corey workbook).
 

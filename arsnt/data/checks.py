@@ -102,10 +102,10 @@ def perforations_vs_surveys(con, sid) -> list[tuple]:
 
 
 def contacts_vs_logs(con, sid, logs=None) -> list[tuple]:
-    c = con.execute("SELECT owc_depth FROM data_contacts WHERE study_id = ?", (sid,)).fetchone()
-    if not c or c["owc_depth"] is None:
-        return []
-    owc = float(c["owc_depth"])
+    owcs = {r["owc_depth"] for r in con.execute("SELECT owc_depth FROM data_contacts WHERE study_id = ?", (sid,))}
+    if len(owcs) != 1 or None in owcs:
+        return []       # no OWC; or one per equilibration region, and which region a well is in isn't known here
+    owc = float(owcs.pop())
     logs = _well_logs(con, sid) if logs is None else logs
     issues = []
     for w, (t, lg) in logs.items():

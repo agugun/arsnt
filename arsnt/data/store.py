@@ -32,6 +32,7 @@ TABLES = {"wells": "data_wells", "tops": "data_tops", "surveys": "data_surveys",
           "controls": "data_controls", "history": "data_production", "sources": "data_sources",
           "issues": "data_issues", "log_curves": "data_log_curves", "pvt_samples": "data_pvt_samples",
           "files": "data_files"}
+CONTACT_KEYS = ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")
 DATASETS = ["pvt", "tops", "logs", "geo_spec", "contacts", "wells", "surveys", "perforations", "controls", "history"]
 FOR = {"fluid": ["pvt"], "geo": ["tops", "logs", "geo_spec", "surveys"], "res": ["contacts", "geo_spec"],
        "well": ["wells", "surveys", "perforations", "controls", "history"]}
@@ -247,13 +248,12 @@ def res_spec(con, study) -> dict | None:
     'aquifers').
     None when no contacts are loaded."""
     sid = study_id(con, study)
-    c = con.execute("SELECT datum_depth, datum_pressure, owc_depth, goc_depth FROM data_contacts WHERE study_id = ?",
-                    (sid,)).fetchone()
+    c = contacts(con, sid)
     if not c:
         return None
     g = con.execute("SELECT spec_json FROM data_geo_spec WHERE study_id = ?", (sid,)).fetchone()
     g = json.loads(g[0]) if g else {}
-    spec = {"contacts": {k: c[k] for k in c.keys() if c[k] is not None},
+    spec = {"contacts": c[0] if len(c) == 1 else [dict(x, eqlnum=e) for e, x in _by_eqlnum(con, sid)],
             **{k: g[k] for k in ("scal", "rock", "regions", "aquifers") if k in g}}
     w = con.execute("SELECT scal_json FROM data_scal WHERE study_id = ?", (sid,)).fetchone()
     if w:   # the SCAL workbook wins over a 'scal' typed into geo.json
@@ -268,11 +268,21 @@ def geo_spec(con, study) -> dict | None:
     if not r:
         return None
     spec = json.loads(r[0])
-    c = con.execute("SELECT datum_depth, datum_pressure, owc_depth, goc_depth FROM data_contacts WHERE study_id = ?",
-                    (sid,)).fetchone()
-    if c:
-        spec["contacts"] = {k: c[k] for k in c.keys() if c[k] is not None}
+    c = contacts(con, sid)
+    if len(c) == 1:     # the volume summary's HCPV takes one OWC: with several regions it is left out
+        spec["contacts"] = c[0]
     return spec
+
+
+def _by_eqlnum(con, sid) -> list[tuple[int, dict]]:
+    return [(r["eqlnum"], {k: r[k] for k in CONTACT_KEYS if r[k] is not None}) for r in con.execute(
+        "SELECT eqlnum, datum_depth, datum_pressure, owc_depth, goc_depth FROM data_contacts WHERE study_id = ? "
+        "ORDER BY eqlnum", (sid,))]
+
+
+def contacts(con, study) -> list[dict]:
+    """The study's contacts, one set per EQLNUM in order (the given values only)."""
+    return [c for _, c in _by_eqlnum(con, study_id(con, study))]
 
 
 # ---------------------------------------------------------------- well
@@ -348,11 +358,15 @@ def inventory(con, study) -> dict:
         if r["dataset"] in ds:
             ds[r["dataset"]]["sources"].append(f"{r['label']} ({r['rows']} rows)" if r["rows"] is not None
                                                else r["label"])
-    c = con.execute("SELECT c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label FROM data_contacts c "
-                    "LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ?", (sid,)).fetchone()
-    if c:               # the contacts come with the geo spec: name it as their source, and give their values (#98)
-        ds["contacts"].update({k: c[k] for k in ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")})
-        ds["contacts"]["sources"] = [c["label"]] if c["label"] else []
+    cs = con.execute("SELECT c.eqlnum, c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label "
+                     "FROM data_contacts c LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ? "
+                     "ORDER BY c.eqlnum", (sid,)).fetchall()
+    if cs:              # the contacts come with the geo spec: name it as their source, and give their values (#98)
+        if len(cs) == 1:
+            ds["contacts"].update({k: cs[0][k] for k in CONTACT_KEYS})
+        else:           # one set per equilibration region (#102)
+            ds["contacts"]["eqlnum"] = [{k: c[k] for k in ("eqlnum", *CONTACT_KEYS)} for c in cs]
+        ds["contacts"]["sources"] = sorted({c["label"] for c in cs if c["label"]})
     iss = issues(con, sid)
     rd = {m: ready(con, sid, m) for m in ("fluid", "geo", "res", "well")}
     todo = [f"{i['modeler']}: {i['message']}" for i in iss if i["severity"] in ("required", "decision")]
@@ -372,8 +386,9 @@ def rows(con, study, dataset: str, well: str | None = None, limit: int = 500) ->
         return [dict(t, unit_system=r["unit_system"]) for t in json.loads(r["scal_json"])][:int(limit)] if r else []
     if dataset == "contacts":           # as stored, with their source (the geo spec they came from) (#98)
         return [dict(r) for r in con.execute(
-            "SELECT c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label AS source FROM data_contacts c "
-            "LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ?", (study_id(con, study),))]
+            "SELECT c.eqlnum, c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label AS source "
+            "FROM data_contacts c LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ? "
+            "ORDER BY c.eqlnum", (study_id(con, study),))]
     if dataset not in TABLES:
         raise ToolError(INVALID_INPUT, f"dataset must be one of {sorted([*TABLES, 'contacts', 'scal'])} "
                                        "(logs: log_stats / log_samples; "
