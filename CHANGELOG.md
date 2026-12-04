@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A blank capillary pressure in the SCAL workbook is said:** the reader filled a blank Pcow or Pcog with 0 and
+  nothing said so, though 0 means no capillary transition zone. A blank Pc is now a recommended gap ("Pcog not
+  given; 0, no capillary transition", or how many rows are blank) and an assumption of the res model; an explicit
+  0 is neither. (#99)
 
 - **Corey rock types with Sgc, Sorg or Sorw of 0 build:** the Corey SGOF and SWOF added their fixed rows (Sg 0;
   Sg 1 − Swc; Sw 1) even where the curve already had that point, so a rock type with Sgc = 0 (gas mobile from the
