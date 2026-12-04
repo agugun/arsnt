@@ -100,7 +100,9 @@ def load(cfg, con, preview_id: int, base: dict | None = None) -> dict:
     z = np.load(folder / "preview.npz")
     meta = json.loads((folder / "preview.json").read_text())
     arrays = {k: z[k] for k in ("PORO", "PERMX", "PERMY", "PERMZ", "NTG")}
-    d = {**base, "spec": meta["spec"], "arrays": arrays, "layer_depths": z["layer_depths"], "nz": int(arrays["PORO"].shape[0]),
+    d = {**base, "spec": meta["spec"], "arrays": arrays, "layer_depths": z["layer_depths"],
+         "layer_nodes": z["layer_nodes"] if "layer_nodes" in z.files else None,    # the preview's own, never the base's
+         "nz": int(arrays["PORO"].shape[0]),
          "upscaled": pd.DataFrame(meta["upscaled"], columns=["well_name", "layer", "phi", "perm", "ntg"]),
          "logs": pd.read_csv(folder / "logs.csv"), "zones": meta["zones"], "files": [], "version_id": None,
          "preview_id": preview_id, "label": f"preview #{preview_id}", "keywords": sorted(arrays),
@@ -142,7 +144,8 @@ def run(cfg, con, base_version_id: int, spec_patch: dict, author_role: str, auth
     kv = (spec.get("petro") or {}).get("kv_kh", 0.1)
     ar = g["arrays"]
     np.savez_compressed(folder / "preview.npz", PORO=ar["phi"], PERMX=ar["perm"], PERMY=ar["perm"], PERMZ=ar["perm"] * kv,
-                        NTG=ar["ntg"], layer_depths=np.load(g["layer_depths_file"]))
+                        NTG=ar["ntg"], layer_depths=np.load(g["layer_depths_file"]),
+                        layer_nodes=np.load(g["layer_nodes_file"]))
     lg[["well_name", "tvd", "phi", "perm", "vsh"]].to_csv(folder / "logs.csv", index=False)
     for f in list(g["files"].values()) + [g["grid_file"]]:
         Path(f).unlink(missing_ok=True)          # the .INC files and grid: the npz is what a preview needs

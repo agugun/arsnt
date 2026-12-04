@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **The geo QC measures the tops misfit at each pick:** "Surfaces honour the well tops" read the surface at the
+  centre of the well's cell, so on a dipping structure it reported the dip times the offset as a misfit (+15.5 m
+  on Troll West, where the surface is within 3 m of the pick). The build now keeps the grid's corner points
+  (`layer_nodes.npy`) and the QC reads each surface at the pick's own x, y, bilinear between them as the
+  corner-point grid is; versions built before fall back to the cell centres. (#110)
+
 - **Tops outside the grid's area don't shape its surfaces:** the geo build used every pick in the study's tops, so
   a well in another field pulled the surfaces off (by up to 1,680 m on Troll West with Sodir's whole tops
   workbook). It now uses only picks inside the area, with a margin of 3 cells (`areal.tops_margin_cells`), names

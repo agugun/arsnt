@@ -77,6 +77,8 @@ def load(payload_path: str | Path, db_path: str | Path | None = None, version_id
                 areal=spec_json.get("areal") or data.get("areal"))
     lf = spec_json.get("layer_depths_file") or data.get("layer_depths_file")
     data["layer_depths"] = np.load(lf) if lf and Path(lf).is_file() else None     # (nz+1, ny, nx), cell centres
+    nf = spec_json.get("layer_nodes_file") or data.get("layer_nodes_file")
+    data["layer_nodes"] = np.load(nf) if nf and Path(nf).is_file() else None      # (nz+1, ny+1, nx+1), corner points
     folder = payload_path.parent
     data["tops"] = pd.DataFrame(data.get("tops") or [], columns=["well_name", "surface", "x", "y", "tvd"])
     lp = folder / (data.get("logs_file") or "logs.csv")
@@ -118,20 +120,36 @@ def cell_centres(data: dict):
     return (a["x0"] + a["dx"] * (np.arange(data["nx"]) + 0.5), a["y0"] + a["dy"] * (np.arange(data["ny"]) + 0.5))
 
 
+def surface_at(data: dict, k: int, x: float, y: float) -> float:
+    """Layer boundary k at (x, y): bilinear between the corner points, as the corner-point grid itself is (#110).
+    Versions built before the corner points were kept: bilinear between the cell centres. Outside, the edge value."""
+    a, nodes = data["areal"], data.get("layer_nodes")
+    z, ox, oy = ((nodes[k], a["x0"], a["y0"]) if nodes is not None else
+                 (data["layer_depths"][k], a["x0"] + 0.5 * a["dx"], a["y0"] + 0.5 * a["dy"]))
+    ny, nx = z.shape
+    fx = min(max((x - ox) / a["dx"], 0.0), nx - 1.0)
+    fy = min(max((y - oy) / a["dy"], 0.0), ny - 1.0)
+    i, j = min(int(fx), max(nx - 2, 0)), min(int(fy), max(ny - 2, 0))
+    tx, ty = fx - i, fy - j
+    i1, j1 = min(i + 1, nx - 1), min(j + 1, ny - 1)
+    return float((1 - ty) * ((1 - tx) * z[j, i] + tx * z[j, i1]) + ty * ((1 - tx) * z[j1, i] + tx * z[j1, i1]))
+
+
 # ---------------------------------------------------------------- checks
 def tops_misfit(data: dict) -> pd.DataFrame:
+    """Each top against the model surface at the pick's own x, y (not at its well's cell centre: on a dipping
+    structure those differ by the dip times the offset, #110)."""
     ld, t = data["layer_depths"], data["tops"]
     if ld is None or t.empty:
         return pd.DataFrame(columns=["well_name", "surface", "top_tvd", "model_tvd", "misfit"])
-    zi, wc = zone_index(data), well_cells(data).set_index("well_name")
+    zi = zone_index(data)
     rows = []
     for r in t.itertuples():
-        w = str(r.well_name)
-        if r.surface not in zi or w not in wc.index:
+        if r.surface not in zi:
             continue
-        i, j = wc.loc[w, "i"], wc.loc[w, "j"]
-        m = float(ld[zi[r.surface], j, i])
-        rows.append({"well_name": w, "surface": r.surface, "top_tvd": float(r.tvd), "model_tvd": m, "misfit": m - float(r.tvd)})
+        m = surface_at(data, zi[r.surface], float(r.x), float(r.y))
+        rows.append({"well_name": str(r.well_name), "surface": r.surface, "top_tvd": float(r.tvd), "model_tvd": m,
+                     "misfit": m - float(r.tvd)})
     return pd.DataFrame(rows)
 
 

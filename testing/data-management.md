@@ -14,7 +14,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
-| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 15 of 17 checks pass (since #113); QC tops misfit and HCPV without contacts fail (#110, #111) |
+| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 16 of 17 checks pass (since #110); HCPV without contacts fails (#111) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -276,8 +276,9 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
   (`NPD_Lithostratigraphy_member_formations_all_wells.xlsx`: Well identifier, Surface, X, Y, Z, MD; Z is TVDSS,
   negative). 71 rows for the six wells, four formations picked twice in a well (Heather above and below Fensfjord;
   Amundsen in 31/2-8).
-- **The grid spec** (`geo.json`, the engineer's): Sognefjord, Fensfjord and Krossfjord tops, 10 + 10 layers, 250 m
-  cells over 8 × 25 km. No contacts: they are not under test here.
+- **The grid spec** (`geo.json`, the engineer's): Sognefjord, Fensfjord and Krossfjord tops, 10 + 10 layers, 125 m
+  cells over 8 × 25 km (at 250 m the corner points can't reach 31/2-21 S's Sognefjord pick, 10 m short: Troll's
+  flanks dip steeply between the wells). No contacts: they are not under test here.
 
 **Interpreted by hand** (`~/subsurface-data-sample/scripts/interpret_force_31_2.py`), since the logs are raw:
 **derived** PHIE (density porosity, matrix 2.65 g/cm³, fluid 1.0, shale-corrected), VSH (GR index between the well's
@@ -290,7 +291,7 @@ build leaves out the 112 wells outside the grid and names them.
 testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04, with the fixes for #109 and #113): 15 of 17 checks pass.**
+**Last run (2026-12-04, with the fixes for #109, #113 and #110): 16 of 17 checks pass.**
 
 | | As delivered | Interpreted by hand |
 | --- | --- | --- |
@@ -301,9 +302,9 @@ testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS 
 | Gaps: tops outside the grid's area | pass: a warning names the 112 wells outside (since [#113](https://github.com/agugun/arsnt/issues/113)) | pass: the build leaves out their 1,754 picks and says so; the surfaces are those of the six wells alone |
 | Gaps: no porosity log | pass: a required gap for each of the six wells; geo not ready | — |
 | Stored: a survey per well; geo ready | — | pass |
-| Consumed: geo built; logs in MD placed in TVD with the surveys (31/2-21 S) | — | pass: 32 × 100 × 20 |
-| QC: the surfaces honour the tops | — | **fail**: +15.5 m at 31/2-8, Sognefjord ([#110](https://github.com/agugun/arsnt/issues/110)) |
-| QC: the model honours the upscaled logs | — | pass (phi, perm; NTG warn, 0.053 against 0.05) |
+| Consumed: geo built; logs in MD placed in TVD with the surveys (31/2-21 S) | — | pass: 64 × 200 × 20 |
+| QC: the surfaces honour the tops, at each pick | — | pass (warn): largest +3.6 m (31/2-1, Fensfjord), mean 1.3 m (since [#110](https://github.com/agugun/arsnt/issues/110)) |
+| QC: the model honours the upscaled logs | — | pass |
 | Assumptions: with no contacts, the HCPV is the whole pore volume, and said | — | **fail** ([#111](https://github.com/agugun/arsnt/issues/111)) |
 
 The QC's other warnings are real and the reviewer's: Krossfjord is picked in two wells only, so 19 % of the Fensfjord
@@ -325,6 +326,10 @@ as expected of six wells 2–25 km apart in a faulted field built without faults
 - **The QC reads the surface at the well's cell centre, not at the pick** ([#110](https://github.com/agugun/arsnt/issues/110)): the build krigs each surface
   exactly through the picks, but the check compares the pick with the surface at the centre of the cell the well is
   in, 128 m away on a 0.1 m/m dip: +15.5 m, over the 10 m limit. At the pick the surface is within 3 m.
+  **Fixed**: the build keeps the grid's corner points (`layer_nodes.npy`), and the QC reads each surface at the
+  pick's own x, y, bilinear between them as the corner-point grid is (versions built before: between the cell
+  centres). Measured that way, the 250 m grid misses 31/2-21 S by 10.4 m (the kriged surface dips to the pick
+  between corner points 250 m apart), so the spec here is 125 m.
 - **Without contacts the geo summary calls the whole pore volume hydrocarbon** ([#111](https://github.com/agugun/arsnt/issues/111)): 6,903 million rm³, 100 %
   of the pore volume, and no assumption says there was no OWC.
 - Noted, not failing on this data: the build and the QC put each well in one column, at the mean x, y of **all** its
