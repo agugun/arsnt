@@ -13,7 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
-| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: 28 of 33 checks pass (since #100); contacts read back and per EQLNUM fail (#98, #102) |
+| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: 32 of 33 checks pass (since #98); contacts per EQLNUM fail (#102) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -229,7 +229,7 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
 testing/scal_contacts_check.py      # SCAL_MEASURED= / SCAL_COREY= for the workbooks; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04, with the fixes for #101, #99 and #100): 28 of 33 checks pass.** Since #100 the measured
+**Last run (2026-12-04, with the fixes for #101, #99, #100 and #98): 32 of 33 checks pass.** Since #100 the measured
 workbook stops at the data manager, so it has 2 checks instead of 10.
 
 | | Measured | Corey | Measured, completed by hand |
@@ -237,7 +237,7 @@ workbook stops at the data manager, so it has 2 checks instead of 10.
 | Data manager | pass: res not ready, a required gap per SATNUM asks for the SGOF end point (Sorg) (since [#100](https://github.com/agugun/arsnt/issues/100)); the workbook filed in `data/scal/`, not stored as SCAL | ready | ready |
 | Stored: `data_scal` (SATNUM 1, 2), workbook in `data/scal/`, contacts, sources | — | pass | pass |
 | Read back: the rock types (`study_data_rows scal`) | — | pass | pass |
-| Read back: the contacts, and their source | — | **fail** ([#98](https://github.com/agugun/arsnt/issues/98)) | **fail** |
+| Read back: the contacts, and their source | — | pass: `study_data_rows contacts`, `grid.json` named (since [#98](https://github.com/agugun/arsnt/issues/98)) | pass |
 | Res built | — | pass (since [#101](https://github.com/agugun/arsnt/issues/101)) | pass |
 | SWOF per SATNUM, EQUIL | — | pass: SWOF from the Corey end points; EQUIL is Norne's EQLNUM 1 | pass: SWOF is the workbook's points; EQUIL is Norne's EQLNUM 1 |
 | Assumptions | — | invent nothing | invent nothing; say Pc was blank (since [#99](https://github.com/agugun/arsnt/issues/99)) |
@@ -247,6 +247,8 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
 **Found:**
 - **Contacts can't be read back** ([#98](https://github.com/agugun/arsnt/issues/98)): `study_data_rows` has no contacts dataset, and `study_data` shows only a
   count, with no source, although they came from `grid.json`. The res modeler reads them internally.
+  **Fixed**: `study_data_rows contacts` gives them as stored, with their source; `study_data` names the geo spec
+  as their source and gives their values.
 - **A blank Pc becomes 0 silently** ([#99](https://github.com/agugun/arsnt/issues/99)): the reader fills Pcow and Pcog with 0 and nothing says so.
   **Fixed**: a blank Pc is a recommended gap and an assumption of the res model (0, no capillary transition); an
   explicit 0 is neither.

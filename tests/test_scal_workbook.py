@@ -82,6 +82,13 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
         store.geo_spec(con, "FieldK") or {})
     assert store.res_spec(con, "FieldK")["scal"][0]["swc"] == 0.15
     assert call("res", "study_data_rows", name="FieldK", dataset="scal")["rows"][0]["unit_system"] == "METRIC"
+    # the contacts read back as stored, with the geo spec named as their source (#98)
+    from tests.test_geo_modeler import SPEC
+    want = {k: SPEC["contacts"].get(k) for k in ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")}
+    back = call("res", "study_data_rows", name="FieldK", dataset="contacts")["rows"]
+    assert [{k: r[k] for k in want} for r in back] == [want] and back[0]["source"] == "grid.json", back
+    ds = call("res", "study_data", name="FieldK")["datasets"]["contacts"]
+    assert ds["rows"] == 1 and ds["sources"] == ["grid.json"] and {k: ds[k] for k in want} == want, ds
     assert con.execute("SELECT category FROM data_files WHERE original = 'scal_report.xlsx'").fetchone()[0] == "scal"
     call("data", "complete_task", name="FieldK", result={})
 

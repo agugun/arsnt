@@ -348,6 +348,11 @@ def inventory(con, study) -> dict:
         if r["dataset"] in ds:
             ds[r["dataset"]]["sources"].append(f"{r['label']} ({r['rows']} rows)" if r["rows"] is not None
                                                else r["label"])
+    c = con.execute("SELECT c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label FROM data_contacts c "
+                    "LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ?", (sid,)).fetchone()
+    if c:               # the contacts come with the geo spec: name it as their source, and give their values (#98)
+        ds["contacts"].update({k: c[k] for k in ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")})
+        ds["contacts"]["sources"] = [c["label"]] if c["label"] else []
     iss = issues(con, sid)
     rd = {m: ready(con, sid, m) for m in ("fluid", "geo", "res", "well")}
     todo = [f"{i['modeler']}: {i['message']}" for i in iss if i["severity"] in ("required", "decision")]
@@ -359,13 +364,19 @@ def inventory(con, study) -> dict:
 
 def rows(con, study, dataset: str, well: str | None = None, limit: int = 500) -> list[dict]:
     """Rows of one dataset (wells, tops, surveys, perforations, controls, history, sources, issues, log_curves,
-    pvt_samples, scal), optionally for one well. scal: the SCAL workbook's rock types, one row each."""
+    pvt_samples, scal, contacts), optionally for one well. scal: the SCAL workbook's rock types, one row each;
+    contacts: datum depth and pressure, OWC and GOC, and their source."""
     if dataset == "scal":
         r = con.execute("SELECT unit_system, scal_json FROM data_scal WHERE study_id = ?",
                         (study_id(con, study),)).fetchone()
         return [dict(t, unit_system=r["unit_system"]) for t in json.loads(r["scal_json"])][:int(limit)] if r else []
+    if dataset == "contacts":           # as stored, with their source (the geo spec they came from) (#98)
+        return [dict(r) for r in con.execute(
+            "SELECT c.datum_depth, c.datum_pressure, c.owc_depth, c.goc_depth, s.label AS source FROM data_contacts c "
+            "LEFT JOIN data_sources s ON s.id = c.source_id WHERE c.study_id = ?", (study_id(con, study),))]
     if dataset not in TABLES:
-        raise ToolError(INVALID_INPUT, f"dataset must be one of {sorted(TABLES)} (logs: log_stats / log_samples; "
+        raise ToolError(INVALID_INPUT, f"dataset must be one of {sorted([*TABLES, 'contacts', 'scal'])} "
+                                       "(logs: log_stats / log_samples; "
                                        f"pvt: fluid data via pvt_samples and fluid_input)")
     sid = study_id(con, study)
     q, args = f"SELECT * FROM {TABLES[dataset]} WHERE study_id = ?", [sid]

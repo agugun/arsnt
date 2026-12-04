@@ -300,7 +300,8 @@ class DataService:
 
     def study_data_rows(self, name: str, dataset: str, well: str | None = None, limit: int = 200) -> dict:
         """Rows of one study dataset: wells, tops, surveys, perforations, controls, history, sources, issues,
-        log_curves, pvt_samples or scal (the SCAL workbook's rock types), optionally for one well (for logs use log_stats / log_samples)."""
+        log_curves, pvt_samples, scal (the SCAL workbook's rock types) or contacts (datum, OWC, GOC and their source),
+        optionally for one well (for logs use log_stats / log_samples)."""
         from ..data import store
         r = store.rows(self.con, name, dataset, well, min(int(limit), 2000))
         return {"ok": True, "rows": r, "spoken_summary": f"{len(r)} {dataset} row(s)."}

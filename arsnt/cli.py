@@ -1661,7 +1661,7 @@ def main(argv=None):
             x.add_argument("--check", action="store_true", help="report only, write nothing")
         if n_ == "show":
             x.add_argument("dataset", nargs="?", help="wells, tops, surveys, perforations, controls, history, logs, "
-                                                      "files, deck, sources, issues, log_curves, pvt_samples")
+                                                      "files, deck, sources, issues, log_curves, pvt_samples, scal, contacts")
             x.add_argument("--well")
             x.add_argument("--limit", type=int, default=200)
         x.add_argument("--json", action="store_true")
