@@ -64,7 +64,7 @@ if python -m pip show -q opmagent >/dev/null 2>&1; then
   python -m pip uninstall -q -y opmagent
   ok "the old opmagent package removed from the venv (the package and command are arsnt now)"
 fi
-python -m pip install -q -e "$REPO[dev,geo,opm]"     # neqsim, mcp, lasio, gstools, opm, opm-simulators, nbclient ...
+python -m pip install -q -e "$REPO[dev,geo,opm]"     # neqsim, mcp, lasio, gstools, segyio, opm, opm-simulators, nbclient ...
 ok "$(arsnt --version 2>&1) in $REPO/.venv ($(python --version), from $(sed -n 's/^home = //p' "$REPO/.venv/pyvenv.cfg"))"
 
 # ------------------------------------------------------------------ arsnt on PATH
@@ -111,7 +111,7 @@ fi
 
 # ------------------------------------------------------------------ check
 step "Check"
-for m in neqsim opm.io lasio gstools nbclient mcp; do
+for m in neqsim opm.io lasio gstools segyio nbclient mcp; do
   python -c "import $m" 2>/dev/null && ok "python: $m" || warn "python: $m does not import"
 done
 if [ -n "${RUN_TESTS:-}" ]; then

@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-geo = ["lasio", "gstools"]
+geo = ["lasio", "gstools", "segyio"]   # segyio: the SEG-Y catalog entry (#129)
 # all agents need these at runtime; kept as extras so the core installs without them
 opm = ["opm>=2025.10", "opm-simulators>=2025.10"]
 dev = ["pytest", "pytest-xdist"]

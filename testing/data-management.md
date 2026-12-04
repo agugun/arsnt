@@ -17,7 +17,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: all 17 checks pass (since #111) |
 | [Well inputs: wellheads and surveys](#well-inputs-wellheads-and-surveys) | FORCE 2020 LAS positions, Troll West 31/2 | well | 2026-12-04: all 12 checks pass (since #119) |
 | [Production history: a generic monthly table](#production-history-a-generic-monthly-table) | Norne's per-well history (OPM's opm-tests) | well | 2026-12-04: all 7 checks pass (since #124) |
-| [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: 12 of 12 checks pass (since #128); SEG-Y inspection needs segyio, installed here (#129) |
+| [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: all 12 checks pass (since #128 and #129) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -444,7 +444,7 @@ testing/history_check.py      # NORNE_HISTORY= for the tables; prints PASS or FA
   surfaces from the geo model of the geo section are written in both formats (**derived**;
   `scripts/troll_surfaces.py`): they test the file path, not the surfaces.
 
-`segyio` is installed in the `.venv` for this script (#62 compares ARSNT's SEG-Y inspection with it). ResInsight and
+`segyio` comes with ARSNT's geo extra since #129 (#62 compares ARSNT's SEG-Y inspection with it). ResInsight and
 xtgeo aren't installed here, so "opens" is segyio for SEG-Y, `opm.io` for EGRID and GRDECL, the header for the
 surfaces, and the file signature for JPEG and PDF.
 
@@ -459,7 +459,7 @@ testing/file_data_check.py      # SAMPLES= and NORNE= for the data folders; prin
 | Stored: each file in `data/<category>/` (seismic, surfaces, grids, documents, images), byte for byte, sha256 in `data_files` | pass (12 files) |
 | Stored: the core photos tied to their well, 31/2-5; `study_files(well='31/2-5')` finds them | pass (since [#128](https://github.com/agugun/arsnt/issues/128)) |
 | Read back: `study_files` by category lists each file | pass |
-| Read back: the SEG-Y inspection matches segyio (traces, samples, interval) | pass, with segyio installed ([#129](https://github.com/agugun/arsnt/issues/129)) |
+| Read back: the SEG-Y inspection matches segyio (traces, samples, interval) | pass (segyio in the geo extra since [#129](https://github.com/agugun/arsnt/issues/129)) |
 | Consumed: the geo modeler finds the grids and surfaces through `study_files` | pass |
 | Consumed: every stored file opens (segyio; `opm.io` EGrid 46 × 112 × 22, 44,431 active; GRDECL parsed; headers, signatures) | pass |
 
@@ -472,4 +472,6 @@ testing/file_data_check.py      # SAMPLES= and NORNE= for the data folders; prin
 - **SEG-Y inspection needs segyio, which isn't a dependency** ([#129](https://github.com/agugun/arsnt/issues/129)): without it the inspector returns
   nothing, so a SEG-Y file is catalogued with no traces, samples or interval, and nothing says why. It worked here
   only because the script installs segyio.
+  **Fixed**: segyio is in ARSNT's geo extra (installed by `tools/install.sh` and CI) and checked by `arsnt doctor`; a
+  file it can't inspect, or no segyio, is a data warning saying why, and the file is still catalogued.
 

@@ -600,8 +600,9 @@ def _load_files(L: _Loader, f: dict) -> None:
     for p, fmt in f["files"]:
         try:
             meta = fmt.inspect(p) if fmt.inspect else {}
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001  (catalogued as it came, and said: #129)
             meta = {}
+            L.issue("data", "warning", L.rel(p), f"{L.rel(p)}: not inspected, catalogued as it came ({e})")
         parts = Path(L.rel(p)).parts[:-1]
         well = next((known[_well_key(x)] for x in reversed(parts) if _well_key(x) in known), None)   # the nearest
         if well is None:
