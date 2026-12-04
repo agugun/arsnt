@@ -13,7 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
-| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: 33 of 41 checks pass (since #99); read back, SGOF end point and contacts per EQLNUM fail (#98, #100, #102) |
+| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: 28 of 33 checks pass (since #100); contacts read back and per EQLNUM fail (#98, #102) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -229,14 +229,16 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
 testing/scal_contacts_check.py      # SCAL_MEASURED= / SCAL_COREY= for the workbooks; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-04, with the fixes for #101 and #99): 33 of 41 checks pass.**
+**Last run (2026-12-04, with the fixes for #101, #99 and #100): 28 of 33 checks pass.** Since #100 the measured
+workbook stops at the data manager, so it has 2 checks instead of 10.
 
 | | Measured | Corey | Measured, completed by hand |
 | --- | --- | --- | --- |
-| Stored: `data_scal` (SATNUM 1, 2), workbook in `data/scal/`, contacts, sources | pass | pass | pass |
-| Read back: the rock types (`study_data_rows scal`) | pass | pass | pass |
-| Read back: the contacts, and their source | **fail** ([#98](https://github.com/agugun/arsnt/issues/98)) | **fail** | **fail** |
-| Res built | **fail**: validator, "krog must be 0 at the last row" ([#100](https://github.com/agugun/arsnt/issues/100)) | pass (since [#101](https://github.com/agugun/arsnt/issues/101)) | pass |
+| Data manager | pass: res not ready, a required gap per SATNUM asks for the SGOF end point (Sorg) (since [#100](https://github.com/agugun/arsnt/issues/100)); the workbook filed in `data/scal/`, not stored as SCAL | ready | ready |
+| Stored: `data_scal` (SATNUM 1, 2), workbook in `data/scal/`, contacts, sources | — | pass | pass |
+| Read back: the rock types (`study_data_rows scal`) | — | pass | pass |
+| Read back: the contacts, and their source | — | **fail** ([#98](https://github.com/agugun/arsnt/issues/98)) | **fail** |
+| Res built | — | pass (since [#101](https://github.com/agugun/arsnt/issues/101)) | pass |
 | SWOF per SATNUM, EQUIL | — | pass: SWOF from the Corey end points; EQUIL is Norne's EQLNUM 1 | pass: SWOF is the workbook's points; EQUIL is Norne's EQLNUM 1 |
 | Assumptions | — | invent nothing | invent nothing; say Pc was blank (since [#99](https://github.com/agugun/arsnt/issues/99)) |
 
@@ -250,6 +252,8 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
   explicit 0 is neither.
 - **An SGOF that ends before kro = 0 passes as ready** ([#100](https://github.com/agugun/arsnt/issues/100)): the reader reports it as recommended, the data
   manager says res is ready, then the res validator rejects it.
+  **Fixed**: what the res validator refuses (the oil kr not reaching 0, the first kr not 0, SGOF not from Sg 0, kr
+  going the wrong way) is a required gap in the reader; the end-point gap asks for Sorg (or Sorw) or the end point.
 - **Corey with Sgc = 0 crashed the res build** ([#101](https://github.com/agugun/arsnt/issues/101)): the SGOF got two rows at Sg = 0.
   **Fixed**: a fixed row is added only where the Corey curve has no point (also for Sorg = 0 and Sorw = 0).
 - **Contacts per EQLNUM can't be loaded** ([#102](https://github.com/agugun/arsnt/issues/102)): a list of contacts in `geo.json` (Norne's five) crashes the loader

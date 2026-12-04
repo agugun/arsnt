@@ -104,24 +104,36 @@ def _points(ws, satnum_ok) -> dict[int, list[list[float]]]:
 
 
 def _check_curve(gap, s: int, name: str, rows: list[list], sat: str):
-    """Saturation increasing, kr in [0, 1], the first column of kr starting at 0, the second ending at 0."""
+    """What the res validator (and Eclipse / OPM) would refuse is a required gap here, so a workbook that reads as
+    ready builds (#100): saturation increasing, kr within 0-1, the first kr 0 and the oil kr falling to 0, SGOF from
+    Sg 0. The data manager never invents an end point: it asks for one."""
     if len(rows) < 2:
         gap("required", f"{name} SATNUM {s}", f"{name} for SATNUM {s} has {len(rows)} complete row(s); at least 2")
         return
     if any(v is None for row in rows for v in row[:3]):
         gap("required", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: a row lacks {sat}, a kr or the other kr")
         return
+    req = lambda msg: gap("required", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: {msg}")  # noqa: E731
+    kr, oil = ("w", "krow") if name == "SWOF" else ("g", "krog")
     sats = [r[0] for r in rows]
     if any(b <= a for a, b in zip(sats, sats[1:])):
-        gap("required", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: {sat} must increase down the rows")
+        req(f"{sat} must increase down the rows")
     if not all(0 <= v <= 1 for r in rows for v in r[:3]):
-        gap("required", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: saturations and kr must be within 0-1")
+        req("saturations and kr must be within 0-1")
+    if any(b < a for a, b in zip([r[1] for r in rows], [r[1] for r in rows][1:])):
+        req(f"kr{kr} must not fall as {sat} rises")
+    if any(b > a for a, b in zip([r[2] for r in rows], [r[2] for r in rows][1:])):
+        req(f"{oil} must not rise as {sat} rises")
+    if name == "SGOF" and rows[0][0] != 0:
+        req(f"the first Sg is {rows[0][0]}; the table must start at Sg 0 (krg 0, krog at Swc)")
     if rows[0][1] != 0:
-        gap("recommended", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: the first {name[1:3].lower()} kr is "
-                                                 f"{rows[0][1]}, expected 0 (no flow below the end point)")
+        req(f"the first kr{kr} is {rows[0][1]}, must be 0 (no {'water' if kr == 'w' else 'gas'} flow at the "
+            "first row)")
     if rows[-1][2] != 0:
-        gap("recommended", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: the last oil kr is {rows[-1][2]}, "
-                                                 "expected 0 (residual oil)")
+        end = ("Sw = 1 - Sorw (Sorw, the residual oil saturation to water)" if name == "SWOF"
+               else "Sg = 1 - Swc - Sorg (Sorg, the residual oil saturation to gas)")
+        req(f"the last {oil} is {rows[-1][2]} at {sat} {rows[-1][0]}: the test stopped before residual oil. Add the "
+            f"end point, {oil} 0 at {end}, or give the rock type as Corey")
 
 
 def _check_pc(gap, s: int, name: str, pc: str, rows: list[list]):
