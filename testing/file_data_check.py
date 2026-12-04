@@ -8,7 +8,8 @@ The files (~/subsurface-data-sample/README.md, "files/"):
              Sodir's tops (#59; scripts/troll_surfaces.py): no real open non-Volve surface was found
   grids      Norne's NORNE_ATW2013.EGRID and IRAP_1005.GRDECL (OPM's opm-tests, ODbL)
   documents  Sodir's 31/2-5 SCAL report and 15/12-4 PVT report (PDF, NLOD). No real open Word document was found
-  images     three Sodir core photos of 31/2-5 (NLOD), in an inbox folder named after the well (31_2-5/)
+  images     three Sodir core photos of 31/2-5 (NLOD), in an inbox folder named after the well (31_2-5/), with
+             31/2-5's wellhead from Sodir FactMaps as a one-row wells.csv, so the study knows the well (#128)
 
   stored:    each file in data/<category>/ byte for byte, in data_files with its sha256 (and the photos' well)
   read back: study_files by category lists each; the SEG-Y inspect output matches segyio
@@ -107,6 +108,7 @@ def run(cfg, con) -> None:
         p = folder / "inbox" / dst
         p.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src, p)
+    shutil.copy(PHOTOS / "wells.csv", folder / "inbox" / "wells.csv")
     call(cfg, "data", "start_task", name=name)
     m = call(cfg, "data", "load_study_data", name=name)
     if m.get("unrecognised"):
@@ -126,6 +128,9 @@ def run(cfg, con) -> None:
     wells = {(cat.get(d) or {}).get("well_name") for d in photos}
     check(f"{name}: stored: the core photos tied to their well, 31/2-5 (their inbox folder)", wells == {"31/2-5"},
           f"well {sorted(map(str, wells))}")
+    by_well = {f["original"] for f in call(cfg, "geo", "study_files", name=name, well="31/2-5")["files"]}
+    check(f"{name}: read back: study_files(well='31/2-5') finds the core photos", set(photos) <= by_well,
+          f"{len(set(photos) & by_well)} of {len(photos)}")
 
     for c in ("seismic", "surfaces", "grids", "documents", "images"):
         listed = {f["original"] for f in call(cfg, "geo", "study_files", name=name, category=c)["files"]}

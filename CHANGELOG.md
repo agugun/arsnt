@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **A file can be tied to a well:** a file in an inbox folder named after one of the study's wells (from its
+  wells, tops, logs, surveys or history; `31_2-5` or `31 2-5` for 31/2-5) is catalogued as that well's, so
+  `study_files(well=…)` finds core photos, reports and other per-well files; a numbered folder that names no well
+  is a warning. Only LAS files had a well before, from their header. (#128)
+
 - **File data tested on real files:** `testing/file_data_check.py` loads a USGS SEG-Y line, Norne's EGRID and
   GRDECL, Sodir's PDF reports and core photos, and Troll West's surfaces (IRAP and ZMAP), and checks they're
   stored unchanged, catalogued, found by the geo modeler and open; `testing/data-management.md` has the
