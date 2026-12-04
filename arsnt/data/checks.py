@@ -161,9 +161,31 @@ def files_as_loaded(con, sid) -> list[tuple]:
             for b in v["not_ok"]]
 
 
+def tops_outside_grid(con, sid) -> list[tuple]:
+    """Wells whose tops all lie outside the grid spec's area (beyond its margin): the geo build leaves them out
+    (#113). Only when the spec fixes the area (x0, y0, dx, dy, nx, ny)."""
+    r = con.execute("SELECT spec_json FROM data_geo_spec WHERE study_id = ?", (sid,)).fetchone()
+    a = (json.loads(r[0]) if r else {}).get("areal") or {}
+    if not all(k in a for k in ("x0", "y0", "dx", "dy", "nx", "ny")):
+        return []
+    pad = float(a.get("tops_margin_cells", 3))
+    lo_x, hi_x = a["x0"] - pad * a["dx"], a["x0"] + (a["nx"] + pad) * a["dx"]
+    lo_y, hi_y = a["y0"] - pad * a["dy"], a["y0"] + (a["ny"] + pad) * a["dy"]
+    out = [w for (w,) in con.execute(
+        "SELECT well_name FROM data_tops WHERE study_id = ? GROUP BY well_name HAVING SUM(x >= ? AND x <= ? AND "
+        "y >= ? AND y <= ?) = 0 ORDER BY well_name", (sid, lo_x, hi_x, lo_y, hi_y))]
+    if not out:
+        return []
+    return [("geo", "warning", "tops", f"tops of {len(out)} well(s) lie outside the grid's area (geo.json areal, "
+                                       f"with a {pad:g}-cell margin): {', '.join(out[:8])}"
+                                       + (f" and {len(out) - 8} more" if len(out) > 8 else "")
+                                       + "; the geo build leaves them out")]
+
+
 def run_checks(con, sid) -> list[tuple]:
     """All checks; the logs are read once and shared."""
     sid = store.study_id(con, sid)
     logs = _well_logs(con, sid)
-    return (files_as_loaded(con, sid) + tops_vs_logs(con, sid, logs) + contacts_vs_logs(con, sid, logs)
+    return (files_as_loaded(con, sid) + tops_vs_logs(con, sid, logs) + tops_outside_grid(con, sid)
+            + contacts_vs_logs(con, sid, logs)
             + perforations_vs_surveys(con, sid) + production_vs_wells(con, sid))

@@ -103,6 +103,12 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
         f"PERMY = PERMX; PERMZ = {spec.get('petro', {}).get('kv_kh', 0.1)} x PERMX",
         "no faults (vertical pillars)",
     ]
+    lo = g["tops_left_out"]
+    if lo["picks"]:
+        w = lo["wells"]
+        assumptions.append(f"tops outside the grid's area (more than {(spec.get('areal') or {}).get('tops_margin_cells', 3)} cells "
+                           f"beyond it) not used: {lo['picks']} pick(s)" + (f"; wells {', '.join(w[:10])}"
+                           + (f" and {len(w) - 10} more" if len(w) > 10 else "") if w else ""))
     assumptions += list(extra_assumptions or [])
     if lg["perm"].isna().all():
         assumptions.append(f"no permeability log: k = a*10^(b*phi) with a, b = {spec.get('petro', {}).get('poro_perm', [0.01, 30.0])}")
@@ -136,7 +142,7 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
             "spec": spec, "areal": g["areal"], "layer_depths_file": g["layer_depths_file"],
             "assumptions": assumptions, "validator_warnings": val["warnings"], "zones": g["zones"],
             "upscaled": g["upscaled"], "logs_file": "logs.csv",
-            "tops": t.rename(columns=str.lower)[tcols].astype({"well_name": str}).to_dict("records")})
+            "tops": g["tops"].rename(columns=str.lower)[tcols].astype({"well_name": str}).to_dict("records")})
         nb = runner.run_qc("geo", folder, cfg.database, vid, timeout=cfg.qc_timeout_s)
         if not nb["ok"]:
             return {"ok": False, "status": "draft", "version_id": vid, "qc_notebook": nb["notebook"],

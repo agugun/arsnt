@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **Tops outside the grid's area don't shape its surfaces:** the geo build used every pick in the study's tops, so
+  a well in another field pulled the surfaces off (by up to 1,680 m on Troll West with Sodir's whole tops
+  workbook). It now uses only picks inside the area, with a margin of 3 cells (`areal.tops_margin_cells`), names
+  the wells it left out in its assumptions, and refuses a surface with no pick inside; the data manager warns
+  which wells' tops lie outside. (#113)
+
 - **Sodir's formation tops load as published:** "Well identifier" and "wellbore name" are accepted as the well
   column, and a tops Z that is negative throughout is read as an elevation (TVDSS positive down, tvd = −Z), with a
   warning that says so; a Z with both signs is a required gap. A TVDSS column is taken as given. (#109)

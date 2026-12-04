@@ -133,6 +133,17 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
     nx = a.get("nx", int(math.ceil((wx.max() + margin - x0) / dx)))
     ny = a.get("ny", int(math.ceil((wy.max() + margin - y0) / dy)))
     nz = int(sum(layers))
+    # picks outside the area (beyond a margin of a few cells) can't shape its surfaces: a well in another field
+    # would pull them off by hundreds of metres. They are left out, and said (#113).
+    pad = float(a.get("tops_margin_cells", 3))
+    inside = ((wx >= x0 - pad * dx) & (wx <= x0 + (nx + pad) * dx) & (wy >= y0 - pad * dy)
+              & (wy <= y0 + (ny + pad) * dy))
+    names = t["well_name"].astype(str)
+    left_out = {"picks": int((~inside).sum()), "wells": sorted(set(names) - set(names[inside]))}
+    t = t[inside]
+    missing = set(surfaces) - set(t["surface"])
+    if missing:
+        raise ValueError(f"no tops inside the grid's area for surfaces {sorted(missing)}")
     nxg, nyg = np.meshgrid(x0 + dx * np.arange(nx + 1), y0 + dy * np.arange(ny + 1))   # nodes (ny+1, nx+1)
     cxg, cyg = np.meshgrid(x0 + dx * (np.arange(nx) + 0.5), y0 + dy * (np.arange(ny) + 0.5))  # centres
     min_th = spec.get("min_thickness", 0.5)
@@ -242,4 +253,4 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
     return {"nx": nx, "ny": ny, "nz": nz, "grid_file": str(grid_file), "layer_depths_file": str(depths_file),
             "areal": {"x0": x0, "y0": y0, "dx": dx, "dy": dy}, "files": files, "zones": zones,
             "upscaled": upscaled, "arrays": {"phi": phi, "perm": perm, "ntg": ntg}, "top": float(ln.min()),
-            "base": float(ln.max())}
+            "base": float(ln.max()), "tops": t, "tops_left_out": left_out}
