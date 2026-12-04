@@ -393,6 +393,16 @@ MIGRATIONS = [
         DROP TABLE review_previews;
         ALTER TABLE review_previews_v2 RENAME TO review_previews;
         CREATE INDEX model_proposals_res ON model_proposals(model_kind, model_name);"""),
+    # Contacts per equilibration region (#102): data_contacts keeps the EQLNUM; one set per study becomes EQLNUM 1.
+    ("data_contacts_eqlnum", """CREATE TABLE data_contacts_v2 (
+        study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE, eqlnum INTEGER NOT NULL DEFAULT 1,
+        source_id INTEGER REFERENCES data_sources(id) ON DELETE CASCADE,
+        datum_depth REAL, datum_pressure REAL, owc_depth REAL, goc_depth REAL, PRIMARY KEY (study_id, eqlnum));
+        INSERT INTO data_contacts_v2(study_id, eqlnum, source_id, datum_depth, datum_pressure, owc_depth, goc_depth)
+          SELECT study_id, 1, source_id, datum_depth, datum_pressure, owc_depth, goc_depth FROM data_contacts;
+        DROP TABLE data_contacts;
+        ALTER TABLE data_contacts_v2 RENAME TO data_contacts;
+        CREATE INDEX data_contacts_eqlnum ON data_contacts(study_id, eqlnum);"""),
 ]
 
 

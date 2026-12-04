@@ -26,7 +26,6 @@ import argparse
 import json
 import os
 import shutil
-import sqlite3
 import subprocess
 import sys
 import time
@@ -59,7 +58,7 @@ def contacts(eqlnum: int = 1) -> dict:
     return dict(zip(KEYS, e[1:5]))
 
 
-def inbox(folder: Path, workbook: Path, contacts_value) -> None:
+def inbox(folder: Path, workbook: Path, contacts_value, regions: dict | None = None) -> None:
     """The synthetic geo carrier at Norne's depth, its regions, the contacts and the SCAL workbook."""
     import lasio
     import pandas as pd
@@ -75,7 +74,7 @@ def inbox(folder: Path, workbook: Path, contacts_value) -> None:
         las.write(str(folder / las_path.name))
     spec = json.loads((tmp / "grid.json").read_text())
     spec["contacts"] = contacts_value
-    spec["regions"] = {"SATNUM": {"by": "zone", "values": {"TopRes": 1, "MidRes": 2}}}
+    spec["regions"] = {"SATNUM": {"by": "zone", "values": {"TopRes": 1, "MidRes": 2}}, **(regions or {})}
     (folder / "grid.json").write_text(json.dumps(spec, indent=2))
     shutil.copy(workbook, folder / workbook.name)
     shutil.rmtree(tmp)
@@ -237,20 +236,49 @@ def gaps(cfg, con) -> None:
 
 
 def per_eqlnum(cfg, con) -> None:
-    """Norne's five EQUIL regions as a contacts list in the geo spec."""
+    """Norne's five EQUIL regions as a contacts list in the geo spec (#102), on the carrier's five layers (EQLNUM by
+    layer, 1..5), with the Corey workbook: stored, read back and built as EQUIL per EQLNUM."""
     print("\n== contacts per EQLNUM (Norne's five)")
     name = "SCAL_EQLNUM"
     folder = Path(call(cfg, "deck", "init_study", name=name, requirement="#58: contacts per EQLNUM")["study"]["folder"])
     many = [dict(contacts(e[0]), eqlnum=e[0]) for e in NORNE_EQUIL]
-    inbox(folder / "inbox", WORKBOOKS["measured"], many)
+    inbox(folder / "inbox", WORKBOOKS["corey"], many,
+          {"EQLNUM": {"by": "layer", "values": {str(k): k for k in range(1, 6)}}})
     call(cfg, "data", "start_task", name=name)
     try:
-        call(cfg, "data", "load_study_data", name=name)
-        sid = con.execute("SELECT id FROM studies WHERE name = ?", (name,)).fetchone()[0]
-        n = con.execute("SELECT COUNT(*) FROM data_contacts WHERE study_id = ?", (sid,)).fetchone()[0]
-        check(f"{name}: the data manager stores the 5 contacts", n == 5, f"{n} stored")
+        m = call(cfg, "data", "load_study_data", name=name)
     except Exception as e:                       # noqa: BLE001
         check(f"{name}: the data manager stores the 5 contacts", False, f"{type(e).__name__}: {str(e)[:140]}")
+        return
+    sid = con.execute("SELECT id FROM studies WHERE name = ?", (name,)).fetchone()[0]
+    stored = [tuple(r) for r in con.execute("SELECT eqlnum, datum_depth, datum_pressure, owc_depth, goc_depth "
+                                            "FROM data_contacts WHERE study_id = ? ORDER BY eqlnum", (sid,))]
+    want = [(e[0], *e[1:5]) for e in NORNE_EQUIL]
+    check(f"{name}: the data manager stores the 5 contacts", stored == want, f"{len(stored)} stored")
+    back = call(cfg, "res", "study_data_rows", name=name, dataset="contacts")["rows"]
+    check(f"{name}: read back: the 5 contacts per EQLNUM, with their source",
+          [(r["eqlnum"], *(r[k] for k in KEYS)) for r in back] == want and all(r["source"] for r in back),
+          f"{len(back)} row(s)")
+    req = [i["message"] for i in m["issues"] if i["modeler"] == "res" and i["severity"] in ("required", "decision")]
+    check(f"{name}: res is ready", m["ready"]["res"] and not req, "; ".join(req)[:160])
+    from arsnt.cli import _study_build
+    from arsnt.data import store
+    from arsnt.res.pipeline import build_res_model
+    r = _study_build(cfg, con, "geo", name)
+    if not check(f"{name}: geo model built (the carrier)", r.get("ok"), r.get("status") or r.get("message", "")[:120]):
+        return
+    try:
+        r = build_res_model(cfg, spec=store.res_spec(con, name), name=f"{name}_Res",
+                            geo_version_id=int(r["version_id"]), description=f"study {name}",
+                            data_source={"study": name}, source_file_ids=store.source_file_ids(con, name, store.FOR["res"]))
+    except Exception as e:                      # noqa: BLE001
+        r = {"ok": False, "message": f"{type(e).__name__}: {e}"}
+    if not check(f"{name}: res model built with 5 equilibration regions", r.get("ok"),
+                 (r.get("spoken_summary") or r.get("message") or r.get("status") or "")[:150]):
+        return
+    eq = [tuple(e) for e in con.execute("SELECT eqlnum, datum_depth, datum_pressure, owc_depth, goc_depth FROM "
+                                         "contacts WHERE version_id = ? ORDER BY eqlnum", (r["version_id"],))]
+    check(f"{name}: consumed: EQUIL per EQLNUM is Norne's five", eq == want, str(eq)[:150])
 
 
 def main() -> int:
@@ -278,7 +306,7 @@ def main() -> int:
                              Path(cfg.file_store) / "SCAL 31-2-5 measured, SGOF completed by hand.xlsx")
     one_workbook(cfg, con, "measured_by_hand", hand)
     gaps(cfg, con)
-    per_eqlnum(cfg, sqlite3.connect(cfg.database))
+    per_eqlnum(cfg, con)
     failed = [n for n, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)} of {len(results)} checks passed; workspace {ws}")
     if failed:

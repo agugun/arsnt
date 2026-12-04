@@ -431,17 +431,37 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
         unknown = sorted(set(spec["surfaces"]) - surfaces)
         if unknown:
             L.issue("geo", "required", "grid spec", f"surfaces with no tops picks: {', '.join(unknown)}")
-    c = spec.get("contacts") or {}
-    if not c:
-        L.issue("res", "required", "contacts", "geo spec lacks contacts (datum_depth, datum_pressure, owc_depth, "
-                                               "goc_depth): the res modeler needs them for the initial state")
-    if c:
-        L.con.execute("INSERT INTO data_contacts(study_id, source_id, datum_depth, datum_pressure, owc_depth, "
-                      "goc_depth) VALUES (?,?,?,?,?,?)", (L.sid, spec_src, *(c.get(k) for k in CONTACT_KEYS)))
-        if c.get("datum_depth") is None or c.get("datum_pressure") is None:
-            L.issue("res", "required", "contacts", "contacts need datum_depth and datum_pressure")
+    _load_contacts(L, spec.get("contacts"), spec_src)
     L.con.execute("INSERT INTO data_geo_spec(study_id, source_id, spec_json) VALUES (?,?,?)",
                   (L.sid, spec_src, json.dumps({k: v for k, v in spec.items() if k != "contacts"})))
+
+
+def _load_contacts(L: _Loader, given, spec_src) -> None:
+    """The geo spec's contacts: one set, or a list with one set per equilibration region (each with its `eqlnum`,
+    else numbered in order) (#102). Each region needs datum_depth and datum_pressure; EQLNUM runs 1..n."""
+    if not given:
+        L.issue("res", "required", "contacts", "geo spec lacks contacts (datum_depth, datum_pressure, owc_depth, "
+                                               "goc_depth): the res modeler needs them for the initial state")
+        return
+    sets = given if isinstance(given, list) else [given]
+    if not all(isinstance(c, dict) for c in sets):
+        L.issue("res", "required", "contacts", "contacts must be one set {datum_depth, datum_pressure, owc_depth, "
+                                               "goc_depth} or a list of them, one per EQLNUM")
+        return
+    seen = []
+    for n, c in enumerate(sets, start=1):
+        e = c.get("eqlnum", n)
+        if not isinstance(e, int) or isinstance(e, bool) or e < 1 or e in seen:
+            L.issue("res", "required", "contacts", f"contacts: EQLNUM {e!r} is not a new whole number from 1")
+            continue
+        seen.append(e)
+        L.con.execute("INSERT INTO data_contacts(study_id, eqlnum, source_id, datum_depth, datum_pressure, owc_depth, "
+                      "goc_depth) VALUES (?,?,?,?,?,?,?)", (L.sid, e, spec_src, *(c.get(k) for k in CONTACT_KEYS)))
+        if c.get("datum_depth") is None or c.get("datum_pressure") is None:
+            L.issue("res", "required", "contacts", "contacts need datum_depth and datum_pressure"
+                    + (f" (EQLNUM {e})" if len(sets) > 1 else ""))
+    if seen and sorted(seen) != list(range(1, len(seen) + 1)):
+        L.issue("res", "required", "contacts", f"contacts: EQLNUM must run 1..{len(seen)}; found {sorted(seen)}")
 
 
 # ---------------------------------------------------------------- res (SCAL)
