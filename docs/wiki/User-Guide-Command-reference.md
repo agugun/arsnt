@@ -493,6 +493,8 @@ Build a model or the deck from the study's data in the database, with the study'
 | `<name>` | yes | study name |
 | `--complete` |  | start the task first and complete it with the result (a model only once it is approved) |
 | `--from-proposal` |  | geo or res: build an accepted review proposal instead (the base version's data and spec, with its changes) |
+| `--eos`, `--volume-shift` / `--no-volume-shift`, `--pseudo-components` |  | fluid: the EOS options, as for `arsnt fluid build` |
+| `--allow-default-stages`, `--accept-tolerance-miss` |  | fluid, only once you've said so: the default 2-stage separator when the lab report has none, and writing the model although Bo, Rs or viscosity miss tolerance (after `needs_decision`). Both are recorded in the model's assumptions. |
 
 **Example**
 
@@ -649,7 +651,7 @@ What is loaded; with a dataset, its rows (logs: per-curve statistics; files: cat
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<name>` | yes | study name |
-| `<dataset>` | optional | without it, the summary. One of: wells, tops, surveys, perforations, controls, history, logs, files, deck, sources, issues, log\_curves, pvt\_samples |
+| `<dataset>` | optional | without it, the summary. One of: wells, tops, surveys, perforations, controls, history, logs, files, deck, sources, issues, log\_curves, pvt\_samples, scal (the SCAL workbook's rock types), contacts (datum, OWC and GOC, with their source) |
 | `--well` |  | only this well |
 | `--limit` |  | rows to print (default 200) |
 | `--json` |  | print the result as JSON |
@@ -792,6 +794,7 @@ Build a fluid model from an Excel lab report and submit it for review. With `--c
 | `--origin` |  | `built` (a real model, default) or `demo` (kept apart from real models) |
 | `--allow-default-stages` |  | use default separator stages when the lab report has none |
 | `--accept-tolerance-miss` |  | write the model even if Bo, Rs or viscosity miss tolerance (otherwise it stops with `needs_decision`) |
+| `--no-eos-regression` |  | keep the equation of state as characterised and tuned to the saturation pressure: Bo and Rs are only checked, not regressed to the lab's differential liberation (also on `arsnt study build fluid`) |
 | `--check` |  | only read the workbook and list gaps |
 
 **Example**
@@ -1160,7 +1163,7 @@ Build a well model from CSV/Excel inputs and submit it for review.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
-| `--wells` |  | wells table (well\_name, type, phase, x, y) |
+| `--wells` |  | wells table (well\_name, x, y; type and phase for the completed wells) |
 | `--surveys` |  | deviation surveys (well\_name, md and x, y, tvd or inc, azi) |
 | `--perforations` |  | perforations (well\_name, date, top\_md, bottom\_md) |
 | `--history` |  | production history (CSV/Excel, or the Volve workbook) |

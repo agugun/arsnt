@@ -1,4 +1,4 @@
-*The User Guide for ARSNT 0.4.0.*
+*The User Guide for ARSNT 0.5.0.*
 
 ## Contents
 

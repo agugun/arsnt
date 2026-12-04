@@ -27,6 +27,7 @@ Four steps on an Ubuntu laptop (22.04 or 24.04), about 25 minutes, mostly downlo
    ok   python: opm.io
    ok   python: lasio
    ok   python: gstools
+   ok   python: segyio
    ok   python: nbclient
    ok   python: mcp
    
