@@ -14,6 +14,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
 | [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-04: all 38 checks pass (since #102) |
+| [Geo inputs: tops, LAS logs, grid spec](#geo-inputs-tops-las-logs-grid-spec) | FORCE 2020 LAS (NLOD), Troll West 31/2; Sodir's formation tops | geo | 2026-12-04: 11 of 14 checks pass; tops workbook, QC tops misfit and HCPV without contacts fail (#109–#111) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -262,4 +263,61 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
   with `'list' object has no attribute 'get'`, though the res modeler takes contacts per EQLNUM.
   **Fixed**: `data_contacts` keeps the EQLNUM. Norne's five load, read back per region with their source, and build
   EQUIL per EQLNUM (EQLNUM by layer on the carrier's five layers, with the Corey workbook).
+
+## Geo inputs: tops, LAS logs, grid spec
+
+**Sources.**
+- **Logs:** the [FORCE 2020](https://zenodo.org/records/4351156) LAS files (118 Norwegian North Sea wells; the logs
+  NLOD 2.0, from the Norwegian government). Troll West's six wells in block 31/2: 31/2-1, -7, -8, -9, -10 and the
+  deviated 31/2-21 S. The logs are **raw**: GR, RHOB, NPHI, resistivity and sonic, indexed in MD from RKB (24–31 m
+  above sea level), with each sample's position (X_LOC, Y_LOC, Z_LOC = TVDSS, negative down). No porosity,
+  permeability or shale volume log.
+- **Tops:** Sodir's formation tops published with the same record
+  (`NPD_Lithostratigraphy_member_formations_all_wells.xlsx`: Well identifier, Surface, X, Y, Z, MD; Z is TVDSS,
+  negative). 71 rows for the six wells, four formations picked twice in a well (Heather above and below Fensfjord;
+  Amundsen in 31/2-8).
+- **The grid spec** (`geo.json`, the engineer's): Sognefjord, Fensfjord and Krossfjord tops, 10 + 10 layers, 250 m
+  cells over 8 × 25 km. No contacts: they are not under test here.
+
+**Interpreted by hand** (`~/subsurface-data-sample/scripts/interpret_force_31_2.py`), since the logs are raw:
+**derived** PHIE (density porosity, matrix 2.65 g/cm³, fluid 1.0, shale-corrected), VSH (GR index between the well's
+5th and 95th percentile) and PERM (10^(−2 + 15 PHIE) mD, a generic transform, not Troll core data); and a survey per
+well (md, x, y, tvd every 25 m) from the LAS position curves. The tops are retyped as `tops.csv` (well_name, surface,
+x, y, tvd = −Z).
+
+```bash
+testing/geo_inputs_check.py      # FORCE_2020= for the data folder; prints PASS or FAIL per check
+```
+
+**Last run (2026-12-04): 11 of 14 checks pass.**
+
+| | As delivered | Interpreted by hand |
+| --- | --- | --- |
+| Stored: each LAS in `data/logs/` byte for byte, sha256 in `data_files` | pass (6 of 6) | — |
+| Read back: `log_stats` (unit, samples, depth range, min/mean/max) against lasio, every curve | pass | — |
+| Read back: `log_samples` (31/2-9, GR and RHOB, 1540–1560 m MD) against lasio | pass | — |
+| Stored: the tops | **fail**: Sodir's workbook isn't read as tops ([#109](https://github.com/agugun/arsnt/issues/109)) | pass: 67 rows, one per well and surface; the 4 picked twice are said |
+| Gaps: no porosity log | pass: a required gap for each of the six wells; geo not ready | — |
+| Stored: a survey per well; geo ready | — | pass |
+| Consumed: geo built; logs in MD placed in TVD with the surveys (31/2-21 S) | — | pass: 32 × 100 × 20 |
+| QC: the surfaces honour the tops | — | **fail**: +15.5 m at 31/2-8, Sognefjord ([#110](https://github.com/agugun/arsnt/issues/110)) |
+| QC: the model honours the upscaled logs | — | pass (phi, perm; NTG warn, 0.053 against 0.05) |
+| Assumptions: with no contacts, the HCPV is the whole pore volume, and said | — | **fail** ([#111](https://github.com/agugun/arsnt/issues/111)) |
+
+The QC's other warnings are real and the reviewer's: Krossfjord is picked in two wells only, so 19 % of the Fensfjord
+zone is pinched to the minimum thickness; and the wells don't predict each other's porosity (leave-one-out RMSE 0.079),
+as expected of six wells 2–25 km apart in a faulted field built without faults.
+
+**Found:**
+- **Sodir's tops workbook isn't read as tops** ([#109](https://github.com/agugun/arsnt/issues/109)): its well column is "Well identifier", which isn't a
+  well-name variant, so the file goes to "other" and the study gets "no tops table". Its Z is TVDSS as an elevation
+  (negative), where the tops' tvd is positive down.
+- **The QC reads the surface at the well's cell centre, not at the pick** ([#110](https://github.com/agugun/arsnt/issues/110)): the build krigs each surface
+  exactly through the picks, but the check compares the pick with the surface at the centre of the cell the well is
+  in, 128 m away on a 0.1 m/m dip: +15.5 m, over the 10 m limit. At the pick the surface is within 3 m.
+- **Without contacts the geo summary calls the whole pore volume hydrocarbon** ([#111](https://github.com/agugun/arsnt/issues/111)): 6,903 million rm³, 100 %
+  of the pore volume, and no assumption says there was no OWC.
+- Noted, not failing on this data: the build and the QC put each well in one column, at the mean x, y of **all** its
+  tops (shallow ones too). For 31/2-21 S that is 112 m from where it crosses the Sognefjord (half a cell); for a well
+  as deviated as 31/2-19 S (tops spread over 1.35 km) it could be several cells.
 
