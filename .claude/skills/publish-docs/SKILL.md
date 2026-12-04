@@ -15,6 +15,7 @@ publishes it. Nothing here writes to the wiki.
 | User Guide | https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9 | `ae658947-66ea-413f-8ed1-72fd35ac3a68` | `d8f72ea5-f300` | `efa6c0e1-e5d7` |
 | Developer Guide | https://claude.ai/artifact/YJTQpNy3WAjp16oEix3enY | `fd7b37fb-8f77-4029-908c-39ac5bba3f25` | `7b95c682-a9eb` | `b7d70670-d3a1` |
 | Troubleshooting | https://claude.ai/artifact/VXCxMWY48BjV9Ks91Gynhq | `e6f7900e-a63a-4291-bb15-6d87785a9644` | `79f1037c-bb60` | `be66d2f7-3de4` |
+| Test Cases | https://claude.ai/artifact/PrccNBZ4Nm9dKjkJGcBKJq | `b91670c6-e372-4e1f-a771-a7bc8eaa9f72` | `d8c1bbd3-8c9a` | `bf679b46-9c72` |
 
 ## When
 
@@ -38,7 +39,8 @@ Report everything found, in one list, and ask the user how to go on; don't expor
 
 For each guide, the docs connector's `export` (`container` = the doc, `file` = the tab id, `format` = `markdown`).
 The result is saved to a file; its `data.bytes_b64` is the Markdown. Decode it to `<scratch>/wiki-src/user-guide.md`,
-`<scratch>/wiki-src/developer-guide.md` and `<scratch>/wiki-src/troubleshooting.md`.
+`<scratch>/wiki-src/developer-guide.md`, `<scratch>/wiki-src/troubleshooting.md` and
+`<scratch>/wiki-src/test-cases.md`.
 
 ## 3. Sources of the pictures
 

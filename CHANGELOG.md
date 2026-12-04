@@ -1,10 +1,11 @@
 # Changelog
 
 ## Unreleased
-- **Troubleshooting is a guide of its own:** the messages ARSNT gives when it refuses or something doesn't work,
-  what each means and what to do, move from the Developer Guide into a third guide beside it and the User Guide,
-  written in Claude Docs and published to the wiki with each release (`tools/wiki/build_wiki.py`, the
-  `publish-docs` skill, `docs/README.md`). (#136)
+- **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
+  something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
+  records every real-data test case and engine scenario (process, data sources, checks, results). Both are written
+  in Claude Docs and published to the wiki with each release (`tools/wiki/build_wiki.py`, the `publish-docs`
+  skill, `docs/README.md`). (#136)
 
 - **A refusal any command doesn't catch is one line:** `arsnt results open` for a deck the workspace doesn't have
   printed a Python traceback; the CLI now prints the refusal's message on one line and exits 2, for every
