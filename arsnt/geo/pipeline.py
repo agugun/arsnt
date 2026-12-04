@@ -121,7 +121,7 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
     v = D("create_version", kind="geo", model_name=name, source_file_ids=src, header={
         "unit_system": "METRIC", "grid_type": "corner_point", "nx": g["nx"], "ny": g["ny"], "nz": g["nz"],
         "grid_file_id": gid, "user_description": description, "assumptions_json": assumptions,
-        "spec_json": {"geo_spec": spec, "areal": g["areal"], "layer_depths_file": g["layer_depths_file"],
+        "spec_json": {"geo_spec": spec, "areal": g["areal"], "layer_depths_file": g["layer_depths_file"], "layer_nodes_file": g["layer_nodes_file"],
                       **({"data_source": data_source} if data_source else {}),
                       **({"proposal_id": proposal_id} if proposal_id else {})}})
     vid = v["version_id"]
@@ -139,7 +139,7 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
         tcols = [c for c in ("well_name", "surface", "x", "y", "tvd") if c in t.columns.str.lower()]
         runner.write_payload(folder, {
             "model_name": name, "version": v["version"], "version_id": vid, "db_path": str(cfg.database),
-            "spec": spec, "areal": g["areal"], "layer_depths_file": g["layer_depths_file"],
+            "spec": spec, "areal": g["areal"], "layer_depths_file": g["layer_depths_file"], "layer_nodes_file": g["layer_nodes_file"],
             "assumptions": assumptions, "validator_warnings": val["warnings"], "zones": g["zones"],
             "upscaled": g["upscaled"], "logs_file": "logs.csv",
             "tops": g["tops"].rename(columns=str.lower)[tcols].astype({"well_name": str}).to_dict("records")})

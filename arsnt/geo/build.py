@@ -191,6 +191,8 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
         f.write("/\n")
     depths_file = out_dir / "layer_depths.npy"
     np.save(depths_file, lc)
+    nodes_file = out_dir / "layer_nodes.npy"        # the corner points: the grid's own surfaces, for the QC (#110)
+    np.save(nodes_file, ln)
 
     # ---------------- properties
     pp = spec.get("petro", {})
@@ -251,6 +253,7 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
         zones.append({"zone": name, "layers": int(layers[z]), "pore_volume_rm3": float(pv[m].sum()),
                       "hcpv_rm3": float(hcpv[m].sum()), "mean_phi": float(phi[m].mean()), "mean_perm_md": float(np.exp(np.log(perm[m]).mean()))})
     return {"nx": nx, "ny": ny, "nz": nz, "grid_file": str(grid_file), "layer_depths_file": str(depths_file),
+            "layer_nodes_file": str(nodes_file),
             "areal": {"x0": x0, "y0": y0, "dx": dx, "dy": dy}, "files": files, "zones": zones,
             "upscaled": upscaled, "arrays": {"phi": phi, "perm": perm, "ntg": ntg}, "top": float(ln.min()),
             "base": float(ln.max()), "tops": t, "tops_left_out": left_out}
