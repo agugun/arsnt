@@ -92,3 +92,25 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
         call(kind, "complete_task", name="FieldK", result={"version_id": r["version_id"]})
     swc = con.execute("SELECT MIN(sw) FROM swof WHERE version_id = ?", (r["version_id"],)).fetchone()[0]
     assert swc == pytest.approx(0.15)
+
+
+def test_a_blank_pc_is_a_gap_and_an_assumption_an_explicit_0_is_not(tmp_path):
+    """#99: the example's SWOF gives Pcow, its SGOF gives Pcog 0 explicitly; blanking them is said, twice."""
+    p = write_template(tmp_path / "scal.xlsx", example=True)
+    types, _, gaps = read_scal(p)
+    assert not [g for g in gaps if "Pc" in g["message"]], gaps
+    assert not [n for n in scal_tables(types)[2] if "Pc" in n]
+
+    wb = load_workbook(p)
+    for row in range(2, 7):
+        wb["SGOF"].cell(row=row, column=5).value = None       # Pcog blank on every row
+    wb["SWOF"].cell(row=3, column=5).value = None             # Pcow blank on one row
+    wb.save(p)
+    types, _, gaps = read_scal(p)
+    pc = {g["item"]: (g["severity"], g["message"]) for g in gaps if "Pc" in g["message"]}
+    assert pc == {"SGOF SATNUM 2": ("recommended", "SGOF for SATNUM 2: Pcog not given; 0, no capillary transition"),
+                  "SWOF SATNUM 2": ("recommended", "SWOF for SATNUM 2: Pcow blank on 1 of 5 rows; 0 there")}
+    swof, sgof, notes = scal_tables(types)
+    assert [r["pcog"] for r in sgof if r["satnum"] == 2] == [0.0] * 5 and [r["pcow"] for r in swof if r["satnum"] == 2][1] == 0.0
+    assert [n for n in notes if "Pc" in n] == ["SATNUM 2: Pcow not given on 1 of 5 rows; 0 used, no capillary transition",
+                                               "SATNUM 2: Pcog not given; 0 used, no capillary transition"]

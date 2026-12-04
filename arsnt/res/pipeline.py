@@ -62,9 +62,14 @@ def scal_tables(scal) -> tuple[list[dict], list[dict], list[str]]:
         if t.get("swof") or t.get("sgof"):
             if not (t.get("swof") and t.get("sgof")):
                 raise ToolError(INVALID_INPUT, f"SATNUM {s}: give both swof and sgof rows, or Corey parameters")
-            swof += [dict(r, satnum=s, pcow=r.get("pcow", 0.0)) for r in t["swof"]]
-            sgof += [dict(r, satnum=s, pcog=r.get("pcog", 0.0)) for r in t["sgof"]]
+            swof += [dict(r, satnum=s, pcow=r.get("pcow") or 0.0) for r in t["swof"]]
+            sgof += [dict(r, satnum=s, pcog=r.get("pcog") or 0.0) for r in t["sgof"]]
             notes.append(f"SATNUM {s}: measured tables ({t.get('source') or 'source not given'})")
+            for pc, rows in (("Pcow", t["swof"]), ("Pcog", t["sgof"])):     # a blank Pc is said, not hidden (#99)
+                blank = sum(r.get(pc.lower()) is None for r in rows)
+                if blank:
+                    notes.append(f"SATNUM {s}: {pc} not given" + ("" if blank == len(rows) else
+                                 f" on {blank} of {len(rows)} rows") + "; 0 used, no capillary transition")
             continue
         given = {k: t[k] for k in COREY_DEFAULTS if k in t}
         c = {**COREY_DEFAULTS, **given}

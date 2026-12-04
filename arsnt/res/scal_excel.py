@@ -124,6 +124,16 @@ def _check_curve(gap, s: int, name: str, rows: list[list], sat: str):
                                                  "expected 0 (residual oil)")
 
 
+def _check_pc(gap, s: int, name: str, pc: str, rows: list[list]):
+    """A blank Pc is 0 in the model, no capillary transition: a recommended gap. An explicit 0 is no gap (#99)."""
+    blank = sum(r[3] is None for r in rows)
+    if blank == len(rows):
+        gap("recommended", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: {pc} not given; 0, no capillary transition")
+    elif blank:
+        gap("recommended", f"{name} SATNUM {s}", f"{name} for SATNUM {s}: {pc} blank on {blank} of {len(rows)} rows; "
+                                                 "0 there")
+
+
 def read_scal(path: str | Path) -> tuple[list[dict], str | None, list[dict]]:
     """The workbook as (scal rock types, unit system, gaps). Rock types are in the res spec's form:
     corey {satnum, name, source, swc, ...} (only the parameters given) or tables {satnum, name, source, swof, sgof}."""
@@ -199,8 +209,13 @@ def read_scal(path: str | Path) -> tuple[list[dict], str | None, list[dict]]:
                 continue
             _check_curve(gap, s, "SWOF", swof[s], "Sw")
             _check_curve(gap, s, "SGOF", sgof[s], "Sg")
-            t["swof"] = [{"sw": r[0], "krw": r[1], "krow": r[2], "pcow": r[3] or 0.0} for r in swof[s]]
-            t["sgof"] = [{"sg": r[0], "krg": r[1], "krog": r[2], "pcog": r[3] or 0.0} for r in sgof[s]]
+            _check_pc(gap, s, "SWOF", "Pcow", swof[s])
+            _check_pc(gap, s, "SGOF", "Pcog", sgof[s])
+            # a blank Pc stays out of the row: scal_tables puts 0 there and says so in the assumptions (#99)
+            t["swof"] = [{"sw": r[0], "krw": r[1], "krow": r[2], **({"pcow": r[3]} if r[3] is not None else {})}
+                         for r in swof[s]]
+            t["sgof"] = [{"sg": r[0], "krg": r[1], "krog": r[2], **({"pcog": r[3]} if r[3] is not None else {})}
+                         for r in sgof[s]]
         elif s in swof or s in sgof:
             gap("recommended", f"SATNUM {s}", f"SATNUM {s} is 'corey': its SWOF/SGOF rows are not used")
     extra = sorted((set(swof) | set(sgof)) - seen)
