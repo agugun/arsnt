@@ -53,6 +53,8 @@ SYN = {
     "type": ["type", "well_type", "purpose"],
     "phase": ["phase", "preferred_phase", "fluid"],
     "ref_depth": ["ref_depth", "datum", "datum_depth", "bhp_depth"],
+    "kb": ["kb", "rkb", "kb_m", "kb_(m)", "rkb_(m)", "kb_elevation", "rkb_elevation", "kelly_bushing", "datum_elevation",
+           "rte", "rt_elevation"],     # the rig floor above sea level (#119)
     "date": ["date", "event_date", "start_date", "dateprd"],
     "top_md": ["top_md", "md_top", "perf_top", "top_perf", "from_md", "md_from"],
     "bottom_md": ["bottom_md", "md_bottom", "base_md", "perf_bottom", "bottom_perf", "to_md", "md_to"],
@@ -80,7 +82,7 @@ SHALE = {"VSH", "VCL", "VSHALE"}
 DATASETS = {
     "tops": ("data_tops", "tops", ["well_name", "surface", "x", "y", "tvd"]),
     "wells": ("data_wells", "other_input",
-              ["well_name", "well_type", "phase", "group_name", "x", "y", "ref_depth", "i", "j"]),
+              ["well_name", "well_type", "phase", "group_name", "x", "y", "ref_depth", "i", "j", "kb"]),
     "surveys": ("data_surveys", "deviation_survey", ["well_name", "md", "x", "y", "tvd", "inc", "azi", "x0", "y0"]),
     "perforations": ("data_perforations", "other_input",
                      ["well_name", "date", "top_md", "bottom_md", "state", "skin", "diameter"]),
