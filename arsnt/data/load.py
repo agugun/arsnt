@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 
@@ -55,7 +56,8 @@ SYN = {
     "ref_depth": ["ref_depth", "datum", "datum_depth", "bhp_depth"],
     "kb": ["kb", "rkb", "kb_m", "kb_(m)", "rkb_(m)", "kb_elevation", "rkb_elevation", "kelly_bushing", "datum_elevation",
            "rte", "rt_elevation"],     # the rig floor above sea level (#119)
-    "date": ["date", "event_date", "start_date", "dateprd"],
+    "date": ["date", "event_date", "start_date", "dateprd", "month", "period", "production_month", "prod_month",
+             "report_date"],
     "top_md": ["top_md", "md_top", "perf_top", "top_perf", "from_md", "md_from"],
     "bottom_md": ["bottom_md", "md_bottom", "base_md", "perf_bottom", "bottom_perf", "to_md", "md_to"],
     "control": ["control", "mode", "control_mode"],
@@ -63,7 +65,13 @@ SYN = {
     "bhp": ["bhp", "bhp_limit", "min_bhp", "max_bhp"],
     "oil": ["oil", "oil_vol", "oil_rate", "qo"], "water": ["water", "water_vol", "water_rate", "qw"],
     "gas": ["gas", "gas_vol", "gas_rate", "qg"], "water_inj": ["water_inj", "wi", "winj", "water_injected"],
+    "gas_inj": ["gas_inj", "gi", "ginj", "gas_injected"],
+    "hours": ["hours", "hours_on", "producing_hours", "on_stream_hours", "hrs"],
+    "days_on": ["days_on", "producing_days", "days_online", "on_stream_days", "days_producing", "prod_days"],  # x 24 h
 }
+# a unit after the name: "Oil (Sm3)", "Gas [Sm3]", or a known unit after an underscore, "oil_sm3" (#123)
+UNITS = {"sm3", "m3", "stb", "bbl", "scf", "mscf", "mmscf", "sm3/d", "m3/d", "stb/d", "bbl/d", "scf/d", "mscf/d", "bar",
+         "bara", "barg", "barsa", "psi", "psia", "psig", "m", "ft", "days", "d", "h", "hr", "hrs", "%"}
 ROLES = [   # checked in this order: the first role whose columns a table has wins
     ("tops", {"well_name", "surface", "x", "y", "tvd"}),
     ("perforations", {"well_name", "date", "top_md", "bottom_md"}),
@@ -99,21 +107,45 @@ def _norm(c) -> str:
     return str(c).strip().lower().replace(" ", "_").replace("-", "_")
 
 
+def _unit(n: str) -> tuple[str, str | None]:
+    """A normalised column name -> (the name without its unit, the unit): 'oil_(sm3)' -> ('oil', 'sm3')."""
+    m = re.search(r"_*[(\[]([^)\]]*)[)\]]$", n)
+    if m and n[:m.start()]:
+        return n[:m.start()], m.group(1).strip() or None
+    head, _, tail = n.rpartition("_")
+    return (head, tail) if head and tail in UNITS else (n, None)
+
+
 def canonical(df: pd.DataFrame) -> pd.DataFrame:
-    """Rename variant column names to the modelers' names; unknown columns are kept as they are."""
-    rename, taken = {}, set()
+    """Rename variant column names to the modelers' names; unknown columns are kept as they are. A name that matches
+    only without its unit ("Oil (Sm3)") is taken too, and the unit kept in attrs["units"] (#123)."""
+    rename, taken, units = {}, set(), {}
     for col in df.columns:
         n = _norm(col)
-        for canon, variants in SYN.items():
-            if n in variants and canon not in taken:
+        base, unit = _unit(n)
+        m = re.search(r"[(\[]([^)\]]*)[)\]]\s*$", str(col))      # the unit as written: "Sm3", not "sm3"
+        unit = m.group(1).strip() if unit and m else unit
+        for name, u in ((n, None), (base, unit)):
+            canon = next((c for c, variants in SYN.items() if name in variants and c not in taken), None)
+            if canon:
                 rename[col] = canon
                 taken.add(canon)
+                if u:
+                    units[canon] = u
                 break
         else:
             rename[col] = n
     out = df.rename(columns=rename)
     out.attrs["from"] = {v: str(k) for k, v in rename.items()}     # canonical -> the column as it came
+    out.attrs["units"] = units
     return out
+
+
+def _closest(df: pd.DataFrame) -> str:
+    """For a table no role takes: the role it comes closest to, and the columns that role still needs."""
+    cols = set(df.columns)
+    role, need = max(ROLES, key=lambda r: (len(r[1] & cols), -len(r[1])))
+    return f"closest to {role}, which needs {', '.join(sorted(need - cols))}"
 
 
 def _role(df: pd.DataFrame) -> str | None:
@@ -185,7 +217,7 @@ def survey_inbox(inbox: Path) -> dict:
                 found["other"].append(p)
                 found.setdefault("unreadable", []).append(f"{p.name}: {e}")
                 continue
-            hit = False
+            hit, near = False, None
             for label, raw in tables:
                 if _role(raw) == "volve":
                     found["volve"].append(p)
@@ -195,8 +227,13 @@ def survey_inbox(inbox: Path) -> dict:
                 if role:
                     found["tables"].setdefault(role, []).append((p, label, canonical(raw)))
                     hit = True
+                elif near is None:
+                    near = (label, list(map(str, raw.columns)), _closest(canonical(raw)))
             if not hit:
                 found["other"].append(p)
+                if near:     # say what the table lacked, rather than only that it wasn't recognised (#123)
+                    found.setdefault("unmatched", []).append(
+                        f"{near[0]}: not recognised as a table (columns {', '.join(near[1][:10])}): {near[2]}")
         else:
             found["other"].append(p)
     return found
@@ -296,6 +333,8 @@ def _well_table(role: str, df: pd.DataFrame) -> pd.DataFrame:
                                                                    else None) if c in df else None)
     if "date" in df.columns:
         df["date"] = _dates(df["date"])
+    if "days_on" in df.columns and ("hours" not in df.columns or df["hours"].isna().all()):
+        df["hours"] = pd.to_numeric(df["days_on"], errors="coerce") * 24.0    # producing days -> hours (#123)
     if role == "controls":
         df["control"] = df["control"].astype(str).str.strip().str.upper()
     return df
@@ -326,6 +365,8 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
                                                  f"arsnt data from-deck {name} {L.rel(p)} (it replaces this data)")
         for u in f.get("unreadable", []):
             L.issue("data", "warning", "unreadable", u)
+        for u in f.get("unmatched", []):
+            L.issue("data", "warning", "not recognised", u)
         con.executemany("INSERT INTO data_issues(study_id, modeler, severity, item, message) VALUES (?,?,?,?,?)",
                         [(st["id"], i["modeler"], i["severity"], i["item"], i["message"]) for i in L.issues])
         from . import store
@@ -557,7 +598,10 @@ def _load_well(L: _Loader, f: dict) -> None:
     for role in ("wells", "surveys", "perforations", "controls", "history"):
         table, kind, cols = DATASETS[role]
         for p, label, df in f["tables"].get(role, []):
+            units = {k: v for k, v in (df.attrs.get("units") or {}).items() if k in cols or k == "days_on"}
             df = _well_table(role, df)
+            if units:                          # the units the table gave, with its source (#123)
+                label = f"{label} (units: {', '.join(f'{k} {v}' for k, v in units.items())})"
             src = L.source(role, p, label, kind, len(df))
             if role == "wells":
                 dup = df[df["well_name"].isin(names.get("wells", set())) | df["well_name"].duplicated()]

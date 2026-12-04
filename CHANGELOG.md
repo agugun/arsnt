@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **Column names with units are read:** "Oil (Sm3)", "Gas [Sm3]" or "oil_sm3" match on the name alone, and the
+  unit is kept with the table's source; "Month" and "Period" are dates, "Days on" and "Producing days" producing
+  time (× 24 h); gas injection and producing hours have variants. A table the data manager can't place is a
+  warning naming the closest kind of table and the columns it lacks, where it was only listed as not
+  recognised. (#123)
+
 - **Production history tested on real data:** `testing/history_check.py` loads Norne's per-well history (36 wells,
   1997–2006) as a plain monthly table and checks it through to the well history; `testing/data-management.md` has
   the section. 1 of 6 checks pass; the failures are #123 and #124. (#61)
