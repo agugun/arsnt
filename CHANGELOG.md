@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Well inputs tested on real data:** `testing/well_inputs_check.py` loads Troll West's six wells (wellheads and
+  deviation surveys in both forms, from the FORCE 2020 LAS positions); `testing/data-management.md` has the
+  section. 5 of 12 checks pass; the failures are #118 and #119. Real perforations and controls
+  wait for Volve (0.6.0). (#60)
+
 - **Without an OWC the geo build doesn't call the pore volume hydrocarbon:** with no contacts in the geo spec (or
   one set per EQLNUM), the zones' HCPV was the whole pore volume and nothing said so. It is now left out: the
   assumptions and the spoken summary give the pore volume and say there is no OWC, the review metrics carry
