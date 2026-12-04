@@ -142,6 +142,10 @@ def _given(v) -> bool:
     return bool(v)
 
 
+WELL_TYPES = ("PRODUCER", "INJECTOR")
+PHASES = ("OIL", "WATER", "GAS", "LIQ")
+
+
 def read_inputs(files: dict) -> dict:
     """files: {'wells': path, 'surveys': path, 'perforations': path, 'history': path, 'controls': path,
     'groups': path, 'history_format': 'standard'|'volve'}. Returns rows for the well model and a gap list."""
@@ -149,13 +153,13 @@ def read_inputs(files: dict) -> dict:
     if not _given(files.get("wells")):
         raise ValueError("a wells table is required")
     w = _lower(read_table(files["wells"]))
-    need = {"well_name", "type", "phase"}
-    if not need <= set(w.columns):
-        raise ValueError(f"wells table needs columns {sorted(need)}")
+    if "well_name" not in w.columns:
+        raise ValueError("wells table needs a well_name column")
+    text = lambda r, k: str(r[k]).strip().upper() if k in r and pd.notna(r[k]) and str(r[k]).strip() else None  # noqa: E731
     wells = {}
     for _, r in w.iterrows():
         name = str(r["well_name"]).strip()
-        typ, ph = str(r["type"]).upper(), str(r["phase"]).upper()
+        typ, ph = text(r, "type"), text(r, "phase")
         if len(name) > 8:
             gaps.append({"severity": "warning", "item": name, "message": f"well name longer than 8 characters: {name}"})
         wells[name] = {"well_name": name, "well_type": typ, "preferred_phase": ph,
@@ -202,6 +206,24 @@ def read_inputs(files: dict) -> dict:
             events.append(ev)
     if not events:
         gaps.append({"severity": "recommended", "item": "history/controls", "message": "no history or prediction controls"})
+    # a well with perforations, controls or history goes in the deck: it needs a type and a phase the deck takes. A well
+    # with none of them (an exploration well, a wellhead list) serves its trajectory and logs only (#118).
+    completed = {p["well_name"] for p in perfs} | {e["well_name"] for e in events}
+    for n in sorted(completed & set(wells)):
+        x = wells[n]
+        if x["well_type"] not in WELL_TYPES:
+            gaps.append({"severity": "required", "item": n, "message": f"{n} is completed but its type is "
+                         f"{x['well_type'] or 'not given'}: PRODUCER or INJECTOR"})
+        if x["preferred_phase"] not in PHASES:
+            gaps.append({"severity": "required", "item": n, "message": f"{n} is completed but its phase is "
+                         f"{x['preferred_phase'] or 'not given'}: {', '.join(PHASES)}"})
+    idle = sorted(set(wells) - completed)
+    if idle and (perfs or events):
+        gaps.append({"severity": "warning", "item": "wells", "message": f"{len(idle)} well(s) with no perforations, "
+                     f"controls or history: their trajectories serve the logs only, not the deck: {', '.join(idle[:8])}"
+                     + (f" and {len(idle) - 8} more" if len(idle) > 8 else "")})
+        wells = {n: x for n, x in wells.items() if n in completed}
+        traj = [t for t in traj if t["well_name"] in wells]
     groups = []
     if _given(files.get("groups")):
         g = _lower(read_table(files["groups"]))

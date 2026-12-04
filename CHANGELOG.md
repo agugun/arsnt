@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **A wellhead list is a wells table:** a table of well names with x, y is read as the wells table; type and phase
+  are needed only for wells with perforations, controls or history, and there they must be PRODUCER or INJECTOR
+  and OIL, WATER, GAS or LIQ (a required gap otherwise; any type but INJECTOR used to be taken as a producer).
+  Wells with none of these serve their trajectories and logs only: they stay out of the well model, and a warning
+  names them. (#118)
+
 - **Without an OWC the geo build doesn't call the pore volume hydrocarbon:** with no contacts in the geo spec (or
   one set per EQLNUM), the zones' HCPV was the whole pore volume and nothing said so. It is now left out: the
   assumptions and the spoken summary give the pore volume and say there is no OWC, the review metrics carry
