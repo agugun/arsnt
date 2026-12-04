@@ -14,8 +14,8 @@ Two studies:
                  workbook (tvd = -Z)
       gaps:      no porosity log in any well: a required gap per well, and geo not ready
   GEO_INTERPRETED   the same wells interpreted by hand (scripts/interpret_force_31_2.py: PHIE, VSH, PERM derived from
-                    GR and RHOB, and a survey per well from the LAS positions), with Sodir's tops workbook (since #109)
-                    cut to the field's six wells
+                    GR and RHOB, and a survey per well from the LAS positions), with Sodir's whole tops workbook
+                    (since #109; the 112 wells outside the grid are left out and named since #113)
       consumed:  geo ready and built; logs in MD placed with the surveys; QC: the surfaces honour the tops, the model
                  honours the upscaled logs
 
@@ -71,14 +71,6 @@ def sodir_tops():
     t = t[t["Well identifier"].isin(WELLS)]
     return pd.DataFrame({"well_name": t["Well identifier"], "surface": t["Surface"], "x": t["X"], "y": t["Y"],
                          "tvd": -t["Z"]})
-
-
-def field_tops(out: Path) -> None:
-    """Sodir's workbook with only the field's rows (the six wells), as an engineer selects them: columns and values
-    as published."""
-    import pandas as pd
-    t = pd.read_excel(TOPS)
-    t[t["Well identifier"].isin(WELLS)].to_excel(out, index=False)
 
 
 def load(cfg, name: str, inbox_files: dict[str, Path | str], also=None) -> dict:
@@ -172,7 +164,7 @@ def as_delivered(cfg, con) -> None:
     said = [i["message"] for i in m["issues"] if i["modeler"] == "geo" and "outside" in i["message"]
             and "grid" in i["message"]]
     check(f"{name}: gaps: tops outside the grid's area ({out} wells) are reported, not used for the surfaces", said,
-          "nothing said")
+          said[0][:150] if said else "nothing said")
     req = [i for i in m["issues"] if i["modeler"] == "geo" and i["severity"] == "required"]
     nophi = [w for w in WELLS if any(w in i["message"] and "porosity" in i["message"] for i in req)]
     check(f"{name}: gaps: no porosity log is a required gap for each of the six wells", nophi == WELLS,
@@ -182,10 +174,10 @@ def as_delivered(cfg, con) -> None:
 
 def interpreted(cfg, con) -> None:
     name = "GEO_INTERPRETED"
-    print(f"\n== {name}: interpreted by hand (PHIE, VSH, PERM, surveys), with Sodir's tops workbook")
+    print(f"\n== {name}: interpreted by hand (PHIE, VSH, PERM, surveys), with Sodir's whole tops workbook")
     files = {f"logs/{las_file(INTERPRETED, w).name}": las_file(INTERPRETED, w) for w in WELLS}
-    files |= {"surveys.csv": INTERPRETED / "surveys.csv", "geo.json": json.dumps(SPEC, indent=2)}
-    m = load(cfg, name, files, lambda inbox: field_tops(inbox / "NPD_Lithostratigraphy_31_2.xlsx"))
+    files |= {"surveys.csv": INTERPRETED / "surveys.csv", TOPS.name: TOPS, "geo.json": json.dumps(SPEC, indent=2)}
+    m = load(cfg, name, files)
     sid = con.execute("SELECT id FROM studies WHERE name = ?", (name,)).fetchone()[0]
     # a formation picked twice in a well (Heather above and below Fensfjord, Amundsen in 31/2-8): one row is kept per
     # well and surface, and the data manager says so
@@ -213,6 +205,9 @@ def interpreted(cfg, con) -> None:
     if not check(f"{name}: geo model built", r.get("ok"),
                  (r.get("spoken_summary") or r.get("message") or r.get("status") or "")[:200]):
         return
+    named = [a for a in r.get("assumptions", []) if a.startswith("tops outside the grid's area")]
+    check(f"{name}: consumed: the tops outside the grid are left out, and the build says so", named,
+          named[0][:160] if named else "nothing said")
     lg = store.logs(con, name)
     w = "31/2-21 S"
     one = lg[lg["well_name"] == w]
