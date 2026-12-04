@@ -1826,7 +1826,12 @@ def main(argv=None):
     args = p.parse_args(argv)
     if getattr(args, "fcmd", None) == "build" and not args.check and not args.name:
         p.error("--name is required")
-    args.fn(args)
+    from .core.errors import ToolError
+    try:
+        args.fn(args)
+    except ToolError as e:        # a refusal any command didn't catch itself: one line, not a traceback (#133)
+        print(e.message, file=sys.stderr)
+        raise SystemExit(2) from None
 
 
 if __name__ == "__main__":
