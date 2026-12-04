@@ -406,6 +406,10 @@ MIGRATIONS = [
     # The wells' KB (rig floor above sea level), which brings inc/azi surveys from the MD datum to TVDSS (#119)
     ("data_wells_kb", """ALTER TABLE data_wells ADD COLUMN kb REAL;
         CREATE INDEX data_wells_kb ON data_wells(study_id, well_name);"""),
+    # The injected phase per event: a WAG injector alternates water and gas (#124); NULL is the well's phase
+    ("well_events_inj_phase", """ALTER TABLE well_events ADD COLUMN inj_phase TEXT
+          CHECK (inj_phase IS NULL OR inj_phase IN ('WATER','GAS'));
+        CREATE INDEX well_events_inj_phase ON well_events(version_id, well_name);"""),
 ]
 
 
