@@ -13,7 +13,7 @@ outside the repository (for example `~/subsurface-data-sample/`), with a note of
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
 | [PVT lab report](#pvt-lab-report) | Sodir, well 15/12-4, FMT test 4B (1984) | fluid | 2026-12-03: stored, read back, consumed; since #84 every check within tolerance (Bo, Rs and viscosity regressed) |
-| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-03: 27 of 37 checks pass; read back, Pc, SGOF end point, Corey Sgc 0 and contacts per EQLNUM fail (#98–#102) |
+| [SCAL workbook and contacts](#scal-workbook-and-contacts) | Sodir 31/2-5 SCAL (Core Laboratories UK); Norne's EQUIL | res | 2026-12-03: 32 of 41 checks pass (since #101); read back, Pc, SGOF end point and contacts per EQLNUM fail (#98–#100, #102) |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
 
 ## Before you start
@@ -229,16 +229,16 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
 testing/scal_contacts_check.py      # SCAL_MEASURED= / SCAL_COREY= for the workbooks; prints PASS or FAIL per check
 ```
 
-**Last run (2026-12-03): 27 of 37 checks pass.**
+**Last run (2026-12-03, with the fix for #101): 32 of 41 checks pass.**
 
 | | Measured | Corey | Measured, completed by hand |
 | --- | --- | --- | --- |
 | Stored: `data_scal` (SATNUM 1, 2), workbook in `data/scal/`, contacts, sources | pass | pass | pass |
 | Read back: the rock types (`study_data_rows scal`) | pass | pass | pass |
 | Read back: the contacts, and their source | **fail** ([#98](https://github.com/agugun/arsnt/issues/98)) | **fail** | **fail** |
-| Res built | **fail**: validator, "krog must be 0 at the last row" ([#100](https://github.com/agugun/arsnt/issues/100)) | **fail**: crash, duplicate SGOF row ([#101](https://github.com/agugun/arsnt/issues/101)) | pass |
-| SWOF per SATNUM, EQUIL | — | — | pass: SWOF is the workbook's points; EQUIL is Norne's EQLNUM 1 |
-| Assumptions | — | — | invent nothing, but don't say Pc was blank ([#99](https://github.com/agugun/arsnt/issues/99)) |
+| Res built | **fail**: validator, "krog must be 0 at the last row" ([#100](https://github.com/agugun/arsnt/issues/100)) | pass (since [#101](https://github.com/agugun/arsnt/issues/101)) | pass |
+| SWOF per SATNUM, EQUIL | — | pass: SWOF from the Corey end points; EQUIL is Norne's EQLNUM 1 | pass: SWOF is the workbook's points; EQUIL is Norne's EQLNUM 1 |
+| Assumptions | — | invent nothing | invent nothing, but don't say Pc was blank ([#99](https://github.com/agugun/arsnt/issues/99)) |
 
 The workbook gaps #58 names are reported, not filled in: no unit system, and Sw not increasing, are required gaps.
 
@@ -248,7 +248,8 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
 - **A blank Pc becomes 0 silently** ([#99](https://github.com/agugun/arsnt/issues/99)): the reader fills Pcow and Pcog with 0 and nothing says so.
 - **An SGOF that ends before kro = 0 passes as ready** ([#100](https://github.com/agugun/arsnt/issues/100)): the reader reports it as recommended, the data
   manager says res is ready, then the res validator rejects it.
-- **Corey with Sgc = 0 crashes the res build** ([#101](https://github.com/agugun/arsnt/issues/101)): the SGOF gets two rows at Sg = 0.
+- **Corey with Sgc = 0 crashed the res build** ([#101](https://github.com/agugun/arsnt/issues/101)): the SGOF got two rows at Sg = 0.
+  **Fixed**: a fixed row is added only where the Corey curve has no point (also for Sorg = 0 and Sorw = 0).
 - **Contacts per EQLNUM can't be loaded** ([#102](https://github.com/agugun/arsnt/issues/102)): a list of contacts in `geo.json` (Norne's five) crashes the loader
   with `'list' object has no attribute 'get'`, though the res modeler takes contacts per EQLNUM.
 
