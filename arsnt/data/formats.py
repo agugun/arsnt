@@ -77,16 +77,18 @@ def las_read(path: Path) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- SEG-Y (catalogued; header if segyio is there)
 def segy_inspect(path: Path) -> dict:
+    """Traces, samples and sample interval. Raises with the reason when it can't say: the loader catalogues the file
+    anyway and warns (#129)."""
     try:
         import segyio
-    except ImportError:
-        return {}
+    except ImportError as e:
+        raise RuntimeError("segyio isn't installed (it comes with arsnt's geo extra: pip install -e '.[geo]')") from e
     try:
         with segyio.open(str(path), ignore_geometry=True) as f:
             return {"traces": int(f.tracecount), "samples": int(len(f.samples)),
                     "sample_interval_ms": float(segyio.tools.dt(f) / 1000.0)}
-    except Exception:  # noqa: BLE001  (catalogue it even if the header can't be read)
-        return {}
+    except Exception as e:  # noqa: BLE001
+        raise ValueError(f"segyio can't read it: {e}") from e
 
 
 FORMATS = [

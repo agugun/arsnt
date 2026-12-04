@@ -60,6 +60,8 @@ def cmd_doctor(args):
     check("neqsim", lambda: __import__("neqsim").__name__ and "importable")
     flow = cfg.flow_bin if cfg else "flow"
     check("opm parser (opm.io)", lambda: __import__("opm.io") and "importable")
+    check("lasio, segyio (LAS and SEG-Y catalog)", lambda: __import__("lasio") and __import__("segyio")
+          and "importable")
 
     def simulator():
         if shutil.which(flow):

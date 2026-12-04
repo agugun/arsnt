@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **SEG-Y files are inspected, or say why not:** segyio is now in ARSNT's geo extra (with lasio and gstools, which
+  `tools/install.sh` and CI install) and `arsnt doctor` checks it. A SEG-Y file it can't read, or no segyio, is a
+  data warning giving the reason, and the file is still catalogued; before, it was catalogued with no traces,
+  samples or interval and nothing said. (#129)
+
 - **A file can be tied to a well:** a file in an inbox folder named after one of the study's wells (from its
   wells, tops, logs, surveys or history; `31_2-5` or `31 2-5` for 31/2-5) is catalogued as that well's, so
   `study_files(well=…)` finds core photos, reports and other per-well files; a numbered folder that names no well
