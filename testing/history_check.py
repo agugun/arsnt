@@ -105,7 +105,11 @@ def run(cfg, con) -> None:
     r = read_inputs(store.well_inputs(con, name))
     ev = pd.DataFrame([e for e in r["well_events"] if e.get("mode") == "HISTORY"])
     if len(ev):
-        days = pd.to_datetime(ev["event_date"]).dt.days_in_month
+        # each event holds until the well's next one, within its month (a WAG month is two events, #124)
+        d = pd.to_datetime(ev["event_date"])
+        month_end = d.dt.to_period("M").dt.end_time.dt.normalize() + pd.Timedelta(days=1)
+        nxt = d.groupby(ev["well_name"]).shift(-1).fillna(month_end)
+        days = (pd.concat([nxt, month_end], axis=1).min(axis=1) - d).dt.days
         vol = {}
         for k, col in (("oil", "oil_rate"), ("water", "water_rate"), ("gas", "gas_rate")):
             if col in ev:
@@ -113,8 +117,10 @@ def run(cfg, con) -> None:
                     vol[(w, k)] = v
         wells = pd.read_csv(ROOT / WELLS).set_index("Well")
         if "inj_rate" in ev:
-            for w, v in (ev["inj_rate"].fillna(0) * days).groupby(ev["well_name"]).sum().items():
-                vol[(w, "water_inj" if wells.loc[w, "Phase"] == "WATER" else "gas_inj")] = v
+            ph = ev["inj_phase"] if "inj_phase" in ev else pd.Series(index=ev.index, dtype=object)
+            ph = ph.fillna(ev["well_name"].map(wells["Phase"]))
+            for (w, f), v in (ev["inj_rate"].fillna(0) * days).groupby([ev["well_name"], ph]).sum().items():
+                vol[(w, "water_inj" if f == "WATER" else "gas_inj")] = v
         d, where = worst(vol, totals)
         check(f"{name}: consumed: the well history (monthly rates x days) gives the run's totals per well and phase",
               d < 0.01, f"largest difference {d:.1%}: {where}")

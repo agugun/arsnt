@@ -118,7 +118,7 @@ def monthly_history(df: pd.DataFrame, wells: dict[str, dict]) -> list[dict]:
         if c not in df:
             df[c] = np.nan
     daily = df["date"].dt.day.nunique() > 1   # several dates per month -> daily volumes
-    events = []
+    events, last_phase = [], {}
     for (w, m), g in df.groupby(["well_name", "month"]):
         w = str(w)
         if w not in wells:
@@ -132,12 +132,24 @@ def monthly_history(df: pd.DataFrame, wells: dict[str, dict]) -> list[dict]:
         bhp = bhp if bhp and not math.isnan(bhp) else None
         thp = thp if thp and not math.isnan(thp) else None
         if inj:
-            v = vol["water_inj"] if wells[w]["preferred_phase"] == "WATER" else vol["gas_inj"]
-            if days <= 0 or v <= 0:
+            # each phase the month injected keeps its volume (#124): a WAG month that took both is two events, the
+            # phase that carries on from the month before first, the other from mid-month, each at volume / its days
+            phases = [ph for ph in ("WATER", "GAS") if vol["water_inj" if ph == "WATER" else "gas_inj"] > 0]
+            if days <= 0 or not phases:
                 events.append({"well_name": w, "event_date": start, "mode": "HISTORY", "status": "SHUT"})
-            else:
-                events.append({"well_name": w, "event_date": start, "mode": "HISTORY", "status": "OPEN", "control": "RATE",
-                               "inj_rate": v / days, "bhp": bhp, "thp": thp})
+                last_phase[w] = None
+                continue
+            if len(phases) == 2 and last_phase.get(w) == "GAS":
+                phases.reverse()
+            half = m.days_in_month // 2         # the second phase from the 16th (15th in February): its share of days
+            split = [(start, days)] if len(phases) == 1 else [
+                (start, days * half / m.days_in_month),
+                ((m.start_time + pd.Timedelta(days=half)).date().isoformat(), days * (1 - half / m.days_in_month))]
+            for ph, (date, d) in zip(phases, split):
+                v = vol["water_inj" if ph == "WATER" else "gas_inj"]
+                events.append({"well_name": w, "event_date": date, "mode": "HISTORY", "status": "OPEN", "control": "RATE",
+                               "inj_rate": v / d, "inj_phase": ph, "bhp": bhp, "thp": thp})
+            last_phase[w] = phases[-1]
         else:
             if days <= 0 or (vol["oil"] + vol["water"] + vol["gas"]) <= 0:
                 events.append({"well_name": w, "event_date": start, "mode": "HISTORY", "status": "SHUT"})

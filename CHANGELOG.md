@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- **A WAG injector's history keeps both phases:** the well history took only the injector's phase from the wells
+  table, so Norne's WAG injectors lost their gas (8.68 billion Sm³). Each month's water and gas injection are now
+  their own events with their phase (`well_events.inj_phase`); a month that took both is two (the continuing
+  phase first, the other from mid-month, each at its volume over its days), and the deck writes each WCONINJH
+  or WCONINJE with its phase. (#124)
+
+- **Column names with units are read:** "Oil (Sm3)", "Gas [Sm3]" or "oil_sm3" match on the name alone, and the
+  unit is kept with the table's source; "Month" and "Period" are dates, "Days on" and "Producing days" producing
+  time (× 24 h); gas injection and producing hours have variants. A table the data manager can't place is a
+  warning naming the closest kind of table and the columns it lacks, where it was only listed as not
+  recognised. (#123)
+
 - **Production history tested on real data:** `testing/history_check.py` loads Norne's per-well history (36 wells,
   1997–2006) as a plain monthly table and checks it through to the well history; `testing/data-management.md` has
   the section. 1 of 6 checks pass; the failures are #123 and #124. (#61)

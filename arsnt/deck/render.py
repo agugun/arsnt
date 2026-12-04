@@ -483,7 +483,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         if inj_pred:
             a("WCONINJE")
             for e in inj_pred:
-                phase = wtype[e["well_name"]]["preferred_phase"]
+                phase = e.get("inj_phase") or wtype[e["well_name"]]["preferred_phase"]   # WAG (#124)
                 a(f" '{e['well_name']}' '{phase}' '{e['status']}' '{e['control'] or 'RATE'}' {_num(e['inj_rate'])} 1* "
                   f"{_num(e['bhp'])} {_num(e['thp'])} {_num(e['vfp_table'])} /")
             a("/\n")
@@ -496,7 +496,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         if inj_hist:
             a("WCONINJH")
             for e in inj_hist:
-                phase = wtype[e["well_name"]]["preferred_phase"]
+                phase = e.get("inj_phase") or wtype[e["well_name"]]["preferred_phase"]   # WAG (#124)
                 a(f" '{e['well_name']}' '{phase}' '{e['status']}' {_num(e['inj_rate'])} {_num(e['bhp'])} {_num(e['thp'])} /")
             a("/\n")
         gp = [g for g in ev["group"] if g["kind"] == "PROD"]
