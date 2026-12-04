@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **Inclination/azimuth surveys start at the wellhead and are given in TVDSS:** minimum curvature measured TVD from
+  the MD datum (the rig floor), so the trajectory lay one KB below TVDSS tops and logs (25–31 m on Troll West),
+  and with no wellhead it started silently at x = 0, y = 0. The wells table's KB (KB, RKB, "KB (m)", datum
+  elevation …) is now stored (`data_wells.kb`) and brings the survey to TVDSS; no start point is a required gap,
+  and no KB a warning that the MD datum is taken as sea level. (#119)
+
 - **A wellhead list is a wells table:** a table of well names with x, y is read as the wells table; type and phase
   are needed only for wells with perforations, controls or history, and there they must be PRODUCER or INJECTOR
   and OIL, WATER, GAS or LIQ (a required gap otherwise; any type but INJECTOR used to be taken as a producer).

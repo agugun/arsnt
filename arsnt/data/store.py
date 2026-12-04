@@ -141,8 +141,15 @@ def survey_xyz(con, study) -> pd.DataFrame | None:
         return None
     from ..well.ingest import surveys as to_xyz
     w = wells(con, study)
-    heads = {r.well_name: (r.x or 0.0, r.y or 0.0) for r in w.itertuples()} if not w.empty and "x" in w else {}
-    return pd.DataFrame(to_xyz(sv, heads))
+    return pd.DataFrame(to_xyz(sv, heads_of(w)))
+
+
+def heads_of(w: pd.DataFrame) -> dict:
+    """well -> (x, y, kb) from the wells table, None where not given."""
+    if w.empty:
+        return {}
+    get = lambda r, k: (float(getattr(r, k)) if k in w and pd.notna(getattr(r, k)) else None)  # noqa: E731
+    return {r.well_name: (get(r, "x"), get(r, "y"), get(r, "kb")) for r in w.itertuples()}
 
 
 # ---------------------------------------------------------------- files
@@ -288,7 +295,7 @@ def contacts(con, study) -> list[dict]:
 # ---------------------------------------------------------------- well
 def wells(con, study) -> pd.DataFrame:
     return _drop_empty(_df(con, "SELECT well_name, well_type AS type, phase, group_name AS \"group\", x, y, "
-                                "ref_depth, i, j FROM data_wells WHERE study_id = ? ORDER BY id",
+                                "ref_depth, i, j, kb FROM data_wells WHERE study_id = ? ORDER BY id",
                            (study_id(con, study),)))
 
 

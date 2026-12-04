@@ -403,6 +403,9 @@ MIGRATIONS = [
         DROP TABLE data_contacts;
         ALTER TABLE data_contacts_v2 RENAME TO data_contacts;
         CREATE INDEX data_contacts_eqlnum ON data_contacts(study_id, eqlnum);"""),
+    # The wells' KB (rig floor above sea level), which brings inc/azi surveys from the MD datum to TVDSS (#119)
+    ("data_wells_kb", """ALTER TABLE data_wells ADD COLUMN kb REAL;
+        CREATE INDEX data_wells_kb ON data_wells(study_id, well_name);"""),
 ]
 
 

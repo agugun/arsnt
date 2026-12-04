@@ -72,7 +72,11 @@ def min_curvature(md, inc_deg, azi_deg, x0=0.0, y0=0.0, z0=0.0):
     return np.array(x), np.array(y), np.array(z)
 
 
-def surveys(df: pd.DataFrame, heads: dict[str, tuple[float, float]]) -> list[dict]:
+def surveys(df: pd.DataFrame, heads: dict[str, tuple], gaps: list | None = None) -> list[dict]:
+    """Survey stations -> x, y, TVDSS per station. heads: well -> (x, y) or (x, y, kb). An inc/azi survey starts at
+    its x0, y0 (else the wellhead) with TVD = MD at the first station (vertical above it), measured from the MD datum;
+    a KB (the rig floor above sea level) brings it to TVDSS. With gaps, a missing start point or KB is reported
+    (#119)."""
     df = _lower(df)
     out = []
     for w, g in df.groupby("well_name"):
@@ -81,9 +85,19 @@ def surveys(df: pd.DataFrame, heads: dict[str, tuple[float, float]]) -> list[dic
         if has(("x", "y", "tvd")):
             xs, ys, zs = g["x"].values, g["y"].values, g["tvd"].values
         elif has(("inc", "azi")):
-            x0 = float(g["x0"].iloc[0]) if "x0" in g and pd.notna(g["x0"].iloc[0]) else heads.get(w, (0.0, 0.0))[0]
-            y0 = float(g["y0"].iloc[0]) if "y0" in g and pd.notna(g["y0"].iloc[0]) else heads.get(w, (0.0, 0.0))[1]
-            xs, ys, zs = min_curvature(g["md"].values, g["inc"].values, g["azi"].values, x0, y0, float(g["md"].iloc[0]))
+            h = tuple(heads.get(w) or ()) + (None, None, None)
+            x0 = float(g["x0"].iloc[0]) if "x0" in g and pd.notna(g["x0"].iloc[0]) else h[0]
+            y0 = float(g["y0"].iloc[0]) if "y0" in g and pd.notna(g["y0"].iloc[0]) else h[1]
+            kb = h[2]
+            if gaps is not None and (x0 is None or y0 is None):
+                gaps.append({"severity": "required", "item": str(w), "message": f"{w}: an inclination/azimuth survey "
+                             "needs its start point: the wellhead's x, y in the wells table (or x0, y0 in the survey)"})
+            if gaps is not None and kb is None:
+                gaps.append({"severity": "warning", "item": str(w), "message": f"{w}: no KB in the wells table: the "
+                             "inclination/azimuth survey's TVD is measured from the MD datum, taken as sea level"})
+            xs, ys, zs = min_curvature(g["md"].values, g["inc"].values, g["azi"].values, x0 or 0.0, y0 or 0.0,
+                                       float(g["md"].iloc[0]))
+            zs = zs - (kb or 0.0)          # below the rig floor -> TVDSS
         else:
             raise ValueError(f"survey for {w} needs (x, y, tvd) or (inc, azi)")
         for md, x, y, z in zip(g["md"].values, xs, ys, zs):
@@ -156,7 +170,7 @@ def read_inputs(files: dict) -> dict:
     if "well_name" not in w.columns:
         raise ValueError("wells table needs a well_name column")
     text = lambda r, k: str(r[k]).strip().upper() if k in r and pd.notna(r[k]) and str(r[k]).strip() else None  # noqa: E731
-    wells = {}
+    wells, kbs = {}, {}
     for _, r in w.iterrows():
         name = str(r["well_name"]).strip()
         typ, ph = text(r, "type"), text(r, "phase")
@@ -169,8 +183,9 @@ def read_inputs(files: dict) -> dict:
                        "head_i": int(r["i"]) if "i" in r and pd.notna(r["i"]) else None,
                        "head_j": int(r["j"]) if "j" in r and pd.notna(r["j"]) else None,
                        "ref_depth": float(r["ref_depth"]) if "ref_depth" in r and pd.notna(r["ref_depth"]) else None}
-    heads = {n: (x["head_x"] or 0.0, x["head_y"] or 0.0) for n, x in wells.items()}
-    traj = surveys(read_table(files["surveys"]), heads) if _given(files.get("surveys")) else []
+        kbs[name] = float(r["kb"]) if "kb" in r and pd.notna(r["kb"]) else None     # places the surveys only (#119)
+    heads = {n: (x["head_x"], x["head_y"], kbs[n]) for n, x in wells.items()}
+    traj = surveys(read_table(files["surveys"]), heads, gaps) if _given(files.get("surveys")) else []
     if not traj:
         gaps.append({"severity": "required", "item": "surveys", "message": "no deviation surveys: perforations can't be placed"})
     perfs = []
