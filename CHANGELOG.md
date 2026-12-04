@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Production history tested on real data:** `testing/history_check.py` loads Norne's per-well history (36 wells,
+  1997–2006) as a plain monthly table and checks it through to the well history; `testing/data-management.md` has
+  the section. 1 of 6 checks pass; the failures are #123 and #124. (#61)
+
 - **Inclination/azimuth surveys start at the wellhead and are given in TVDSS:** minimum curvature measured TVD from
   the MD datum (the rig floor), so the trajectory lay one KB below TVDSS tops and logs (25–31 m on Troll West),
   and with no wellhead it started silently at x = 0, y = 0. The wells table's KB (KB, RKB, "KB (m)", datum
