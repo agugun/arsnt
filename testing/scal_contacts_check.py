@@ -6,7 +6,8 @@ tables, and Corey parameters fitted to them) and Norne's contacts (EQUIL, OPM's 
 is the test suite's synthetic one (tests/study_data.py), moved down 580 m into Norne's EQLNUM 1 depth range: a carrier
 for the res model, not data under test.
 
-For each workbook (measured, Corey):
+The measured workbook, as printed, is reported not ready: its gas-oil tables stop before residual oil, and the
+required gap asks for the end point (#100). For the Corey workbook and the measured one completed by hand:
   stored:    data_scal with the workbook filed in data/scal/, data_contacts, data_sources for both
   read back: study_data_rows gives the rock types and the contacts as in the source
   consumed:  geo, then res built: SWOF/SGOF per SATNUM from the workbook, EQUIL from the contacts; the assumptions
@@ -122,6 +123,17 @@ def one_workbook(cfg, con, kind: str, workbook: Path) -> None:
 
     wb = load_workbook(workbook, data_only=True)
     satnums = sorted({r[0] for r in wb["RockTypes"].iter_rows(min_row=2, values_only=True) if r and r[0]})
+    if kind == "measured":
+        # as printed, the gas-oil tests stop before residual oil: not ready, and the gap asks for the end point (#100)
+        req = [i["message"] for i in m["issues"] if i["modeler"] == "res" and i["severity"] == "required"]
+        asks = [s for s in satnums if any(f"SGOF for SATNUM {s}: the last krog" in x and "Sorg" in x for x in req)]
+        check(f"{name}: res is not ready: the SGOF end point is a required gap that asks for Sorg", not m["ready"]["res"]
+              and asks == satnums, "; ".join(req)[:160])
+        row = con.execute("SELECT 1 FROM data_scal WHERE study_id = ?", (sid,)).fetchone()
+        filed = con.execute("SELECT path FROM data_files WHERE study_id = ? AND category = 'scal'", (sid,)).fetchone()
+        check(f"{name}: the workbook is filed in data/scal/, not stored as SCAL", not row and filed
+              and "/data/scal/" in filed[0])
+        return
     row = con.execute("SELECT unit_system, scal_json FROM data_scal WHERE study_id = ?", (sid,)).fetchone()
     scal = json.loads(row[1]) if row else []
     check(f"{name}: stored: data_scal holds the workbook's rock types", row and row[0] == "METRIC"

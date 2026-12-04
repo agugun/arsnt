@@ -114,3 +114,59 @@ def test_a_blank_pc_is_a_gap_and_an_assumption_an_explicit_0_is_not(tmp_path):
     assert [r["pcog"] for r in sgof if r["satnum"] == 2] == [0.0] * 5 and [r["pcow"] for r in swof if r["satnum"] == 2][1] == 0.0
     assert [n for n in notes if "Pc" in n] == ["SATNUM 2: Pcow not given on 1 of 5 rows; 0 used, no capillary transition",
                                                "SATNUM 2: Pcog not given; 0 used, no capillary transition"]
+
+
+@pytest.mark.parametrize("sheet, row, col, value, want", [
+    ("SGOF", 6, 3, 0.01, "SGOF for SATNUM 2: the last krog is 0.01 at Sg 0.7: the test stopped before residual oil. "
+                         "Add the end point, krog 0 at Sg = 1 - Swc - Sorg"),
+    ("SWOF", 6, 3, 0.02, "SWOF for SATNUM 2: the last krow is 0.02 at Sw 0.75: the test stopped before residual oil. "
+                         "Add the end point, krow 0 at Sw = 1 - Sorw"),
+    ("SWOF", 2, 2, 0.01, "SWOF for SATNUM 2: the first krw is 0.01, must be 0"),
+    ("SGOF", 2, 1, 0.02, "SGOF for SATNUM 2: the first Sg is 0.02; the table must start at Sg 0"),
+    ("SGOF", 4, 2, 0.5, "SGOF for SATNUM 2: krg must not fall as Sg rises"),
+    ("SWOF", 4, 3, 0.5, "SWOF for SATNUM 2: krow must not rise as Sw rises"),
+])
+def test_what_the_res_validator_refuses_is_a_required_gap(tmp_path, sheet, row, col, value, want):
+    """#100: these were recommended (or not checked), so the data manager said res was ready and the build failed."""
+    p = write_template(tmp_path / "scal.xlsx", example=True)
+    wb = load_workbook(p)
+    wb[sheet].cell(row=row, column=col + 1).value = value
+    wb.save(p)
+    _, _, gaps = read_scal(p)
+    req = [g["message"] for g in gaps if g["severity"] == "required"]
+    assert any(m.startswith(want) for m in req), req
+
+
+def test_a_gas_oil_table_completed_with_its_end_point_builds(cfg, tmp_path):
+    """The lab stopped at kro 0.008 (Sodir 31/2-5, plug 5B): required gap; with the end point added, no required gap
+    and the res validator accepts the tables."""
+    from arsnt.core import models
+    from arsnt.core.db import connect
+    from arsnt.validators.res import validate
+    p = write_template(tmp_path / "scal.xlsx", example=True)
+    wb = load_workbook(p)
+    wb["RockTypes"].delete_rows(2)                                  # SATNUM 2 only, as SATNUM 1
+    wb["RockTypes"].cell(row=2, column=1).value = 1
+    for name in ("SWOF", "SGOF"):
+        for r in range(2, wb[name].max_row + 1):
+            wb[name].cell(row=r, column=1).value = 1
+    wb["SGOF"].cell(row=6, column=4).value = 0.008                  # the last krog, at Sg 0.70
+    wb.save(p)
+    assert any("krog 0 at Sg = 1 - Swc - Sorg" in g["message"] for g in read_scal(p)[2] if g["severity"] == "required")
+    wb = load_workbook(p)
+    wb["SGOF"].append([1, 0.75, 0.8, 0.0, 0.0])                     # the end point: Swc 0.15, Sorg 0.10
+    wb.save(p)
+    types, _, gaps = read_scal(p)
+    assert not [g for g in gaps if g["severity"] == "required"], gaps
+    swof, sgof, _ = scal_tables(types)
+    con = connect(cfg.database)
+    geo = models.create_version(con, "geo", "BOX", dict(unit_system="METRIC", grid_type="cartesian", nx=2, ny=2,
+                                                        nz=2, dx=100, dy=100, dz=10, tops=2600))["version_id"]
+    models.write_tables(con, "geo", geo, "geo_properties", [
+        dict(keyword=k, const_value=v) for k, v in (("PORO", 0.3), ("PERMX", 1000), ("PERMY", 1000), ("PERMZ", 100))])
+    vid = models.create_version(con, "res", "BOX_RES", dict(unit_system="METRIC", geo_version_id=geo))["version_id"]
+    for table, rows in (("swof", swof), ("sgof", sgof), ("rock", [dict(p_ref=268.56, cr=4.5e-5)]),
+                        ("contacts", [dict(datum_depth=2582, datum_pressure=268.56, owc_depth=2692)])):
+        models.write_tables(con, "res", vid, table, rows)
+    errors = [f for f in validate(con, vid) if f["severity"] == "error"]
+    assert not errors, errors

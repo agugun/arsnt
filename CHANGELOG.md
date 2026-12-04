@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **A SCAL table the res validator would refuse is not ready:** a measured SGOF (or SWOF) whose oil kr stops above
+  0, the lab having stopped before residual oil, was only a recommended gap, so the data manager said res was ready
+  and the build then failed. That gap is now required and asks for the end point (kro 0 at Sg = 1 − Swc − Sorg, or
+  Sw = 1 − Sorw) or a Corey rock type; so are a first krw or krg that isn't 0, an SGOF not starting at Sg 0, and kr
+  going the wrong way. (#100)
+
 - **A blank capillary pressure in the SCAL workbook is said:** the reader filled a blank Pcow or Pcog with 0 and
   nothing said so, though 0 means no capillary transition zone. A blank Pc is now a recommended gap ("Pcog not
   given; 0, no capillary transition", or how many rows are blank) and an assumption of the res model; an explicit
