@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **File data tested on real files:** `testing/file_data_check.py` loads a USGS SEG-Y line, Norne's EGRID and
+  GRDECL, Sodir's PDF reports and core photos, and Troll West's surfaces (IRAP and ZMAP), and checks they're
+  stored unchanged, catalogued, found by the geo modeler and open; `testing/data-management.md` has the
+  section. 10 of 11 checks pass; the findings are #128 and #129. (#62)
+
 - **A WAG injector's history keeps both phases:** the well history took only the injector's phase from the wells
   table, so Norne's WAG injectors lost their gas (8.68 billion Sm³). Each month's water and gas injection are now
   their own events with their phase (`well_events.inj_phase`); a month that took both is two (the continuing
