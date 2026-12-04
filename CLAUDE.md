@@ -34,8 +34,9 @@ work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`)
 
 ## Documentation: the guides
 
-The User Guide and the Developer Guide are written and reviewed in **Claude Docs**, and published to the
-**GitHub wiki with each release** (`docs/wiki/`, built by the `publish-docs` skill; `docs/README.md` has the links).
+The User Guide, the Developer Guide, Troubleshooting and Test Cases are written and reviewed in **Claude Docs**, and
+published to the **GitHub wiki with each release** (`docs/wiki/`, built by the `publish-docs` skill; `docs/README.md`
+has the links).
 
 - When a change alters what a user or developer would read in a guide (a command, an option, a step, a behaviour,
   an install or release detail), update the sections it affects **in the same session, as suggestions** in Claude

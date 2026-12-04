@@ -36,7 +36,32 @@ DEV = """# ARSNT — Developer Guide
 
 ## Overview
 
-Using it is in the [User Guide](https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9).
+Using it is in the [User Guide](https://claude.ai/artifact/NY3YXVNUeaPvYQz9354zT9). The messages are in
+[ARSNT — Troubleshooting](https://claude.ai/artifact/VXCxMWY48BjV9Ks91Gynhq).
+"""
+TROUBLE = """# ARSNT — Troubleshooting
+
+Dec 4, 2026 · @Someone
+
+When ARSNT refuses, find the message here.
+
+## Messages
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| `VALIDATION_FAILED` | Data broke a validator rule | The agent fixes it |
+"""
+CASES = """# ARSNT — Test Cases
+
+Dec 4, 2026 · @Someone
+
+Every ARSNT test case on real open data. Errors are in [ARSNT — Troubleshooting](https://claude.ai/artifact/VXCxMWY48BjV9Ks91Gynhq).
+
+## At a glance
+
+| Case | Last result |
+| --- | --- |
+| TC-01 PVT lab report | 4 of 4 |
 """
 
 
@@ -45,6 +70,8 @@ def exports(tmp_path, pictures=True):
     (src / "images").mkdir(parents=True)
     (src / "user-guide.md").write_text(USER)
     (src / "developer-guide.md").write_text(DEV)
+    (src / "troubleshooting.md").write_text(TROUBLE)
+    (src / "test-cases.md").write_text(CASES)
     if pictures:
         for name in ("geo-qc-report-poro-permx-and-ntg-layer-maps.png", "a-review-session-7-steps.png"):
             (src / "images" / name).write_bytes(b"\x89PNG fake")
@@ -55,7 +82,9 @@ def test_pages_links_pictures_and_headings(tmp_path):
     out = tmp_path / "wiki"
     assert bw.main(["--src", str(exports(tmp_path)), "--out", str(out), "--version", "9.9.9"]) == 0
     names = sorted(p.name for p in out.iterdir())
-    assert names == [".sources.json", "Developer-Guide-Overview.md", "Developer-Guide.md", "Home.md", "User-Guide-Command-reference.md",
+    assert names == [".sources.json", "Developer-Guide-Overview.md", "Developer-Guide.md", "Home.md",
+                     "Test-Cases-At-a-glance.md", "Test-Cases.md",
+                     "Troubleshooting-Messages.md", "Troubleshooting.md", "User-Guide-Command-reference.md",
                      "User-Guide-Overview.md", "User-Guide.md", "_Footer.md", "_Sidebar.md", "images"]
     overview = (out / "User-Guide-Overview.md").read_text()
     assert "](Developer-Guide)" in overview and "claude.ai" not in overview
@@ -68,7 +97,19 @@ def test_pages_links_pictures_and_headings(tmp_path):
     assert "@Someone" not in (out / "User-Guide.md").read_text()      # the byline is dropped
     assert "](User-Guide)" in (out / "Developer-Guide-Overview.md").read_text()
     side = (out / "_Sidebar.md").read_text()
-    assert side.index("User-Guide-Overview") < side.index("Developer-Guide-Overview")
+    assert side.index("User-Guide-Overview") < side.index("Developer-Guide-Overview") \
+        < side.index("Troubleshooting-Messages") < side.index("Test-Cases-At-a-glance")
+    # the third guide (#136): its own index page, its section, links to it from the others, and Home
+    assert (out / "Troubleshooting.md").read_text().startswith("*Troubleshooting for ARSNT 9.9.9.*")
+    assert (out / "User-Guide.md").read_text().startswith("*The User Guide for ARSNT 9.9.9.*")
+    assert "VALIDATION_FAILED" in (out / "Troubleshooting-Messages.md").read_text()
+    assert "](Troubleshooting)" in (out / "Developer-Guide-Overview.md").read_text()
+    assert "[Troubleshooting](Troubleshooting)" in (out / "Home.md").read_text()
+    # and the test cases, a fourth: its pages, its link to Troubleshooting, Home
+    cases = (out / "Test-Cases.md").read_text()
+    assert cases.startswith("*The test cases for ARSNT 9.9.9.*") and "](Troubleshooting)" in cases
+    assert "TC-01 PVT lab report" in (out / "Test-Cases-At-a-glance.md").read_text()
+    assert "[Test Cases](Test-Cases)" in (out / "Home.md").read_text()
     assert (out / "_Footer.md").read_text().startswith("ARSNT 9.9.9 ")
     assert sorted(p.name for p in (out / "images").iterdir()) == ["a-review-session-7-steps.png",
                                                                  "geo-qc-report-poro-permx-and-ntg-layer-maps.png"]

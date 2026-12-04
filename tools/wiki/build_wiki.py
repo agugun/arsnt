@@ -15,7 +15,7 @@ wiki pages:
     reuses an unchanged picture from the previous docs/wiki/ instead of fetching it again.
 
 Usage: tools/wiki/build_wiki.py --src <exports dir> --out docs/wiki --version 0.4.0
-  <exports dir>/user-guide.md, <exports dir>/developer-guide.md, <exports dir>/images/<slug>.png
+  <exports dir>/user-guide.md, developer-guide.md, troubleshooting.md, test-cases.md, <exports dir>/images/<slug>.png
   <exports dir>/sources.json (optional): {"<caption>": {"kind": "image"|"diagram", "source": "<id>", "rev": "<version>"}}
     for every picture in the guides; a picture whose source and rev match the previous build's needs no file in
     images/, and the build lists only the pictures to fetch.
@@ -31,10 +31,13 @@ import sys
 import unicodedata
 from pathlib import Path
 
-# the guides, in sidebar order: (export file stem, wiki page prefix, title, its Claude Docs id)
+# the guides, in sidebar order: (export file stem, wiki page prefix, title, its index page's opening words,
+# its Claude Docs id)
 GUIDES = (
-    ("user-guide", "User-Guide", "User Guide", "NY3YXVNUeaPvYQz9354zT9"),
-    ("developer-guide", "Developer-Guide", "Developer Guide", "YJTQpNy3WAjp16oEix3enY"),
+    ("user-guide", "User-Guide", "User Guide", "The User Guide", "NY3YXVNUeaPvYQz9354zT9"),
+    ("developer-guide", "Developer-Guide", "Developer Guide", "The Developer Guide", "YJTQpNy3WAjp16oEix3enY"),
+    ("troubleshooting", "Troubleshooting", "Troubleshooting", "Troubleshooting", "VXCxMWY48BjV9Ks91Gynhq"),
+    ("test-cases", "Test-Cases", "Test Cases", "The test cases", "PrccNBZ4Nm9dKjkJGcBKJq"),
 )
 MANIFEST = ".sources.json"
 PLACEHOLDER = re.compile(r"&#91;(embedded content|image): (.+?)\\\]")
@@ -125,7 +128,7 @@ class Builder:
             and (old.get("source"), old.get("rev")) == (entry["source"], entry["rev"])
 
     def links(self, text: str) -> str:
-        for _, prefix, _, doc_id in GUIDES:
+        for _, prefix, _, _, doc_id in GUIDES:
             text = re.sub(rf"\]\(https://claude\.ai/(?:code/)?artifact/(?:[^)/]*-)?{doc_id}\)", f"]({prefix})", text)
         return text
 
@@ -145,7 +148,7 @@ class Builder:
                 self.previous = json.loads((prev / MANIFEST).read_text())
         (self.out / "images").mkdir(parents=True)
         toc = []
-        for stem, prefix, short, _ in GUIDES:
+        for stem, prefix, short, opening, _ in GUIDES:
             src = self.src / f"{stem}.md"
             if not src.is_file():
                 raise SystemExit(f"missing export: {src}")
@@ -156,7 +159,7 @@ class Builder:
                 pages.append((name, heading))
                 (self.out / f"{name}.md").write_text(self.clean(promote(body)))
             lead = self.clean(lead).strip()
-            index = [f"*The {short} for ARSNT {self.version}.*", ""] + ([lead, ""] if lead else []) + ["## Contents", ""]
+            index = [f"*{opening} for ARSNT {self.version}.*", ""] + ([lead, ""] if lead else []) + ["## Contents", ""]
             index += [f"- [{heading}]({name})" for name, heading in pages]
             (self.out / f"{prefix}.md").write_text("\n".join(index) + "\n")
             toc.append((prefix, short, pages))
@@ -183,7 +186,11 @@ class Builder:
             "- **[User Guide](User-Guide)**: for the reservoir engineer. What ARSNT does, installing and checking it, "
             "and working through a study in Claude and from the terminal, with every command.",
             "- **[Developer Guide](Developer-Guide)**: for developing and running it. Architecture, development "
-            "setup, tests, releases, installation details, monitoring and troubleshooting.",
+            "setup, tests, releases, installation details and monitoring.",
+            "- **[Troubleshooting](Troubleshooting)**: for both. The messages ARSNT gives when it refuses or "
+            "something doesn't work, what each means, and what to do.",
+            "- **[Test Cases](Test-Cases)**: how ARSNT is tested on real open data. Each case's process, data "
+            "sources, checks and results, and the engine scenarios.",
             "",
             f"This wiki is the documentation of release {self.version}. The code, the CHANGELOG and the releases are in "
             "the [repository](https://github.com/agugun/arsnt).",
