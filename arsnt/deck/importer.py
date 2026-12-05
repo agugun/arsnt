@@ -356,6 +356,43 @@ def parse(deck_path: str | Path, tolerated: list | None = None):
         raise ImportError_(f"OPM can't set up {Path(deck_path).name}: {_say(_parse_problem(str(e)))}") from e
 
 
+def active_cells(deck_path: str | Path, ncell: int):
+    """The global index of each cell OPM keeps active, in its order (#93). OPM's Python API has no such map, so the
+    deck is read again with a region array holding each cell's global index (FIPGLOB, a user FIP array), from a
+    temporary folder of links to the deck's files: OPM returns the array on its active cells."""
+    import re
+    import shutil
+    import tempfile
+    deck_path = Path(deck_path).resolve()
+    text = deck_path.read_text(errors="replace")
+    tmp = Path(tempfile.mkdtemp(prefix="arsnt-actmap-"))
+    try:
+        for e in deck_path.parent.iterdir():
+            (tmp / e.name).symlink_to(e)
+        inc = tmp / "_ARSNT_FIPGLOB.INC"
+        with open(inc, "w") as f:
+            f.write("FIPGLOB\n")
+            for i in range(1, ncell + 1, 10):
+                f.write(" " + " ".join(str(j) for j in range(i, min(i + 10, ncell + 1))) + "\n")
+            f.write("/\n")
+        include = f"\nINCLUDE\n '{inc.name}' /\n"
+        m = re.search(r"^[ \t]*REGIONS[ \t]*(--.*)?$", text, re.M)
+        if m:
+            text = text[:m.end()] + include + text[m.end():]
+        elif m := re.search(r"^[ \t]*SOLUTION[ \t]*(--.*)?$", text, re.M):
+            text = text[:m.start()] + "REGIONS" + include + "\n" + text[m.start():]
+        else:
+            raise ImportError_(f"{deck_path.name}: no REGIONS or SOLUTION section in the main file, so OPM's active "
+                               f"cells can't be placed on the grid")
+        copy = tmp / deck_path.name
+        copy.unlink()
+        copy.write_text(text)
+        _, st = parse(copy)
+        return np.asarray(st.field_props().get_int_array("FIPGLOB"), dtype=np.int64) - 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _ecl_date(rec) -> date:
     return date(int(rec[2]), MONTHS[str(rec[1]).upper()[:3]], int(rec[0]))
 
@@ -423,20 +460,29 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
     act_kw = one("GRID", "ACTNUM")
     actnum = np.array(act_kw.get_int_array()) if act_kw is not None else np.ones(ncell, dtype=int)
     active_idx = np.flatnonzero(actnum)
-    if len(active_idx) != grid.nactive:
-        raise ImportError_(f"active cell count changed by MINPV/PINCH ({len(active_idx)} -> {grid.nactive}); "
-                           "array mapping would be ambiguous")
+    nactive_actnum = len(active_idx)
+    if nactive_actnum != grid.nactive:
+        # OPM deactivates more cells than ACTNUM: zero pore volume, MINPV, PINCH (Volve: 386,892 -> 203,522), and
+        # its field properties hold only the cells it keeps. Its own map places them (#93); the arrays are written
+        # on the grid with the cells it dropped filled (PORO 0), and ACTNUM, MINPV and PINCH stay as the deck has
+        # them, so the built deck drops the same cells.
+        active_idx = active_cells(deck_path, ncell)
+        if len(active_idx) != grid.nactive or not actnum[active_idx].all():
+            raise ImportError_(f"OPM's active cells ({grid.nactive}) can't be placed on the grid's: the arrays can't "
+                               f"be mapped onto the cells")
+    all_active = len(active_idx) == ncell
 
     files = []
 
     inexact = {}   # array -> cells OPM cannot read back bit-exactly (reported in coverage)
     written = {}   # array -> (what OPM reads from the written file, global; target values; factor)
 
-    def write_array(name, values_active, is_int=False, fill=0, assigned=None, factor=1.0):
-        """values_active: OPM's final values (internal units = deck units * factor).
+    def write_array(name, values_active, is_int=False, fill=0, assigned=None, factor=1.0, full=None):
+        """values_active: OPM's final values (internal units = deck units * factor); or full: every cell's value.
         assigned: global bool mask; cells outside it are written as N* (left unset, as in the source deck)."""
-        full = np.full(ncell, fill * factor, dtype=float)
-        full[active_idx] = values_active
+        if full is None:
+            full = np.full(ncell, fill * factor, dtype=float)
+            full[active_idx] = values_active
         p = out_dir / f"{name.replace('-', 'M')}.INC"
         if is_int:
             vals = [str(int(v)) for v in full]
@@ -483,7 +529,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         si = np.asarray(arr)
         factor = MD_TO_SI if name.startswith("PERM") else 1.0   # field props are SI (m2); decks use mD in METRIC and FIELD
         arr = si / factor
-        if np.allclose(arr, arr[0]) and actnum.all():
+        if np.allclose(arr, arr[0]) and all_active:
             props.append({"keyword": name, "const_value": float(arr[0])})
         else:
             props.append({"keyword": name, "file": write_array(name, si, factor=factor)})
@@ -494,7 +540,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             continue
         if not len(arr):
             continue
-        if (arr == arr[0]).all() and actnum.all():
+        if (arr == arr[0]).all() and all_active:
             props.append({"keyword": name, "const_value": float(arr[0])})
         else:
             props.append({"keyword": name, "file": write_array(name, arr, is_int=True, fill=1)})
@@ -571,8 +617,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
                                                        for i in range(0, len(vals), 8)) + "\n/\n")
                 files.append(str(p))
                 props.append({"keyword": kw_name, "file": str(p)})
-        if not actnum.all():
-            props.append({"keyword": "ACTNUM", "file": write_array("ACTNUM", np.ones(len(active_idx)), is_int=True)})
+        if not actnum.all():   # the deck's ACTNUM: cells OPM drops beyond it are dropped again from their values
+            props.append({"keyword": "ACTNUM", "file": write_array("ACTNUM", None, is_int=True, full=actnum)})
     if has("GRID", "MINPV"):
         geo_header["minpv"] = float(records(one("GRID", "MINPV"))[0][0])
     if has("GRID", "PINCH"):
@@ -811,7 +857,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
                      **({"aquifer_passthrough": aq_why} if aq_why else {}),
                      "inexact_cells": inexact,    # cells whose value OPM's parser cannot reproduce exactly
                      "tolerated": tolerated},     # what Eclipse accepts and OPM's parser dropped (#92)
-        "grid": {"nx": nx, "ny": ny, "nz": nz, "nactive": int(grid.nactive)},
+        "grid": {"nx": nx, "ny": ny, "nz": nz, "nactive": int(grid.nactive),
+                 **({"nactive_actnum": int(nactive_actnum)} if nactive_actnum != grid.nactive else {})},
     }
 
 
