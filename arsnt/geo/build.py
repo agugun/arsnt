@@ -50,7 +50,8 @@ def interpolate(xs, ys, vals, gx, gy, *, method="auto", length_scale=None, nugge
 
 
 # ---------------------------------------------------------------- logs
-CURVES = {"phi": ["PHIE", "PHIT", "PORO", "PHI", "NPHI_CORR"], "perm": ["PERM", "KLOGH", "KH", "PERMX"],
+CURVES = {"phi": ["PHIE", "PHIF", "PHIT", "PORO", "PHI", "NPHI_CORR"],   # PHIF: Equinor's effective (#186)
+          "perm": ["PERM", "KLOGH", "KH", "PERMX"],
           "vsh": ["VSH", "VCL", "VSHALE"], "tvd": ["TVD", "TVDSS"]}
 
 

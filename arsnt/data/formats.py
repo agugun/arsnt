@@ -107,6 +107,10 @@ FORMATS = [
            lambda p: _hz().read_fault_sticks(p), ("Petrel", "OpenWorks")),
     Format("ow_fault_polygons", (), "faults", "other_input", lambda p: _hz().fault_polygons_inspect(p),
            lambda p: _hz().read_fault_polygons(p), ("Petrel", "OpenWorks", "RMS")),
+    Format("ascii", (".asc",), "well_data", "other_input"),       # checkshots, VSP listings (#193)
+    # a LAS file in a VSP or checkshot folder is borehole seismic of its well, not a log (#193): no extension of its
+    # own, the inbox survey picks it by its path
+    Format("vsp_las", (), "seismic", "other_input", las_inspect, las_read, ("Petrel", "OpendTect", "lasio")),
 ]
 
 
