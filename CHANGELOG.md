@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **deck_study_check passes Volve:** a deck-only compare passes when every difference left is a drop the import
+  reported (EQLOPTS QUIESC and MOBILE, PRIORITY), named with the check; any other difference still fails it. A deck
+  whose initial state has warnings waits for a person: the script stops (exit 3), says what to look at and accept,
+  and `--after-accept` in the same workspace completes the deck tasks and runs the compares, as
+  `whole_study_check.py` does. (#182)
+
 - **PRIORITY is dropped, with a warning, when nothing uses it:** OPM Flow refuses PRIORITY as critical, though only
   GCONPRI and WELPRI use its priority formula. A deck with neither (Volve) has it dropped: it changes nothing, and
   the import report, the data manager's warnings and the deck compare name it, with its file and line. A deck that
