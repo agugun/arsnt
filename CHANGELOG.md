@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **VSP data is filed under its well:** a LAS file in a VSP or checkshot folder is borehole seismic of its well, not a
+  log the geo modeler needs; checkshots and VSP listings (.ASC) are filed as well data; a folder such as
+  `15_9_F_15A_VSP` is well 15/9-F-15 A's. (#193)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
