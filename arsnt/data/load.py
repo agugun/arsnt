@@ -83,9 +83,8 @@ ROLES = [   # checked in this order: the first role whose columns a table has wi
 ]
 GEO_SPEC_KEYS = ("surfaces", "layers", "areal")
 CONTACT_KEYS = ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")
-POROSITY = {"PHIE", "PHIT", "PORO", "PHI", "NPHI_CORR"}
-PERMEABILITY = {"PERM", "KLOGH", "KH", "PERMX"}
-SHALE = {"VSH", "VCL", "VSHALE"}
+from ..geo.build import CURVES as _CURVES   # the mnemonics the geo modeler takes, so the two agree
+POROSITY, PERMEABILITY, SHALE = set(_CURVES["phi"]), set(_CURVES["perm"]), set(_CURVES["vsh"])
 # dataset -> (table, file kind, columns written)
 DATASETS = {
     "tops": ("data_tops", "tops", ["well_name", "surface", "x", "y", "tvd"]),
@@ -587,7 +586,7 @@ def _catalog_las(L: _Loader, p: Path, meta: dict) -> None:
           c["base"], c["min"], c["mean"], c["max"]) for c in meta["curves"]])
     mnems = {c["mnemonic"] for c in meta["curves"] if c["samples"]}
     if not mnems & POROSITY:
-        L.issue("geo", "required", p.name, f"{well}: no porosity curve (PHIE, PHIT or PORO)")
+        L.issue("geo", "required", p.name, f"{well}: no porosity curve (PHIE, PHIF, PHIT or PORO)")
     if not mnems & PERMEABILITY:
         L.issue("geo", "warning", p.name, f"{well}: no permeability curve; perm from a transform")
     if not mnems & SHALE:

@@ -179,3 +179,15 @@ def test_well_name():
     from arsnt.data.load import well_name
     assert well_name(" NO 15/9-F-12 ") == "15/9-F-12" and well_name("NO_15/9-F-1 C") == "15/9-F-1 C"
     assert well_name("NORNE-1") == "NORNE-1" and well_name("NO1") == "NO1" and well_name("31/2-5") == "31/2-5"
+
+
+def test_equinor_phif_is_porosity(cfg, con):
+    """Equinor's interpreted logs (Volve) give effective porosity as PHIF (#186)."""
+    study(cfg, con, "PHIF")
+    las = cfg.studies_dir / "PHIF" / "inbox" / "A.las"
+    assert "PHIE" in las.read_text()
+    las.write_text(las.read_text().replace("PHIE", "PHIF"))
+    m = load(con, "PHIF")
+    assert not [i for i in m["issues"] if "porosity" in i["message"]], m["issues"]
+    lg = store.logs(con, "PHIF")
+    assert lg[lg["well_name"] == "A"]["phi"].notna().all()
