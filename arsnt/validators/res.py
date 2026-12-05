@@ -18,6 +18,10 @@ def _values(con, p) -> list[float] | None:
     return read_array(f["path"]) if f else None
 
 
+def _regions(r) -> str:
+    return ", ".join(str(x) for x in sorted(r))
+
+
 def validate(con, vid: int) -> list[dict]:
     iss = Issues()
     hdr = rows(con, "SELECT * FROM res_model_versions WHERE id = ?", vid)
@@ -120,9 +124,19 @@ def validate(con, vid: int) -> list[dict]:
     if not rock:
         iss.error("required", "ROCK is empty")
     contacts = rows(con, "SELECT * FROM contacts WHERE version_id=?", vid)
-    neql = int(max(values.get("EQLNUM", [1])))
-    if {c["eqlnum"] for c in contacts} != set(range(1, neql + 1)):
-        iss.error("regions", f"contacts must cover EQLNUM 1..{neql}")
+    # every region EQLNUM uses needs a contact; records beyond them are allowed, as Eclipse and Flow allow them
+    # (Volve: 12 EQUIL records for EQLNUM 1..11, #170), and kept so the built deck is the source's
+    used = {int(x) for x in values.get("EQLNUM", [1])}
+    have = {c["eqlnum"] for c in contacts}
+    if used - have:
+        iss.error("regions", f"no contacts for EQLNUM region(s) {_regions(used - have)}: every region EQLNUM uses "
+                             f"needs one")
+    if have and have != set(range(1, max(have) + 1)):
+        iss.error("regions", f"contacts must be numbered 1..{max(have)} without gaps (EQUIL's records are read in "
+                             f"order), got {_regions(have)}")
+    if have - used:
+        iss.warn("regions", f"contacts for EQLNUM region(s) {_regions(have - used)} that no cell uses: kept, as the "
+                            f"deck had them")
     if g["grid_type"] == "cartesian" and g["tops"] is not None and g["dz"] is not None:
         z0, z1 = g["tops"], g["tops"] + nz * g["dz"]
         for c in contacts:

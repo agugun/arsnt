@@ -29,6 +29,11 @@
   OPM's own map of its active cells, fills the cells OPM dropped (PORO 0), and keeps ACTNUM, `MINPV` and `PINCH`, so
   the built deck drops the same cells. Volve's geo and well models now rebuild from its deck. (#93)
 
+- **Contacts may have EQUIL records for regions no cell uses:** a res model whose contacts go beyond EQLNUM's
+  regions (Volve: 12 EQUIL records for EQLNUM 1..11) passes with a warning naming them, and keeps them so the built
+  deck is the source's. A region EQLNUM uses without a contact, or contacts numbered with a gap, are still errors.
+  (#170)
+
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
