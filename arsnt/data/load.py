@@ -240,9 +240,24 @@ def survey_inbox(inbox: Path) -> dict:
                         f"{near[0]}: not recognised as a table (columns {', '.join(near[1][:10])}): {near[2]}")
         elif suf == ".dat" and _openworks(p, found):
             continue
+        elif suf == ".dat" and (fmt := _interpretation(p)):
+            found["files"].append((p, fmt))
         else:
             found["other"].append(p)
     return found
+
+
+def _interpretation(p: Path):
+    """An OpenWorks horizon, fault sticks or fault polygons export: the format it is filed as (#191)."""
+    from . import horizons
+    for test, name in ((horizons.is_horizon, "ow_horizon"), (horizons.is_fault_polygons, "ow_fault_polygons"),
+                       (horizons.is_fault_sticks, "ow_fault_sticks")):
+        try:
+            if test(p):
+                return formats.BY_NAME[name]
+        except Exception:  # noqa: BLE001  (not this format)
+            continue
+    return None
 
 
 def _openworks(p: Path, found: dict) -> bool:

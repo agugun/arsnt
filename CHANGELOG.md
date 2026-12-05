@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **OpenWorks horizons and faults are read and filed:** horizon exports (Volve's) are filed as surfaces with their
+  domain (depth or time) and CRS, fault sticks and fault polygons as faults; geo.json "horizons" takes a depth horizon
+  as a surface of the geo model instead of the tops, and the build says how far it is from them. (#191)
 - **OpenWorks well picks are tops:** an OpenWorks well picks export (Volve's `Well_picks_Volve_v1.dat`) is read as
   tops, TVDSS positive down; picks qualified eroded, faulted out, not logged or not reached, and second crossings, are
   left out and said. (#189)
