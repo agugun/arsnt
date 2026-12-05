@@ -35,7 +35,13 @@ MAPPED = {
     "SCHEDULE": {"WELSPECS", "COMPDAT", "WCONPROD", "WCONINJE", "WCONHIST", "WCONINJH", "GRUPTREE", "GCONPROD",
                  "GCONINJE", "WECON", "WEFAC", "DATES", "TSTEP"},
 }
-APPLIED = {"EQUALS", "COPY", "MULTIPLY", "ADD", "BOX", "ENDBOX", "MINVALUE", "MAXVALUE"}
+APPLIED = {"EQUALS", "COPY", "MULTIPLY", "ADD", "BOX", "ENDBOX", "MINVALUE", "MAXVALUE",
+           "MULTIREG", "ADDREG", "EQUALREG", "COPYREG"}
+# the edit operators and the item that names the array they change (COPY: the second, the array copied to)
+EDIT_OPS = {"EQUALS": 0, "COPY": 1, "MULTIPLY": 0, "ADD": 0, "MINVALUE": 0, "MAXVALUE": 0,
+            "MULTIREG": 0, "ADDREG": 0, "EQUALREG": 0, "COPYREG": 1}
+# arrays a deck may only give in EDIT (Flow refuses PORV in GRID, #175)
+EDIT_ARRAYS = {"PORV", "DEPTH", "TRANX", "TRANY", "TRANZ", "DIFFX", "DIFFY", "DIFFZ"}
 REGENERATED = {"RUNSPEC", "GRID", "EDIT", "PROPS", "REGIONS", "SOLUTION", "SUMMARY", "SCHEDULE", "WELLDIMS",
                "TABDIMS", "EQLDIMS", "UNIFOUT", "INIT", "END"}
 # array keywords the importer rewrites from final field properties when they appear in passthrough form
@@ -336,6 +342,24 @@ def _say(p: dict) -> str:
     return f"{p['keyword'] + ' at ' if p['keyword'] else ''}{at}: {p['problem']}"
 
 
+def _edits_on(deck, arrays: set[str]) -> list[tuple[str, str, str]]:
+    """The deck's edit operator records that change these arrays, in order: (section, keyword, text) with only those
+    records, for arrays whose final values the importer can't write (#175)."""
+    out, section = [], "RUNSPEC"
+    if not arrays:
+        return out
+    for kw in deck:
+        if kw.name in SECTIONS:
+            section = kw.name
+        elif kw.name in EDIT_OPS:
+            lines = [ln for ln in str(kw).splitlines()[1:] if ln.strip() and ln.strip() != "/"]
+            mine = [ln for ln in lines if len(_TOK.findall(ln)) > EDIT_OPS[kw.name]
+                    and _TOK.findall(ln)[EDIT_OPS[kw.name]].strip("'").upper() in arrays]
+            if mine:
+                out.append((section, kw.name, kw.name + "\n" + "\n".join(mine) + "\n/\n"))
+    return out
+
+
 def locate(deck_path: str | Path, keyword: str) -> tuple[str | None, int | None]:
     """The file and line where a keyword first appears: the deck, then the files it includes, in order."""
     seen: set[Path] = set()
@@ -596,14 +620,11 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
     # passthrough region-type arrays that edit operators may have touched (e.g. FLUXNUM, IMBNUM)
     touched_in: dict[str, str] = {}   # array name -> section of the edit operator that set it
     for (sec, n), ks in kws.items():
-        if n in ("EQUALS", "COPY", "MULTIPLY", "ADD"):
+        if n in EDIT_OPS:
             for k in ks:
                 for r in records(k):
-                    if not r:
-                        continue
-                    targets = [r[1]] if n == "COPY" and len(r) > 1 and isinstance(r[1], str) else [r[0]]
-                    for tname in targets:
-                        touched_in.setdefault(str(tname).upper(), sec)
+                    if len(r) > EDIT_OPS[n] and isinstance(r[EDIT_OPS[n]], str):
+                        touched_in.setdefault(r[EDIT_OPS[n]].strip("'").upper(), sec)
     touched = set(touched_in)
     for sec in ("GRID", "REGIONS", "EDIT", "PROPS"):
         keep = []
@@ -614,6 +635,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         passthrough[sec] = keep
     extra_mapped = set(GRID_PROPS + REGION_PROPS + ["SWATINIT", "ACTNUM"])
     eps_assigned = _assigned_cells(deck, sorted((touched - extra_mapped) & ENDPOINT_KWS), nx, ny, nz)
+    kept_edits: set[str] = set()
     for name in sorted(touched - extra_mapped):
         arr = None
         for getter, is_int in ((fp.get_int_array, True), (fp.get_double_array, False)):
@@ -623,12 +645,17 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             except Exception:  # noqa: BLE001
                 continue
         if arr is None or not len(arr):
+            kept_edits.add(name)    # an array OPM's field properties don't hold (TRANZ): its edits are kept as they are
             continue
         sec = touched_in.get(name, "GRID")
-        if sec == "EDIT":
+        if name in EDIT_ARRAYS:
+            sec = "EDIT"            # PORV with every edit applied: the deck's own edits on it are not written again
+        elif sec == "EDIT":
             sec = "GRID"
         path = write_array(name, arr, is_int=is_int, fill=1 if is_int else 0, assigned=eps_assigned.get(name))
         passthrough[sec].append({"keyword": name, "raw_text": f"INCLUDE\n '{path}' /\n"})
+    for sec, name, text in _edits_on(deck, kept_edits):
+        passthrough[sec].append({"keyword": name, "raw_text": text})
     # values OPM cannot read from text: recompute them with the deck's own operations, after the arrays are set
     if inexact:
         act_mask = np.zeros(ncell, dtype=bool)
