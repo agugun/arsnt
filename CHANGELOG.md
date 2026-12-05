@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **OpenWorks well picks are tops:** an OpenWorks well picks export (Volve's `Well_picks_Volve_v1.dat`) is read as
+  tops, TVDSS positive down; picks qualified eroded, faulted out, not logged or not reached, and second crossings, are
+  left out and said. (#189)
+- **OpenWorks perforations are read:** an OpenWorks perforations export (Volve's) gives the perforations; one with no
+  date is open from its well's first production or injection, and a closed or squeezed interval is shut. (#190)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
