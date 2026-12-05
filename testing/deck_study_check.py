@@ -192,7 +192,7 @@ def main() -> int:
     for key in a.decks.split(","):
         path = DECKS[key.strip()]
         if not path.is_file():
-            sys.exit(f"{path} is missing: tools/fetch_open_data.sh")
+            sys.exit(f"{path} is missing: arsnt samples fetch {'volve --from <its zip or folder>' if key == 'volve' else 'opm-tests'}")
         one_deck(con, key.strip(), path, ws)
     failed = [n for n, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)} of {len(results)} checks passed; workspace {ws}")

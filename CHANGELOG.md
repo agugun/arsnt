@@ -24,6 +24,16 @@
   and `RSVD`); any other refusal names the file and line instead of ending in a traceback. Volve now passes the
   parser (108 x 100 x 63, 203,522 active cells). (#92)
 
+- **Decks whose cells OPM deactivates beyond ACTNUM are read:** zero pore volume, `MINPV` or `PINCH` (Volve: 386,892
+  cells in ACTNUM, 203,522 active) no longer stop the deck importer. It places OPM's arrays on the grid through
+  OPM's own map of its active cells, fills the cells OPM dropped (PORO 0), and keeps ACTNUM, `MINPV` and `PINCH`, so
+  the built deck drops the same cells. Volve's geo and well models now rebuild from its deck. (#93)
+
+- **Contacts may have EQUIL records for regions no cell uses:** a res model whose contacts go beyond EQLNUM's
+  regions (Volve: 12 EQUIL records for EQLNUM 1..11) passes with a warning naming them, and keeps them so the built
+  deck is the source's. A region EQLNUM uses without a contact, or contacts numbered with a gap, are still errors.
+  (#170)
+
 - **RSVD above the PVTO's saturated Rs is a warning:** Flow caps Rs at saturation at the cell's pressure, so a deck
   whose RSVD goes above the PVTO's highest saturated Rs runs (Volve: up to 203.8 against 156.9). The fluid validator
   now warns per EQLNUM region, naming the depths and the highest Rs, instead of refusing the model; Volve's fluid
