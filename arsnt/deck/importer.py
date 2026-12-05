@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .addzcorn import AddZcornError, corner_shifts, zcorn_text
+
 SECTIONS = ("RUNSPEC", "GRID", "EDIT", "PROPS", "REGIONS", "SOLUTION", "SUMMARY", "SCHEDULE")
 MONTHS = {m: i + 1 for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
 MONTHS["JLY"] = 7
@@ -433,6 +435,9 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         elif name in MAPPED.get(section, set()) or (section == "EDIT" and name in GRID_PROPS):
             handling = "mapped"
             kws[(section, name)].append(kw)
+        elif name == "ADDZCORN" and section == "GRID":
+            handling = "applied"   # added to ZCORN here: Flow refuses ADDZCORN (#174)
+            kws[(section, name)].append(kw)
         elif name in APPLIED:
             handling = "applied"   # final arrays come from OPM
             kws[(section, name)].append(kw)
@@ -598,7 +603,14 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         with open(gp, "w") as f:
             for name in ("SPECGRID", "COORD", "ZCORN"):
                 k = one("GRID", name)
-                if k is not None:
+                if k is not None and name == "ZCORN" and has("GRID", "ADDZCORN"):
+                    recs = [r for a in kws[("GRID", "ADDZCORN")] for r in records(a)]
+                    try:
+                        z = np.array(k.get_raw_array()) + corner_shifts(recs, nx, ny, nz)
+                    except AddZcornError as e:
+                        raise ImportError_(str(e)) from None
+                    f.write(zcorn_text(z) + "\n")
+                elif k is not None:
                     f.write(str(k).rstrip() + "\n\n")
             if act_kw is not None:
                 f.write(str(act_kw).rstrip() + "\n")
