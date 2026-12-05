@@ -70,6 +70,35 @@ def _report(path, name, version, g, logs, spec, assumptions, warnings):
     return Path(path)
 
 
+def _horizon_files(cfg, given: dict, data_source: dict | None) -> dict:
+    """geo.json 'horizons' {surface: a file}: a path, or a horizon the study's data manager filed, named by its file
+    name, its path in the inbox, or the horizon's own name (#191)."""
+    import json
+    from pathlib import Path
+    from ..core import db
+    out = {}
+    study = (data_source or {}).get("study")
+    for s, ref in given.items():
+        p = Path(str(ref)).expanduser()
+        if p.is_file():
+            out[s] = str(p)
+            continue
+        row = None
+        if study:
+            con = db.connect(cfg.database)
+            for r in con.execute("SELECT f.path, f.original, f.meta_json FROM data_files f JOIN studies st ON "
+                                 "st.id = f.study_id WHERE st.name = ? AND f.format = 'ow_horizon'", (study,)):
+                name = (json.loads(r["meta_json"]) if r["meta_json"] else {}).get("name")
+                if ref in (r["original"], Path(r["original"]).name, Path(r["original"]).stem, name):
+                    row = r
+                    break
+        if row is None:
+            raise ToolError(INVALID_INPUT, f"horizons: no horizon file {ref!r} for {s}" +
+                            (f" among study {study}'s filed horizons" if study else ""))
+        out[s] = row["path"]
+    return out
+
+
 def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, description: str | None = None,
                     source_file_ids: list[int] | None = None, data_source: dict | None = None,
                     extra_assumptions: list[str] | None = None, proposal_id: int | None = None) -> dict:
@@ -80,6 +109,8 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
     for key in ("surfaces", "layers"):
         if key not in spec:
             raise ToolError(INVALID_INPUT, f"geo spec needs '{key}'")
+    if spec.get("horizons"):
+        spec = {**spec, "horizons": _horizon_files(cfg, spec["horizons"], data_source)}
     t = tops if isinstance(tops, pd.DataFrame) else pd.read_csv(tops)
     sv = None
     if isinstance(surveys, pd.DataFrame):
@@ -98,7 +129,12 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
     except ValueError as e:
         raise ToolError(INVALID_INPUT, str(e)) from e
     assumptions = [
-        "surfaces: ordinary kriging of well tops (inverse-distance weighting below 3 wells); crossing prevented",
+        "surfaces: ordinary kriging of well tops (inverse-distance weighting below 3 wells); crossing prevented"
+        + (f"; {', '.join(g['horizons'])} from depth horizon(s) instead: "
+           + "; ".join(f"{s} from {v['horizon']}" + (f", {v['mean_m']:+.1f} m from its {v['tops']} tops on average, "
+                                                     f"{v['max_abs_m']:.1f} m at most ({v['worst']})" if v['tops'] else
+                                                     ", no tops to compare")
+                       for s, v in g["horizons"].items()) if g.get("horizons") else ""),
         f"layers split proportionally: {dict(zip(spec['surfaces'][:-1], spec['layers']))}",
         "properties: logs upscaled per layer (phi arithmetic, perm geometric), then kriged per layer",
         f"PERMY = PERMX; PERMZ = {spec.get('petro', {}).get('kv_kh', 0.1)} x PERMX",

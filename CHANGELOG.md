@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **OpenWorks horizons and faults are read and filed:** horizon exports (Volve's) are filed as surfaces with their
+  domain (depth or time) and CRS, fault sticks and fault polygons as faults; geo.json "horizons" takes a depth horizon
+  as a surface of the geo model instead of the tops, and the build says how far it is from them. (#191)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
