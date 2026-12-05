@@ -129,7 +129,7 @@ def main(argv=None):
     ap.add_argument("--skip-sensitivity", action="store_true")
     a = ap.parse_args(argv)
     if not a.norne.exists():
-        sys.exit(f"{a.norne} not found (tools/fetch_open_data.sh)")
+        sys.exit(f"{a.norne} not found (arsnt samples fetch opm-tests)")
     cfg = workspace(a.out, a.parallel)
     deck_id, run_id = base_deck_and_run(cfg, a.norne)
     from arsnt.hm import jobs, params as pm, service
