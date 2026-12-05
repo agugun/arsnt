@@ -10,6 +10,7 @@ import argparse
 import difflib
 import functools
 import json
+import math
 import os
 import re
 import shutil
@@ -184,15 +185,22 @@ class SimService:
         if r["status"] != "done":
             raise ToolError(INVALID_INPUT, f"run {run_id} is {r['status']}; results can be stored once it is done")
         t, vecs = runner.read_all(r["smspec_path"])
-        rows = [(run_id, k, ti, v) for k, vals in vecs.items() for ti, v in zip(t, vals)]
+        # a value Flow leaves undefined (NaN, e.g. ROEW of a region with no oil) isn't stored; SQLite would make it
+        # NULL. A vector with no defined value at all isn't stored, and is named.
+        rows = [(run_id, k, ti, v) for k, vals in vecs.items() for ti, v in zip(t, vals) if not math.isnan(v)]
+        undefined = sorted(k for k, vals in vecs.items() if all(math.isnan(v) for v in vals))
+        vecs = {k: vals for k, vals in vecs.items() if k not in undefined}
         with db.transaction(self.con):
             self.con.executemany("INSERT OR REPLACE INTO results(run_id, vector, time_days, value) VALUES (?,?,?,?)", rows)
             self.con.execute("UPDATE runs SET status='stored' WHERE id=?", (run_id,))
-        last = {k: vecs[k][-1] for k in ("FOPR", "FPR", "FWCT") if k in vecs}
+        last = {k: vecs[k][-1] for k in ("FOPR", "FPR", "FWCT") if k in vecs and not math.isnan(vecs[k][-1])}
         say = f"Stored {len(vecs)} vectors for run {run_id}."
         if last:
             say += " At the end: " + ", ".join(f"{k} {v:.3g}" for k, v in last.items()) + "."
-        return {"ok": True, "vectors": len(vecs), "time_steps": len(t), "last": last, "spoken_summary": say}
+        if undefined:
+            say += f" Not stored, undefined throughout: {', '.join(undefined)}."
+        return {"ok": True, "vectors": len(vecs), "time_steps": len(t), "last": last, "undefined": undefined,
+                "spoken_summary": say}
 
     def query_results(self, run_id: int, vectors: list[str], max_points: int = 200) -> dict:
         """Series of stored vectors for a run (e.g. ['FOPR', 'WBHP:PROD1']), downsampled to max_points."""
