@@ -750,12 +750,35 @@ def cmd_study(args):
     con = dbmod.connect(cfg.database)
     try:
         if args.scmd == "init":
+            sample = None
+            if args.sample:
+                from . import samples
+                from .samples.studies import SAMPLE_STUDIES
+                if args.sample not in SAMPLE_STUDIES:
+                    raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)}")
+                sample = SAMPLE_STUDIES[args.sample]
+                missing = [n for n in sample["needs"] if samples.missing(n)]
+                if missing:
+                    raise SystemExit(f"the {args.sample} study needs the sample data {', '.join(missing)}: "
+                                     f"arsnt samples fetch {' '.join(missing)} --derive")
+                for k in ("requirement", "years", "start_date", "report"):
+                    if getattr(args, k) is None:
+                        setattr(args, k, sample[k])
+            if not args.requirement:
+                raise SystemExit("arsnt study init: --requirement is needed (what the simulation should answer)")
             r = studies.init_study(con, cfg.studies_dir, args.name, args.requirement, actor=getpass.getuser(),
                                    years=args.years, end_date=args.end_date, start_date=args.start_date,
-                                   report=args.report, unit_system=args.unit_system,
+                                   report=args.report or "monthly", unit_system=args.unit_system,
                                    summary=args.summary.split(",") if args.summary else None)
-            print(f"Study {args.name} created: {r['study']['folder']}\nPut its raw data in "
-                  f"{r['study']['folder']}/inbox; the data manager is next.")
+            folder = r['study']['folder']
+            if sample:
+                from .samples.studies import fill_inbox
+                files = fill_inbox(args.sample, Path(folder))
+                print(f"Study {args.name} created from the sample {args.sample}: {folder}\n"
+                      f"{sample['title']}. {len(files)} files in its inbox.\n")
+                print(sample["next"].format(name=args.name))
+                return
+            print(f"Study {args.name} created: {folder}\nPut its raw data in {folder}/inbox; the data manager is next.")
             return
         if args.scmd == "list":
             for s in studies.list_studies(con):
@@ -1369,6 +1392,63 @@ def _mode(argv) -> None:
     sys.exit("arsnt mode: the arsnt on PATH isn't installed: run tools/install.sh")
 
 
+def cmd_samples(args):
+    """The sample data sets (#144): list, fetch, derive, where, verify."""
+    from . import samples as S
+    from .samples.catalog import DATASETS
+    base = Path(args.root).expanduser() if getattr(args, "root", None) else S.root()
+    names = lambda: S.order(S.all_names() if args.names == ["all"] else args.names)
+    try:
+        if args.scmd == "list":
+            for d in DATASETS:
+                st = S.status(d.name, base)
+                print(f"{d.name:20s} {st['state']:9s} {d.kind:8s} {d.title}")
+                if args.verbose:
+                    print(f"    source:  {d.source}\n    licence: {d.licence}\n    credit:  {d.credit}\n"
+                          f"    holds:   {d.holds}\n    use:     {d.use}")
+                    if d.note:
+                        print(f"    note:    {d.note}")
+            print(f"\nsamples folder: {base}")
+        elif args.scmd == "where":
+            if args.env:
+                for k, v in S.env(base).items():
+                    print(f'export {k}="{v}"')
+            else:
+                print(S.path(args.name, base))
+        elif args.scmd == "fetch":
+            src = Path(args.from_).expanduser() if args.from_ else None
+            for n in names():
+                if args.names == ["all"] and S.dataset(n).kind == "manual" and src is None:
+                    print(f"{n}: skipped (manual: {S.dataset(n).note})")
+                    continue
+                r = S.fetch(n, base, src)
+                print(f"{n}: {r['status']}")
+            if args.derive:
+                args.scmd = "derive"
+                return cmd_samples(args)
+        elif args.scmd == "derive":
+            for n in names():
+                if S.dataset(n).kind == "manual" and args.names == ["all"]:
+                    continue
+                r = S.derive(n, base)
+                if r["files"]:
+                    print(f"{n}: {len(r['files'])} files" + (f"; NOT as the reference: {', '.join(r['differ'])}"
+                                                            if r["differ"] else ""))
+        elif args.scmd == "verify":
+            bad = 0
+            for n in names():
+                st = S.status(n, base)
+                print(f"{n}: {st['state']} ({st['ok']} ok)")
+                for m in st["missing"]:
+                    print(f"    missing  {m}")
+                for c in st["changed"]:
+                    print(f"    CHANGED  {c}")
+                bad += bool(st["changed"]) + bool(st["missing"])
+            sys.exit(1 if bad else 0)
+    except S.SamplesError as e:
+        sys.exit(f"arsnt samples: {e}")
+
+
 def legacy_main(argv=None):
     """`opmagent`: the 0.3 name of `arsnt`."""
     print("note: `opmagent` is now `arsnt`; the old name goes in a later release", file=sys.stderr)
@@ -1396,6 +1476,24 @@ def main(argv=None):
     x.add_argument("--views", action="store_true", help="only initialisation and static views (remade when opened)")
     x.add_argument("--yes", action="store_true", help="remove them (without it: only list them)")
     x.set_defaults(fn=cmd_clean)
+    sm = sub.add_parser("samples", help="the sample data sets: open data from its sources, checked, to learn and test "
+                                        "on").add_subparsers(dest="scmd", required=True)
+    x = sm.add_parser("list", help="each data set: whether it is here, and (-v) its source, licence and credit")
+    x.add_argument("-v", "--verbose", action="store_true")
+    x = sm.add_parser("fetch", help="download data sets from their sources (or --from a local copy), sha256 checked")
+    x.add_argument("names", nargs="+", help="data set names, or all")
+    x.add_argument("--from", dest="from_", help="a local copy (a folder, e.g. on a USB disk; for volve also its zip)")
+    x.add_argument("--derive", action="store_true", help="then rebuild the derived files")
+    x = sm.add_parser("derive", help="rebuild the files ARSNT makes from the data sets (tables, workbooks, surfaces)")
+    x.add_argument("names", nargs="+", help="data set names, or all")
+    x = sm.add_parser("where", help="where the samples (or one data set) are; --env: shell exports for testing/")
+    x.add_argument("name", nargs="?")
+    x.add_argument("--env", action="store_true")
+    x = sm.add_parser("verify", help="check every file against its sha256 (derived files against the reference)")
+    x.add_argument("names", nargs="*", default=["all"])
+    for y in sm.choices.values():
+        y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
+        y.set_defaults(fn=cmd_samples)
     x = sub.add_parser("doctor", help="check prerequisites and the condition of each agent in the workspace")
     x.add_argument("--workspace", help="the agents workspace (default: the folder of the config, if setup made it)")
     x.add_argument("--deep", action="store_true", help="also start each MCP server over stdio and list its tools")
@@ -1588,11 +1686,13 @@ def main(argv=None):
         dest="scmd", required=True)
     x = sd.add_parser("init", help="start a study: folder, study.json, task chain (deck builder)")
     x.add_argument("name")
-    x.add_argument("--requirement", required=True, help="what the simulation should answer")
+    x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
+    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: troll-west (needs "
+                                    "arsnt samples fetch; see arsnt samples list)")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")
-    x.add_argument("--report", choices=["monthly", "quarterly", "yearly"], default="monthly")
+    x.add_argument("--report", choices=["monthly", "quarterly", "yearly"], help="report steps (default monthly)")
     x.add_argument("--unit-system", dest="unit_system", choices=["METRIC", "FIELD"], default="METRIC")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
     x.set_defaults(fn=cmd_study)

@@ -2,7 +2,7 @@
 """File-native data on real files: stored unchanged, catalogued, found by a modeler, opened (#62;
 testing/data-management.md).
 
-The files (~/subsurface-data-sample/README.md, "files/"):
+The files (arsnt samples list -v):
   seismic    USGS Open-File Report 99-449 line 4 (Gulf of Mexico, 1997): line4pro.sgy, public domain
   surfaces   Troll West's Sognefjord and Fensfjord surfaces as IRAP and ZMAP ASCII, DERIVED from arsnt's geo model of
              Sodir's tops (#59; scripts/troll_surfaces.py): no real open non-Volve surface was found
@@ -32,11 +32,13 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-S = Path(os.environ.get("SAMPLES", Path.home() / "subsurface-data-sample"))
-NORNE = Path(os.environ.get("NORNE", Path.home() / ".local/share/arsnt/open-data/opm-tests/norne"))
+S = Path(os.environ.get("SAMPLES") or samples.env()["SAMPLES"])
+NORNE = Path(os.environ.get("NORNE") or samples.env()["NORNE"])
 SURF = S / "files/troll-surfaces"
 PHOTOS = S / "files/core-photos-31-2-5"
 # inbox path -> (source, the category it should be filed in)
@@ -163,7 +165,7 @@ def main() -> int:
     a = ap.parse_args()
     missing = [str(src) for src, _ in FILES.values() if not Path(src).is_file()]
     if missing or not any(SURF.glob("troll_*")):
-        sys.exit("missing: " + ", ".join(missing or [str(SURF)]) + " (~/subsurface-data-sample/README.md)")
+        sys.exit("missing: " + ", ".join(missing or [str(SURF)]) + " (arsnt samples fetch core-photos-31-2-5 usgs-seismic force-2020 troll-surfaces opm-tests --derive)")
     ws = a.ws.expanduser()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

@@ -8,7 +8,7 @@ type has to pass three checks:
 
 The data comes from public sources, and their files are **never committed** here: some carry third-party rights.
 Each section links to the source, says what was typed in by hand, and gives the last result. Keep your downloads
-outside the repository (for example `~/subsurface-data-sample/`), with a note of where each came from.
+outside the repository, in the samples folder (`arsnt samples where`), with a card for each data set saying where it came from (`arsnt samples list -v`).
 
 | Data type | Source | Modeler | Last result |
 | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ API 34.8 vs 34.2).
 
 **Source.** SPE9 (`spe9/SPE9.DATA`) and Norne (`norne/NORNE_ATW2013.DATA`) from OPM's
 [opm-tests](https://github.com/OPM/opm-tests), fetched by `tools/fetch_open_data.sh` into
-`~/.local/share/arsnt/open-data/opm-tests/` (ODbL for Norne, as opm-tests gives it). And Volve's reservoir model,
+the samples folder's `opm-tests/` (ODbL for Norne, as opm-tests gives it). And Volve's reservoir model,
 `VOLVE_2016.DATA` and the 32 files it includes (about 190 MB), from Equinor's
 [Volve data village](https://www.equinor.com/energy/volve-data-sharing) (the Volve volume's
 `Reservoir_Model-Eclipse_model/Volve_sim_model_PPA-Eclipse Res Model/`); its licence, based on CC BY 4.0, asks for
@@ -219,7 +219,7 @@ its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/a
 - **The geo model** the res model sits on is the test suite's synthetic one (`tests/study_data.py`), moved down
   580 m into Norne's EQLNUM 1 depths, with SATNUM by zone (TopRes 1, MidRes 2): a carrier, not data under test.
 
-**Typed by hand** (scripts in `~/subsurface-data-sample/scripts/`, every value with its page):
+**Typed by hand** (`arsnt/samples/derived.py`, every value with its page; `arsnt samples derive`):
 - the **measured** workbook: the two plugs' tables as printed, in fractions, with Sg = 1 − liquid saturation; Pc left
   blank;
 - the **Corey** workbook: parameters **fitted** to those tables, since the report gives none. Swc, Sorw and krw_max
@@ -284,7 +284,7 @@ The workbook gaps #58 names are reported, not filled in: no unit system, and Sw 
   cells over 8 × 25 km (at 250 m the corner points can't reach 31/2-21 S's Sognefjord pick, 10 m short: Troll's
   flanks dip steeply between the wells). No contacts: they are not under test here.
 
-**Interpreted by hand** (`~/subsurface-data-sample/scripts/interpret_force_31_2.py`), since the logs are raw:
+**Interpreted by hand** (`arsnt/samples/derived.py`, `force_2020`), since the logs are raw:
 **derived** PHIE (density porosity, matrix 2.65 g/cm³, fluid 1.0, shale-corrected), VSH (GR index between the well's
 5th and 95th percentile) and PERM (10^(−2 + 15 PHIE) mD, a generic transform, not Troll core data); and a survey per
 well (md, x, y, tvd every 25 m) from the LAS position curves. The tops are Sodir's workbook cut to the six wells'
@@ -349,7 +349,7 @@ curves (X_LOC, Y_LOC, Z_LOC = TVDSS, with MD from RKB). No open, non-Volve sourc
 controls was found (Teapot Dome's CC0 archive is described as well logs and couldn't be fetched here), and these
 wells were never produced: real perforations and controls are Volve's, in 0.6.0 (#60's comment).
 
-**Derived** (`~/subsurface-data-sample/scripts/troll_well_tables.py`), from the LAS positions:
+**Derived** (`arsnt/samples/derived.py`, `force_2020`), from the LAS positions:
 - `wells.csv`, a wellhead list as one comes: Wellbore, Purpose (EXPLORATION), Easting, Northing, KB (m) (the top
   station's position; KB = MD − TVDSS there, 24–31 m). No phase;
 - `surveys_xyz.csv`: 31/2-1, -7, -9 as MD, Easting, Northing, TVDSS every 25 m;
@@ -394,7 +394,7 @@ testing/well_inputs_check.py      # TROLL_WELLS= for the tables; prints PASS or 
 rate controls from the reported volumes), 36 wells, November 1997 to December 2006. Sodir's monthly production is per
 field, and ARSNT's history is per well, so Norne stands in for it (#61's comment).
 
-**Written as a plain table** (`~/subsurface-data-sample/scripts/norne_history_table.py`), the format only: 
+**Written as a plain table** (`arsnt/samples/derived.py`, `norne_history`), the format only: 
 `Norne monthly production.csv` with the column names a person would use (Wellbore, Month, Oil (Sm3), Water (Sm3), Gas
 (Sm3), Water injected (Sm3), Gas injected (Sm3), Days on), 1,626 well-months; `wells.csv` (Well, Type, Phase, Group,
 I, J, from the deck's WELSPECS, typed by the history: 9 injectors, 4 of them WAG); `totals.csv`, each well's totals,
@@ -432,7 +432,7 @@ testing/history_check.py      # NORNE_HISTORY= for the tables; prints PASS or FA
 
 ## File data: SEG-Y, surfaces, grids, documents, images
 
-**Sources** (`~/subsurface-data-sample/README.md`, "files/"):
+**Sources** (`arsnt samples list -v`):
 - **SEG-Y:** USGS Open-File Report 99-449, the GYRE 1997 cruise over the Bryant Canyon, Gulf of Mexico: processed
   line 4, `line4pro.sgy` (10.8 MB; 334 traces, 8,000 samples at 0.5 ms), public domain. #62's first candidate, F3
   Netherlands, is too large for this machine; USGS's NAMSS and ScienceBase stop at bot checks.

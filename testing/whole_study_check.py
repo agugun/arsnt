@@ -33,17 +33,13 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-S = Path(os.environ.get("SAMPLES", Path.home() / "subsurface-data-sample"))
+S = Path(os.environ.get("SAMPLES") or samples.env()["SAMPLES"])
 FORCE = S / "geo/force-2020"
-WELLS = ["31_2-1", "31_2-7", "31_2-8", "31_2-9", "31_2-10", "31_2-21 S"]
-GEO = {"surfaces": ["Sognefjord Fm. Top", "Fensfjord Fm. Top", "Krossfjord Fm. Top"], "layers": [10, 10],
-       "areal": {"x0": 523000.0, "y0": 6736000.0, "dx": 125.0, "dy": 125.0, "nx": 64, "ny": 200},
-       # Sodir's wellbore history of 31/2-5: gas 1536-1579 m, oil to an OWC at 1600 m (RKB; KB 32 m)
-       "contacts": {"datum_depth": 1547.0, "datum_pressure": 158.0, "owc_depth": 1568.0, "goc_depth": 1547.0},
-       "regions": {"SATNUM": {"by": "zone", "values": {"Sognefjord Fm. Top": 1, "Fensfjord Fm. Top": 2}}}}
 NAME = "TROLL_WEST"
 WAITING: dict = {}        # the deck whose initial state waits for the engineer
 
@@ -74,28 +70,21 @@ def call(cfg, profile, tool, **kw):
 
 
 def inbox(folder: Path, **change) -> None:
-    """The whole study's raw data into <folder>/inbox; change: what a broken case alters."""
+    """The whole study's raw data into <folder>/inbox (the troll-west sample study's, arsnt study init --sample);
+    change: what a broken case alters."""
     import pandas as pd
+    from arsnt.samples.studies import fill_inbox
     box = folder / "inbox"
-    for p in (S / "pvt/sodir-31-2-14/PVT 31-2-14 C10+ SG by hand.xlsx", S / "scal/sodir-31-2-5/SCAL 31-2-5 Corey.xlsx",
-              FORCE / "NPD_Lithostratigraphy_member_formations_all_wells.xlsx",
-              FORCE / "troll-31-2-interpreted/surveys.csv", FORCE / "troll-31-2-wells/wells.csv"):
-        shutil.copy(p, box / p.name)
-    (box / "logs").mkdir(exist_ok=True)
-    for w in WELLS:
-        src = FORCE / ("las/Force_2020_all_wells_train_test_blind_hidden_final" if w in change.get("raw_las", ())
-                       else "troll-31-2-interpreted") / f"{w}.las"
-        shutil.copy(src, box / "logs" / f"{w}.las")
-    plan = FORCE / "troll-plan"
-    for f in ("plan_wells.csv", "plan_surveys.csv", "perforations.csv", "controls.csv"):
-        df = pd.read_csv(plan / f)
-        if f == "perforations.csv" and change.get("perf_beyond_survey"):
-            df.loc[0, "MD bottom"] = 9000.0
-        df.to_csv(box / f, index=False)
+    fill_inbox("troll-west", folder, S)
+    for w in change.get("raw_las", ()):
+        shutil.copy(FORCE / "las/Force_2020_all_wells_train_test_blind_hidden_final" / f"{w}.las", box / "logs" / f"{w}.las")
+    if change.get("perf_beyond_survey"):
+        df = pd.read_csv(box / "perforations.csv")
+        df.loc[0, "MD bottom"] = 9000.0
+        df.to_csv(box / "perforations.csv", index=False)
     if change.get("producer_injects"):
         pd.DataFrame([{"Well": "P1", "Date": "2026-01-01", "Oil": 1000.0, "Water injected": 500.0}]).to_csv(
             box / "history.csv", index=False)
-    (box / "geo.json").write_text(json.dumps(GEO, indent=2))
 
 
 def new_study(cfg, name: str, **change) -> dict:

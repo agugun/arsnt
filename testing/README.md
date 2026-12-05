@@ -22,10 +22,15 @@ through the steps an engineer takes, and show the results you can look at (QC re
    python -m venv .venv && source .venv/bin/activate && pip install -e .
    ```
 2. **OPM Flow** on `PATH` (`flow --version`). `arsnt doctor` checks the rest.
-3. **Open decks** (SPE1, SPE9, Norne from OPM's opm-tests):
+3. **The sample data** (SPE1, SPE9, Norne from OPM's opm-tests, and the open field data the checks use), downloaded
+   from the sources and checked against their sha256:
    ```bash
-   tools/fetch_open_data.sh          # into ~/.local/share/arsnt/open-data/opm-tests/
+   arsnt samples fetch all --derive  # into ~/.local/share/arsnt/samples (or $ARSNT_SAMPLES); --from <folder> for a copy
+   arsnt samples list -v             # each data set: source, licence, credit, what it holds
    ```
+   The scripts find the data there by themselves; the variables they name (`NORNE`, `FORCE_2020`, ...) still
+   override it. Volve's model is downloaded by hand (`arsnt samples list -v` says how), then `arsnt samples fetch
+   volve --from <the folder or its zip>`.
 4. **ResInsight**, to look at runs. Optional; the scenarios say what to do without it.
 5. **A workspace just for testing**, so the test studies stay out of your real one:
    ```bash

@@ -3,7 +3,7 @@
 testing/data-management.md).
 
 Real data: Norne's per-well history (OPM's opm-tests, ODbL), as a plain monthly table
-(~/subsurface-data-sample/scripts/norne_history_table.py): 36 wells, 1997-2006, Wellbore, Month, Oil (Sm3), Water (Sm3),
+(arsnt samples fetch opm-tests norne-history --derive): 36 wells, 1997-2006, Wellbore, Month, Oil (Sm3), Water (Sm3),
 Gas (Sm3), Water injected (Sm3), Gas injected (Sm3), Days on, and a wells table (Well, Type, Phase, Group, I, J).
 Volumes are the Eclipse run's history (WOPTH, WWPTH, WGPTH) and injection (WWIT, WGIT); totals.csv holds each well's.
 
@@ -27,10 +27,12 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-ROOT = Path(os.environ.get("NORNE_HISTORY", Path.home() / "subsurface-data-sample" / "production" / "norne"))
+ROOT = Path(os.environ.get("NORNE_HISTORY") or samples.env()["NORNE_HISTORY"])
 TABLE, WELLS, TOTALS = "Norne monthly production.csv", "wells.csv", "totals.csv"
 PHASES = {"oil": "Oil (Sm3)", "water": "Water (Sm3)", "gas": "Gas (Sm3)", "water_inj": "Water injected (Sm3)",
           "gas_inj": "Gas injected (Sm3)"}
@@ -154,7 +156,7 @@ def main() -> int:
     a = ap.parse_args()
     for f in (TABLE, WELLS, TOTALS):
         if not (ROOT / f).is_file():
-            sys.exit(f"{ROOT / f} is missing (~/subsurface-data-sample/scripts/norne_history_table.py)")
+            sys.exit(f"{ROOT / f} is missing (arsnt samples fetch opm-tests norne-history --derive)")
     ws = a.ws.expanduser()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

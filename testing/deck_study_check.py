@@ -26,12 +26,14 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-OPM_TESTS = Path(os.environ.get("OPM_TESTS_DIR", Path.home() / ".local/share/arsnt/open-data/opm-tests"))
+OPM_TESTS = Path(os.environ.get("OPM_TESTS_DIR") or samples.env()["OPM_TESTS_DIR"])
 # Volve: Equinor's open field data (Volve data village, Equinor Open Data Licence), the reservoir model's
 # VOLVE_2016.DATA and the 32 files it includes (about 190 MB of the model folder's 1.7 GB; the rest is run output).
-VOLVE = Path(os.environ.get("VOLVE_DECK", Path.home() / "subsurface-data-sample/volve/eclipse/VOLVE_2016.DATA"))
+VOLVE = Path(os.environ.get("VOLVE_DECK") or samples.env()["VOLVE_DECK"])
 DECKS = {"spe9": OPM_TESTS / "spe9" / "SPE9.DATA", "norne": OPM_TESTS / "norne" / "NORNE_ATW2013.DATA",
          "volve": VOLVE}
 KINDS = ("fluid", "geo", "res", "well")

@@ -35,10 +35,12 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-ROOT = Path(os.environ.get("FORCE_2020", Path.home() / "subsurface-data-sample" / "geo" / "force-2020"))
+ROOT = Path(os.environ.get("FORCE_2020") or samples.env()["FORCE_2020"])
 RAW = ROOT / "las" / "Force_2020_all_wells_train_test_blind_hidden_final"
 INTERPRETED = ROOT / "troll-31-2-interpreted"
 TOPS = ROOT / "NPD_Lithostratigraphy_member_formations_all_wells.xlsx"
@@ -247,7 +249,7 @@ def main() -> int:
     a = ap.parse_args()
     for p in [TOPS, *(las_file(RAW, w) for w in WELLS), INTERPRETED / "surveys.csv"]:
         if not p.is_file():
-            sys.exit(f"{p} is missing (~/subsurface-data-sample/README.md; scripts/interpret_force_31_2.py)")
+            sys.exit(f"{p} is missing (arsnt samples fetch force-2020 --derive)")
     ws = a.ws.expanduser()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

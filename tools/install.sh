@@ -4,7 +4,7 @@
 #
 # Usage: tools/install.sh
 #   SKIP_APT=1        skip the system packages and OPM Flow (no sudo); the rest still runs
-#   SKIP_DATA=1       don't fetch the open decks (SPE1, SPE9, Norne) into ~/.local/share/arsnt/open-data
+#   SKIP_DATA=1       don't fetch the open decks (SPE1, SPE9, Norne: arsnt samples fetch opm-tests)
 #   RUN_TESTS=1       run the test suite at the end (about 7 min; with the open decks, also SPE1/SPE9 round trips)
 #   PYTHON=<python>   the interpreter for the virtual environment (default: the system's /usr/bin/python3, else
 #                     python3 on PATH; needs 3.11 or newer). An existing .venv is kept: remove it to rebuild.
@@ -19,7 +19,6 @@ if [ -z "${PYTHON:-}" ]; then
   if [ -x /usr/bin/python3 ]; then PYTHON=/usr/bin/python3; else PYTHON=python3; fi
 fi
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-OPEN_DATA="$DATA_HOME/arsnt/open-data"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
@@ -103,8 +102,9 @@ fi
 
 # ------------------------------------------------------------------ open test decks
 if [ -z "${SKIP_DATA:-}" ]; then
-  step "Open test decks (SPE1, SPE9, Norne from OPM's opm-tests, ODbL) into $OPEN_DATA"
-  "$REPO/tools/fetch_open_data.sh" "$OPEN_DATA" | tail -4
+  step "Open test decks (SPE1, SPE9, Norne from OPM's opm-tests, ODbL): arsnt samples fetch opm-tests"
+  "$REPO/.venv/bin/arsnt" samples fetch opm-tests
+  echo "  into $("$REPO/.venv/bin/arsnt" samples where opm-tests); the other sample data: arsnt samples list"
 else
   step "Open test decks: skipped (SKIP_DATA=1)"
 fi
@@ -116,7 +116,7 @@ for m in neqsim opm.io lasio gstools segyio nbclient mcp; do
 done
 if [ -n "${RUN_TESTS:-}" ]; then
   step "Test suite"
-  ( cd "$REPO" && OPM_TESTS_DIR="$OPEN_DATA/opm-tests" pytest -q )
+  ( cd "$REPO" && OPM_TESTS_DIR="$("$REPO/.venv/bin/arsnt" samples where opm-tests)" pytest -q )
 fi
 
 cat <<EOF

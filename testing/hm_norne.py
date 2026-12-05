@@ -16,12 +16,15 @@ import argparse
 import json
 import sys
 import time
+import os
 from pathlib import Path
+
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
 
 from arsnt.core import db
 from arsnt.core.config import Config
 
-NORNE = Path.home() / ".local/share/arsnt/open-data/opm-tests/norne/NORNE_ATW2013.DATA"
+NORNE = Path(os.environ.get("NORNE") or samples.env()["NORNE"]) / "NORNE_ATW2013.DATA"
 # Norne's formations as layer groups of its 22 layers (Not, layer 4, is a shale: no PERMX to multiply)
 GROUPS = {"Garn": "1-3", "Ile": "5-11", "Tofte": "12-14", "Tilje": "15-22"}
 FAULTS = ["BC", "DI", "C_01", "E_01"]           # large faults with a transmissibility multiplier below 1
