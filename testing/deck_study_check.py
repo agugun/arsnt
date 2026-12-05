@@ -9,7 +9,13 @@ For each deck (SPE9, Norne, and Volve when its files are there):
   2. from-study, into a new study: the same three checks, and the new study's deck is the source deck again.
   3. from-study stops when a source file changed after loading, and names it.
 
+The compare passes when every difference left is a drop the import reported: items OPM Flow refuses (EQLOPTS QUIESC,
+PRIORITY, ...), named with the check (#182). A deck whose initial state has warnings (Volve) waits for a person: the
+script stops, says what to look at and accept, and `--after-accept` in the same --ws completes the deck tasks and
+runs the compare checks.
+
   testing/deck_study_check.py [--ws DIR] [--decks spe9,norne,volve] [--keep]      (VOLVE_DECK=.../VOLVE_2016.DATA)
+  testing/deck_study_check.py --ws DIR --decks volve --after-accept
 
 The workspace (default a new folder under ~/arsnt-testing) gets auto_approve = true. Prints PASS or FAIL per check,
 ends with "PASS deck and study input" or exits 1.
@@ -39,6 +45,8 @@ DECKS = {"spe9": OPM_TESTS / "spe9" / "SPE9.DATA", "norne": OPM_TESTS / "norne" 
 KINDS = ("fluid", "geo", "res", "well")
 
 results: list[tuple[str, bool, str]] = []
+WAITING: list[tuple[str, int]] = []      # (study, deck id): decks whose initial state waits for a person
+DROPPED = "dropped as OPM Flow doesn't support them: "
 
 
 def check(name: str, ok: bool, detail: str = "") -> bool:
@@ -117,10 +125,66 @@ def consumed(name: str) -> bool:
                     out.get("status") or out.get("message", "")[:120])
     r = arsnt("study", "build", "deck", name, "--complete")
     ok &= check(f"{name}: deck built", r.returncode == 0)
+    try:
+        out = json_out(r)
+    except ValueError:
+        out = {}
+    if str(out.get("task", "")).startswith("not completed") and out.get("init_review") == "waiting":
+        WAITING.append((name, int(out["deck_id"])))      # the compare runs with --after-accept
+        print(f"  ....  {name}: deck {out['deck_id']}'s initial state waits for a person", flush=True)
+        return ok
+    return compare(con_of(), name) and ok
+
+
+def con_of():
+    return sqlite3.connect(Path(os.environ["ARSNT_CONFIG"]).parent / "data" / "opm.db")
+
+
+def judge(report: dict) -> tuple[bool, list[str], list[str]]:
+    """(passed, what the import dropped, other differences) from a deck-only compare report: it passes when every
+    difference left is a drop the import reported (#182)."""
+    diffs = [d for sec in (report.get("deck") or {}).get("sections", []) if not sec.get("passed")
+             for d in sec.get("differences", [])]
+    drops = [x.strip() for d in diffs if d.startswith(DROPPED)
+             for x in d[len(DROPPED):].split(" (in the ")[0].split(",")]
+    other = [d for d in diffs if not d.startswith(DROPPED)]
+    return (bool(report.get("deck")) and not other, drops, other)
+
+
+def compare(con, name: str) -> bool:
     r = arsnt("study", "compare", name, "--deck-only", ok_codes=(0, 1, 2))
-    ok &= check(f"{name}: study compare: the source deck again", r.returncode == 0,
-                r.stdout.strip().splitlines()[-1][:160] if r.stdout.strip() else r.stderr[-160:])
-    return ok
+    row = con.execute("SELECT folder FROM studies WHERE name = ?", (name,)).fetchone()
+    rep = Path(row[0]) / "deck" / "compare_with_source_deck.json" if row else None
+    if r.returncode != 0 and rep and rep.is_file():
+        passed, drops, other = judge(json.loads(rep.read_text()))
+        return check(f"{name}: study compare: the source deck again", passed,
+                     f"dropped as Flow refuses them: {', '.join(drops)}" if passed else "; ".join(other)[:160])
+    return check(f"{name}: study compare: the source deck again", r.returncode == 0,
+                 r.stdout.strip().splitlines()[-1][:160] if r.stdout.strip() else r.stderr[-160:])
+
+
+def after_accept(con, keys: list[str]) -> None:
+    """Phase 2, once a person has accepted the initial states: the deck tasks complete and the compares run."""
+    from arsnt.deck.init_review import state
+    from arsnt.core import config, db
+    dcon = db.connect(config.load().database)
+    for key in keys:
+        for name in (f"{key.upper()}_D", f"{key.upper()}_S"):
+            print(f"\n== {name}: after the initial state was accepted")
+            row = con.execute("SELECT d.id FROM decks d WHERE d.name = ? ORDER BY d.id DESC LIMIT 1",
+                              (name,)).fetchone()
+            if not row:
+                check(f"{name}: a deck was built", False, "run the script without --after-accept first")
+                continue
+            st = state(dcon, int(row[0]))
+            if not check(f"{name}: the initial state of deck {row[0]} was accepted by a person",
+                         st == "accepted", st or "no decision recorded"):
+                continue
+            r = arsnt("study", "task", name, "deck", "complete", "--result", json.dumps({"deck_id": int(row[0])}),
+                      ok_codes=(0, 1, 2))
+            done = "already" in (r.stdout + r.stderr) or r.returncode == 0
+            check(f"{name}: the deck task completes", done, (r.stdout + r.stderr).strip()[-120:] if not done else "")
+            compare(con, name)
 
 
 def one_deck(con, key: str, path: Path, ws: Path) -> None:
@@ -180,26 +244,47 @@ def main() -> int:
     ap.add_argument("--ws", type=Path, default=Path.home() / "arsnt-testing" / f"deck-study-{time.strftime('%Y%m%d-%H%M%S')}")
     ap.add_argument("--decks", default="spe9,norne")
     ap.add_argument("--keep", action="store_true", help="keep the workspace (always kept on a FAIL)")
+    ap.add_argument("--after-accept", action="store_true",
+                    help="phase 2, in the --ws of phase 1, once you've accepted the decks' initial states")
     a = ap.parse_args()
     ws = a.ws.expanduser()
-    if ws.exists():
-        sys.exit(f"{ws} exists: pick a new --ws")
-    subprocess.run([ARSNT, "setup", str(ws)], check=True, capture_output=True)
     toml = ws / "arsnt.toml"
-    toml.write_text(toml.read_text().replace("auto_approve = false", "auto_approve = true"))
+    keys = [k.strip() for k in a.decks.split(",")]
+    if a.after_accept:
+        if not toml.is_file():
+            sys.exit(f"{toml} is missing: give phase 1's --ws")
+    elif ws.exists():
+        sys.exit(f"{ws} exists: pick a new --ws")
+    else:
+        subprocess.run([ARSNT, "setup", str(ws)], check=True, capture_output=True)
+        toml.write_text(toml.read_text().replace("auto_approve = false", "auto_approve = true"))
     os.environ["ARSNT_CONFIG"] = str(toml)
     con = sqlite3.connect(ws / "data" / "opm.db")
-    for key in a.decks.split(","):
-        path = DECKS[key.strip()]
-        if not path.is_file():
-            sys.exit(f"{path} is missing: arsnt samples fetch {'volve --from <its zip or folder>' if key == 'volve' else 'opm-tests'}")
-        one_deck(con, key.strip(), path, ws)
+    if a.after_accept:
+        after_accept(con, keys)
+    else:
+        for key in keys:
+            path = DECKS[key]
+            if not path.is_file():
+                sys.exit(f"{path} is missing: arsnt samples fetch "
+                         f"{'volve --from <its zip or folder>' if key == 'volve' else 'opm-tests'}")
+            one_deck(con, key, path, ws)
     failed = [n for n, ok, _ in results if not ok]
     print(f"\n{len(results) - len(failed)} of {len(results)} checks passed; workspace {ws}")
     if failed:
         print("FAIL deck and study input:\n  " + "\n  ".join(failed))
         return 1
-    if not a.keep:
+    if WAITING:
+        decks = [f"deck {d} ({n})" for n, d in WAITING]
+        print("\nWAITING for you: the initial state" + (f"s of {', '.join(decks[:-1])} and {decks[-1]} have"
+                                                        if len(decks) > 1 else f" of {decks[0]} has") +
+              f" warnings to look at.\n  export ARSNT_CONFIG={toml}\n" +
+              "".join(f"  arsnt results open --deck {d} --init      # look at it\n"
+                      f"  arsnt review accept-init {d}              # accept it (or reject it with a comment)\n"
+                      for _, d in WAITING) +
+              f"  testing/deck_study_check.py --ws {ws} --decks {','.join(sorted({n.split('_')[0].lower() for n, _ in WAITING}))} --after-accept")
+        return 3
+    if not a.keep and not a.after_accept:
         shutil.rmtree(ws, ignore_errors=True)
     print("PASS deck and study input")
     return 0
