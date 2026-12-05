@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
+  named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
+  TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
