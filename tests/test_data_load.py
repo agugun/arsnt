@@ -153,3 +153,59 @@ def test_checks_combine_tables_and_files(cfg, con):
 def test_canonical_column_names():
     df = canonical(pd.DataFrame(columns=["WELL", "Easting", "Northing", "TVDSS", "MD-Top", "md bottom"]))
     assert list(df.columns) == ["well_name", "x", "y", "tvd", "top_md", "bottom_md"]
+
+
+def test_curves_are_required_per_well_over_its_files(cfg, con):
+    """A well's raw logs and its interpretation in two LAS files: porosity in either is the well's (#188)."""
+    import lasio
+    study(cfg, con, "PERWELL")
+    inbox = cfg.studies_dir / "PERWELL" / "inbox"
+    las = lasio.read(inbox / "A.las")
+    raw = lasio.LASFile()
+    raw.well.WELL.value = las.well.WELL.value
+    raw.append_curve("DEPT", las["DEPT"] if "DEPT" in las.keys() else las.index, unit="M")
+    raw.append_curve("GR", las.index * 0 + 60.0, unit="API")
+    raw.write(str(inbox / "A raw.las"))
+    raw.well.WELL.value = "E"                     # a well with raw logs only
+    raw.write(str(inbox / "E raw.las"))
+    m = load(con, "PERWELL")
+    poro = [i for i in m["issues"] if "porosity" in i["message"]]
+    assert [i["item"] for i in poro] == ["E"] and "E (E raw.las)" in poro[0]["message"], poro
+
+
+def test_the_no_prefix_is_the_same_well(cfg, con):
+    """Equinor writes 'NO 15/9-F-12' in its picks and 'NO_15/9-F-12' in some LAS files: one well, 15/9-F-12 (#187)."""
+    import lasio
+    study(cfg, con, "NOPFX")
+    inbox = cfg.studies_dir / "NOPFX" / "inbox"
+    las = lasio.read(inbox / "A.las")
+    las.well.WELL.value = "NO_15/9-A"
+    las.write(str(inbox / "A.las"))
+    picks = pd.read_csv(inbox / "picks.csv")
+    picks.loc[picks["WELL"] == "A", "WELL"] = "NO 15/9-A"
+    picks.to_csv(inbox / "picks.csv", index=False)
+    m = load(con, "NOPFX")
+    wells = lambda t: {w for (w,) in con.execute(f"SELECT DISTINCT well_name FROM {t}")}  # noqa: E731
+    assert "15/9-A" in wells("data_tops") and "15/9-A" in wells("data_log_curves")
+    assert not {w for w in wells("data_tops") | wells("data_log_curves") if w.startswith("NO")}
+    said = [i["message"] for i in m["issues"] if "NO prefix" in i["message"]]
+    assert len(said) == 2 and any("NO_15/9-A is read as 15/9-A" in s for s in said), said
+    assert {f["well_name"] for f in store.files(con, "NOPFX") if f["original"] == "A.las"} == {"15/9-A"}
+
+
+def test_well_name():
+    from arsnt.data.load import well_name
+    assert well_name(" NO 15/9-F-12 ") == "15/9-F-12" and well_name("NO_15/9-F-1 C") == "15/9-F-1 C"
+    assert well_name("NORNE-1") == "NORNE-1" and well_name("NO1") == "NO1" and well_name("31/2-5") == "31/2-5"
+
+
+def test_equinor_phif_is_porosity(cfg, con):
+    """Equinor's interpreted logs (Volve) give effective porosity as PHIF (#186)."""
+    study(cfg, con, "PHIF")
+    las = cfg.studies_dir / "PHIF" / "inbox" / "A.las"
+    assert "PHIE" in las.read_text()
+    las.write_text(las.read_text().replace("PHIE", "PHIF"))
+    m = load(con, "PHIF")
+    assert not [i for i in m["issues"] if "porosity" in i["message"]], m["issues"]
+    lg = store.logs(con, "PHIF")
+    assert lg[lg["well_name"] == "A"]["phi"].notna().all()
