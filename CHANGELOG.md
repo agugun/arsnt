@@ -24,6 +24,11 @@
   and `RSVD`); any other refusal names the file and line instead of ending in a traceback. Volve now passes the
   parser (108 x 100 x 63, 203,522 active cells). (#92)
 
+- **RSVD above the PVTO's saturated Rs is a warning:** Flow caps Rs at saturation at the cell's pressure, so a deck
+  whose RSVD goes above the PVTO's highest saturated Rs runs (Volve: up to 203.8 against 156.9). The fluid validator
+  now warns per EQLNUM region, naming the depths and the highest Rs, instead of refusing the model; Volve's fluid
+  model rebuilds from its deck. (#168)
+
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
