@@ -100,6 +100,10 @@ FORMATS = [
            readers=("ResInsight", "Petrel", "resdata")),
     Format("document", (".pdf", ".docx", ".doc", ".pptx", ".txt", ".md"), "documents", "other_input"),
     Format("image", (".png", ".jpg", ".jpeg", ".tif", ".tiff"), "images", "core"),
+    Format("ascii", (".asc",), "well_data", "other_input"),       # checkshots, VSP listings (#193)
+    # a LAS file in a VSP or checkshot folder is borehole seismic of its well, not a log (#193): no extension of its
+    # own, the inbox survey picks it by its path
+    Format("vsp_las", (), "seismic", "other_input", las_inspect, las_read, ("Petrel", "OpendTect", "lasio")),
 ]
 BY_EXT = {e: f for f in FORMATS for e in f.extensions}
 BY_NAME = {f.name: f for f in FORMATS}

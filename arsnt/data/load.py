@@ -181,6 +181,9 @@ def _lab_report(path: Path):
     return fi, gaps
 
 
+_VSP = re.compile(r"vsp|checkshot", re.I)
+
+
 def survey_inbox(inbox: Path) -> dict:
     """Classify every file in the inbox (recursively). Nothing is written."""
     found = {"lab_reports": [], "scal": [], "las": [], "tables": {}, "volve": [], "geo_spec": [], "decks": [],
@@ -188,7 +191,9 @@ def survey_inbox(inbox: Path) -> dict:
     for p in sorted(x for x in Path(inbox).rglob("*") if x.is_file()):
         suf = p.suffix.lower()
         fmt = formats.format_of(p)
-        if suf == ".las":
+        if suf == ".las" and _VSP.search(str(p.relative_to(inbox))):
+            found["files"].append((p, formats.BY_NAME["vsp_las"]))
+        elif suf == ".las":
             found["las"].append(p)
         elif fmt:
             found["files"].append((p, fmt))
@@ -621,6 +626,22 @@ def _well_key(name: str) -> str:
     return re.sub(r"[\s/_]+", "_", well_name(name)).upper()
 
 
+def _well_tokens(name: str) -> tuple[str, ...]:
+    """A name's digit and letter runs: '15_9_F_15A_VSP' is 15 9 F 15 A VSP, '15/9-F-15 A' is 15 9 F 15 A."""
+    return tuple(re.findall(r"\d+|[A-Z]+", well_name(name).upper()))
+
+
+def _folder_well(part: str, known: dict[str, str]) -> str | None:
+    """The well an inbox folder names: its key, or a well's name followed by a word (15_9_F_15A_VSP), the longest
+    such well (#193)."""
+    if _well_key(part) in known:
+        return known[_well_key(part)]
+    t = _well_tokens(part)
+    hits = [(len(k), w) for w in known.values() for k in [_well_tokens(w)]
+            if k and t[:len(k)] == k and (len(t) == len(k) or (t[len(k)].isalpha() and len(t[len(k)]) > 1))]
+    return max(hits)[1] if hits else None
+
+
 def _known_wells(L: _Loader) -> dict[str, str]:
     """The study's well names (wells, tops, logs, surveys, history) by their folder key."""
     q = " UNION ".join(f"SELECT well_name FROM {t} WHERE study_id = ?" for t in
@@ -639,7 +660,9 @@ def _load_files(L: _Loader, f: dict) -> None:
             meta = {}
             L.issue("data", "warning", L.rel(p), f"{L.rel(p)}: not inspected, catalogued as it came ({e})")
         parts = Path(L.rel(p)).parts[:-1]
-        well = next((known[_well_key(x)] for x in reversed(parts) if _well_key(x) in known), None)   # the nearest
+        well = next((w for x in reversed(parts) for w in [_folder_well(x, known)] if w), None)     # the nearest
+        if well is None and fmt.name == "vsp_las" and meta.get("well"):
+            well = _folder_well(meta["well"], known)
         if well is None:
             unmatched |= {x for x in parts if any(ch.isdigit() for ch in x)}   # looks like a well (categories don't)
         L.filed(p, fmt.category, fmt.file_kind, fmt.name, well, meta or None)

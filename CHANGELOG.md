@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **VSP data is filed under its well:** a LAS file in a VSP or checkshot folder is borehole seismic of its well, not a
+  log the geo modeler needs; checkshots and VSP listings (.ASC) are filed as well data; a folder such as
+  `15_9_F_15A_VSP` is well 15/9-F-15 A's. (#193)
 - **Log curves are required per well:** porosity, permeability and shale volume are looked for over all of a well's
   LAS files, not file by file, so a well whose raw logs and interpretation are separate files (Volve) isn't flagged;
   a message names the well and its files. (#188)
