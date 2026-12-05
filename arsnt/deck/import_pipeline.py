@@ -30,6 +30,10 @@ def coverage_report(path: Path, name: str, imp: dict) -> Path:
     counts = ", ".join(f"{v} {k}" for k, v in cov["counts"].items())
     reasons = "".join(f"<li>{html.escape(r)}</li>" for r in cov["schedule_reasons"]) or "<li>None</li>"
     g = imp["grid"]
+    dropped = "".join(f"<li><b>{html.escape(d['keyword'])} {html.escape(', '.join(d['items']))}</b>"
+                      f"{' (' + html.escape(Path(d['file']).name) + ' line ' + str(d['line']) + ')' if d.get('file') else ''}"
+                      f": {html.escape(d['handling'])}</li>" for d in cov.get("dropped") or [])
+    dropped = f"<h2>Dropped (OPM Flow refuses them)</h2><ul>{dropped}</ul>" if dropped else ""
     doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Import coverage: {html.escape(name)}</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px}}table{{border-collapse:collapse;width:100%}}
 td,th{{border-bottom:1px solid #eee;padding:4px 8px;text-align:left}}</style></head><body>
@@ -38,7 +42,8 @@ td,th{{border-bottom:1px solid #eee;padding:4px 8px;text-align:left}}</style></h
 Generated {datetime.now():%Y-%m-%d %H:%M}.</p>
 <h2>Coverage</h2><p>{counts}. Schedule mode: <b>{cov['schedule_mode']}</b>.</p>
 <p><i>mapped</i>: stored in the fluid, geo, res or well model. <i>applied</i>: edit operators already applied by OPM to the
-stored arrays. <i>regenerated</i>: written by the deck builder. <i>passthrough</i>: carried verbatim.</p>
+stored arrays. <i>regenerated</i>: written by the deck builder. <i>passthrough</i>: carried verbatim. <i>dropped</i>: left
+out, as OPM Flow refuses it.</p>{dropped}
 <h2>Why the schedule is verbatim</h2><ul>{reasons}</ul>
 <h2>All keywords</h2><table><tr><th>Section</th><th>Keyword</th><th>Handling</th></tr>{rows}</table></body></html>"""
     path.write_text(doc)

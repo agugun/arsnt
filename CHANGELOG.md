@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **EQLOPTS items Flow doesn't support are dropped, with a warning:** OPM Flow refuses EQLOPTS `QUIESC`, `MOBILE`
+  and `IRREVERS` (Volve has the first two), so a deck that has them can't initialise. The importer leaves them out
+  and keeps the rest of EQLOPTS (`THPRES`). The import report, the data manager's warnings and the deck compare
+  name each one, with its file and line: Flow starts from plain equilibration, so the initial state may differ
+  slightly from Eclipse's. (#177)
+
 - **ADDZCORN is applied to ZCORN:** OPM Flow refuses ADDZCORN, which Volve uses to add fault throws, so the importer
   adds its shifts to the deck's ZCORN, by the rules of OPM's parser, and the built deck has no ADDZCORN. Each form
   (a box, with and without its continuity to the neighbouring pillars; one corner of a cell; TOP, BOTTOM, BOTH)

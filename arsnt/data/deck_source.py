@@ -141,6 +141,10 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
         for t in cov.get("tolerated") or []:
             issues.append(("data", "warning", t["keyword"] or "deck",
                            f"OPM's parser tolerated what Eclipse accepts, {_tolerated(t)}: {t['handling']}"))
+        for t in cov.get("dropped") or []:
+            at = f"{Path(t['file']).name} line {t['line']}" if t.get("file") else "the deck"
+            issues.append(("data", "warning", t["keyword"],
+                           f"{t['keyword']} {', '.join(t['items'])} at {at}: {t['handling']}"))
         for arr, n in (cov.get("inexact_cells") or {}).items():
             issues.append(("res" if arr in RES_PROPS else "geo", "warning", arr,
                            f"{n} cell(s) of {arr} can't be written back bit-exactly"))
