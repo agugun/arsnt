@@ -153,3 +153,15 @@ def test_checks_combine_tables_and_files(cfg, con):
 def test_canonical_column_names():
     df = canonical(pd.DataFrame(columns=["WELL", "Easting", "Northing", "TVDSS", "MD-Top", "md bottom"]))
     assert list(df.columns) == ["well_name", "x", "y", "tvd", "top_md", "bottom_md"]
+
+
+def test_equinor_phif_is_porosity(cfg, con):
+    """Equinor's interpreted logs (Volve) give effective porosity as PHIF (#186)."""
+    study(cfg, con, "PHIF")
+    las = cfg.studies_dir / "PHIF" / "inbox" / "A.las"
+    assert "PHIE" in las.read_text()
+    las.write_text(las.read_text().replace("PHIE", "PHIF"))
+    m = load(con, "PHIF")
+    assert not [i for i in m["issues"] if "porosity" in i["message"]], m["issues"]
+    lg = store.logs(con, "PHIF")
+    assert lg[lg["well_name"] == "A"]["phi"].notna().all()
