@@ -72,7 +72,7 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
         return {"level": "static", "passed": False, "failed": ["GRID"],
                 "arrays": {"GRID": {"original": [ga.nx, ga.ny, ga.nz, ga.nactive], "rebuilt": [gb.nx, gb.ny, gb.nz, gb.nactive]}}}
     fa, fb = sa.field_props(), sb.field_props()
-    for k in GRID_PROPS + ["SWATINIT"] + REGION_PROPS:
+    for k in GRID_PROPS + ["SWATINIT", "PORV"] + REGION_PROPS:   # PORV with every edit applied (#175)
         vals = []
         for f in (fa, fb):
             v = None

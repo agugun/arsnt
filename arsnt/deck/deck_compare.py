@@ -203,7 +203,8 @@ def _bare(key: str) -> str:
 
 def _array_keywords() -> set[str]:
     from .importer import ENDPOINT_KWS, GRID_PROPS, REGION_PROPS
-    return {*GRID_PROPS, *REGION_PROPS, *ENDPOINT_KWS, *EXTRA_REGIONS, "TOPS", "DX", "DY", "DZ", "ACTNUM", "SWATINIT", "COORD", "ZCORN"}
+    return {*GRID_PROPS, *REGION_PROPS, *ENDPOINT_KWS, *EXTRA_REGIONS, "TOPS", "DX", "DY", "DZ", "ACTNUM", "SWATINIT", "COORD", "ZCORN",
+            "PORV"}   # PORV: compared by value (#175)
 
 
 def _flat_text(pt) -> list[tuple[str, str]]:

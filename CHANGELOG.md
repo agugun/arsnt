@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Edit operators are applied once, and none is lost:** an array the deck edits (EQUALS, COPY, MULTIPLY, ADD,
+  MINVALUE, MAXVALUE, and now MULTIREG, ADDREG, EQUALREG, COPYREG) is written with every edit applied, and its edits
+  are not written again. PORV goes in EDIT (Flow refuses PORV in GRID); Volve's MULTIREG on PORV was written on top
+  of its final PORV. Edits on an array OPM's field properties don't hold (Volve's MAXVALUE on TRANZ) are carried
+  through as the deck has them; they were dropped. The deck compare checks PORV by value. Volve's built deck now
+  initialises in Flow and matches the source deck, but for the EQLOPTS items Flow refuses (#177). (#175)
+
 - **EQLOPTS items Flow doesn't support are dropped, with a warning:** OPM Flow refuses EQLOPTS `QUIESC`, `MOBILE`
   and `IRREVERS` (Volve has the first two), so a deck that has them can't initialise. The importer leaves them out
   and keeps the rest of EQLOPTS (`THPRES`). The import report, the data manager's warnings and the deck compare
