@@ -133,11 +133,11 @@ def compare_decks(original: str | Path, generated: str | Path) -> dict:
                     diffs.append(f"report_dates: {len(va or [])} vs {len(vb or [])} dates")
                 else:
                     diffs.append(f"{k}: {str(va)[:80]} vs {str(vb)[:80]}")
-        da, db = (sorted((d["keyword"], v) for d in X["coverage"].get("dropped") or [] for v in d["items"])
+        da, db = (sorted((d["keyword"], v) for d in X["coverage"].get("dropped") or [] for v in d["items"] or [""])
                   for X in (A, B))
         if da != db:     # dropped on reading (#177): the rebuilt deck no longer has them
             diffs.append("dropped as OPM Flow doesn't support them: " +
-                         ", ".join(f"{k} {v}" for k, v in sorted(set(da) ^ set(db))) +
+                         ", ".join(f"{k} {v}".strip() for k, v in sorted(set(da) ^ set(db))) +
                          f" ({'in the original' if da else 'in the generated deck'})")
         sections.append({"section": "schedule", "passed": not diffs, "differences": diffs,
                          "output_only_differences": output_only,
