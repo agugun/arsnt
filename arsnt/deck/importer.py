@@ -42,6 +42,10 @@ REGENERATED = {"RUNSPEC", "GRID", "EDIT", "PROPS", "REGIONS", "SOLUTION", "SUMMA
 GRID_PROPS = ["PORO", "PERMX", "PERMY", "PERMZ", "NTG", "MULTX", "MULTY", "MULTZ", "MULTX-", "MULTY-", "MULTZ-", "MULTPV"]
 REGION_PROPS = ["SATNUM", "PVTNUM", "EQLNUM", "FIPNUM"]
 RES_PROPS = {"SATNUM", "EQLNUM", "FIPNUM", "ROCKNUM", "SWATINIT"}   # the res model's arrays; the rest are geo's
+# EQLOPTS items OPM Flow refuses (#177): dropped with a warning, the rest of EQLOPTS kept. Flow starts from plain
+# equilibration, so the initial state may differ slightly from Eclipse's.
+EQLOPTS_DROPPED = {"QUIESC": "quiescence", "MOBILE": "mobile fluid correction", "IRREVERS": "irreversible THPRES",
+                   "IRREVER": "irreversible THPRES"}
 UNSUPPORTED = {"TEMP", "THERMAL", "SOLVENT", "POLYMER", "FOAM", "BRINE", "COMPS", "CO2STORE", "H2STORE", "BIOFILM"}
 # end-point scaling arrays: a cell the deck never assigns takes its value from the saturation table, so it must stay
 # unset in the rebuilt deck (written as N*); OPM's field props fill such cells with placeholders
@@ -332,6 +336,31 @@ def _say(p: dict) -> str:
     return f"{p['keyword'] + ' at ' if p['keyword'] else ''}{at}: {p['problem']}"
 
 
+def locate(deck_path: str | Path, keyword: str) -> tuple[str | None, int | None]:
+    """The file and line where a keyword first appears: the deck, then the files it includes, in order."""
+    seen: set[Path] = set()
+
+    def scan(path: Path):
+        if path in seen or not path.is_file():
+            return None
+        seen.add(path)
+        lines = path.read_text(errors="replace").splitlines()
+        for n, line in enumerate(lines, 1):
+            word = line.split("--", 1)[0].strip()
+            if word.upper() == keyword:
+                return str(path), n
+            if word.upper() == "INCLUDE":
+                nxt = next((x.split("--", 1)[0].strip() for x in lines[n:] if x.split("--", 1)[0].strip()), "")
+                m = re.match(r"'([^']+)'|(\S+)", nxt)
+                if m:
+                    inc = Path(m.group(1) or m.group(2).rstrip("/"))
+                    found = scan(inc if inc.is_absolute() else Path(deck_path).parent / inc)
+                    if found:
+                        return found
+        return None
+    return scan(Path(deck_path)) or (None, None)
+
+
 def parse(deck_path: str | Path, tolerated: list | None = None):
     """The deck and its EclipseState. What Eclipse accepts and OPM refuses (TOLERATED) is tolerated once ARSNT has
     seen it: the first of each kind is appended to `tolerated` ({keyword, file, line, problem, handling}); any other
@@ -406,6 +435,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
     deck_path, out_dir = Path(deck_path), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tolerated: list[dict] = []
+    dropped: list[dict] = []          # what the deck has and OPM Flow refuses, left out of the model (#177)
     deck, st = parse(deck_path, tolerated)
     grid = st.grid()
     nx, ny, nz = grid.nx, grid.ny, grid.nz
@@ -435,6 +465,19 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         elif name in MAPPED.get(section, set()) or (section == "EDIT" and name in GRID_PROPS):
             handling = "mapped"
             kws[(section, name)].append(kw)
+        elif name == "EQLOPTS" and any(str(v).strip("'").upper() in EQLOPTS_DROPPED for r in records(kw) for v in r):
+            items = [str(v).strip("'").upper() for r in records(kw) for v in r if v is not None]
+            gone, keep = [v for v in items if v in EQLOPTS_DROPPED], [v for v in items if v not in EQLOPTS_DROPPED]
+            f, line = locate(deck_path, "EQLOPTS")
+            dropped.append({"keyword": "EQLOPTS", "items": gone, "file": f, "line": line,
+                            "handling": "dropped: OPM Flow doesn't support " +
+                                        ", ".join(f"{v} ({EQLOPTS_DROPPED[v]})" for v in gone) +
+                                        "; Flow starts from plain equilibration, so the initial state may differ "
+                                        "slightly from Eclipse's"})
+            handling = "passthrough" if keep else "dropped"
+            if keep:
+                passthrough[section].append({"keyword": name, "raw_text": "EQLOPTS\n " +
+                                             " ".join(f"'{v}'" for v in keep) + " /\n"})
         elif name == "ADDZCORN" and section == "GRID":
             handling = "applied"   # added to ZCORN here: Flow refuses ADDZCORN (#174)
             kws[(section, name)].append(kw)
@@ -874,7 +917,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
                      "schedule_reasons": sorted(set(verbatim_reasons))[:30],
                      **({"aquifer_passthrough": aq_why} if aq_why else {}),
                      "inexact_cells": inexact,    # cells whose value OPM's parser cannot reproduce exactly
-                     "tolerated": tolerated},     # what Eclipse accepts and OPM's parser dropped (#92)
+                     "tolerated": tolerated,      # what Eclipse accepts and OPM's parser dropped (#92)
+                     "dropped": dropped},         # what OPM Flow refuses, left out of the built deck (#177)
         "grid": {"nx": nx, "ny": ny, "nz": nz, "nactive": int(grid.nactive),
                  **({"nactive_actnum": int(nactive_actnum)} if nactive_actnum != grid.nactive else {})},
     }
