@@ -56,7 +56,7 @@ Next, from the terminal (or in Claude: "load the data of {name}, then build the 
   arsnt data check {name}                  what the inbox holds; nothing is written
   arsnt study task {name} data start
   arsnt data load {name}                   expect warnings only (wells with tops but no logs, tops outside the
-                                           grid); fluid, geo, res and well ready
+                                           grid); fluid, geo and well ready (res after geo)
   arsnt study task {name} data complete
   arsnt study build fluid {name} --complete
       expect a stop: Bo and Rs miss tolerance after regression (the C10+ density was derived by hand). Your
