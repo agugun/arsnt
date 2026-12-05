@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **The NO prefix is the same well:** 'NO 15/9-F-12' and 'NO_15/9-F-12', as Sodir and Equinor write them, are
+  well 15/9-F-12 in every table, log and inbox folder; the data manager says which names it changed. (#187)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
