@@ -8,7 +8,7 @@
 #   part 3 (viewer): each initialisation view opens in ResInsight
 #
 # Usage: testing/init_view.sh
-#   OPM_TESTS=<dir>    opm-tests checkout (default: ~/.local/share/arsnt/open-data/opm-tests)
+#   OPM_TESTS=<dir>    opm-tests checkout (default: arsnt samples where opm-tests)
 #   WS=<dir>           workspace to create (default: a new temporary folder); must not exist yet
 #   RESINSIGHT=<path>  the ResInsight launcher (default: found on PATH or in /opt/ResInsight)
 #   NO_VIEWER=1        don't start ResInsight (print what would open)
@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # the Python of the arsnt on PATH (the repo venv), so the check imports arsnt without activating it
 PY="$(dirname "$(readlink -f "$(command -v arsnt)")")/python"
 CHECK="$PY $HERE/init_view_check.py"
-OPM_TESTS="${OPM_TESTS:-${XDG_DATA_HOME:-$HOME/.local/share}/arsnt/open-data/opm-tests}"
+OPM_TESTS="${OPM_TESTS:-$(arsnt samples where opm-tests)}"
 WS="${WS:-$(mktemp -d -t arsnt-init-view-XXXX)/ws}"
 FAILS=0
 

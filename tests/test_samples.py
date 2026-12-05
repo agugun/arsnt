@@ -1,0 +1,179 @@
+"""arsnt samples (#144): the catalog, fetching from a local copy with sha256 checks, digests, verify, and the guided
+sample study. No network: the downloads themselves are checked by hand (arsnt samples fetch all --derive)."""
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from arsnt import samples as S
+from arsnt.samples import catalog
+from arsnt.samples.catalog import Dataset, File
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+@pytest.fixture
+def toy(monkeypatch, tmp_path):
+    """A one-file download data set and a manual one, in place of the catalog; the samples folder in tmp."""
+    a = b"PVT report, page 1\n"
+    v = b"RUNSPEC\nDIMENS\n 1 1 1 /\n"
+    sets = [Dataset("toy-pdf", "a report", "download", "pvt/toy", "test", "nobody", "here", "a page", "tests",
+                    files=(File("pvt/toy/report.pdf", _sha(a), len(a), "https://example.invalid/report.pdf"),)),
+            Dataset("toy-manual", "a model", "manual", "volve/toy", "test", "nobody", "there", "a deck", "tests",
+                    files=(File("volve/toy/eclipse/MODEL.DATA", _sha(v), len(v)),), note="download it by hand")]
+    monkeypatch.setattr(catalog, "DATASETS", sets)
+    monkeypatch.setattr(S, "DATASETS", sets)
+    monkeypatch.setattr(S, "BY_NAME", {d.name: d for d in sets})
+    monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "samples"))
+    return {"pdf": a, "deck": v, "root": tmp_path / "samples", "tmp": tmp_path}
+
+
+def test_catalog_is_consistent():
+    from arsnt.samples.derived import DERIVE
+    names = [d.name for d in catalog.DATASETS]
+    assert len(names) == len(set(names))
+    for d in catalog.DATASETS:
+        assert d.kind in ("download", "git", "manual", "derived")
+        assert d.source and d.licence and d.credit and d.holds and d.use, d.name
+        assert all(n in catalog.BY_NAME for n in d.needs), d.name
+        for f in d.files:
+            assert f.path.startswith(d.folder + "/") or d.kind == "git", f.path
+            assert len(f.sha256) == 64
+            assert d.kind != "download" or f.url, f.path
+        assert bool(d.derived) == (d.name in DERIVE), d.name
+    ref = S.reference()
+    assert sorted(ref) == sorted(r for d in catalog.DATASETS for r in d.derived), "reference.json covers derive"
+
+
+def test_root_and_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("ARSNT_SAMPLES", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert S.root() == tmp_path / "arsnt/samples"
+    monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "x"))
+    e = S.env()
+    assert e["OPM_TESTS_DIR"] == str(tmp_path / "x/opm-tests")
+    assert e["FORCE_2020"] == str(tmp_path / "x/geo/force-2020")
+    assert S.path("scal-31-2-5") == tmp_path / "x/scal/sodir-31-2-5"
+
+
+def test_fetch_from_a_local_copy(toy):
+    usb = toy["tmp"] / "usb/subsurface-data-sample/pvt/toy"
+    usb.mkdir(parents=True)
+    (usb / "report.pdf").write_bytes(toy["pdf"])
+    assert S.status("toy-pdf")["state"] == "missing"
+    assert S.fetch("toy-pdf", src=toy["tmp"] / "usb")["status"] == "1 copied"
+    assert (toy["root"] / "pvt/toy/report.pdf").read_bytes() == toy["pdf"]
+    assert S.fetch("toy-pdf", src=toy["tmp"] / "usb")["status"] == "1 present"
+    assert S.status("toy-pdf")["state"] == "complete"
+
+
+def test_a_changed_file_is_refused_and_reported(toy):
+    usb = toy["tmp"] / "usb/pvt/toy"
+    usb.mkdir(parents=True)
+    (usb / "report.pdf").write_bytes(b"something else")
+    with pytest.raises(S.SamplesError, match="sha256 differs"):
+        S.fetch("toy-pdf", src=toy["tmp"] / "usb")
+    assert not (toy["root"] / "pvt/toy/report.pdf").exists()
+    (toy["root"] / "pvt/toy/report.pdf").write_bytes(b"edited")
+    st = S.status("toy-pdf")
+    assert st["state"] == "changed" and st["changed"] == ["pvt/toy/report.pdf"]
+
+
+def test_download_checks_sha256(toy, monkeypatch):
+    import io
+    import urllib.request
+    seen = {}
+
+    def fake(req, timeout):
+        seen["ua"] = req.get_header("User-agent")
+        return io.BytesIO(fake.body)
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    fake.body = b"cut sho"
+    with pytest.raises(S.SamplesError, match="not kept"):
+        S.fetch("toy-pdf", say=lambda *_: None)
+    assert not list((toy["root"] / "pvt/toy").iterdir())         # no .part left
+    fake.body = toy["pdf"]
+    assert S.fetch("toy-pdf", say=lambda *_: None)["status"] == "1 downloaded"
+    assert seen["ua"] == S.USER_AGENT
+
+
+def test_manual_data_set_from_its_zip(toy):
+    with pytest.raises(S.SamplesError, match="download it by hand"):
+        S.fetch("toy-manual")
+    z = toy["tmp"] / "Volve.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("Reservoir_Model/Eclipse/MODEL.DATA", toy["deck"])
+        f.writestr("Reservoir_Model/Eclipse/README", b"other")
+    assert S.fetch("toy-manual", src=z)["status"] == "1 copied"
+    assert (toy["root"] / "volve/toy/eclipse/MODEL.DATA").read_bytes() == toy["deck"]
+
+
+def test_xlsx_digest_is_its_cells(tmp_path):
+    from openpyxl import Workbook
+    import time
+    paths = []
+    for i, v in enumerate((1.5, 1.5, 2.5)):
+        wb = Workbook()
+        wb.active.append(["Pressure", v])
+        p = tmp_path / f"w{i}.xlsx"
+        wb.save(p)
+        paths.append(p)
+        time.sleep(1.1 if i == 0 else 0)
+    d = [S.digest(p) for p in paths]
+    assert d[0] == d[1] != d[2] and d[0].startswith("cells:")
+    t = tmp_path / "a.csv"
+    t.write_text("x\n")
+    assert S.digest(t) == S.sha256(t) == _sha(b"x\n")
+
+
+def test_order_puts_needs_first():
+    o = S.order(["troll-surfaces", "norne-history"])
+    assert o.index("force-2020") < o.index("troll-surfaces")
+    assert o.index("opm-tests") < o.index("norne-history")
+
+
+def test_cli_where_and_list(toy, capsys):
+    from arsnt.cli import main
+    main(["samples", "where", "toy-pdf"])
+    assert capsys.readouterr().out.strip() == str(toy["root"] / "pvt/toy")
+    main(["samples", "where", "--env"])
+    assert f'export OPM_TESTS_DIR="{toy["root"]}/opm-tests"' in capsys.readouterr().out
+    main(["samples", "list", "-v"])
+    out = capsys.readouterr().out
+    assert "toy-pdf" in out and "missing" in out and "licence: test" in out
+    with pytest.raises(SystemExit) as e:
+        main(["samples", "verify", "toy-pdf"])
+    assert e.value.code == 1
+
+
+def test_study_init_sample_needs_the_data(cfg, monkeypatch, tmp_path, capsys):
+    from arsnt.cli import main
+    monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "empty"))
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    with pytest.raises(SystemExit, match="arsnt samples fetch .*--derive"):
+        main(["--config", str(toml), "study", "init", "TW", "--sample", "troll-west"])
+    with pytest.raises(SystemExit, match="no sample study"):
+        main(["--config", str(toml), "study", "init", "TW", "--sample", "nowhere"])
+    with pytest.raises(SystemExit, match="--requirement is needed"):
+        main(["--config", str(toml), "study", "init", "TW"])
+
+
+def test_sample_study_inbox(tmp_path, monkeypatch):
+    """The troll-west inbox from a samples folder holding just the files it copies (empty stand-ins)."""
+    from arsnt.samples import studies
+    base = tmp_path / "s"
+    for n in studies.SAMPLE_STUDIES["troll-west"]["needs"]:
+        d = catalog.BY_NAME[n]
+        for r in (*(f.path for f in d.files), *d.derived):
+            (base / r).parent.mkdir(parents=True, exist_ok=True)
+            (base / r).write_text("")
+    files = studies.fill_inbox("troll-west", tmp_path / "study", base)
+    box = tmp_path / "study/inbox"
+    assert len(files) == 16 and sorted(p.name for p in (box / "logs").iterdir()) == sorted(
+        f"{w}.las" for w in studies.TROLL_WELLS)
+    assert json.loads((box / "geo.json").read_text())["areal"]["nx"] == 64

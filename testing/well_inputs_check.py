@@ -4,7 +4,7 @@
 Real data: Troll West, the six exploration wells of #59 (block 31/2) from the FORCE 2020 LAS files (Zenodo
 10.5281/zenodo.4351156; NLOD 2.0). There is no open, non-Volve source with real perforations and controls (#60's
 comment): these wells were never produced, so the scenario checks that their absence is reported, and real
-perforations and controls are Volve's, in 0.6.0. The tables (~/subsurface-data-sample/scripts/troll_well_tables.py)
+perforations and controls are Volve's, in 0.6.0. The tables (arsnt samples fetch force-2020 --derive)
 are derived from the LAS position curves:
   wells.csv           Wellbore, Purpose (EXPLORATION), Easting, Northing, KB (m): no phase, as a wellhead list comes
   surveys_xyz.csv     31/2-1, -7, -9: MD, Easting, Northing, TVDSS
@@ -31,10 +31,12 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-ROOT = Path(os.environ.get("TROLL_WELLS", Path.home() / "subsurface-data-sample" / "geo" / "force-2020" / "troll-31-2-wells"))
+ROOT = Path(os.environ.get("TROLL_WELLS") or samples.env()["TROLL_WELLS"])
 FILES = ["wells.csv", "surveys_xyz.csv", "surveys_incazi.csv"]
 
 results: list[tuple[str, bool, str]] = []
@@ -128,7 +130,7 @@ def main() -> int:
     a = ap.parse_args()
     for f in [*FILES, "trajectory.csv"]:
         if not (ROOT / f).is_file():
-            sys.exit(f"{ROOT / f} is missing (~/subsurface-data-sample/scripts/troll_well_tables.py)")
+            sys.exit(f"{ROOT / f} is missing (arsnt samples fetch force-2020 --derive)")
     ws = a.ws.expanduser()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

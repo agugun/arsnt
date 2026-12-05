@@ -16,7 +16,7 @@ Then: a workbook with no unit system, and one with Sw not increasing, are report
 and contacts per EQLNUM (Norne's five) are tried.
 
   testing/scal_contacts_check.py [--ws DIR] [--keep]
-        SCAL_MEASURED=... SCAL_COREY=... (default ~/subsurface-data-sample/scal/sodir-31-2-5/SCAL 31-2-5 *.xlsx)
+        SCAL_MEASURED=... SCAL_COREY=... (default: the samples folder, arsnt samples where scal-31-2-5)
 
 Prints PASS or FAIL per check; ends with "PASS SCAL and contacts" or exits 1.
 """
@@ -31,12 +31,13 @@ import sys
 import time
 from pathlib import Path
 
+from arsnt import samples   # where the sample data is (arsnt samples where); the env variables override
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-SAMPLES = Path.home() / "subsurface-data-sample" / "scal" / "sodir-31-2-5"
-WORKBOOKS = {"measured": Path(os.environ.get("SCAL_MEASURED", SAMPLES / "SCAL 31-2-5 measured.xlsx")),
-             "corey": Path(os.environ.get("SCAL_COREY", SAMPLES / "SCAL 31-2-5 Corey.xlsx"))}
+WORKBOOKS = {"measured": Path(os.environ.get("SCAL_MEASURED") or samples.env()["SCAL_MEASURED"]),
+             "corey": Path(os.environ.get("SCAL_COREY") or samples.env()["SCAL_COREY"])}
 SHIFT = 580.0           # m: the synthetic geo moved into Norne's EQLNUM 1 depth range
 # Norne's EQUIL (INCLUDE/PETRO/E3.prop): datum depth m, datum pressure bar, WOC m, GOC m; the note names the region
 NORNE_EQUIL = [(1, 2582.0, 268.56, 2692.0, 2582.0, "C+D: Garn"), (2, 2500.0, 263.41, 2585.5, 2500.0, "G: Garn"),
@@ -289,7 +290,7 @@ def main() -> int:
     a = ap.parse_args()
     for k, p in WORKBOOKS.items():
         if not p.is_file():
-            sys.exit(f"{p} is missing (the {k} workbook: ~/subsurface-data-sample/scripts/)")
+            sys.exit(f"{p} is missing (the {k} workbook: arsnt samples fetch scal-31-2-5 --derive)")
     ws = a.ws.expanduser()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

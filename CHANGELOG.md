@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+- **ARSNT manages its sample data, and a new user learns on it first:** `arsnt samples list | fetch | derive |
+  where | verify`. Each open data set (OPM's opm-tests decks, Sodir's PVT and SCAL reports and core photos, FORCE
+  2020 logs and tops, a USGS seismic line, Volve's model) has a card: its source, licence, credit, what it holds and
+  what ARSNT uses it for. `fetch` downloads from the original sources only, checked against a sha256, into
+  `~/.local/share/arsnt/samples` (or `$ARSNT_SAMPLES`); `--from` takes a local copy (a USB disk; Volve's zip,
+  which is downloaded by hand). ARSNT never redistributes the files. `derive` rebuilds what ARSNT made from them
+  (typed workbooks, interpreted logs, well tables, the Troll West plan, Norne's history, surfaces) and checks each
+  against the reference; `verify` checks everything. `arsnt study init <name> --sample troll-west` starts a guided
+  study with its inbox filled, and says what comes next. The `testing/` scripts find the data there (their
+  variables still override), and `tools/install.sh` fetches the decks with it; `tools/fetch_open_data.sh` now calls
+  it. (#144)
+
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
