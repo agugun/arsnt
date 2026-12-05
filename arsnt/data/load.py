@@ -262,12 +262,32 @@ def _dates(s: pd.Series) -> pd.Series:
     return pd.to_datetime(s).dt.date.astype(str)
 
 
+_NO_PREFIX = re.compile(r"^NO[\s_]+(?=\d+/\d+)", re.I)
+
+
+def well_name(name) -> str:
+    """A well name as the study keeps it: Sodir's and Equinor's country prefix dropped, 'NO 15/9-F-12' and
+    'NO_15/9-F-12' are 15/9-F-12 (#187)."""
+    return _NO_PREFIX.sub("", str(name).strip())
+
+
 class _Loader:
     def __init__(self, con, study: dict, inbox: Path, write: bool):
         self.con, self.sid, self.inbox, self.write = con, study["id"], inbox, write
         self.store = Path(study["folder"]) / "data"
         self.issues: list[dict] = []
         self._filed: dict[Path, dict] = {}
+        self._renamed: dict[str, str] = {}
+
+    def wells(self, names: pd.Series, where: str) -> pd.Series:
+        """Well names without the NO prefix; each name changed is said once (#187)."""
+        names = names.astype(str).str.strip()
+        out = names.map(well_name)
+        for a, b in sorted(set(zip(names, out))):
+            if a != b and a not in self._renamed:
+                self._renamed[a] = b
+                self.issue("data", "warning", a, f"{where}: well {a} is read as {b} (the NO prefix dropped)")
+        return out
 
     def filed(self, p: Path, category: str, kind: str, fmt: str, well: str | None = None,
               meta: dict | None = None) -> dict:
@@ -321,10 +341,10 @@ class _Loader:
         return len(rows)
 
 
-def _well_table(role: str, df: pd.DataFrame) -> pd.DataFrame:
+def _well_table(role: str, df: pd.DataFrame, L: "_Loader | None" = None, where: str = "") -> pd.DataFrame:
     """A canonical table -> the columns of its data_* table."""
     df = df.copy()
-    df["well_name"] = df["well_name"].astype(str).str.strip()
+    df["well_name"] = L.wells(df["well_name"], where) if L else df["well_name"].astype(str).str.strip().map(well_name)
     if role == "wells":
         df = df.rename(columns={"type": "well_type", "group": "group_name"})
         for c in ("well_type", "phase"):    # a wellhead list may have neither (#118)
@@ -446,7 +466,7 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
                 L.issue("geo", "required", label, f"{label}: {z} has both signs, so it is neither an elevation nor a "
                                                   "depth: give tvd (TVDSS, positive down)")
                 continue
-        df["well_name"], df["surface"] = df["well_name"].astype(str).str.strip(), df["surface"].astype(str).str.strip()
+        df["well_name"], df["surface"] = L.wells(df["well_name"], label), df["surface"].astype(str).str.strip()
         for key in zip(df["well_name"], df["surface"]):
             seen[key] = seen.get(key, 0) + 1
         src = L.source("tops", p, label, "tops", len(df))
@@ -554,7 +574,7 @@ def _load_res(L: _Loader, f: dict, unit_system: str | None) -> None:
 
 def _catalog_las(L: _Loader, p: Path, meta: dict) -> None:
     """File the LAS as it came; the catalog gets its well, depth index and per-curve statistics."""
-    well = meta["well"]
+    well = meta["well"] = L.wells(pd.Series([meta["well"]]), L.rel(p))[0]
     f = L.filed(p, "logs", "well_log", "las", well,
                 {"depth": meta["depth"], "header": meta["header"], "curves": [c["mnemonic"] for c in meta["curves"]]})
     L.con.execute("INSERT INTO data_sources(study_id, file_id, path, label, dataset, rows) VALUES (?,?,?,?,?,?)",
@@ -582,7 +602,7 @@ def _duplicate_curves(L: _Loader) -> None:
 
 def _well_key(name: str) -> str:
     """A well name as an inbox folder may write it: '31/2-5', '31_2-5' and '31 2-5' are one well."""
-    return re.sub(r"[\s/_]+", "_", str(name).strip()).upper()
+    return re.sub(r"[\s/_]+", "_", well_name(name)).upper()
 
 
 def _known_wells(L: _Loader) -> dict[str, str]:
@@ -620,7 +640,7 @@ def _load_well(L: _Loader, f: dict) -> None:
         table, kind, cols = DATASETS[role]
         for p, label, df in f["tables"].get(role, []):
             units = {k: v for k, v in (df.attrs.get("units") or {}).items() if k in cols or k == "days_on"}
-            df = _well_table(role, df)
+            df = _well_table(role, df, L, label)
             if units:                          # the units the table gave, with its source (#123)
                 label = f"{label} (units: {', '.join(f'{k} {v}' for k, v in units.items())})"
             src = L.source(role, p, label, kind, len(df))
@@ -638,7 +658,7 @@ def _load_well(L: _Loader, f: dict) -> None:
         for p in f["volve"]:
             df = volve_history(p)
             df["date"] = _dates(df["date"])
-            df["well_name"] = df["well_name"].astype(str).str.strip()
+            df["well_name"] = L.wells(df["well_name"], L.rel(p))
             src = L.source("history", p, f"{L.rel(p)} (Volve daily production)", "production_data", len(df))
             L.insert("data_production", DATASETS["history"][2], df, src)
             names.setdefault("history", set()).update(df["well_name"])
