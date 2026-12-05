@@ -480,6 +480,17 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             continue
         if name in UNSUPPORTED:
             raise ImportError_(f"{name}: unsupported feature (only black oil is supported)")
+        if name == "PRIORITY":       # #180: Flow refuses it; inert unless GCONPRI or WELPRI uses the formula
+            users = sorted({k.name for k in deck if k.name in ("GCONPRI", "WELPRI")})
+            if users:
+                raise ImportError_(f"PRIORITY with {' and '.join(users)}: OPM Flow can't do prioritised group control "
+                                   f"(it refuses PRIORITY), so this deck can't be rebuilt to run in Flow")
+            f, line = locate(deck_path, "PRIORITY")
+            dropped.append({"keyword": "PRIORITY", "items": [], "file": f, "line": line,
+                            "handling": "dropped: OPM Flow doesn't support it, and no GCONPRI or WELPRI uses its "
+                                        "priority formula, so it changes nothing"})
+            coverage.append({"keyword": name, "section": section, "handling": "dropped"})
+            continue
         if section == "SCHEDULE":
             schedule_kws.append((name, kw))
         if map_aq and name in AQ_MAPPED:

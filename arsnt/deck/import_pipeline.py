@@ -30,7 +30,7 @@ def coverage_report(path: Path, name: str, imp: dict) -> Path:
     counts = ", ".join(f"{v} {k}" for k, v in cov["counts"].items())
     reasons = "".join(f"<li>{html.escape(r)}</li>" for r in cov["schedule_reasons"]) or "<li>None</li>"
     g = imp["grid"]
-    dropped = "".join(f"<li><b>{html.escape(d['keyword'])} {html.escape(', '.join(d['items']))}</b>"
+    dropped = "".join(f"<li><b>{html.escape(' '.join([d['keyword'], ', '.join(d['items'])]).strip())}</b>"
                       f"{' (' + html.escape(Path(d['file']).name) + ' line ' + str(d['line']) + ')' if d.get('file') else ''}"
                       f": {html.escape(d['handling'])}</li>" for d in cov.get("dropped") or [])
     dropped = f"<h2>Dropped (OPM Flow refuses them)</h2><ul>{dropped}</ul>" if dropped else ""

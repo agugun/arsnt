@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **PRIORITY is dropped, with a warning, when nothing uses it:** OPM Flow refuses PRIORITY as critical, though only
+  GCONPRI and WELPRI use its priority formula. A deck with neither (Volve) has it dropped: it changes nothing, and
+  the import report, the data manager's warnings and the deck compare name it, with its file and line. A deck that
+  uses it is refused with a message, as Flow can't do prioritised group control. (#180)
+
 - **Edit operators are applied once, and none is lost:** an array the deck edits (EQUALS, COPY, MULTIPLY, ADD,
   MINVALUE, MAXVALUE, and now MULTIREG, ADDREG, EQUALREG, COPYREG) is written with every edit applied, and its edits
   are not written again. PORV goes in EDIT (Flow refuses PORV in GRID); Volve's MULTIREG on PORV was written on top
