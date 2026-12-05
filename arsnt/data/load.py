@@ -707,15 +707,15 @@ def _load_files(L: _Loader, f: dict) -> None:
 # ---------------------------------------------------------------- well
 def _undated_perforations(L: _Loader, df: pd.DataFrame, src: int) -> set[str]:
     """Perforations with no date (Volve's producers) are open from the well's first day of production or injection;
-    with no history they can't be placed in time, and are required (#190). Returns the wells whose were stored."""
+    with no history they can't be placed in time: left out, and said (#190). Returns the wells whose were stored."""
     done = set()
     for w, rows in df.groupby("well_name"):
         first = L.con.execute("SELECT MIN(date) FROM data_production WHERE study_id = ? AND well_name = ? AND "
                               "(COALESCE(oil, 0) + COALESCE(water, 0) + COALESCE(gas, 0) + COALESCE(water_inj, 0) "
                               "+ COALESCE(gas_inj, 0)) > 0", (L.sid, w)).fetchone()[0]
         if not first:
-            L.issue("well", "required", w, f"{w}: {len(rows)} perforation(s) with no date, and no production or "
-                                           "injection to date them from: give the perforation date")
+            L.issue("well", "warning", w, f"{w}: {len(rows)} perforation(s) with no date, and no production or "
+                                          "injection to date them from: left out (give the date to keep them)")
             continue
         L.insert("data_perforations", DATASETS["perforations"][2], rows.assign(date=first), src)
         L.issue("well", "warning", w, f"{w}: {len(rows)} perforation(s) with no date, open from its first production "

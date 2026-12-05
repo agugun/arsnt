@@ -96,5 +96,9 @@ def read_perforations(path: Path) -> pd.DataFrame:
     # a closed, squeezed or plugged interval is shut from its perforation on: the export has no history of states
     notes = [f"{w} {t}-{b} m MD: status {s}, read as SHUT" for w, t, b, s in
              zip(raw["Well name"], raw["Top MD"], raw["Base MD"], status) if s not in ("", "OPEN", "SHUT")]
+    gap = out["top_md"].isna() | out["bottom_md"].isna()
+    notes += [f"{w}: no top or base MD ({t or '-'} to {b or '-'}), left out" for w, t, b in
+              zip(raw["Well name"][gap], raw["Top MD"][gap], raw["Base MD"][gap])]
+    out = out[~gap].reset_index(drop=True)
     out.attrs["notes"] = notes
     return out

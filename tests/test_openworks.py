@@ -32,6 +32,7 @@ PERFS = """Row      Well name                 Top formation                  Per
 1        NO 15/9-F-12              Hugin Fm. VOLVE                1                             3130.68        3147.08        2876.04        2885.71        -2821.14       -2830.81       435033.03        6478277.29       GUN
 2        NO 15/9-F-1 B             Hugin Fm. VOLVE                1                             3600.00        3620.00        3000.00        3010.00        -2945.00       -2955.00       435033.03        6478277.29       GUN          2013-10-01     OPEN
 3        NO 15/9-F-1 B             Hugin Fm. VOLVE                2                             3640.00        3650.00        3020.00        3025.00        -2965.00       -2970.00       435033.03        6478277.29       GUN          2013-10-02     SQUEEZED         2014-01-01
+4        NO 15/9-F-4               Hugin Fm. VOLVE                2                             3422.00                       3087.34
 """
 
 
@@ -56,7 +57,8 @@ def test_perforations(tmp_path):
     f = openworks.read_perforations(p)
     assert f["top_md"].tolist() == [3130.68, 3600.0, 3640.0] and f["bottom_md"].tolist() == [3147.08, 3620.0, 3650.0]
     assert f["date"].isna().tolist() == [True, False, False] and f["state"].tolist() == ["OPEN", "OPEN", "SHUT"]
-    assert f.attrs["notes"] == ["NO 15/9-F-1 B 3640.00-3650.00 m MD: status SQUEEZED, read as SHUT"]
+    assert f.attrs["notes"] == ["NO 15/9-F-1 B 3640.00-3650.00 m MD: status SQUEEZED, read as SHUT",
+                                "NO 15/9-F-4: no top or base MD (3422.00 to -), left out"]
 
 
 def test_loaded_as_tops_and_perforations_dated_by_the_history(cfg, tmp_path):
@@ -81,6 +83,7 @@ def test_loaded_as_tops_and_perforations_dated_by_the_history(cfg, tmp_path):
     assert any("15/9-F-12: 1 perforation(s) with no date, open from its first production or injection, 2008-02-01"
                in x for x in msgs), msgs
     assert any("3 row(s) left out or changed" in x for x in msgs) and "Well_picks.dat" not in m["unrecognised"]
+    assert not [i for i in m["issues"] if i["severity"] == "required" and "with no date" in i["message"]]
 
 
 @pytest.mark.parametrize("name", ["Well_picks_Volve_v1.dat", "Well_perforations_Volve.dat"])
@@ -91,4 +94,4 @@ def test_volve_files_when_there(name):
     if not root.exists():
         pytest.skip("Volve's raw data isn't here (VOLVE_RAW)")
     df = openworks.read_picks(root) if "picks" in name else openworks.read_perforations(root)
-    assert len(df) == (320 if "picks" in name else 48)
+    assert len(df) == (320 if "picks" in name else 47)
