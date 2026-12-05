@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **What the terminal does and what Claude adds, up front:** the README's new "Two ways to work" section and the
+  User Guide's new "Terminal or Claude" section say what you prepare yourself in the terminal and what the agents do
+  with Claude, step by step, and what stays the same either way (numbers only from the tools, only you approve, one
+  database). Each modeler's section in the User Guide says it in one line. (#143)
+
 - **ARSNT manages its sample data, and a new user learns on it first:** `arsnt samples list | fetch | derive |
   where | verify`. Each open data set (OPM's opm-tests decks, Sodir's PVT and SCAL reports and core photos, FORCE
   2020 logs and tops, a USGS seismic line, Volve's model) has a card: its source, licence, credit, what it holds and
