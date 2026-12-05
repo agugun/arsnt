@@ -153,3 +153,21 @@ def test_checks_combine_tables_and_files(cfg, con):
 def test_canonical_column_names():
     df = canonical(pd.DataFrame(columns=["WELL", "Easting", "Northing", "TVDSS", "MD-Top", "md bottom"]))
     assert list(df.columns) == ["well_name", "x", "y", "tvd", "top_md", "bottom_md"]
+
+
+def test_curves_are_required_per_well_over_its_files(cfg, con):
+    """A well's raw logs and its interpretation in two LAS files: porosity in either is the well's (#188)."""
+    import lasio
+    study(cfg, con, "PERWELL")
+    inbox = cfg.studies_dir / "PERWELL" / "inbox"
+    las = lasio.read(inbox / "A.las")
+    raw = lasio.LASFile()
+    raw.well.WELL.value = las.well.WELL.value
+    raw.append_curve("DEPT", las["DEPT"] if "DEPT" in las.keys() else las.index, unit="M")
+    raw.append_curve("GR", las.index * 0 + 60.0, unit="API")
+    raw.write(str(inbox / "A raw.las"))
+    raw.well.WELL.value = "E"                     # a well with raw logs only
+    raw.write(str(inbox / "E raw.las"))
+    m = load(con, "PERWELL")
+    poro = [i for i in m["issues"] if "porosity" in i["message"]]
+    assert [i["item"] for i in poro] == ["E"] and "E (E raw.las)" in poro[0]["message"], poro

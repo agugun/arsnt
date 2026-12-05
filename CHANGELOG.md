@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Log curves are required per well:** porosity, permeability and shale volume are looked for over all of a well's
+  LAS files, not file by file, so a well whose raw logs and interpretation are separate files (Volve) isn't flagged;
+  a message names the well and its files. (#188)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
