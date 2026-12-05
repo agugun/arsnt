@@ -26,7 +26,8 @@ MAPPED = {
     "RUNSPEC": {"OIL", "WATER", "GAS", "DISGAS", "VAPOIL", "METRIC", "FIELD", "START", "DIMENS", "TITLE"},
     "GRID": {"DX", "DY", "DZ", "TOPS", "COORD", "ZCORN", "SPECGRID", "ACTNUM", "PORO", "PERMX", "PERMY", "PERMZ",
              "NTG", "MULTX", "MULTY", "MULTZ", "MULTX-", "MULTY-", "MULTZ-", "MULTPV", "MINPV", "PINCH", "FAULTS", "MULTFLT"},
-    "PROPS": {"PVTO", "PVDO", "PVDG", "PVTG", "PVTW", "DENSITY", "ROCK", "SWOF", "SGOF", "SWATINIT"},
+    "PROPS": {"PVTO", "PVDO", "PVDG", "PVTG", "PVTW", "DENSITY", "ROCK", "SWOF", "SGOF", "SWFN", "SGFN", "SOF3",
+              "SWATINIT"},
     "REGIONS": {"SATNUM", "PVTNUM", "EQLNUM", "FIPNUM"},
     "SOLUTION": {"EQUIL", "RSVD", "PBVD"},
     "SCHEDULE": {"WELSPECS", "COMPDAT", "WCONPROD", "WCONINJE", "WCONHIST", "WCONINJH", "GRUPTREE", "GCONPROD",
@@ -646,6 +647,10 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
 
     swof = [{"satnum": r, "sw": v[0], "krw": v[1], "krow": v[2], "pcow": v[3] or 0.0} for r, v in table_rows("SWOF", 4)]
     sgof = [{"satnum": r, "sg": v[0], "krg": v[1], "krog": v[2], "pcog": v[3] or 0.0} for r, v in table_rows("SGOF", 4)]
+    # the other family (#169): kept as the deck has it, and written back the same way
+    swfn = [{"satnum": r, "sw": v[0], "krw": v[1], "pcow": v[2] or 0.0} for r, v in table_rows("SWFN", 3)]
+    sgfn = [{"satnum": r, "sg": v[0], "krg": v[1], "pcog": v[2] or 0.0} for r, v in table_rows("SGFN", 3)]
+    sof3 = [{"satnum": r, "so": v[0], "krow": v[1], "krog": v[2]} for r, v in table_rows("SOF3", 3)]
     rock = [{"region": i, "p_ref": rec[0], "cr": rec[1]} for i, rec in enumerate(records(one("PROPS", "ROCK")) or [], 1)] if has("PROPS", "ROCK") else []
 
     contacts, equil_extra = [], {}
@@ -845,7 +850,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
                 "tables": {"faults": faults,
                            "fault_multipliers": [{"fault_name": k, "mult": v} for k, v in multflt.items()]}},
         "res": {"header": {"unit_system": unit}, "props": [p for p in props if p["keyword"] in RES_PROPS],
-                "tables": {"rock": rock, "swof": swof, "sgof": sgof, "contacts": contacts,
+                "tables": {"rock": rock, "swof": swof, "sgof": sgof, "swfn": swfn, "sgfn": sgfn, "sof3": sof3,
+                           "contacts": contacts,
                            **dict(zip(("aquifers", "aquifer_connections"),
                                       aquifer_tables(deck) if map_aq else ([], [])))}},
         "well": {"header": {"unit_system": unit, "start_date": start.isoformat()},

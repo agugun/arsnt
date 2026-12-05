@@ -6,7 +6,7 @@ kinds = {
   "geo":   ("geo_model_versions","geo_model_id",
             ["geo_version_sources","geo_properties","faults","fault_multipliers"]),
   "res":   ("res_model_versions","res_model_id",
-            ["res_version_sources","res_properties","rock","swof","sgof","contacts","aquifers",
+            ["res_version_sources","res_properties","rock","swof","sgof","swfn","sgfn","sof3","contacts","aquifers",
              "aquifer_connections"]),
   "well":  ("well_model_versions","well_model_id",
             ["well_version_sources","well_groups","wells","well_trajectory","well_completions",

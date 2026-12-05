@@ -194,19 +194,24 @@ def _geo(tables: dict, header: dict, arrays: dict, grid: dict) -> tuple[list, li
 
 
 def _tables_and_scal(tables: dict, u: dict, figs: list, sections: list) -> None:
-    """SWOF/SGOF plots and the contacts, rock and fault tables, for whichever of them the model holds."""
-    for name, x, a_, b_, pc in (("swof", "sw", "krw", "krow", "pcow"), ("sgof", "sg", "krg", "krog", "pcog")):
+    """Saturation function plots (SWOF/SGOF, or SWFN/SGFN/SOF3) and the contacts, rock and fault tables, for
+    whichever of them the model holds."""
+    for name, x, krs, pc in (("swof", "sw", ("krw", "krow"), "pcow"), ("sgof", "sg", ("krg", "krog"), "pcog"),
+                             ("swfn", "sw", ("krw",), "pcow"), ("sgfn", "sg", ("krg",), "pcog"),
+                             ("sof3", "so", ("krow", "krog"), None)):
         rows = tables.get(name) or []
         if not rows:
             continue
-        fig = make_subplots(rows=1, cols=2, subplot_titles=("Relative permeability", f"Capillary pressure ({u['p']})"))
+        fig = make_subplots(rows=1, cols=2, subplot_titles=("Relative permeability",
+                                                            f"Capillary pressure ({u['p']})" if pc else ""))
         for sat in sorted({r["satnum"] for r in rows}):
             rr = [r for r in rows if r["satnum"] == sat]
-            for key in (a_, b_):
+            for key in krs:
                 fig.add_trace(go.Scatter(x=[r[x] for r in rr], y=[r[key] for r in rr], mode="lines+markers",
                                          name=f"{key} SATNUM {sat}"), 1, 1)
-            fig.add_trace(go.Scatter(x=[r[x] for r in rr], y=[r.get(pc) for r in rr], mode="lines+markers",
-                                     name=f"{pc} SATNUM {sat}"), 1, 2)
+            if pc:
+                fig.add_trace(go.Scatter(x=[r[x] for r in rr], y=[r.get(pc) for r in rr], mode="lines+markers",
+                                         name=f"{pc} SATNUM {sat}"), 1, 2)
         fig.update_xaxes(title_text=x.capitalize())
         figs.append(_layout(fig, name.upper()))
     for name, title in (("contacts", "Contacts and initial pressure (EQUIL)"), ("rock", "Rock compressibility"),

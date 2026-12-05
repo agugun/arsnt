@@ -337,6 +337,33 @@ CREATE TABLE sgof (
     PRIMARY KEY (version_id, satnum, sg)
 );
 
+-- The second family of saturation functions (#169): SWFN, SGFN, SOF3 in place of SWOF and SGOF. A res version
+-- holds one family or the other; the deck builder writes back the family it holds.
+CREATE TABLE swfn (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    sw         REAL NOT NULL CHECK (sw BETWEEN 0 AND 1),
+    krw        REAL NOT NULL CHECK (krw BETWEEN 0 AND 1),
+    pcow       REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (version_id, satnum, sw)
+);
+CREATE TABLE sgfn (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    sg         REAL NOT NULL CHECK (sg BETWEEN 0 AND 1),
+    krg        REAL NOT NULL CHECK (krg BETWEEN 0 AND 1),
+    pcog       REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (version_id, satnum, sg)
+);
+CREATE TABLE sof3 (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    so         REAL NOT NULL CHECK (so BETWEEN 0 AND 1),
+    krow       REAL NOT NULL CHECK (krow BETWEEN 0 AND 1),
+    krog       REAL NOT NULL CHECK (krog BETWEEN 0 AND 1),
+    PRIMARY KEY (version_id, satnum, so)
+);
+
 -- Initial contacts per equilibration region (feeds EQUIL)
 CREATE TABLE contacts (
     version_id     INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,

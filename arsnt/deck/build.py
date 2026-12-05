@@ -11,7 +11,7 @@ from pathlib import Path
 from ..core.errors import INVALID_INPUT, ToolError
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
-from .render import RenderError, combine, render
+from .render import RenderError, combine, render, sat_regions
 
 
 def _ok(r: dict) -> dict:
@@ -42,7 +42,7 @@ def cross_checks(fluid: dict, geo: dict, well: dict) -> list[str]:
     for e in well["tables"]["well_events"]:
         if e["bhp"] is not None and not p_min <= e["bhp"] <= p_max:
             probs.append(f"{e['well_name']} BHP {e['bhp']:g} bar is outside the PVT range {p_min:g}-{p_max:g} bar")
-    nsat = max([1] + [r["satnum"] for r in geo["tables"]["swof"]])
+    nsat = sat_regions(geo["tables"])
     npvt = max([1] + [r["pvtnum"] for r in ft["pvto"] + ft["pvdg"]])
     for kw, n in (("SATNUM", nsat), ("PVTNUM", npvt)):
         p = next((p for p in geo["tables"]["geo_properties"] if p["keyword"] == kw and p["const_value"] is not None), None)

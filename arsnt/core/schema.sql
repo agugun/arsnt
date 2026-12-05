@@ -337,6 +337,33 @@ CREATE TABLE sgof (
     PRIMARY KEY (version_id, satnum, sg)
 );
 
+-- The second family of saturation functions (#169): SWFN, SGFN, SOF3 in place of SWOF and SGOF. A res version
+-- holds one family or the other; the deck builder writes back the family it holds.
+CREATE TABLE swfn (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    sw         REAL NOT NULL CHECK (sw BETWEEN 0 AND 1),
+    krw        REAL NOT NULL CHECK (krw BETWEEN 0 AND 1),
+    pcow       REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (version_id, satnum, sw)
+);
+CREATE TABLE sgfn (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    sg         REAL NOT NULL CHECK (sg BETWEEN 0 AND 1),
+    krg        REAL NOT NULL CHECK (krg BETWEEN 0 AND 1),
+    pcog       REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (version_id, satnum, sg)
+);
+CREATE TABLE sof3 (
+    version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+    satnum     INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1),
+    so         REAL NOT NULL CHECK (so BETWEEN 0 AND 1),
+    krow       REAL NOT NULL CHECK (krow BETWEEN 0 AND 1),
+    krog       REAL NOT NULL CHECK (krog BETWEEN 0 AND 1),
+    PRIMARY KEY (version_id, satnum, so)
+);
+
 -- Initial contacts per equilibration region (feeds EQUIL)
 CREATE TABLE contacts (
     version_id     INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
@@ -1123,6 +1150,42 @@ BEGIN SELECT RAISE(ABORT, 'sgof: res version is not draft; data is frozen'); END
 CREATE TRIGGER lock_sgof_delete BEFORE DELETE ON sgof
 WHEN (SELECT status FROM res_model_versions WHERE id = OLD.version_id) IN ('qc_ready','approved','rejected')
 BEGIN SELECT RAISE(ABORT, 'sgof: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_swfn_insert BEFORE INSERT ON swfn
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'swfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_swfn_update BEFORE UPDATE ON swfn
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'swfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_swfn_delete BEFORE DELETE ON swfn
+WHEN (SELECT status FROM res_model_versions WHERE id = OLD.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'swfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sgfn_insert BEFORE INSERT ON sgfn
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sgfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sgfn_update BEFORE UPDATE ON sgfn
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sgfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sgfn_delete BEFORE DELETE ON sgfn
+WHEN (SELECT status FROM res_model_versions WHERE id = OLD.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sgfn: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sof3_insert BEFORE INSERT ON sof3
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sof3: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sof3_update BEFORE UPDATE ON sof3
+WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sof3: res version is not draft; data is frozen'); END;
+
+CREATE TRIGGER lock_sof3_delete BEFORE DELETE ON sof3
+WHEN (SELECT status FROM res_model_versions WHERE id = OLD.version_id) IN ('qc_ready','approved','rejected')
+BEGIN SELECT RAISE(ABORT, 'sof3: res version is not draft; data is frozen'); END;
 
 CREATE TRIGGER lock_contacts_insert BEFORE INSERT ON contacts
 WHEN (SELECT status FROM res_model_versions WHERE id = NEW.version_id) IN ('qc_ready','approved','rejected')

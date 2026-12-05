@@ -61,11 +61,14 @@ def validate(con, vid: int) -> list[dict]:
         if not contiguous_regions(int(x) for x in values[kw]):
             iss.error("regions", f"{kw} values must run 1..N without gaps")
 
-    # --- saturation functions per SATNUM
+    # --- saturation functions per SATNUM: SWOF/SGOF, or the SWFN/SGFN/SOF3 family (#169), not both
     swof = rows(con, "SELECT * FROM swof WHERE version_id=? ORDER BY satnum, sw", vid)
     sgof = rows(con, "SELECT * FROM sgof WHERE version_id=? ORDER BY satnum, sg", vid)
+    swfn = rows(con, "SELECT * FROM swfn WHERE version_id=? ORDER BY satnum, sw", vid)
+    sgfn = rows(con, "SELECT * FROM sgfn WHERE version_id=? ORDER BY satnum, sg", vid)
+    sof3 = rows(con, "SELECT * FROM sof3 WHERE version_id=? ORDER BY satnum, so", vid)
     nsat = int(max(values.get("SATNUM", [1])))
-    for name, tab in (("SWOF", swof), ("SGOF", sgof)):
+    for name, tab in (("SWOF", swof), ("SGOF", sgof), ("SWFN", swfn), ("SGFN", sgfn), ("SOF3", sof3)):
         regs = {r["satnum"] for r in tab}
         missing = set(range(1, nsat + 1)) - regs
         if tab and missing:
@@ -74,8 +77,15 @@ def validate(con, vid: int) -> list[dict]:
             # extra tables are valid: IMBNUM (hysteresis), KRNUM and similar region arrays select them
             iss.warn("regions", f"{name} tables {sorted(regs - set(range(1, nsat + 1)))} are not used by SATNUM "
                                 f"(1..{nsat}); fine if IMBNUM or another region array selects them")
-    if not swof:
-        iss.error("required", "SWOF is empty")
+    if (swof or sgof) and (swfn or sgfn or sof3):
+        iss.error("sat_family", "both SWOF/SGOF and SWFN/SGFN/SOF3 are given: a deck uses one family or the other")
+    elif swfn or sgfn or sof3:
+        for name, tab in (("SWFN", swfn), ("SOF3", sof3)):
+            if not tab:
+                iss.error("required", f"{name} is empty: the SWFN/SGFN/SOF3 family needs SWFN and SOF3")
+        _family_2(iss, swfn, sgfn, sof3)
+    elif not swof:
+        iss.error("required", "no saturation functions: give SWOF (and SGOF), or SWFN, SGFN and SOF3")
     bysat = defaultdict(list)
     for r in swof:
         bysat[r["satnum"]].append(r)
@@ -163,3 +173,54 @@ def validate(con, vid: int) -> list[dict]:
     if aqs and sorted(a["aquifer_id"] for a in aqs) != list(range(1, len(aqs) + 1)):
         iss.error("aquifer_ids", "aquifer ids must run 1..n")
     return iss
+
+
+def _by_sat(tab) -> dict[int, list]:
+    out = defaultdict(list)
+    for r in tab:
+        out[r["satnum"]].append(r)
+    return out
+
+
+def _family_2(iss: Issues, swfn, sgfn, sof3) -> None:
+    """SWFN, SGFN and SOF3, each table per SATNUM: saturations increasing, kr monotonic, kr = 0 at the first row."""
+    for s, rr in _by_sat(swfn).items():
+        where = f"SWFN satnum {s}"
+        if len(rr) < 2:
+            iss.error("table_size", "SWFN needs at least 2 rows", where)
+            continue
+        if not strictly_increasing([r["sw"] for r in rr]):
+            iss.error("swfn_sw", "Sw must increase", where)
+        if not non_decreasing([r["krw"] for r in rr]):
+            iss.error("swfn_krw", "krw must not fall as Sw rises", where)
+        if rr[0]["krw"] != 0:
+            iss.error("swfn_end", "krw must be 0 at the first row (connate water)", where)
+        if not non_increasing([r["pcow"] for r in rr]):
+            iss.warn("swfn_pc", "Pcow usually falls as Sw rises", where)
+    for s, rr in _by_sat(sgfn).items():
+        where = f"SGFN satnum {s}"
+        if len(rr) < 2:
+            iss.error("table_size", "SGFN needs at least 2 rows", where)
+            continue
+        if not strictly_increasing([r["sg"] for r in rr]):
+            iss.error("sgfn_sg", "Sg must increase", where)
+        if not non_decreasing([r["krg"] for r in rr]):
+            iss.error("sgfn_krg", "krg must not fall as Sg rises", where)
+        if rr[0]["krg"] != 0:
+            iss.error("sgfn_end", "krg must be 0 at the first row", where)
+        if not non_decreasing([r["pcog"] for r in rr]):
+            iss.warn("sgfn_pc", "Pcog usually rises with Sg", where)
+    for s, rr in _by_sat(sof3).items():
+        where = f"SOF3 satnum {s}"
+        if len(rr) < 2:
+            iss.error("table_size", "SOF3 needs at least 2 rows", where)
+            continue
+        if not strictly_increasing([r["so"] for r in rr]):
+            iss.error("sof3_so", "So must increase", where)
+        for k in ("krow", "krog"):
+            if not non_decreasing([r[k] for r in rr]):
+                iss.error(f"sof3_{k}", f"{k} must not fall as So rises", where)
+            if rr[0][k] != 0:
+                iss.error("sof3_end", f"{k} must be 0 at the first row (residual oil)", where)
+        if abs(rr[-1]["krow"] - rr[-1]["krog"]) > 1e-6:
+            iss.warn("endpoint_consistency", "krow and krog differ at the highest So (kro at connate water)", where)

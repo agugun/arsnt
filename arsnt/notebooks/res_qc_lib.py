@@ -19,6 +19,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from ..core.satfun import family, swof_sgof
 from .qc_lib import LAYOUT, finding, overall, show_findings, show_list, write_summary  # noqa: F401  (re-exported)
 
 AREAS = ("scal", "regions", "contacts", "rock", "aquifers")
@@ -81,9 +82,12 @@ def load(payload_path: str | Path, db_path: str | Path | None = None, version_id
     try:
         h = _rows(con, "SELECT * FROM res_model_versions WHERE id = ?", vid)[0]
         t = {k: _rows(con, f"SELECT * FROM {k} WHERE version_id = ? ORDER BY {o}", vid)
-             for k, o in (("swof", "satnum, sw"), ("sgof", "satnum, sg"), ("rock", "region"), ("contacts", "eqlnum"),
+             for k, o in (("swof", "satnum, sw"), ("sgof", "satnum, sg"), ("swfn", "satnum, sw"),
+                          ("sgfn", "satnum, sg"), ("sof3", "satnum, so"), ("rock", "region"), ("contacts", "eqlnum"),
                           ("aquifers", "aquifer_id"), ("aquifer_connections", "aquifer_id, id"),
                           ("res_properties", "keyword"))}
+        t["sat_family"] = family(t)
+        t["swof"], t["sgof"] = swof_sgof(t)     # SWFN/SGFN/SOF3 in SWOF/SGOF shape, for the plots (#169)
         g = _rows(con, "SELECT g.*, m.name AS model_name FROM geo_model_versions g JOIN geo_models m "
                        "ON m.id = g.geo_model_id WHERE g.id = ?", h["geo_version_id"])[0]
     finally:
@@ -289,9 +293,15 @@ def run_all_checks(data: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- plots
+def kr_titles(data: dict) -> tuple[str, str]:
+    if (data.get("tables") or {}).get("sat_family") == "SWFN":   # krow, krog read from SOF3 (#169)
+        return "SWFN + SOF3: krw, krow against Sw", "SGFN + SOF3: krg, krog against Sg"
+    return "SWOF: krw, krow against Sw", "SGOF: krg, krog against Sg"
+
+
 def fig_kr(data: dict):
     sw, sg = data["swof"], data["sgof"]
-    fig = make_subplots(rows=1, cols=2, subplot_titles=("SWOF: krw, krow against Sw", "SGOF: krg, krog against Sg"))
+    fig = make_subplots(rows=1, cols=2, subplot_titles=kr_titles(data))
     for s in sorted(set(sw["satnum"])):
         w = sw[sw["satnum"] == s]
         fig.add_trace(go.Scatter(x=w["sw"], y=w["krw"], name=f"krw {s}", mode="lines+markers"), 1, 1)
