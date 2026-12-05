@@ -155,6 +155,24 @@ def test_canonical_column_names():
     assert list(df.columns) == ["well_name", "x", "y", "tvd", "top_md", "bottom_md"]
 
 
+def test_curves_are_required_per_well_over_its_files(cfg, con):
+    """A well's raw logs and its interpretation in two LAS files: porosity in either is the well's (#188)."""
+    import lasio
+    study(cfg, con, "PERWELL")
+    inbox = cfg.studies_dir / "PERWELL" / "inbox"
+    las = lasio.read(inbox / "A.las")
+    raw = lasio.LASFile()
+    raw.well.WELL.value = las.well.WELL.value
+    raw.append_curve("DEPT", las["DEPT"] if "DEPT" in las.keys() else las.index, unit="M")
+    raw.append_curve("GR", las.index * 0 + 60.0, unit="API")
+    raw.write(str(inbox / "A raw.las"))
+    raw.well.WELL.value = "E"                     # a well with raw logs only
+    raw.write(str(inbox / "E raw.las"))
+    m = load(con, "PERWELL")
+    poro = [i for i in m["issues"] if "porosity" in i["message"]]
+    assert [i["item"] for i in poro] == ["E"] and "E (E raw.las)" in poro[0]["message"], poro
+
+
 def test_the_no_prefix_is_the_same_well(cfg, con):
     """Equinor writes 'NO 15/9-F-12' in its picks and 'NO_15/9-F-12' in some LAS files: one well, 15/9-F-12 (#187)."""
     import lasio

@@ -486,6 +486,7 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
                 L.issue("geo", "required", p.name, f"can't read this LAS file: {e}")
                 continue
             _catalog_las(L, p, meta)
+        _curves_per_well(L)
         _duplicate_curves(L)
 
     spec = geo_spec
@@ -584,13 +585,28 @@ def _catalog_las(L: _Loader, p: Path, meta: dict) -> None:
         "samples, top, base, min, mean, max) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         [(L.sid, f["data_file_id"], well, c["mnemonic"], c["unit"], c["description"], c["samples"], c["top"],
           c["base"], c["min"], c["mean"], c["max"]) for c in meta["curves"]])
-    mnems = {c["mnemonic"] for c in meta["curves"] if c["samples"]}
-    if not mnems & POROSITY:
-        L.issue("geo", "required", p.name, f"{well}: no porosity curve (PHIE, PHIF, PHIT or PORO)")
-    if not mnems & PERMEABILITY:
-        L.issue("geo", "warning", p.name, f"{well}: no permeability curve; perm from a transform")
-    if not mnems & SHALE:
-        L.issue("geo", "warning", p.name, f"{well}: no shale volume curve; no net-to-gross cut-off")
+
+
+def _curves_per_well(L: _Loader) -> None:
+    """Porosity, permeability and shale volume are looked for per well, over all its LAS files: a well's raw logs
+    and its interpretation often come in separate files (#188)."""
+    per: dict[str, tuple[set, list]] = {}
+    for r in L.con.execute("SELECT f.well_name, c.mnemonic, f.original FROM data_files f LEFT JOIN data_log_curves c "
+                           "ON c.data_file_id = f.id AND c.samples > 0 WHERE f.study_id = ? AND f.format = 'las' "
+                           "ORDER BY f.original", (L.sid,)):
+        m, files = per.setdefault(r["well_name"], (set(), []))
+        if r["mnemonic"]:
+            m.add(r["mnemonic"])
+        if Path(r["original"]).name not in files:
+            files.append(Path(r["original"]).name)
+    for well, (mnems, files) in sorted(per.items()):
+        where = f"{well} ({', '.join(files)})"
+        if not mnems & POROSITY:
+            L.issue("geo", "required", well, f"{where}: no porosity curve (PHIE, PHIF, PHIT or PORO) in its LAS files")
+        if not mnems & PERMEABILITY:
+            L.issue("geo", "warning", well, f"{where}: no permeability curve; perm from a transform")
+        if not mnems & SHALE:
+            L.issue("geo", "warning", well, f"{where}: no shale volume curve; no net-to-gross cut-off")
 
 
 def _duplicate_curves(L: _Loader) -> None:
