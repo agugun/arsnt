@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- **What the terminal does and what Claude adds, up front:** the README's new "Two ways to work" section and the
+  User Guide's new "Terminal or Claude" section say what you prepare yourself in the terminal and what the agents do
+  with Claude, step by step, and what stays the same either way (numbers only from the tools, only you approve, one
+  database). Each modeler's section in the User Guide says it in one line. (#143)
+
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document
