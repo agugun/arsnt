@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **ADDZCORN is applied to ZCORN:** OPM Flow refuses ADDZCORN, which Volve uses to add fault throws, so the importer
+  adds its shifts to the deck's ZCORN, by the rules of OPM's parser, and the built deck has no ADDZCORN. Each form
+  (a box, with and without its continuity to the neighbouring pillars; one corner of a cell; TOP, BOTTOM, BOTH)
+  gives the cell depths and volumes OPM computes for the source deck. (#174)
+
 - **Res models read SWFN, SGFN and SOF3:** a deck's second family of saturation functions (Volve's) becomes its res
   model's SWFN, SGFN and SOF3 tables, kept as the deck had them rather than converted to SWOF/SGOF. The validator
   checks each family's own rules (saturations increasing, kr monotonic and zero at the first row, krow and krog equal
