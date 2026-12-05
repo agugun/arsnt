@@ -238,6 +238,8 @@ def survey_inbox(inbox: Path) -> dict:
                 if near:     # say what the table lacked, rather than only that it wasn't recognised (#123)
                     found.setdefault("unmatched", []).append(
                         f"{near[0]}: not recognised as a table (columns {', '.join(near[1][:10])}): {near[2]}")
+        elif suf == ".xml" and _edm(p, found):
+            continue
         elif suf == ".dat" and _openworks(p, found):
             continue
         elif suf == ".dat" and (fmt := _interpretation(p)):
@@ -245,6 +247,32 @@ def survey_inbox(inbox: Path) -> dict:
         else:
             found["other"].append(p)
     return found
+
+
+def _edm(p: Path, found: dict) -> bool:
+    """A Landmark EDM export (Volve's well technical data): its wellbores as a wells table, their definitive surveys
+    as a surveys table (#192)."""
+    from . import edm
+    try:
+        if not edm.is_edm(p):
+            return False
+        r = edm.read_edm(p)
+    except Exception as e:  # noqa: BLE001  (said, and left in the inbox)
+        found.setdefault("unreadable", []).append(f"{p.name}: an EDM export, but {e}")
+        return False
+    found_ = ", ".join(f"{n} {k}" for k, n in r["counts"].items())
+    w, notes = r["wells"], r["notes"]
+    said = ("; ".join(notes[:3]) + (f"; and {len(notes) - 3} more" if len(notes) > 3 else "")
+            + (f"; it also holds {found_}: not used yet" if found_ else "")).strip("; ")
+    if said:
+        found.setdefault("read_notes", []).append(("well", p.name, f"{p.name}: {said}"))
+    w.attrs["units"] = {"x": f"m ({r['crs']})", "kb": "m above sea level"}
+    found["tables"].setdefault("wells", []).append((p, f"{p.name} (EDM wellbores)", w))
+    if not r["surveys"].empty:
+        sv = r["surveys"]
+        sv.attrs["units"] = {"md": "m", "tvd": "m (TVDSS)"}
+        found["tables"].setdefault("surveys", []).append((p, f"{p.name} (EDM definitive surveys)", sv))
+    return True
 
 
 def _interpretation(p: Path):
@@ -436,6 +464,8 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
                                                  f"arsnt data from-deck {name} {L.rel(p)} (it replaces this data)")
         for u in f.get("unreadable", []):
             L.issue("data", "warning", "unreadable", u)
+        for modeler, item, u in f.get("read_notes", []):     # what a reader left out of a file (#192)
+            L.issue(modeler, "warning", item, u)
         for u in f.get("unmatched", []):
             L.issue("data", "warning", "not recognised", u)
         con.executemany("INSERT INTO data_issues(study_id, modeler, severity, item, message) VALUES (?,?,?,?,?)",
