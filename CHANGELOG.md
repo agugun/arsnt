@@ -4,6 +4,24 @@
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
+- **OpenWorks horizons and faults are read and filed:** horizon exports (Volve's) are filed as surfaces with their
+  domain (depth or time) and CRS, fault sticks and fault polygons as faults; geo.json "horizons" takes a depth horizon
+  as a surface of the geo model instead of the tops, and the build says how far it is from them. (#191)
+- **OpenWorks well picks are tops:** an OpenWorks well picks export (Volve's `Well_picks_Volve_v1.dat`) is read as
+  tops, TVDSS positive down; picks qualified eroded, faulted out, not logged or not reached, and second crossings, are
+  left out and said. (#189)
+- **OpenWorks perforations are read:** an OpenWorks perforations export (Volve's) gives the perforations; one with no
+  date is open from its well's first production or injection, and a closed or squeezed interval is shut. (#190)
+- **VSP data is filed under its well:** a LAS file in a VSP or checkshot folder is borehole seismic of its well, not a
+  log the geo modeler needs; checkshots and VSP listings (.ASC) are filed as well data; a folder such as
+  `15_9_F_15A_VSP` is well 15/9-F-15 A's. (#193)
+- **Log curves are required per well:** porosity, permeability and shale volume are looked for over all of a well's
+  LAS files, not file by file, so a well whose raw logs and interpretation are separate files (Volve) isn't flagged;
+  a message names the well and its files. (#188)
+- **The NO prefix is the same well:** 'NO 15/9-F-12' and 'NO_15/9-F-12', as Sodir and Equinor write them, are
+  well 15/9-F-12 in every table, log and inbox folder; the data manager says which names it changed. (#187)
+- **PHIF is porosity:** Equinor's effective porosity curve (Volve's interpreted logs) is read as porosity, as PHIE;
+  the data manager and the geo modeler take the same curve names. (#186)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)

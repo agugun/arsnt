@@ -50,7 +50,8 @@ def interpolate(xs, ys, vals, gx, gy, *, method="auto", length_scale=None, nugge
 
 
 # ---------------------------------------------------------------- logs
-CURVES = {"phi": ["PHIE", "PHIT", "PORO", "PHI", "NPHI_CORR"], "perm": ["PERM", "KLOGH", "KH", "PERMX"],
+CURVES = {"phi": ["PHIE", "PHIF", "PHIT", "PORO", "PHI", "NPHI_CORR"],   # PHIF: Equinor's effective (#186)
+          "perm": ["PERM", "KLOGH", "KH", "PERMX"],
           "vsh": ["VSH", "VCL", "VSHALE"], "tvd": ["TVD", "TVDSS"]}
 
 
@@ -112,6 +113,22 @@ def read_logs(paths: list[str], surveys: pd.DataFrame | None = None, curve_map_:
 
 
 # ---------------------------------------------------------------- build
+def _horizons(given: dict, surfaces: list) -> dict:
+    """geo.json 'horizons': {surface: a depth horizon file (OpenWorks export)} -> {surface: its points}. A horizon in
+    time can't be a surface of the grid: it needs a velocity model first."""
+    from ..data.horizons import read_horizon
+    out = {}
+    for s, path in given.items():
+        if s not in surfaces:
+            raise ValueError(f"horizons: {s} is not one of the surfaces {surfaces}")
+        h = read_horizon(Path(path))
+        if h.attrs.get("domain") != "DEPTH":
+            raise ValueError(f"horizons: {Path(path).name} is in {h.attrs.get('domain') or 'an unknown domain'}, not "
+                             "depth: a time horizon needs depth conversion first")
+        out[s] = h
+    return out
+
+
 def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     surfaces = spec["surfaces"]
@@ -120,7 +137,8 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
         raise ValueError("layers needs one entry per zone (len(surfaces) - 1)")
     t = tops.copy()
     t.columns = [c.lower() for c in t.columns]
-    missing = set(surfaces) - set(t["surface"])
+    horizons = _horizons(spec.get("horizons") or {}, surfaces)     # surface -> its depth horizon's points (#191)
+    missing = set(surfaces) - set(t["surface"]) - set(horizons)
     if missing:
         raise ValueError(f"no tops for surfaces {sorted(missing)}")
     # areal grid
@@ -141,17 +159,29 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
     names = t["well_name"].astype(str)
     left_out = {"picks": int((~inside).sum()), "wells": sorted(set(names) - set(names[inside]))}
     t = t[inside]
-    missing = set(surfaces) - set(t["surface"])
+    missing = set(surfaces) - set(t["surface"]) - set(horizons)
     if missing:
         raise ValueError(f"no tops inside the grid's area for surfaces {sorted(missing)}")
     nxg, nyg = np.meshgrid(x0 + dx * np.arange(nx + 1), y0 + dy * np.arange(ny + 1))   # nodes (ny+1, nx+1)
     cxg, cyg = np.meshgrid(x0 + dx * (np.arange(nx) + 0.5), y0 + dy * (np.arange(ny) + 0.5))  # centres
     min_th = spec.get("min_thickness", 0.5)
     surf_nodes, surf_cent = [], []
+    horizon_fit = {}
     for s in surfaces:
         r = t[t["surface"] == s]
-        zn = interpolate(r["x"], r["y"], r["tvd"], nxg, nyg)
-        zc = interpolate(r["x"], r["y"], r["tvd"], cxg, cyg)
+        if s in horizons:
+            from ..data.horizons import surface_at
+            h = horizons[s]
+            zn, zc = surface_at(h, nxg, nyg), surface_at(h, cxg, cyg)
+            at = surface_at(h, r["x"].to_numpy(float), r["y"].to_numpy(float)) if len(r) else np.array([])
+            d = at - r["tvd"].to_numpy(float)      # the horizon below the pick is positive
+            horizon_fit[s] = {"horizon": h.attrs.get("name"), "points": len(h), "tops": len(r),
+                              "mean_m": round(float(d.mean()), 2) if len(d) else None,
+                              "max_abs_m": round(float(abs(d).max()), 2) if len(d) else None,
+                              "worst": (str(r["well_name"].iloc[int(abs(d).argmax())]) if len(d) else None)}
+        else:
+            zn = interpolate(r["x"], r["y"], r["tvd"], nxg, nyg)
+            zc = interpolate(r["x"], r["y"], r["tvd"], cxg, cyg)
         if surf_nodes:
             zn = np.maximum(zn, surf_nodes[-1] + min_th)
             zc = np.maximum(zc, surf_cent[-1] + min_th)
@@ -256,4 +286,4 @@ def build_grid(tops: pd.DataFrame, logs: pd.DataFrame, spec: dict, out_dir: Path
             "layer_nodes_file": str(nodes_file),
             "areal": {"x0": x0, "y0": y0, "dx": dx, "dy": dy}, "files": files, "zones": zones,
             "upscaled": upscaled, "arrays": {"phi": phi, "perm": perm, "ntg": ntg}, "top": float(ln.min()),
-            "base": float(ln.max()), "tops": t, "tops_left_out": left_out}
+            "base": float(ln.max()), "tops": t, "tops_left_out": left_out, "horizons": horizon_fit}
