@@ -4,6 +4,10 @@
 - **Log curves are required per well:** porosity, permeability and shale volume are looked for over all of a well's
   LAS files, not file by file, so a well whose raw logs and interpretation are separate files (Volve) isn't flagged;
   a message names the well and its files. (#188)
+- **The NO prefix is the same well:** 'NO 15/9-F-12' and 'NO_15/9-F-12', as Sodir and Equinor write them, are
+  well 15/9-F-12 in every table, log and inbox folder; the data manager says which names it changed. (#187)
+- **PHIF is porosity:** Equinor's effective porosity curve (Volve's interpreted logs) is read as porosity, as PHIE;
+  the data manager and the geo modeler take the same curve names. (#186)
 - **A run with undefined summary values is stored:** values Flow leaves undefined (NaN, as Volve's ROEW of regions
   with no oil) aren't stored, instead of failing the store of the whole run; a vector with none defined is named.
   `arsnt runs store N` stores a finished run whose results weren't. (#184)
