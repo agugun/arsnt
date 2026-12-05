@@ -18,6 +18,12 @@
   variables still override), and `tools/install.sh` fetches the decks with it; `tools/fetch_open_data.sh` now calls
   it. (#144)
 
+- **Decks Eclipse accepts pass OPM's parser, and a refusal is a message:** reading an existing deck (`data
+  from-deck`, `import deck`) tolerates records beyond a keyword's declared count and text where a keyword was
+  expected, as Eclipse does, and lists each kind it met as a data warning with its file and line (Volve's `ROCK`
+  and `RSVD`); any other refusal names the file and line instead of ending in a traceback. Volve now passes the
+  parser (108 x 100 x 63, 203,522 active cells). (#92)
+
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
   something doesn't work move from the Developer Guide into a Troubleshooting document, and a Test Cases document

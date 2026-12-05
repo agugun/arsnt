@@ -306,13 +306,54 @@ def _assigned_cells(deck, names, nx, ny, nz) -> dict[str, np.ndarray]:
 
 
 # ---------------------------------------------------------------- parsing
-def parse(deck_path: str | Path):
+# What Eclipse accepts and OPM's parser refuses by default (#92): records beyond a keyword's declared count (Volve's
+# ROCK has 13 for 12 PVT regions, its RSVD more tables than EQLDIMS declares), and text where a keyword is expected
+# (an extra record is read as that). OPM drops what it tolerates; ARSNT says what that was.
+TOLERATED = {"PARSE_EXTRA_RECORDS": ("Too many records", "records beyond the keyword's declared count are dropped"),
+             "PARSE_RANDOM_TEXT": ("not formatted as valid keyword", "text where a keyword was expected is skipped")}
+
+
+def _parse_problem(msg: str) -> dict:
+    """OPM's refusal, as {keyword, file, line, problem}: 'Problem with keyword ROCK\nIn <file> line 620\n<what>...'."""
+    import re
+    lines = [x.strip() for x in str(msg).strip().splitlines() if x.strip()]
+    kw = next((m.group(1) for x in lines if (m := re.match(r"Problem with keyword (\S+)", x))), None)
+    where = next((m.groups() for x in lines if (m := re.match(r"In (.+) line (\d+)\.?$", x))), (None, None))
+    what = [x for x in lines if not x.startswith(("Problem with keyword", "In "))]
+    return {"keyword": kw, "file": where[0], "line": int(where[1]) if where[1] else None,
+            "problem": re.sub(r"\s+", " ", "; ".join(what) or (lines[0] if lines else "unknown parser error"))}
+
+
+def _say(p: dict) -> str:
+    at = f"{Path(p['file']).name} line {p['line']}" if p["file"] else "the deck"
+    return f"{p['keyword'] + ' at ' if p['keyword'] else ''}{at}: {p['problem']}"
+
+
+def parse(deck_path: str | Path, tolerated: list | None = None):
+    """The deck and its EclipseState. What Eclipse accepts and OPM refuses (TOLERATED) is tolerated once ARSNT has
+    seen it: the first of each kind is appended to `tolerated` ({keyword, file, line, problem, handling}); any other
+    refusal is an ImportError_ naming the file and line."""
     import opm.io as io
     from opm.io.ecl_state import EclipseState
     from opm.io.parser import ParseContext, Parser
-    ctx = ParseContext([("PARSE_RANDOM_SLASH", io.action.ignore)])
-    deck = Parser().parse(str(deck_path), ctx)
-    return deck, EclipseState(deck)
+    allowed: list[str] = []
+    while True:
+        ctx = ParseContext([("PARSE_RANDOM_SLASH", io.action.ignore)] + [(k, io.action.warn) for k in allowed])
+        try:
+            deck = Parser().parse(str(deck_path), ctx)
+            break
+        except (RuntimeError, ValueError) as e:
+            p = _parse_problem(str(e))
+            kind = next((k for k, (sign, _) in TOLERATED.items() if sign in p["problem"] and k not in allowed), None)
+            if kind is None:
+                raise ImportError_(f"OPM's parser refuses {Path(deck_path).name}: {_say(p)}") from e
+            allowed.append(kind)
+            if tolerated is not None:
+                tolerated.append({**p, "handling": TOLERATED[kind][1], "kind": kind})
+    try:
+        return deck, EclipseState(deck)
+    except (RuntimeError, ValueError) as e:
+        raise ImportError_(f"OPM can't set up {Path(deck_path).name}: {_say(_parse_problem(str(e)))}") from e
 
 
 def _ecl_date(rec) -> date:
@@ -324,7 +365,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
     Cell arrays are written as include files into out_dir."""
     deck_path, out_dir = Path(deck_path), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    deck, st = parse(deck_path)
+    tolerated: list[dict] = []
+    deck, st = parse(deck_path, tolerated)
     grid = st.grid()
     nx, ny, nz = grid.nx, grid.ny, grid.nz
     ncell = nx * ny * nz
@@ -767,7 +809,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         "coverage": {"counts": dict(counts), "keywords": coverage, "schedule_mode": schedule_mode,
                      "schedule_reasons": sorted(set(verbatim_reasons))[:30],
                      **({"aquifer_passthrough": aq_why} if aq_why else {}),
-                     "inexact_cells": inexact},   # cells whose value OPM's parser cannot reproduce exactly
+                     "inexact_cells": inexact,    # cells whose value OPM's parser cannot reproduce exactly
+                     "tolerated": tolerated},     # what Eclipse accepts and OPM's parser dropped (#92)
         "grid": {"nx": nx, "ny": ny, "nz": nz, "nactive": int(grid.nactive)},
     }
 

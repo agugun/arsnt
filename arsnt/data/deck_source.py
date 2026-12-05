@@ -59,6 +59,11 @@ def _next_folder(base: Path) -> Path:
     return out
 
 
+def _tolerated(t: dict) -> str:
+    at = f"{Path(t['file']).name} line {t['line']}" if t.get("file") else "the deck"
+    return f"{t['keyword'] + ' at ' if t.get('keyword') else ''}{at} ({t['problem']}; the first of its kind)"
+
+
 def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> dict:
     """Read a deck into the study's data (replacing what was loaded before). write=False reports only."""
     from ..deck.importer import ImportError_, import_deck
@@ -133,6 +138,9 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
             issues.append(("well", "warning", "schedule",
                            "the schedule is carried verbatim (" + "; ".join(cov["schedule_reasons"][:3]) + "): the "
                            "well model holds wells and completions, the deck keeps the original schedule text"))
+        for t in cov.get("tolerated") or []:
+            issues.append(("data", "warning", t["keyword"] or "deck",
+                           f"OPM's parser tolerated what Eclipse accepts, {_tolerated(t)}: {t['handling']}"))
         for arr, n in (cov.get("inexact_cells") or {}).items():
             issues.append(("res" if arr in RES_PROPS else "geo", "warning", arr,
                            f"{n} cell(s) of {arr} can't be written back bit-exactly"))
