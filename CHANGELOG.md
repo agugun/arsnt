@@ -27,7 +27,7 @@
 - **Decks whose cells OPM deactivates beyond ACTNUM are read:** zero pore volume, `MINPV` or `PINCH` (Volve: 386,892
   cells in ACTNUM, 203,522 active) no longer stop the deck importer. It places OPM's arrays on the grid through
   OPM's own map of its active cells, fills the cells OPM dropped (PORO 0), and keeps ACTNUM, `MINPV` and `PINCH`, so
-  the built deck drops the same cells. (#93)
+  the built deck drops the same cells. Volve's geo and well models now rebuild from its deck. (#93)
 
 ## 0.5.0 (2026-12-04)
 - **Troubleshooting and Test Cases are published beside the guides:** the messages ARSNT gives when it refuses or
