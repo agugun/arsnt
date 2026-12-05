@@ -238,9 +238,38 @@ def survey_inbox(inbox: Path) -> dict:
                 if near:     # say what the table lacked, rather than only that it wasn't recognised (#123)
                     found.setdefault("unmatched", []).append(
                         f"{near[0]}: not recognised as a table (columns {', '.join(near[1][:10])}): {near[2]}")
+        elif suf == ".dat" and _openworks(p, found):
+            continue
         else:
             found["other"].append(p)
     return found
+
+
+def _openworks(p: Path, found: dict) -> bool:
+    """An OpenWorks well picks or perforations export (Volve's): read as a tops or perforations table (#189, #190)."""
+    from . import openworks
+    try:
+        if openworks.is_picks(p):
+            found["tables"].setdefault("tops", []).append((p, f"{p.name} (OpenWorks well picks)",
+                                                           openworks.read_picks(p)))
+        elif openworks.is_perforations(p):
+            found["tables"].setdefault("perforations", []).append((p, f"{p.name} (OpenWorks perforations)",
+                                                                   openworks.read_perforations(p)))
+        else:
+            return False
+    except Exception as e:  # noqa: BLE001  (said, and left in the inbox)
+        found.setdefault("unreadable", []).append(f"{p.name}: looks like an OpenWorks export, but {e}")
+        return False
+    return True
+
+
+def _notes(L: "_Loader", modeler: str, label: str, df: pd.DataFrame) -> None:
+    """What a reader left out of a table (df.attrs['notes']), said once per file."""
+    notes = df.attrs.get("notes") or []
+    if notes:
+        more = f"; and {len(notes) - 3} more" if len(notes) > 3 else ""
+        L.issue(modeler, "warning", label, f"{label}: {len(notes)} row(s) left out or changed: "
+                                           f"{'; '.join(notes[:3])}{more}")
 
 
 def _val(v):
@@ -264,7 +293,8 @@ def _val(v):
 
 
 def _dates(s: pd.Series) -> pd.Series:
-    return pd.to_datetime(s).dt.date.astype(str)
+    d = pd.to_datetime(s)
+    return d.dt.date.astype(str).where(d.notna(), None)      # no date stays empty, not 'NaT' (#190)
 
 
 _NO_PREFIX = re.compile(r"^NO[\s_]+(?=\d+/\d+)", re.I)
@@ -320,7 +350,9 @@ class _Loader:
         return self._filed[p]
 
     def issue(self, modeler, severity, item, message):
-        self.issues.append({"modeler": modeler, "severity": severity, "item": item, "message": message})
+        i = {"modeler": modeler, "severity": severity, "item": item, "message": message}
+        if i not in self.issues:                 # once: a reader may say the same of each row
+            self.issues.append(i)
 
     def source(self, dataset: str, path: Path, label: str, kind: str, rows: int | None = None) -> int:
         """A dataset converted into tables, from a filed original (one per file and sheet)."""
@@ -460,6 +492,7 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
         L.issue("geo", "required", "tops", "no tops table (columns well_name, surface, x, y, tvd)")
     seen = {}
     for p, label, df in tops:
+        _notes(L, "geo", label, df)
         z = df.attrs.get("from", {}).get("tvd", "tvd")
         df = df[["well_name", "surface", "x", "y", "tvd"]].copy()
         if _norm(z) == "z" and df["tvd"].notna().any():    # Z: an elevation, as Sodir gives it (#109)
@@ -672,12 +705,33 @@ def _load_files(L: _Loader, f: dict) -> None:
 
 
 # ---------------------------------------------------------------- well
+def _undated_perforations(L: _Loader, df: pd.DataFrame, src: int) -> set[str]:
+    """Perforations with no date (Volve's producers) are open from the well's first day of production or injection;
+    with no history they can't be placed in time: left out, and said (#190). Returns the wells whose were stored."""
+    done = set()
+    for w, rows in df.groupby("well_name"):
+        first = L.con.execute("SELECT MIN(date) FROM data_production WHERE study_id = ? AND well_name = ? AND "
+                              "(COALESCE(oil, 0) + COALESCE(water, 0) + COALESCE(gas, 0) + COALESCE(water_inj, 0) "
+                              "+ COALESCE(gas_inj, 0)) > 0", (L.sid, w)).fetchone()[0]
+        if not first:
+            L.issue("well", "warning", w, f"{w}: {len(rows)} perforation(s) with no date, and no production or "
+                                          "injection to date them from: left out (give the date to keep them)")
+            continue
+        L.insert("data_perforations", DATASETS["perforations"][2], rows.assign(date=first), src)
+        L.issue("well", "warning", w, f"{w}: {len(rows)} perforation(s) with no date, open from its first production "
+                                      f"or injection, {first}")
+        done.add(w)
+    return done
+
+
 def _load_well(L: _Loader, f: dict) -> None:
     from ..well.ingest import volve_history
     names: dict[str, set] = {}
+    undated: list[tuple[pd.DataFrame, int]] = []
     for role in ("wells", "surveys", "perforations", "controls", "history"):
         table, kind, cols = DATASETS[role]
         for p, label, df in f["tables"].get(role, []):
+            _notes(L, "well", label, df)
             units = {k: v for k, v in (df.attrs.get("units") or {}).items() if k in cols or k == "days_on"}
             df = _well_table(role, df, L, label)
             if units:                          # the units the table gave, with its source (#123)
@@ -691,6 +745,9 @@ def _load_well(L: _Loader, f: dict) -> None:
                     L.con.executemany("DELETE FROM data_wells WHERE study_id = ? AND well_name = ?",
                                       [(L.sid, w) for w in set(dup["well_name"])])
                     df = df.drop_duplicates("well_name", keep="last")
+            if role == "perforations" and "date" in df and df["date"].isna().any():
+                undated.append((df[df["date"].isna()], src))      # dated once the history is in (#190)
+                df = df[df["date"].notna()]
             L.insert(table, cols, df, src)
             names.setdefault(role, set()).update(df["well_name"])
     if f["volve"] and not f["tables"].get("history"):
@@ -701,6 +758,8 @@ def _load_well(L: _Loader, f: dict) -> None:
             src = L.source("history", p, f"{L.rel(p)} (Volve daily production)", "production_data", len(df))
             L.insert("data_production", DATASETS["history"][2], df, src)
             names.setdefault("history", set()).update(df["well_name"])
+    for df, src in undated:
+        names.setdefault("perforations", set()).update(_undated_perforations(L, df, src))
     if not names.get("wells"):
         L.issue("well", "required", "wells", "no wells table (columns well_name and x, y; type and phase for the "
                                              "wells that are completed)")
