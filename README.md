@@ -57,6 +57,22 @@ aquifers, history matching, and existing OPM or Eclipse black-oil decks as a sta
   agent.
 - **No agent required.** Every step also has an `arsnt` command, so the whole workflow runs from a terminal.
 
+## Two ways to work
+
+Every step runs from the terminal alone. Claude adds the reading, writing and judgement around the steps.
+
+| | In the terminal | With Claude |
+| --- | --- | --- |
+| **Inputs** | You type lab reports into the templates and write the specs (`geo.json`, `res.json`, the deck's). | The agents write the specs from what you describe and say what data is missing. |
+| **QC and review** | You read the QC reports; your comments wait until you act on them. | The modelers investigate their QC findings, answer your comments, preview a change and propose it. |
+| **History matching** | You choose the parameters, ranges and cases. | The history matcher runs the sensitivities, reads them and proposes a match. |
+| **The study** | You hand each task to the next step (`arsnt study task`). | The agents work through the tasks and ask each other for missing data. |
+| **Needs** | Nothing beyond ARSNT: everything stays on your machine. | Claude Code and a Claude plan or API account; what the agents read goes to Anthropic. |
+
+Either way, every number comes from the engines and ARSNT's code, only you approve a model, and both work on the
+same database, so you can switch between them in the middle of a study. The
+[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide) shows each step both ways.
+
 ## Get started
 
 On Ubuntu 22.04 or 24.04, with Python 3.11+:
