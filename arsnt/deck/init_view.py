@@ -190,8 +190,9 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
                                              (d["res_version_id"],))] if d.get("res_version_id") else []
-    swof = [dict(r) for r in con.execute("SELECT * FROM swof WHERE version_id = ?", (d["res_version_id"],))] \
-        if d.get("res_version_id") else []
+    sat = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t} WHERE version_id = ?", (d["res_version_id"],))]
+           for t in ("swof", "swfn")} if d.get("res_version_id") else {}
+    swof = sat.get("swof") or sat.get("swfn") or []     # the water table's ends: SWOF's, or SWFN's (#169)
     found = checks(s, contacts, swof)
     st, porv = s["state"], s["static"].get("PORV")
     act = porv > 0 if porv is not None else None

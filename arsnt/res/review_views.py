@@ -23,6 +23,7 @@ import pandas as pd
 
 from ..core import models
 from ..core.errors import INVALID_INPUT, ToolError
+from ..core.satfun import family, swof_sgof
 from ..notebooks import res_qc_lib as rq
 from ..notebooks import runner
 
@@ -82,9 +83,12 @@ def load_version(cfg, con, version_id: int) -> dict:
         data = rq.load(payload, cfg.database, version_id)
     else:                                       # a version from a deck: the tables, no static view of its own
         t = {k: [dict(r) for r in con.execute(f"SELECT * FROM {k} WHERE version_id = ? ORDER BY {o}", (version_id,))]
-             for k, o in (("swof", "satnum, sw"), ("sgof", "satnum, sg"), ("rock", "region"), ("contacts", "eqlnum"),
+             for k, o in (("swof", "satnum, sw"), ("sgof", "satnum, sg"), ("swfn", "satnum, sw"),
+                          ("sgfn", "satnum, sg"), ("sof3", "satnum, so"), ("rock", "region"), ("contacts", "eqlnum"),
                           ("aquifers", "aquifer_id"), ("aquifer_connections", "aquifer_id, id"),
                           ("res_properties", "keyword"))}
+        t["sat_family"] = family(t)
+        t["swof"], t["sgof"] = swof_sgof(t)     # SWFN/SGFN/SOF3 in SWOF/SGOF shape, for the plots (#169)
         g = dict(con.execute("SELECT g.*, m.name AS model_name FROM geo_model_versions g JOIN geo_models m "
                              "ON m.id = g.geo_model_id WHERE g.id = ?", (h["geo_version_id"],)).fetchone())
         data = {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
@@ -244,7 +248,7 @@ def figure(spec: dict, data: dict, pins=(), base: dict | None = None):
     f = spec["fig"]
     L = rq.LAYOUT
     if f == "kr":
-        fig = make_subplots(rows=1, cols=2, subplot_titles=("SWOF: krw, krow against Sw", "SGOF: krg, krog against Sg"))
+        fig = make_subplots(rows=1, cols=2, subplot_titles=rq.kr_titles(data))
         if base is not None:
             _curve_traces(fig, base, spec.get("satnum"), True, "kr")
         _curve_traces(fig, data, spec.get("satnum"), False, "kr")

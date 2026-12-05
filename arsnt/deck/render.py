@@ -55,7 +55,16 @@ def report_dates(start: date, end: date, frequency: str) -> list[date]:
     return out
 
 
-RES_TABLES = ("swof", "sgof", "rock", "contacts", "aquifers", "aquifer_connections")
+# saturation function tables, both families (#169): a res version holds SWOF/SGOF or SWFN/SGFN/SOF3
+SAT_TABLES = {"swof": ("SWOF", ("sw", "krw", "krow", "pcow")), "sgof": ("SGOF", ("sg", "krg", "krog", "pcog")),
+              "swfn": ("SWFN", ("sw", "krw", "pcow")), "sgfn": ("SGFN", ("sg", "krg", "pcog")),
+              "sof3": ("SOF3", ("so", "krow", "krog"))}
+RES_TABLES = (*SAT_TABLES, "rock", "contacts", "aquifers", "aquifer_connections")
+
+
+def sat_regions(tables: dict) -> int:
+    """The number of saturation table sets (TABDIMS NTSFUN): the highest SATNUM any saturation table has."""
+    return max([1] + [r["satnum"] for t in SAT_TABLES for r in tables.get(t) or []])
 
 
 def combine(geo: dict, res: dict) -> dict:
@@ -204,10 +213,10 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
     for r in ft["pvto"]:
         pvto_blocks[r["pvtnum"]][r["rs"]].append(r)
     npvt = max([1] + [r["pvtnum"] for r in ft["pvto"] + ft["pvdg"] + ft["pvtw"]])
-    nsat = max([1] + [r["satnum"] for r in gt["swof"]])
+    nsat = sat_regions(gt)
     neql = max([1] + [c["eqlnum"] for c in gt["contacts"]])
-    max_sat_rows = max([len([r for r in gt["swof"] if r["satnum"] == s]) for s in range(1, nsat + 1)] +
-                       [len([r for r in gt["sgof"] if r["satnum"] == s]) for s in range(1, nsat + 1)])
+    max_sat_rows = max(len([r for r in gt.get(t) or [] if r["satnum"] == s])
+                       for t in SAT_TABLES for s in range(1, nsat + 1))
     max_p_rows = max([len(rr) for b in pvto_blocks.values() for rr in b.values()] + [len(ft["pvdg"])])
     max_rs = max([len(b) for b in pvto_blocks.values()] + [1])
     pvtg_blocks = defaultdict(lambda: defaultdict(list))
@@ -313,7 +322,8 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
     for r in sorted(gt["rock"], key=lambda r: r["region"]):
         a(f" {_num(r['p_ref'])} {_num(r['cr'])} /")
     a("")
-    for kw, tab, cols in (("SWOF", gt["swof"], ("sw", "krw", "krow", "pcow")), ("SGOF", gt["sgof"], ("sg", "krg", "krog", "pcog"))):
+    for t, (kw, cols) in SAT_TABLES.items():
+        tab = gt.get(t) or []
         if tab:
             a(kw)
             for s in range(1, nsat + 1):

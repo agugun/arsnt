@@ -46,6 +46,15 @@ curves_sql = """        CREATE TABLE data_log_curves (
         CREATE INDEX idx_data_log_curves ON data_log_curves(study_id, well_name, mnemonic);
 """
 
+
+def _res_locks(*tables: str) -> str:
+    """The lock triggers tools/gen_triggers.py makes for a res child table, for tables a migration adds."""
+    lock = "(SELECT status FROM res_model_versions WHERE id = {r}.version_id) IN ('qc_ready','approved','rejected')"
+    return "".join(f"CREATE TRIGGER lock_{t}_{op.lower()} BEFORE {op} ON {t} WHEN {lock.format(r=row)}\n"
+                   f"BEGIN SELECT RAISE(ABORT, '{t}: res version is not draft; data is frozen'); END;\n"
+                   for t in tables for op, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")))
+
+
 MIGRATIONS = [
     # (name, SQL) applied in order if the object is missing; keeps older databases current
     ("runs", """CREATE TABLE IF NOT EXISTS runs (
@@ -410,6 +419,23 @@ MIGRATIONS = [
     ("well_events_inj_phase", """ALTER TABLE well_events ADD COLUMN inj_phase TEXT
           CHECK (inj_phase IS NULL OR inj_phase IN ('WATER','GAS'));
         CREATE INDEX well_events_inj_phase ON well_events(version_id, well_name);"""),
+    # The SWFN/SGFN/SOF3 family of saturation functions (#169), frozen with the res version like SWOF and SGOF
+    ("swfn", """CREATE TABLE swfn (
+        version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+        satnum INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1), sw REAL NOT NULL CHECK (sw BETWEEN 0 AND 1),
+        krw REAL NOT NULL CHECK (krw BETWEEN 0 AND 1), pcow REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (version_id, satnum, sw));
+        CREATE TABLE sgfn (
+        version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+        satnum INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1), sg REAL NOT NULL CHECK (sg BETWEEN 0 AND 1),
+        krg REAL NOT NULL CHECK (krg BETWEEN 0 AND 1), pcog REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (version_id, satnum, sg));
+        CREATE TABLE sof3 (
+        version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+        satnum INTEGER NOT NULL DEFAULT 1 CHECK (satnum >= 1), so REAL NOT NULL CHECK (so BETWEEN 0 AND 1),
+        krow REAL NOT NULL CHECK (krow BETWEEN 0 AND 1), krog REAL NOT NULL CHECK (krog BETWEEN 0 AND 1),
+        PRIMARY KEY (version_id, satnum, so));
+        """ + _res_locks("swfn", "sgfn", "sof3")),
 ]
 
 

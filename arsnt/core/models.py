@@ -28,7 +28,7 @@ KINDS = {
     "res": {
         "models": "res_models", "versions": "res_model_versions", "fk": "res_model_id",
         "sources": "res_version_sources",
-        "tables": ["res_properties", "swof", "sgof", "rock", "contacts", "aquifers", "aquifer_connections"],
+        "tables": ["res_properties", "swof", "sgof", "swfn", "sgfn", "sof3", "rock", "contacts", "aquifers", "aquifer_connections"],
     },
     "well": {
         "models": "well_models", "versions": "well_model_versions", "fk": "well_model_id",

@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- **Res models read SWFN, SGFN and SOF3:** a deck's second family of saturation functions (Volve's) becomes its res
+  model's SWFN, SGFN and SOF3 tables, kept as the deck had them rather than converted to SWOF/SGOF. The validator
+  checks each family's own rules (saturations increasing, kr monotonic and zero at the first row, krow and krog equal
+  at the highest So) and refuses a res version holding both families; the deck builder writes back the family the
+  version holds, TABDIMS counted from it. The QC report, the review views and the deck model report plot them
+  (krow and krog read from SOF3 for the SWOF/SGOF-shaped curves). Older databases get the three tables on opening.
+  (#169)
+
 - **What the terminal does and what Claude adds, up front:** the README's new "Two ways to work" section and the
   User Guide's new "Terminal or Claude" section say what you prepare yourself in the terminal and what the agents do
   with Claude, step by step, and what stays the same either way (numbers only from the tools, only you approve, one
