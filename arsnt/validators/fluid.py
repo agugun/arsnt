@@ -123,9 +123,17 @@ def validate(con, vid: int) -> list[dict]:
     if pvto:
         max_rs = max(r["rs"] for r in pvto if r["is_saturated"])
         max_p = max(r["pressure"] for r in pvto)
+        # Rs above the PVTO's highest saturated Rs: Flow caps Rs at saturation at the cell's pressure, so the deck
+        # runs (Volve, #168); a warning per region names what is capped
+        above: dict[int, list] = {}
         for r in rsvd:
             if r["rs"] > max_rs * (1 + 1e-9):
-                iss.error("rsvd_range", f"Rs {r['rs']:g} at depth {r['depth']:g} exceeds PVTO max saturated Rs {max_rs:g}", f"RSVD eqlnum {r['eqlnum']}")
+                above.setdefault(r["eqlnum"], []).append(r)
+        for e, rr in sorted(above.items()):
+            d = [r["depth"] for r in rr]
+            iss.warn("rsvd_range", f"Rs above the PVTO's highest saturated Rs ({max_rs:g}) at {len(rr)} depth(s), "
+                                   f"{min(d):g} to {max(d):g}, up to {max(r['rs'] for r in rr):g}: Flow caps Rs at "
+                                   f"saturation at the cell's pressure", f"RSVD eqlnum {e}")
         for r in pbvd:
             if r["pb"] > max_p * (1 + 1e-9):
                 iss.error("pbvd_range", f"Pb {r['pb']:g} at depth {r['depth']:g} exceeds PVTO pressure range {max_p:g}", f"PBVD eqlnum {r['eqlnum']}")
