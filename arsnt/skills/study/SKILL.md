@@ -63,21 +63,27 @@ A's input (`load_study_input`)". The rest is as above. This is scenario 2 of `te
    then the deck (rebuild with the new versions) and the run. Then hand `match` back: the matcher confirms that the
    new run equals its proposal (`hm_confirm`) and completes the task. A study with no production history: the
    matcher completes `match` as skipped.
-6. **Approval.** If an agent reports its model is waiting for review, approval is on
+6. **Forecast scenarios (optional).** After the run, `forecast` is ready too (agent: **run-agent**). Hand it over
+   when the engineer asks what the field does after the history or under another plan ("what if we add an
+   injector?", "run it to 2040"). If a history match was started, wait until it is confirmed: scenarios start from
+   the matched deck. Each scenario with new wells or controls gets a well version: if it waits for review, tell the
+   engineer as for any model (`arsnt review approve well <id>`), then hand `forecast` back. The run agent completes
+   the task once a scenario has run and been compared (the report path is in its result).
+7. **Approval.** If an agent reports its model is waiting for review, approval is on
    (`[study] auto_approve = false`): tell the engineer to review it in the workbench, from a terminal
    (`arsnt review list`, then `arsnt review open <kind> <id>`: its QC report, comments with the modeler, and
    approve or reject), or to approve it directly (`arsnt review approve <kind> <id>`). Hand the task back
    afterwards so the agent can complete it. Never start the workbench yourself: it writes as the reviewer.
-6. **Review feedback.** The engineer can comment on any model version (`arsnt review comment <kind> <id>
+8. **Review feedback.** The engineer can comment on any model version (`arsnt review comment <kind> <id>
    "<text>"`), and a rejection is a comment too. `study status` shows open comments (`open_feedback`). Hand
    them to the owning modeler ("there is review feedback on your model; follow your skill"). It builds a new
    version and answers each comment. If that changes a finished model, the deck and the run after it must be
    redone: tell the engineer first.
-7. **Run.** The run agent starts Flow; for a long run tell the engineer they can follow it with
+9. **Run.** The run agent starts Flow; for a long run tell the engineer they can follow it with
    `arsnt runs watch <run id>`, and check back with the run agent instead of waiting in silence.
-8. **Failed task.** Say why (its note). After the cause is fixed, `arsnt study status` shows it failed; ask
+10. **Failed task.** Say why (its note). After the cause is fixed, `arsnt study status` shows it failed; ask
    the owning agent to retry.
-9. When the results viewer has opened ResInsight, the study is complete: summarise the main results the run
+11. When the results viewer has opened ResInsight, the study is complete: summarise the main results the run
    agent reported (field oil rate, water cut, pressure) and where the files are.
 
 Keep each message to the engineer short: what just finished, what is next, and anything you need from them.

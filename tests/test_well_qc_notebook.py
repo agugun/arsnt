@@ -113,3 +113,16 @@ def test_dogleg_and_station_spacing():
     data = {"wells": pd.DataFrame([{"well_name": "W"}]),
             "trajectory": pd.DataFrame({"well_name": "W", "md": [0, 100], "x": [0, 0], "y": [0, 0], "tvd": [0, 150]})}
     assert {f["check"]: f["status"] for f in wq.trajectory_checks(data)}["Station spacing fits the measured depth"] == "fail"
+
+
+def test_wells_completed_by_cells_need_no_trajectory():
+    """A well version whose wells are completed by grid cells only (a forecast scenario on an imported deck, #149):
+    no trajectory is not a failure, and the empty trajectory keeps its columns."""
+    data = {"wells": pd.DataFrame([{"well_name": "W"}, {"well_name": "V"}]),
+            "trajectory": pd.DataFrame(columns=["version_id", "well_name", "md", "x", "y", "tvd"]),
+            "completions": pd.DataFrame([{"well_name": "W", "top_md": None, "bottom_md": None},
+                                         {"well_name": "V", "top_md": 1000.0, "bottom_md": 1010.0}])}
+    f = {x["check"]: x for x in wq.trajectory_checks(data)}["Every well has a trajectory"]
+    assert f["status"] == "fail" and "['V']" in f["detail"]
+    data["wells"], data["completions"] = data["wells"].iloc[:1], data["completions"].iloc[:1]
+    assert {x["check"]: x["status"] for x in wq.trajectory_checks(data)}["Every well has a trajectory"] == "pass"

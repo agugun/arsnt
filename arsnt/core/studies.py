@@ -17,7 +17,7 @@ and a fixed chain of tasks, one per agent:
 
     data ──► fluid ──────────┐
          ├─► geo ──► res ────┼─► deck ──► run ──► view
-         └─► well ───────────┘
+         └─► well ───────────┘          run ──► match, forecast (optional)
 
 A task is `ready` when everything it depends on is `done`. An agent `start`s its ready task, and `complete`s it with
 its result (a model version, a deck, a run); completing checks the result is real and unlocks the next tasks.
@@ -35,12 +35,15 @@ from .errors import FORBIDDEN, INVALID_INPUT, NOT_FOUND, ToolError
 
 DEPENDS = {"data": [], "fluid": ["data"], "geo": ["data"], "res": ["geo"], "well": ["data"],
            "deck": ["fluid", "geo", "res", "well"], "run": ["deck"], "view": ["run"],
-           "match": ["run"]}   # res is defined on geo's grid; match: the history matcher, optional
+           "match": ["run"], "forecast": ["run"]}
+# res is defined on geo's grid; match: the history matcher; forecast: the run agent's scenarios (#149), on the
+# confirmed match's deck when a match was started
 TASKS = list(DEPENDS)
-OPTIONAL = {"match"}     # a study completes without it if it was never started (no history match asked for)
+OPTIONAL = {"match", "forecast"}    # a study completes without them if they were never started
 AGENT = {"data": "data-manager", "fluid": "fluid-modeler", "geo": "geo-modeler", "res": "res-modeler",
          "well": "well-modeler",
-         "deck": "deck-builder", "run": "run-agent", "view": "results-viewer", "match": "history-matcher"}
+         "deck": "deck-builder", "run": "run-agent", "view": "results-viewer", "match": "history-matcher",
+         "forecast": "run-agent"}
 MODEL_TASKS = {"fluid", "geo", "res", "well"}
 SUBFOLDERS = ["inbox", "data", "deck", "runs"]
 REPORTS = ("monthly", "quarterly", "yearly")
@@ -256,6 +259,9 @@ def _check_result(con, study: str, task: str, result: dict, auto_approve: bool) 
             return {"skipped": str(result["skipped"])}
         from ..hm.proposals import require_confirmed
         return require_confirmed(con, study)
+    if task == "forecast":
+        from ..forecast.scenarios import require_compared
+        return require_compared(con, study)
     if task == "run":
         r = con.execute("SELECT id, status, out_dir FROM runs WHERE id = ?", (result.get("run_id"),)).fetchone()
         if not r or r["status"] not in ("done", "stored"):

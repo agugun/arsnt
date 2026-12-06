@@ -293,9 +293,45 @@ class SimService:
                                                   (deck_id,) if deck_id else ())]
         return {"ok": True, "runs": rows, "spoken_summary": f"{len(rows)} run(s)."}
 
+    # ------------------------------------------------------------ forecast scenarios (#149)
+    def scenario_create(self, study: str, name: str, end_date: str, data_folder: str | None = None,
+                        description: str | None = None) -> dict:
+        """A forecast scenario of a study, on its base deck (the confirmed match's, or the run's), to end_date
+        (YYYY-MM-DD, after the base's). data_folder: CSV/Excel tables of the wells it adds (wells, surveys,
+        perforations by MD or by cells i, j, k1, k2) and controls from a date for any well; it becomes a new well
+        version, refused if it changes anything up to the history's end, and reviewed like any well version. No
+        folder: the base wells run on to end_date. Builds the deck at once when the well version is approved."""
+        from ..forecast import scenarios
+        return scenarios.create(self.cfg, self.con, study, name, end_date=end_date, data=data_folder,
+                                description=description, actor="run-agent")
+
+    def scenario_list(self, study: str) -> dict:
+        """The study's scenarios: status (draft, ready, run, failed), well version, deck, run, and what is next."""
+        from ..forecast import scenarios
+        return scenarios.list_scenarios(self.con, study)
+
+    def scenario_build(self, study: str, name: str) -> dict:
+        """Build a scenario's deck once its well version is approved (the base deck's spec, its wells and end date)."""
+        from ..forecast import scenarios
+        return scenarios.build(self.cfg, self.con, study, name)
+
+    def scenario_run(self, study: str, name: str) -> dict:
+        """Start a scenario in OPM Flow from the start (its deck built first if need be). Follow it with job_status
+        and wait (which stores its results), like any run."""
+        from ..forecast import scenarios
+        return scenarios.start(self.cfg, self.con, self.run_simulation, study, name)
+
+    def scenario_compare(self, study: str, names: list[str] | None = None) -> dict:
+        """The comparison report of the study's run scenarios (all, or names) with the base run: field rates,
+        cumulatives, recovery factor, well rates and an end-date table. Completes nothing: then complete_task
+        forecast."""
+        from ..forecast import scenarios
+        return scenarios.compare(self.cfg, self.con, study, names, timeout=self.cfg.qc_timeout_s)
+
 
 TOOLS = ["resolve_deck", "resolve_run", "run_simulation", "job_status", "wait", "store_results", "query_results",
-         "compare_runs", "debug_simulation", "list_runs"]
+         "compare_runs", "debug_simulation", "list_runs", "scenario_create", "scenario_list", "scenario_build",
+         "scenario_run", "scenario_compare"]
 
 
 def wrap(svc: SimService, name: str):
@@ -314,7 +350,8 @@ def wrap(svc: SimService, name: str):
 def build_server(cfg) -> tuple[MCPServer, SimService]:
     svc = SimService(cfg)
     server = MCPServer("arsnt-sim", instructions="OPM Flow runs: start validated decks, check status, store, query "
-                                                    "and compare results, or prepare a VS Code debug session.")
+                                                    "and compare results, forecast scenarios, or prepare a VS Code "
+                                                    "debug session.")
     for name in TOOLS:
         server.add_tool(wrap(svc, name), name=name, description=getattr(SimService, name).__doc__)
     return server, svc

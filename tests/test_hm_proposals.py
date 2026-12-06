@@ -237,8 +237,8 @@ def test_old_database_gets_the_match_task(tmp_path):
     con = db.connect(c.database)          # runs the migration again (its index was dropped)
     assert con.execute("SELECT task, status FROM study_tasks").fetchall()[0][:] == ("data", "done")
     con.execute("INSERT INTO study_tasks(study_id, task) VALUES (1, 'match')")
-    st = studies.status(con, "OLD")      # only the tasks it has
-    assert [t["task"] for t in st["tasks"]] == ["data", "match"]
+    st = studies.status(con, "OLD")      # only the tasks it has, and forecast, which every study gets (#149)
+    assert [t["task"] for t in st["tasks"]] == ["data", "match", "forecast"]
 
 
 def test_proposal_runs_even_when_the_deck_has_a_run(cfg, hello_run, tmp_path):

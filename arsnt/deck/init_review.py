@@ -8,6 +8,8 @@ a copy of the view it was made on (init_view.json and its sha256).
     accept(...)    human, at an interactive terminal (arsnt review accept-init) or the reviewer server
     reject(...)    the same, with a comment, also filed as review feedback on the deck's fluid, geo, res or well model
     auto_accept    with [study] auto_approve: accepted as AUTO_REVIEWER, but only when every check passes (or is n/a)
+    carry_over     a forecast scenario's deck: accepted as on a deck with the same fluid, geo and res, when the fluids
+                   in place are the same (#149)
     require(...)   the full run (run_simulation, arsnt run) and the study's deck task refuse a deck not accepted
 
 Import round trips (deck_import verify) are exempt: they compare a rebuilt deck with its source, not a forecast.
@@ -107,6 +109,46 @@ def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res")
     return {"ok": True, "review": r, "feedback": fb,
             "spoken_summary": f"Initial state of deck {deck_id} rejected; the comment went to {to} "
                               f"{fb['model_name']} v{fb['version']}."}
+
+
+IN_PLACE = ("FOIP", "FGIP", "FWIP", "FPR")
+CARRIED = "carried over from deck"
+
+
+def carry_over(cfg, con, deck_id: int, rel_tol: float = 1e-6) -> dict | None:
+    """A forecast scenario's deck (#149): the initial state accepted on a deck with the same fluid, geo and res
+    versions is accepted for this one too, when its initialisation view gives the same fluids in place and average
+    pressure (the wells don't enter the initial state). Recorded as 'carried over from deck N'. None: no such deck."""
+    if state(con, deck_id) != "waiting":
+        return None
+    d = con.execute("SELECT fluid_version_id, geo_version_id, res_version_id FROM decks WHERE id = ?",
+                    (deck_id,)).fetchone()
+    src = con.execute(
+        "SELECT r.deck_id, r.reviewer, r.view_json FROM init_reviews r JOIN decks d ON d.id = r.deck_id "
+        "WHERE d.fluid_version_id = ? AND d.geo_version_id = ? AND d.res_version_id = ? AND d.id <> ? "
+        "AND r.id = (SELECT MAX(id) FROM init_reviews x WHERE x.deck_id = d.id) AND r.decision = 'accepted' "
+        "AND r.reviewer NOT LIKE ? "     # from a decision made on the view itself, never another carry-over
+        "ORDER BY r.deck_id DESC LIMIT 1", (d["fluid_version_id"], d["geo_version_id"], d["res_version_id"],
+                                           deck_id, CARRIED + "%")).fetchone()
+    if not src:
+        return None
+    try:
+        view, sha = _view(cfg, con, deck_id)
+    except ToolError:
+        return {"carried": False, "say": f"Deck {deck_id} has no initialisation view to compare with deck "
+                                         f"{src['deck_id']}'s: accept its initial state yourself."}
+    old = (json.loads(src["view_json"]) or {}).get("in_place") or {}
+    new = view.get("in_place") or {}
+    off = [k for k in IN_PLACE if k in old and (k not in new or abs(new[k] - old[k]) > rel_tol * max(abs(old[k]), 1e-12))]
+    if off:
+        return {"carried": False, "say": f"Its initial state differs from deck {src['deck_id']}'s ({', '.join(off)}): "
+                                         f"look at it and accept it yourself (arsnt review accept-init {deck_id})."}
+    _record(con, deck_id, "accepted", f"{CARRIED} {src['deck_id']}",
+            f"same fluid, geo and res as deck {src['deck_id']} (accepted by {src['reviewer']}), and the same fluids "
+            "in place", view, sha)
+    return {"carried": True, "from_deck": src["deck_id"],
+            "say": f"Initial state accepted: carried over from deck {src['deck_id']} (same fluid, geo and res, same "
+                   f"fluids in place), accepted by {src['reviewer']}."}
 
 
 def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:

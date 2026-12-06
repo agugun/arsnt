@@ -410,12 +410,21 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
 
     # ---------------- SCHEDULE
     a("SCHEDULE\n")
+    # a forecast scenario on a deck whose schedule is verbatim (#149): its schedule follows the source's, from the
+    # base deck's end: the new wells' WELSPECS, then every completion and control dated after it
+    fc = spec.get("forecast") if spec.get("schedule_mode") == "verbatim" else None
     if spec.get("schedule_mode") == "verbatim":
         passthrough("SCHEDULE")
-        a("END")
-        return "\n".join(L) + "\n"
-    if not spec.get("schedule_extra"):
+        if not fc:
+            a("END")
+            return "\n".join(L) + "\n"
+        a(f"-- forecast scenario: from {fc['after']}, the scenario's wells and controls")
+    since = _d(fc["after"]) if fc else None
+    shown = (lambda n: n in set(fc.get("new_wells") or [])) if fc else (lambda n: True)
+    if not spec.get("schedule_extra") and not fc:
         a("RPTRST\n 'BASIC=2' /\n")
+    if fc:
+        groups = [g for g in groups if g["group_name"] in set(fc.get("new_groups") or [])]
     if groups:
         a("GRUPTREE")
         for g in groups:
@@ -433,15 +442,19 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
                 w["head_i"], w["head_j"] = comp["i"], comp["j"]
         if w["head_i"] is None:
             raise RenderError(f"{w['well_name']}: wellhead needs I,J or X,Y on a regular grid")
+        if not shown(w["well_name"]):
+            continue
         a(f" '{w['well_name']}' '{w['group_name']}' {w['head_i']} {w['head_j']} {_num(w['ref_depth'])} "
           f"'{w['preferred_phase']}' /")
     a("/\n")
+    if fc:
+        wells = [w for w in wells if shown(w["well_name"])]
     if any(w["efficiency_factor"] != 1 for w in wells):
         a("WEFAC")
         for w in wells:
             a(f" '{w['well_name']}' {_num(w['efficiency_factor'])} /")
         a("/\n")
-    econ = wt["well_econ_limits"]
+    econ = [e for e in wt["well_econ_limits"] if shown(e["well_name"])]
     if econ:
         a("WECON")
         for e in econ:
@@ -457,16 +470,21 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         by_date[max(_d(e["event_date"]), start)]["event"].append(e)
     for g in wt["group_controls"]:
         by_date[max(_d(g["event_date"]), start)]["group"].append(g)
-    wtype = {w["well_name"]: w for w in wells}
+    wtype = {w["well_name"]: w for w in wt["wells"]}     # every well: a forecast tail lists only its new ones
     extra_by_date = defaultdict(list)
-    for x in spec.get("schedule_extra") or []:
+    for x in [] if fc else spec.get("schedule_extra") or []:
         extra_by_date[max(_d(x["date"]), start)].append(x["raw_text"])
-    rdates = ([_d(x) for x in spec["report_dates"]] if spec.get("report_dates")
-              else report_dates(start, end, spec.get("report", "monthly")))
+    if fc:
+        rdates = report_dates(since, end, spec.get("report") or "yearly")
+    else:
+        rdates = ([_d(x) for x in spec["report_dates"]] if spec.get("report_dates")
+                  else report_dates(start, end, spec.get("report", "monthly")))
     steps = sorted(set(by_date) | set(rdates) | set(extra_by_date))
     for d in steps:
         if d > end:
             break
+        if since and d <= since:
+            continue
         if d != start:
             a(f"DATES\n {_ecl_date(d)} /\n/\n")
         for raw in extra_by_date.get(d, []):
