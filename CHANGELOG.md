@@ -4,6 +4,8 @@
 - **A horizon export holding two horizons is read:** an OpenWorks export with several horizons one after the other
   (Volve's Seabed file: the Seabed in depth, then Hod in time) is inspected with each horizon's name, domain and
   points; geo.json "horizons" takes any of them by its name, or `{"file", "horizon"}`. (#202)
+- **Wells with no type load with a history:** a wells table that gives no type or phase (EDM's wellbores) loaded
+  with production history no longer stops the load; the producer/injector check waits for the types. (#201)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
