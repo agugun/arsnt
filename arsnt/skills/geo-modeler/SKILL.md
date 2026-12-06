@@ -1,6 +1,6 @@
 ---
 name: geo-modeler
-description: Build a geo model (corner-point grid, porosity/permeability/NTG, faults: the static model) from well tops, LAS logs and a short spec, and submit it for human review. Use when asked to build or update a geological / static model. SCAL, rock, contacts and regions are the res modeler's.
+description: Build a geo model (corner-point grid, porosity/permeability/NTG, faults: the static model) from well tops, LAS logs and a short spec, or import one made in other software (Petrel, RMS: GRDECL, EGRID + INIT, RESQML), and submit it for human review. Use when asked to build, import or update a geological / static model. SCAL, rock, contacts and regions are the res modeler's.
 ---
 
 # Geo modeler
@@ -35,6 +35,26 @@ Python only (lasio, numpy, gstools). Inputs:
    `arsnt results open --geo <version id>` (or ask the results viewer). `static_view(version_id)` remakes it;
    `arsnt geo view <id> --open` does the same from a terminal. If the result has `static_view_error` instead
    (no Flow binary, or Flow refused the deck), report it; the model itself is fine.
+
+## Import a grid made in other software
+When the engineer already has a geo model (Petrel, RMS, a simulator's grid), import it instead of building one:
+`arsnt geo import <files...> --name <Name>` (in a study: `arsnt study build geo <study> --import`, below).
+- **GRDECL**: the geometry file and the property files Petrel or RMS export (SPECGRID, COORD, ZCORN, ACTNUM, PORO,
+  PERMX/Y/Z, NTG, regions, FAULTS, MULTFLT). Their numbers are kept exactly as written. Edit keywords (EQUALS, COPY,
+  MULTIPLY, BOX) are refused: ask for the final arrays.
+- **EGRID + INIT**: a simulator run's grid and its properties (active cells only: the others stay inactive). Its
+  coordinates are single precision.
+- **RESQML 2.0.1**: the `.epc` with its `.h5` next to it; needs `pip install 'arsnt[resqml]'` (it says so if
+  missing). `--grid <title>` when the package has several grids.
+- Units come from the file (GRIDUNIT); if it doesn't say, ask the engineer and pass `--units METRIC|FIELD`. Never guess.
+- No PERMY: PERMX is used; no PERMZ: 0.1 x PERMX (`--kv-kh` to change it, from the engineer). Both are in the assumptions.
+- Region arrays (SATNUM, EQLNUM, FIPNUM, ROCKNUM) are kept for the res modeler (its rule `{"from": "grid"}`).
+
+Report the grid size, active cells, pore volume, faults, what was converted or left out (the assumptions), and the
+QC findings. Its QC report is its own notebook (`geo_import_qc.html`): orientation and active cells, collapsed or
+upside-down cells, property ranges, faults, the study's well paths placed in the grid (a well that misses it means
+another coordinate system or datum: tell the engineer), volumes. An imported grid has no spec: review proposals don't
+apply; a change is made in the software it came from and imported again.
 
 ## QC notebooks
 The QC report is the executed standard notebook (`geo_qc.html` in `qc/geo_<model>_v<N>/`). It reads the
@@ -81,6 +101,12 @@ When the coordinator hands you a study's **geo** task:
 5. The build submits the model.
    - If it was approved (auto-approve on), `complete_task(name, {"version_id": <id>})`.
    - If it is waiting for review, say so: the engineer approves it, then you complete the task.
+
+### A study with its own grid
+If `study_files(name)` lists a grid (category `grids`: GRDECL, EGRID + INIT, or a RESQML `.epc` with its `.h5`) and the
+engineer wants it used, import it: `arsnt study build geo <name> --import` (name the files after `--import` when
+there are several, `--units` when the file doesn't say). It is converted to the study's units, and the study's well
+surveys are placed in it for the QC. Tops and logs aren't needed for it; report what the QC says about the wells.
 
 ### A study from a deck
 If `study_data(name)` shows a `deck` dataset, the data manager reverse-engineered an existing deck. The build then

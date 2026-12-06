@@ -46,6 +46,13 @@ def load_version(cfg, con, version_id: int) -> dict:
     or an imported one) is read from the database alone: its arrays on cell-index axes, without tops, logs or depths."""
     folder = qc_folder(cfg, con, version_id)
     payload = folder / "payload.json"
+    h = models.header(con, "geo", version_id)
+    if (h.get("spec_json") or {}).get("grid_import"):
+        # an imported grid (#151): no tops, logs or zones, so the views are on cell indices; its own QC findings
+        data = load_db_only(con, version_id)
+        s = folder / "qc_summary.json"
+        data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
+        return data
     if not payload.is_file():
         return load_db_only(con, version_id)
     data = gq.load(payload, cfg.database, version_id)
@@ -84,6 +91,15 @@ def load_db_only(con, version_id: int) -> dict:
                 continue
             if v.size == nx * ny * nz:
                 arrays[p["keyword"]] = v.reshape((nz, ny, nx))
+    if "ACTNUM" not in arrays and h.get("grid_file_id"):          # a corner-point grid's ACTNUM is in its grid file
+        g = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (h["grid_file_id"],)).fetchone()
+        if g and _P(g["path"]).is_file() and sha256_of(g["path"]) == g["sha256"]:
+            from .cells import expand, read_keywords
+            kw = read_keywords(g["path"], {"ACTNUM"})
+            if "ACTNUM" in kw:
+                a = expand(kw["ACTNUM"], int)
+                if a.size == nx * ny * nz:
+                    arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
     return {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
             "nx": nx, "ny": ny, "nz": nz, "arrays": arrays, "areal": None, "layer_depths": None,
             "spec": {"surfaces": [], "layers": []}, "contacts": [], "zones": [], "files": files, "findings": [],

@@ -20,6 +20,8 @@ The res model is the dynamic half of the reservoir model, defined on one geo ver
               {"by": "zone", "values": {"Upper": 1, "Lower": 2}}        zones of the geo spec (geo modeler grids)
               {"by": "layer", "values": {"1-3": 1, "4-5": 2}}           layer ranges (any grid)
               {"value": 1}                                              one region everywhere
+              {"from": "grid"}                                          the array that came with an imported grid
+                                                                        (arsnt geo import, #151)
 
 QC: the res QC notebook (arsnt/notebooks/res_qc.ipynb) on the static view made with this version's regions,
 or with [qc] report = "html" a static page (SCAL curves, end points, contacts, rock, regions, aquifers).
@@ -170,6 +172,31 @@ def aquifer_rows(aquifers, dims: tuple[int, int, int], geo_spec: dict | None,
     return aqs, conns, notes
 
 
+def _grid_regions(gh: dict, kw: str, dims) -> np.ndarray:
+    """The region array an imported grid came with (geo spec_json grid_import region_paths), [k, j, i]."""
+    from ..validators._util import read_array
+    spec = gh.get("spec_json") if isinstance(gh.get("spec_json"), dict) else {}
+    paths = (spec.get("grid_import") or {}).get("region_paths") or {}
+    if kw not in paths:
+        have = sorted(paths)
+        raise ToolError(INVALID_INPUT, f"{kw} from the grid: geo version {gh.get('id', '')} " +
+                        (f"came with {', '.join(have)} only" if have else "has no region arrays (only an imported "
+                         "grid has them)"))
+    if not Path(paths[kw]).is_file():
+        raise ToolError(INVALID_INPUT, f"{kw} from the grid: its file {paths[kw]} is missing")
+    v = np.asarray(read_array(paths[kw]), dtype=float)
+    nx, ny, nz = dims
+    if v.size != nx * ny * nz or (v < 1).any() or (v != np.round(v)).any():
+        raise ToolError(INVALID_INPUT, f"{kw} from the grid: {paths[kw]} isn't one whole number >= 1 per cell")
+    return v.astype(int).reshape(nz, ny, nx)
+
+
+def full_regions(values: np.ndarray, dims) -> np.ndarray:
+    """A region rule's values on every cell [k, j, i]: per layer (nz,) broadcast, or already per cell."""
+    nx, ny, nz = dims
+    return values if values.ndim == 3 else np.broadcast_to(values[:, None, None], (nz, ny, nx))
+
+
 def _layer_values(rule: dict, nz: int, geo_spec: dict | None, kw: str) -> np.ndarray:
     """One region number per layer (1-based layers)."""
     out = np.zeros(nz, dtype=int)
@@ -288,6 +315,10 @@ def resolve_spec(spec: dict, geo_header: dict) -> dict:
         kw = kw.upper()
         if kw not in REGION_KWS:
             raise ToolError(INVALID_INPUT, f"regions: {kw} is not one of {REGION_KWS}")
+        if rule.get("from") == "grid":
+            layers[kw] = (rule, _grid_regions(gh, kw, (nx, ny, nz)))
+            assumptions.append(f"{kw}: the imported grid's own array")
+            continue
         layers[kw] = (rule, _layer_values(rule, nz, geo_spec, kw))
         assumptions.append(f"{kw}: {json.dumps(rule)}")
     return {"swof": swof, "sgof": sgof, "contacts": contacts, "rock": rock, "aquifers": aqs, "aquifer_connections": aq_conns,
@@ -319,11 +350,11 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
     out.mkdir(parents=True, exist_ok=True)
     regions, props = {}, []
     for kw, (rule, per_layer) in r["layers"].items():
-        if len(set(per_layer)) == 1:
-            props.append({"keyword": kw, "const_value": float(per_layer[0])})
+        uniq = np.unique(per_layer)
+        if len(uniq) == 1:
+            props.append({"keyword": kw, "const_value": float(uniq[0])})
         else:
-            arr = np.broadcast_to(per_layer[:, None, None], (nz, ny, nx))
-            p = _write_array(out / f"{kw}.INC", kw, arr)
+            p = _write_array(out / f"{kw}.INC", kw, full_regions(per_layer, (nx, ny, nz)))
             props.append({"keyword": kw, "path": str(p)})
         regions[kw] = {"rule": rule, "n": int(per_layer.max())}
 

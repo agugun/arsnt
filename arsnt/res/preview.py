@@ -34,8 +34,9 @@ def apply(base: dict, spec: dict, geo_header: dict) -> dict:
     if base["grid"]:
         grid = dict(base["grid"])
         nx, ny, nz = base["dims"]
+        from .pipeline import full_regions
         for kw, (_rule, per_layer) in r["layers"].items():
-            grid[kw] = np.where(grid["active"], np.broadcast_to(per_layer[:, None, None], (nz, ny, nx)), np.nan)
+            grid[kw] = np.where(grid["active"], full_regions(per_layer, (nx, ny, nz)), np.nan)
     return {**base, "spec": spec, "tables": t, "swof": pd.DataFrame(r["swof"]), "sgof": pd.DataFrame(r["sgof"]),
             "grid": grid}
 

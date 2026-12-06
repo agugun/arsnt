@@ -145,6 +145,9 @@ def build_static_view(cfg, con, geo_version_id: int, *, res_version_id: int | No
     if not exe:
         raise ToolError(INVALID_INPUT, f"the static view needs the OPM Flow binary ([paths] flow_bin = {cfg.flow_bin} "
                                        "is not on PATH)")
+    from ..sim.memory import check_flow_memory
+    check_flow_memory(int(gh["nx"]) * int(gh["ny"]) * int(gh["nz"]), "The static view",
+                      f"Make it where there is more memory (arsnt geo view {geo_version_id}).")
     out = qc_dir(cfg.file_store, gh["model_name"], gh["version"], kind="geo") / "static"
     if out.exists():
         shutil.rmtree(out)
@@ -251,6 +254,8 @@ def after_build(cfg, con, geo_version_id: int) -> dict:
         return {"static_view": v["egrid"],
                 "static_view_say": f" Static view for ResInsight: arsnt results open --geo {geo_version_id}."}
     except ToolError as e:
-        return {"static_view_error": e.message if hasattr(e, "message") else str(e), "static_view_say": ""}
+        msg = e.message if hasattr(e, "message") else str(e)
+        from ..sim.memory import NOT_ENOUGH_MEMORY
+        return {"static_view_error": msg, "static_view_say": f" {msg}" if e.code == NOT_ENOUGH_MEMORY else ""}
     except Exception as e:  # noqa: BLE001
         return {"static_view_error": f"{type(e).__name__}: {e}", "static_view_say": ""}

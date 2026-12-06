@@ -115,10 +115,13 @@ def layer_bounds(geo: dict, i: int, j: int) -> list[tuple[float, float]] | None:
     return None
 
 
-def resolve_completions(geo: dict, well: dict) -> list[dict]:
-    """IJK completions as-is; MD completions converted to cells for uniform cartesian grids."""
+def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> list[dict]:
+    """IJK completions as-is; MD completions converted to cells: on a regular areal grid (cartesian, or the geo
+    modeler's) by division, on any other corner-point grid (an imported one, #151) through its pillars and ZCORN
+    (grid_path: its GRID.GRDECL)."""
     h = geo["header"]
     out = []
+    cg = None
     traj = defaultdict(list)
     for t in sorted(well["tables"]["well_trajectory"], key=lambda r: (r["well_name"], r["md"])):
         traj[t["well_name"]].append(t)
@@ -127,8 +130,12 @@ def resolve_completions(geo: dict, well: dict) -> list[dict]:
             out.append(c)
             continue
         ar = areal(geo)
-        if ar is None:
-            raise RenderError(f"{c['well_name']}: MD completions need a regular areal grid (cartesian or geo-modeler grid)")
+        if ar is None and cg is None:
+            if h["grid_type"] != "corner_point" or not grid_path:
+                raise RenderError(f"{c['well_name']}: MD completions need a corner-point grid file or a regular "
+                                  f"areal grid")
+            from ..geo.cells import CornerGrid
+            cg = CornerGrid.from_grdecl(grid_path)
         pts = traj.get(c["well_name"])
         if not pts:
             raise RenderError(f"{c['well_name']}: MD completion but no trajectory")
@@ -140,6 +147,11 @@ def resolve_completions(geo: dict, well: dict) -> list[dict]:
                 if a["md"] <= md <= b["md"]:
                     f = (md - a["md"]) / (b["md"] - a["md"]) if b["md"] > a["md"] else 0
                     x, y, z = (a[k] + f * (b[k] - a[k]) for k in ("x", "y", "tvd"))
+                    if ar is None:
+                        cell = cg.locate(x, y, z, active_only=False)
+                        if cell:
+                            cells[cell[:2]].add(cell[2])
+                        break
                     i, j = int((x - ar["x0"]) // ar["dx"]) + 1, int((y - ar["y0"]) // ar["dy"]) + 1
                     if 1 <= i <= h["nx"] and 1 <= j <= h["ny"]:
                         for k, (top, bot) in enumerate(layer_bounds(geo, i, j) or [], start=1):
@@ -206,7 +218,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         raise RenderError("end_date must be after start_date")
     nx, ny, nz = gh["nx"], gh["ny"], gh["nz"]
     ncell = nx * ny * nz
-    comps = resolve_completions(geo, well)
+    comps = resolve_completions(geo, well, file_paths.get(gh.get("grid_file_id")))
     wells = sorted(wt["wells"], key=lambda w: w["well_name"])
     groups = wt["well_groups"]
     pvto_blocks = defaultdict(lambda: defaultdict(list))
