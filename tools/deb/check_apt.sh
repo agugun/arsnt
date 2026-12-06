@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The apt package as a user gets it (#140), in a fresh Ubuntu (22.04 or 24.04, as root: a container): install it
+# The apt package as a user gets it (#140), in a fresh Ubuntu 24.04 (as root: a container): install it
 # with tools/get.sh from a local signed repository, then `arsnt doctor`, `arsnt setup` and `arsnt hello` up to its
 # review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
 # the next version with `apt-get upgrade`, and remove it, which leaves the workspace alone.
@@ -22,10 +22,8 @@ SERVED=/srv/arsnt-apt                         # the apt source: the first reposi
 rm -rf "$SERVED" && cp -r "$REPO" "$SERVED"
 ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"
 v1="$(dpkg-query -W -f '${Version}' arsnt)"
-ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), simulator: $(command -v flow || echo 'OPM Python bindings')"
-if [ "$VERSION_ID" = 22.04 ] && command -v flow >/dev/null; then
-  die "Ubuntu 22.04: apt installed $(dpkg-query -W -f '${Package} ${Version}' libopm-simulators-bin 2>/dev/null), too old for ARSNT"
-fi
+ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), flow $(command -v flow)"
+command -v flow >/dev/null || die "no OPM Flow: the package recommends it, from the OPM PPA"
 [ "$(readlink -f /usr/bin/arsnt)" = /opt/arsnt/bin/arsnt ] || die "/usr/bin/arsnt isn't /opt/arsnt/bin/arsnt"
 
 USERHOME="$(mktemp -d)"

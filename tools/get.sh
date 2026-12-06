@@ -3,11 +3,11 @@
 #
 #   curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
 #
-# On Ubuntu (22.04 or 24.04) it installs the apt package from ARSNT's own signed repository (#140): it adds the
+# On Ubuntu 24.04 or newer it installs the apt package from ARSNT's own signed repository (#140): it adds the
 # repository's key and source, and the OPM PPA, then `apt install arsnt` brings ARSNT (with its own Python, in
-# /opt/arsnt), Java 17 and OPM Flow (on 22.04, which the PPA doesn't build for, ARSNT runs Flow through its OPM
-# Python bindings). `sudo apt upgrade` upgrades it from then on; `sudo apt remove arsnt` removes
-# it and leaves your workspaces alone.
+# /opt/arsnt), Java 17 and OPM Flow. `sudo apt upgrade` upgrades it from then on;
+# `sudo apt remove arsnt` removes it and leaves your workspaces alone. (22.04 isn't supported: the OPM PPA no longer
+# builds OPM Flow for it.)
 #
 #   VERSION=vX.Y.Z      a given release instead of the latest (apt then stays on it)
 #   NO_PPA=1            don't add the OPM PPA (OPM Flow from elsewhere)
@@ -36,11 +36,10 @@ die()  { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 install_apt() {
   [ -r /etc/os-release ] && . /etc/os-release
   [ "${ID:-}" = ubuntu ] && command -v apt-get >/dev/null \
-    || die "the apt package is for Ubuntu (22.04 or 24.04); elsewhere: pipx install \"arsnt[geo,opm]\", or INSTALL=clone"
-  case "${VERSION_ID:-}" in
-    22.04|24.04) ;;
-    *) printf 'warn Ubuntu %s: the package is tested on 22.04 and 24.04\n' "${VERSION_ID:-?}" ;;
-  esac
+    || die "the apt package is for Ubuntu 24.04 or newer; elsewhere: pipx install \"arsnt[geo,opm]\", or INSTALL=clone"
+  [ "${VERSION_ID%%.*}" -ge 24 ] 2>/dev/null \
+    || die "Ubuntu ${VERSION_ID:-?} isn't supported: ARSNT needs Ubuntu 24.04 or newer (the OPM PPA builds OPM Flow for those)"
+  [ "$VERSION_ID" = 24.04 ] || printf 'warn Ubuntu %s: the package is tested on 24.04\n' "$VERSION_ID"
   local sudo=""
   if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "run as root, or install sudo"
@@ -61,11 +60,7 @@ install_apt() {
   printf 'Types: deb\nURIs: %s\nSuites: ./\nSigned-By: %s\n' "$url" "$keyring" \
     | $sudo tee /etc/apt/sources.list.d/arsnt.sources >/dev/null
   ok "the ARSNT apt source: $url"
-  if [ "${VERSION_ID:-}" = 22.04 ]; then
-    # the PPA builds OPM Flow for 24.04 and newer only, and 22.04's own (2021.10) is too old: ARSNT runs Flow
-    # through the OPM Python bindings in its package instead
-    ok "Ubuntu 22.04: OPM Flow runs through ARSNT's OPM Python bindings (the OPM PPA has no 22.04 builds)"
-  elif [ -z "${NO_PPA:-}" ]; then
+  if [ -z "${NO_PPA:-}" ]; then
     $sudo add-apt-repository -y ppa:opm/ppa >/dev/null
     ok "the OPM PPA (OPM Flow)"
   fi

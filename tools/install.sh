@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install arsnt on Ubuntu: system packages, OPM Flow, the repo's virtual environment, the open test decks.
+# Install arsnt on Ubuntu (24.04 or newer): system packages, OPM Flow, the repo's virtual environment, the open test decks.
 # Run from a clone of this repo (or anywhere: it works on the repo it lives in). Safe to run again.
 #
 # Usage: tools/install.sh
@@ -33,6 +33,10 @@ fi
 
 # ------------------------------------------------------------------ system packages
 if [ -z "${SKIP_APT:-}" ]; then
+  # Ubuntu 24.04 or newer: the OPM PPA no longer builds OPM Flow for 22.04, whose own Flow (2021.10) is too old
+  [ -r /etc/os-release ] && . /etc/os-release
+  [ "${ID:-}" != ubuntu ] || [ "${VERSION_ID%%.*}" -ge 24 ] 2>/dev/null \
+    || die "Ubuntu ${VERSION_ID:-?} isn't supported: ARSNT needs Ubuntu 24.04 or newer (or SKIP_APT=1, with Java 17 and OPM Flow 2025.10+ installed yourself)"
   step "System packages (sudo): Python venv, git, Java 17 (NeqSim), gdb"
   sudo apt-get update
   sudo apt-get install -y python3-venv python3-pip git openjdk-17-jdk gdb software-properties-common

@@ -179,8 +179,8 @@ jobs:
           python3 -c 'import json; r = json.load(open("/tmp/hello.json")); print(r["spoken_summary"]); assert r["stage"] == "waiting_for_approval", r'
 
   # The apt package (#140): built from this run's wheel (tools/deb/build_deb.sh), a flat repository signed with a
-  # throwaway key, and a second one with a newer version to upgrade to; then, in fresh Ubuntu 22.04 and 24.04
-  # containers, installed by tools/get.sh as a user would, checked, upgraded and removed (tools/deb/check_apt.sh).
+  # throwaway key, and a second one with a newer version to upgrade to; then, in a fresh Ubuntu 24.04
+  # container, installed by tools/get.sh as a user would, checked, upgraded and removed (tools/deb/check_apt.sh).
   # On pull requests that change packaging, on pushes to main, weekly and by hand.
   apt-package:
     runs-on: ubuntu-24.04
@@ -242,11 +242,7 @@ jobs:
     if: needs.apt-package.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        ubuntu: ["22.04", "24.04"]
-    container: ubuntu:${{ matrix.ubuntu }}
+    container: ubuntu:24.04
     steps:
       - uses: actions/checkout@v7
 

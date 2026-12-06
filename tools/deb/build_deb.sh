@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build arsnt_X.Y.Z_amd64.deb from a wheel (#140): ARSNT with its own Python under /opt/arsnt, so the one package
-# installs on Ubuntu 22.04 and 24.04 alike (22.04's python3 is 3.10, too old). Inside it:
+# doesn't depend on Ubuntu's python3. For Ubuntu 24.04 or newer. Inside it:
 #
 #   /opt/arsnt/python/   a standalone CPython (python-build-standalone, installed with uv)
 #   /opt/arsnt/          a virtual environment on it, holding arsnt[geo,opm] from the wheel and its dependencies
@@ -8,9 +8,8 @@
 #
 # Built in a scratch folder without root, then moved to /opt/arsnt: the paths the environment wrote (pyvenv.cfg,
 # the scripts' first lines, the python links) are rewritten from the scratch folder to /opt/arsnt. The package
-# depends only on the C library and Java 17, and recommends OPM Flow 2025.10 or newer (libopm-simulators-bin, from
-# the OPM PPA). The PPA builds for 24.04 and newer only, and 22.04's own Flow (2021.10) is too old to satisfy that,
-# so on 22.04 runs go through the opm.simulators Python bindings the package holds.
+# depends only on the C library (24.04's, 2.39) and Java 17, and recommends OPM Flow 2025.10 or newer
+# (libopm-simulators-bin, from the OPM PPA, which builds for 24.04 and newer).
 #
 #   tools/deb/build_deb.sh dist/arsnt-X.Y.Z-py3-none-any.whl [outdir]      (default outdir: dist/)
 #   PYTHON_VERSION=3.12   the standalone Python to bundle
@@ -65,7 +64,7 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: ARSNT <arsnt@users.noreply.github.com>
 Installed-Size: $size
-Depends: libc6 (>= 2.31), openjdk-17-jre-headless | java17-runtime-headless
+Depends: libc6 (>= 2.39), openjdk-17-jre-headless | java17-runtime-headless
 Recommends: libopm-simulators-bin (>= 2025.10), mpi-default-bin
 Section: science
 Priority: optional
@@ -75,8 +74,7 @@ Description: reservoir simulation workflow with AI agents as the orchestrator
  and history-matched model, on open-source software (OPM Flow, NeqSim) and its
  own code, with Claude Code's agents as the orchestrator; a person approves
  every model. This package holds ARSNT and its own Python in /opt/arsnt.
- OPM Flow comes from the OPM PPA (libopm-simulators-bin), else runs use the
- OPM Python bindings it holds.
+ OPM Flow comes from the OPM PPA (libopm-simulators-bin).
 EOF
 cat > "$ROOT/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
