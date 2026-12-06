@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Well type and phase from Volve's production data:** a well the wells table gives no type or phase (EDM's) gets
+  them from the Volve workbook's WELL_TYPE, its last (OP: PRODUCER of OIL; WI: INJECTOR of WATER); a well whose type
+  changed is said. A type the wells table gives is kept. (#203)
 - **A horizon export holding two horizons is read:** an OpenWorks export with several horizons one after the other
   (Volve's Seabed file: the Seabed in depth, then Hod in time) is inspected with each horizon's name, domain and
   points; geo.json "horizons" takes any of them by its name, or `{"file", "horizon"}`. (#202)
