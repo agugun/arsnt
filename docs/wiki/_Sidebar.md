@@ -20,6 +20,7 @@
 **[Troubleshooting](Troubleshooting)**
 
 - [Messages](Troubleshooting-Messages)
+- [Windows and WSL](Troubleshooting-Windows-and-WSL)
 
 **[Test Cases](Test-Cases)**
 

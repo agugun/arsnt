@@ -1,17 +1,17 @@
 ## Prerequisites and system requirements
 
-Check these before you install. You don't install OPM Flow, ResInsight or the Python packages yourself: `tools/install.sh` does that.
+Check these before you install. You don't install OPM Flow, Java or the Python packages yourself: `get.sh` does that.
 
 | You need | Check | Notes |
 | --- | --- | --- |
-| Ubuntu 22.04 or 24.04 with `sudo` | `lsb_release -d` | Without sudo: `SKIP_APT=1`, and install Java 17 and Flow yourself |
-| Python 3.11 or newer | `/usr/bin/python3 --version` | The venv is made from the system Python, not conda or pyenv |
+| Ubuntu 24.04 or newer with `sudo` | `lsb_release -d` | Without sudo: the pipx install (below), on a machine that has Java 17 and Flow |
+| Python 3.11 or newer | `/usr/bin/python3 --version` | Only for the pipx or clone install; the apt package brings its own Python |
 | About 5 GB free disk | `df -h ~` | Norne runs and HM variants need more; see `[hm] min_free_disk_mb` |
 | A Claude account for Claude Code |  | Only for the agents; the CLI works without it |
 
 ## Step by step
 
-Four steps on an Ubuntu laptop (22.04 or 24.04), about 25 minutes, mostly downloads.
+Four steps on an Ubuntu laptop (24.04 or newer; 22.04 isn't supported, as the OPM PPA no longer builds OPM Flow for it), about 25 minutes, mostly downloads.
 
 1. **Install.** In a terminal:
 
@@ -19,21 +19,17 @@ Four steps on an Ubuntu laptop (22.04 or 24.04), about 25 minutes, mostly downlo
    curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
    ```
 
-   It downloads the latest release into `~/arsnt`, then installs the system packages and OPM Flow (it asks for your password for `sudo`), a Python environment with the `arsnt` command, ResInsight and the open test decks. It ends with:
+   It adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow; it asks for your password for `sudo`. ResInsight and the sample data are separate steps: ResInsight from [resinsight.org](https://resinsight.org), the data with `arsnt samples fetch` (Learn with sample data). For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`. It ends with:
 
    ```plain
-   == Check
-   ok   python: neqsim
-   ok   python: opm.io
-   ok   python: lasio
-   ok   python: gstools
-   ok   python: segyio
-   ok   python: nbclient
-   ok   python: mcp
+   ok   the ARSNT apt source: https://github.com/agugun/arsnt/releases/latest/download/
+   ok   the OPM PPA (OPM Flow)
+   ok   arsnt 0.7.0 in /opt/arsnt
    
    Installed. Next:
      arsnt workspace create ~/opm-agents        # the agents' workspace (a new one)
      arsnt workspace update                     # or: refresh the current one after an upgrade
+   Upgrade later with: sudo apt update && sudo apt upgrade
    ```
 2. **Create your workspace.** It checks itself and runs a short demo (hello), which stops for your approval:
 
@@ -94,7 +90,27 @@ Four steps on an Ubuntu laptop (22.04 or 24.04), about 25 minutes, mostly downlo
 
    It shows the same and ends with `All agents are ready.`
 
+**Or with pipx**, if you'd rather install the parts yourself (from 0.7.0). ARSNT comes from PyPI, with no clone to look after; Java 17 and OPM Flow stay system packages, and ResInsight and the open test decks are separate steps (`arsnt samples fetch`):
+
+```bash
+sudo apt install openjdk-17-jre-headless pipx
+sudo add-apt-repository ppa:opm/ppa && sudo apt install libopm-simulators-bin
+pipx install "arsnt[geo,opm]"     # or: uv tool install "arsnt[geo,opm]"
+arsnt doctor                       # says what's missing, and how to install it
+```
+
+Then create your workspace (step 2). `pipx upgrade arsnt` upgrades it, then `arsnt workspace update` refreshes the workspace.
+
 **Upgrading.** When a new release is out ([releases](https://github.com/agugun/arsnt/releases)), read its notes first: a release that needs more than this says so at the top. Then, from any folder:
+
+Installed with apt (0.7.0 on), upgrade with apt, then refresh the workspace:
+
+```bash
+sudo apt update && sudo apt upgrade
+arsnt workspace update
+```
+
+A clone install (before 0.7.0, or `INSTALL=clone`):
 
 ```bash
 ~/arsnt/tools/upgrade.sh
@@ -125,6 +141,24 @@ arsnt workspace create ~/opm-agents
 The old folder keeps its database and data until you delete it with `rm -rf ~/opm-agents.old`. The default workspace link (`~/.config/arsnt/arsnt.toml`) points to the path, so the new workspace is the default again. After an upgrade you don't need this: `~/arsnt/tools/upgrade.sh` refreshes the agents and keeps your data.
 
 **More than one workspace.** Create another with `arsnt workspace create <folder>`; the current one stays current. `arsnt workspace switch <folder>` makes another one current (the default workspace and `$OPWS` point to it; open a new terminal afterwards), and `arsnt workspace show` says which one is. `arsnt workspace list` lists them all, and `arsnt workspace remove <folder> --delete` deletes one you no longer need (never the current one).
+
+## On Windows
+
+OPM Flow has no Windows build, so on Windows ARSNT runs in Ubuntu 24.04 under **WSL2** (the Windows Subsystem for Linux, part of Windows 10 and 11). Inside it, ARSNT installs and works as on Ubuntu; your Windows files and ResInsight stay on the Windows side. One script sets it all up. In PowerShell:
+
+```
+irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
+powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
+```
+
+It turns on WSL2 if it isn't on, installs Ubuntu 24.04 with a Linux user (you choose its password, which `sudo` asks for), ARSNT with Java 17 and OPM Flow, Claude Code, ResInsight for Windows (in `%LOCALAPPDATA%\Programs\ResInsight`) and the workspace (`~/opm-agents` in Ubuntu), checked by `arsnt doctor` and `hello`. It adds **ARSNT** to the Start menu: a terminal in the workspace, where you start Claude Code with `claude`. Run the script again at any time: it skips what is done and repairs the rest.
+
+- **Administrator rights** are needed only to turn WSL2 on ("Run as administrator"); then Windows restarts, and you run the script again to go on.
+- **Virtualisation** must be on in the computer's firmware (BIOS/UEFI: Intel VT-x or AMD-V). The script says so if it isn't; on a company laptop, ask IT, as for a WSL policy that blocks it.
+- **Your Windows files** are in Ubuntu under `/mnt/c`: `C:\Users\me\Exports` is `/mnt/c/Users/me/Exports`. The agents take either form of a path.
+- **The workspace** is in Explorer under `\\wsl.localhost\Ubuntu-24.04\home\<user>\opm-agents`.
+- **Results** open in ResInsight for Windows: `arsnt results open` (or asking the results viewer) starts it on the run.
+- **Upgrading**: in the ARSNT terminal, `sudo apt update && sudo apt upgrade`, as on Ubuntu.
 
 Next, check the installation with the hello demo below. You start a study on your own data later, in Working in a study.
 

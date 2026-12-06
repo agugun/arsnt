@@ -106,11 +106,12 @@ Then finish hello: without auto-approve it stops after the four demo models (`ar
 
 | What | Where | Made by |
 | --- | --- | --- |
-| The release install and its venv | `~/arsnt`, a checkout of the newest `vX.Y.Z`, with `.venv` (from the system `/usr/bin/python3`) | `get.sh`, `install.sh` |
+| The apt package (0.7.0 on) | `/opt/arsnt`: its own Python (`python/`) and a venv on it; `/usr/bin/arsnt` links to its `arsnt` | `get.sh` (`apt install arsnt`); built by `tools/deb/build_deb.sh` |
+| The release install and its venv (a clone: before 0.7.0, or INSTALL=clone) | `~/arsnt`, a checkout of the newest `vX.Y.Z`, with `.venv` (from the system `/usr/bin/python3`) | `get.sh`, `install.sh` |
 | A development clone and its venv | e.g. `~/repo/arsnt` (`main` or a branch), with `.venv` | `git clone`, `install.sh` |
-| The `arsnt` command | `~/.local/bin/arsnt`, a standalone launcher (`tools/arsnt`): runs the install of the workspace you are in, else the active mode's; handles `arsnt mode` itself | `install.sh` |
+| The `arsnt` command | `~/.local/bin/arsnt`, a standalone launcher (`arsnt/launcher.py`): runs the install of the workspace you are in, else the active mode's; handles `arsnt mode` itself | `install.sh` |
 | `opmagent`, the 0.3 name | `~/.local/bin/opmagent`, a link to the active install's alias (prints a note) | `install.sh`, `arsnt mode` |
-| OPM Flow (release build) | `/usr/bin/flow`, from the OPM package archive | `install.sh` (sudo) |
+| OPM Flow (release build) | `/usr/bin/flow`, from the OPM package archive | `install.sh` (sudo), or the apt package (it recommends libopm-simulators-bin; get.sh adds the OPM PPA) |
 | ResInsight | `~/.local/opt/ResInsight` (or `/opt/ResInsight` with `SYSTEM=1`) | `tools/install_resinsight.sh`, run by `install.sh` when it isn't found |
 | Open test decks (SPE1, SPE9, Norne) | `~/.local/share/arsnt/``samples` | `install.sh` (`arsnt samples fetch`) |
 | An agents' workspace: config, database, file store, `.mcp.json`, agents, skills, `CLAUDE.md` | `~/opm-agents` (one per mode, e.g. `~/opm-agents-dev`) | `arsnt workspace create` (`arsnt setup`) |
@@ -120,7 +121,7 @@ Then finish hello: without auto-approve it stops after the four demo models (`ar
 
 **Which install and config a command uses.** `arsnt` on PATH runs the install of the workspace you are in (the one its `.mcp.json` servers run), else the active mode's install; agents' commands therefore always reach their own workspace's install. That install finds its config in `--config`, then `ARSNT_CONFIG`, then `arsnt.toml` in the current folder, then the default workspace. The 0.3 names (`OPMAGENT_CONFIG`, `opmagent.toml`, `~/.config/opmagent/opmagent.toml`) are read after these. `arsnt doctor` says which config it used and why.
 
-**Upgrade.** A release install: `~/arsnt/tools/upgrade.sh` moves it to the newest release of its channel, reinstalls (without apt, the open decks and ResInsight unless `SKIP_APT=0` etc.) and updates the current workspace if that workspace runs this install; with modes, `arsnt mode upgrade` does it from either mode. A development clone: `git pull`, then `arsnt mode sync` (or `tools/install.sh` and `arsnt workspace update`). Restart Claude Code in the workspace afterwards. The release's CHANGELOG section says at the top when an upgrade needs more: 0.3 needed a fresh database; 0.4 moves a workspace to the new names (`opmagent.toml` becomes `arsnt.toml` with a link at the old name, `.mcp.json` runs the `arsnt-*` servers, the permissions allow `arsnt`), and `opmagent` stays as an alias for now.
+**Upgrade.** A package install (0.7.0 on): `pipx upgrade arsnt`, `uv tool upgrade arsnt`, or `arsnt mode upgrade`, then `arsnt workspace update`. A release checkout: `~/arsnt/tools/upgrade.sh` moves it to the newest release of its channel, reinstalls (without apt, the open decks and ResInsight unless `SKIP_APT=0` etc.) and updates the current workspace if that workspace runs this install; with modes, `arsnt mode upgrade` does it from either mode. A development clone: `git pull`, then `arsnt mode sync` (or `tools/install.sh` and `arsnt workspace update`). Restart Claude Code in the workspace afterwards. The release's CHANGELOG section says at the top when an upgrade needs more: 0.3 needed a fresh database; 0.4 moves a workspace to the new names (`opmagent.toml` becomes `arsnt.toml` with a link at the old name, `.mcp.json` runs the `arsnt-*` servers, the permissions allow `arsnt`), and `opmagent` stays as an alias for now.
 
 **ResInsight upgrade.** `FORCE=1 tools/install_resinsight.sh` installs the latest release and keeps the old one as `.old`; `VERSION=<tag>` picks a release, and a downloaded archive can be passed as the argument.
 

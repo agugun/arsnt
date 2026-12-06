@@ -74,9 +74,9 @@ Read top to bottom: you talk to agents in Claude Code; agents call tools; tools 
 | `arsnt/servers/` | `data_server`, `pvt_server`, `sim_server`, `hm_server` |
 | `arsnt/notebooks/`, `reports/` | QC notebook templates and check libraries, HM report; static reports |
 | `arsnt/cli.py`, `setup.py`, `workspace.py`, `doctor.py`, `viewer.py`, `maintenance.py`, `release.py` | CLI, workspace setup and management, health check, ResInsight launcher, backup and clean, which release or channel is installed |
-| `skills/` | One `SKILL.md` per agent, plus `study`, `hello`, `opm-doctor` |
+| `arsnt/skills/` | One `SKILL.md` per agent, plus `study`, `hello`, `opm-doctor` |
 | `tests/`, `testing/` | pytest suite; engineer-facing scenarios |
-| `tools/` | Install and upgrade (`get.sh`, `install.sh`, `upgrade.sh`), the `arsnt` launcher, `release.sh`, workspace, ResInsight, open data and schema scripts |
+| `tools/` | Install and upgrade (`get.sh`, `install.sh`, `upgrade.sh`), the `arsnt` launcher, `release.sh`, workspace, ResInsight, open data and schema scripts; `deb/` builds, signs and checks the apt package |
 | `.github/workflows/` | `release.yml`: the GitHub release for each `vX.Y.Z` tag |
 | `docs/` | `releasing.md` and the design notes in `design/` |
 

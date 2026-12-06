@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-06)
+
+**Upgrade from 0.6:** Ubuntu 24.04 or newer is required now (on 22.04, OPM Flow from the OPM PPA is gone, and
+Ubuntu's own is too old). An existing install upgrades as before: `arsnt mode upgrade` (or
+`~/arsnt/tools/upgrade.sh`), then restart Claude Code in the workspace; the database is the same as 0.6's. New
+installs get the apt package from `get.sh` (`sudo apt upgrade` from then on), `pipx install "arsnt[geo,opm]"`, or,
+on Windows, `install-arsnt.ps1`.
+
 - **Ready for visitors:** `CONTRIBUTING.md` (questions in Discussions, every change from an agreed issue, branches,
   tests, the CHANGELOG entry and the pull request's Docs line), `SECURITY.md` (report a vulnerability privately,
   through GitHub's advisories), `CODE_OF_CONDUCT.md` (the Contributor Covenant 2.1), `SUPPORT.md` (one maintainer,
