@@ -1,5 +1,8 @@
-"""tools/get.sh's apt install, with every system command stubbed: which repository it reads (#220)."""
+"""tools/get.sh's apt install, with every system command stubbed: which repository it reads (#220), and the
+launcher an older install left in ~/.local/bin (#222)."""
+import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,8 +17,10 @@ STUBS = {
     "add-apt-repository": 'exit 0',
     "gpg": 'exit 0',
     "curl": 'echo "$@" >>"$STUB_LOG"',
-    "arsnt": 'echo "arsnt 9.9.9"',
+    "arsnt": 'echo "arsnt 0.6.0 (release v0.6.0)"',          # an older install first on PATH
 }
+OLD_LAUNCHER = '#!/usr/bin/env python3\n"""arsnt on PATH: runs the right install\'s arsnt (0.6: checkouts only)."""\n'
+
 
 
 def run_get_sh(tmp_path, os_release, **env):
@@ -24,10 +29,16 @@ def run_get_sh(tmp_path, os_release, **env):
     for name, body in STUBS.items():
         (bin_ / name).write_text(f"#!/bin/bash\n{body}\n")
         (bin_ / name).chmod(0o755)
+    prefix = tmp_path / "opt-arsnt" / "bin"                          # what `apt install arsnt` would have put there
+    prefix.mkdir(parents=True)
+    (prefix / "arsnt").write_text('#!/bin/bash\necho "arsnt 0.7.1"\n')
+    (prefix / "python").write_text(f'#!/bin/bash\nexec {sys.executable} "$@"\n')
+    for f in prefix.iterdir():
+        f.chmod(0o755)
     (tmp_path / "os-release").write_text(os_release)
     log = tmp_path / "curl.log"
     e = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path), "STUB_LOG": str(log),
-         "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), **env}
+         "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent), **env}
     r = subprocess.run(["bash", str(GET_SH)], env=e, capture_output=True, text=True, timeout=60)
     return r, log.read_text() if log.exists() else ""
 
@@ -42,6 +53,8 @@ def test_the_latest_release_repository_whatever_os_release_says(tmp_path):
     assert f"{LATEST}arsnt-archive-keyring.gpg" in curls
     assert f"the ARSNT apt source: {LATEST}" in r.stdout
     assert "warn" not in r.stdout
+    assert f"arsnt 0.7.1 in {tmp_path / 'opt-arsnt'}" in r.stdout          # the package's version, not PATH's
+    assert "launcher" not in r.stdout and "note" not in r.stdout          # nothing in ~/.local/bin to see to
 
 
 def test_a_given_release(tmp_path):
@@ -63,3 +76,45 @@ def test_a_newer_ubuntu_warns_and_installs(tmp_path):
 def test_refuses_other_systems(tmp_path, os_release, says):
     r, curls = run_get_sh(tmp_path, os_release)
     assert r.returncode == 1 and says in r.stdout and curls == ""
+
+
+def home_launcher(tmp_path, text=OLD_LAUNCHER, user_dir=None):
+    launcher = tmp_path / ".local" / "bin" / "arsnt"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text(text)
+    launcher.chmod(0o755)
+    if user_dir:
+        cfg = tmp_path / ".config" / "arsnt" / "modes.json"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text(json.dumps({"mode": "user", "user": {"dir": user_dir, "workspace": None},
+                                   "dev": {"dir": str(tmp_path / "repo"), "workspace": None}}))
+    return launcher
+
+
+def test_an_older_launcher_is_replaced_and_the_user_install_named(tmp_path):
+    """#222: 0.6's launcher, which knows only checkouts, gives way to the package's; the user install still set to
+    the old checkout is named, with how to make the package the user install."""
+    launcher = home_launcher(tmp_path, user_dir=str(tmp_path / "arsnt"))
+    r, _ = run_get_sh(tmp_path, NOBLE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "def venv_bin(" in launcher.read_text() and launcher.stat().st_mode & 0o111
+    assert f"the arsnt launcher ({launcher})" in r.stdout
+    assert f"your user install is {tmp_path / 'arsnt'}" in r.stdout
+    assert f"arsnt mode set user-dir {tmp_path / 'opt-arsnt'} && arsnt mode user" in r.stdout
+
+
+def test_a_current_or_linked_launcher_is_left_alone(tmp_path):
+    current = "#!/usr/bin/env python3\n# arsnt on PATH: runs the right install\ndef venv_bin(install): ...\n"
+    launcher = home_launcher(tmp_path, current, user_dir=str(tmp_path / "opt-arsnt"))
+    r, _ = run_get_sh(tmp_path, NOBLE)
+    assert r.returncode == 0 and launcher.read_text() == current
+    assert "launcher" not in r.stdout and "note" not in r.stdout        # and the user install is the package already
+
+    other = tmp_path / "linked"
+    other.mkdir()
+    clone = other / "launcher.py"
+    clone.write_text(OLD_LAUNCHER)
+    launcher.unlink()
+    launcher.symlink_to(clone)                                          # a development clone's tools/arsnt
+    r, _ = run_get_sh(other, NOBLE, HOME=str(tmp_path))
+    assert r.returncode == 0 and clone.read_text() == OLD_LAUNCHER

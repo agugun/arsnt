@@ -1394,9 +1394,15 @@ def cmd_clean(args):
 def _mode(argv) -> None:
     """`arsnt mode ...` belongs to the arsnt on PATH (the launcher, arsnt/launcher.py), which switches installs; this
     install's own command (an activated venv, .venv/bin/arsnt, or a pipx or uv install) hands it over: to the copy
-    on PATH when there is one, else to the launcher in this package."""
+    on PATH when there is one that knows package installs (0.6's knew only checkouts, #222), else to the launcher in
+    this package."""
     here = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
-    for cand in (Path.home() / ".local" / "bin" / "arsnt", Path(__file__).resolve().with_name("launcher.py")):
+    on_path = Path.home() / ".local" / "bin" / "arsnt"
+    try:
+        knows_packages = "def venv_bin(" in on_path.read_text(errors="replace")
+    except OSError:
+        knows_packages = False
+    for cand in ((on_path,) if knows_packages else ()) + (Path(__file__).resolve().with_name("launcher.py"),):
         if cand.is_file() and cand.resolve() != here:
             os.execv(sys.executable, [sys.executable, str(cand), "mode", *argv])
     sys.exit("arsnt mode: the launcher isn't installed (arsnt/launcher.py)")

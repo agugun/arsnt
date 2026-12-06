@@ -7,6 +7,12 @@
   broken and the default install (and `install-arsnt.ps1`, which runs it) failed on every Ubuntu. It now reads only
   `ID` and `VERSION_ID`, in a subshell; a test runs get.sh with every system command stubbed and checks the
   repository it reads, which CI's install checks missed because they always set `ARSNT_APT_URL`. (#220)
+- **The apt package after a 0.6 install:** 0.6's clone install left its launcher in `~/.local/bin/arsnt`, first on
+  PATH, and it knows only checkouts: after `apt install arsnt`, `arsnt --version` still ran the old install,
+  `arsnt mode` (from the package too) called `/opt/arsnt` "not installed", and get.sh ended with the old version.
+  get.sh now replaces such a launcher with the package's (a link, as a development clone has, is left alone), prints
+  the package's own version, and, when the user install is still another one, says `arsnt mode set user-dir
+  /opt/arsnt && arsnt mode user`; `arsnt mode` hands over only to a launcher that knows package installs. (#222)
 
 ## 0.7.0 (2026-12-06)
 
