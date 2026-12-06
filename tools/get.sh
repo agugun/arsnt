@@ -5,7 +5,8 @@
 #
 # On Ubuntu (22.04 or 24.04) it installs the apt package from ARSNT's own signed repository (#140): it adds the
 # repository's key and source, and the OPM PPA, then `apt install arsnt` brings ARSNT (with its own Python, in
-# /opt/arsnt), Java 17 and OPM Flow. `sudo apt upgrade` upgrades it from then on; `sudo apt remove arsnt` removes
+# /opt/arsnt), Java 17 and OPM Flow (on 22.04, which the PPA doesn't build for, ARSNT runs Flow through its OPM
+# Python bindings). `sudo apt upgrade` upgrades it from then on; `sudo apt remove arsnt` removes
 # it and leaves your workspaces alone.
 #
 #   VERSION=vX.Y.Z      a given release instead of the latest (apt then stays on it)
@@ -60,7 +61,11 @@ install_apt() {
   printf 'Types: deb\nURIs: %s\nSuites: ./\nSigned-By: %s\n' "$url" "$keyring" \
     | $sudo tee /etc/apt/sources.list.d/arsnt.sources >/dev/null
   ok "the ARSNT apt source: $url"
-  if [ -z "${NO_PPA:-}" ]; then
+  if [ "${VERSION_ID:-}" = 22.04 ]; then
+    # the PPA builds OPM Flow for 24.04 and newer only, and 22.04's own (2021.10) is too old: ARSNT runs Flow
+    # through the OPM Python bindings in its package instead
+    ok "Ubuntu 22.04: OPM Flow runs through ARSNT's OPM Python bindings (the OPM PPA has no 22.04 builds)"
+  elif [ -z "${NO_PPA:-}" ]; then
     $sudo add-apt-repository -y ppa:opm/ppa >/dev/null
     ok "the OPM PPA (OPM Flow)"
   fi

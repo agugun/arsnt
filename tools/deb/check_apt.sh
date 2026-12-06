@@ -22,7 +22,10 @@ SERVED=/srv/arsnt-apt                         # the apt source: the first reposi
 rm -rf "$SERVED" && cp -r "$REPO" "$SERVED"
 ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"
 v1="$(dpkg-query -W -f '${Version}' arsnt)"
-ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), flow $(command -v flow)"
+ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), simulator: $(command -v flow || echo 'OPM Python bindings')"
+if [ "$VERSION_ID" = 22.04 ] && command -v flow >/dev/null; then
+  die "Ubuntu 22.04: apt installed $(dpkg-query -W -f '${Package} ${Version}' libopm-simulators-bin 2>/dev/null), too old for ARSNT"
+fi
 [ "$(readlink -f /usr/bin/arsnt)" = /opt/arsnt/bin/arsnt ] || die "/usr/bin/arsnt isn't /opt/arsnt/bin/arsnt"
 
 USERHOME="$(mktemp -d)"
