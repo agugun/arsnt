@@ -209,3 +209,16 @@ def test_equinor_phif_is_porosity(cfg, con):
     assert not [i for i in m["issues"] if "porosity" in i["message"]], m["issues"]
     lg = store.logs(con, "PHIF")
     assert lg[lg["well_name"] == "A"]["phi"].notna().all()
+
+
+def test_wells_with_no_type_and_a_history_load(cfg, con):
+    """EDM's wellbores come with no type or phase; with a history the load goes on, not KeyError 'type' (#201)."""
+    studies.init_study(con, cfg.studies_dir, "NT", "no types")
+    inbox = cfg.studies_dir / "NT" / "inbox"
+    pd.DataFrame([{"Wellbore": "P1", "Easting": 1000.0, "Northing": 1000.0}]).to_csv(inbox / "wells.csv", index=False)
+    pd.DataFrame([{"DATEPRD": f"2026-01-{d:02d}", "NPD_WELL_BORE_NAME": "P1", "ON_STREAM_HRS": 24,
+                   "BORE_OIL_VOL": 300.0, "BORE_WAT_VOL": -1.0} for d in (1, 2)]
+                 ).to_excel(inbox / "Volve production data.xlsx", index=False)
+    m = load(con, "NT")
+    assert m["datasets"]["history"]["rows"] == 2 and m["datasets"]["wells"]["rows"] == 1
+    assert any("negative water volumes for P1" in i["message"] for i in m["issues"])
