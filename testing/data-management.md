@@ -20,6 +20,7 @@ outside the repository, in the samples folder (`arsnt samples where`), with a ca
 | [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: all 12 checks pass (since #128 and #129) |
 | [The whole study: Troll West to a run](#the-whole-study-troll-west-to-a-run) | Troll West: Sodir's 31/2-14 PVT, 31/2-5 SCAL and contacts, FORCE logs and tops; an engineer's development plan | all, the deck builder, Flow | 2026-12-04: 20 of 20, then 5 of 5 after the initial state was accepted by a person; Flow runs the deck |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
+| [Volve's raw data: every type together](#volves-raw-data-every-type-together) | Equinor's Volve data village (an extract, 102 files, 845 MB) | data, well, geo, the catalog; the whole study to its initial state | 2026-12-06: all 32 checks pass with the fixes for #186–#193, #201–#203, #207 and #209; the run waits for a person to accept the initial state |
 
 ## Before you start
 
@@ -475,6 +476,133 @@ testing/file_data_check.py      # SAMPLES= and NORNE= for the data folders; prin
   only because the script installs segyio.
   **Fixed**: segyio is in ARSNT's geo extra (installed by `tools/install.sh` and CI) and checked by `arsnt doctor`; a
   file it can't inspect, or no segyio, is a data warning saying why, and the file is still catalogued.
+
+## Volve's raw data: every type together
+
+One real field with every data type at once, as Equinor gives it (#95). The other sections test each type on its
+own open data; here they come together, in the formats of one operator's tools (OpenWorks, Landmark EDM, Equinor's
+LAS), and what each reader does to the others shows.
+
+**Source:** [Equinor's Volve data village](https://www.equinor.com/energy/volve-data-sharing) (catalog
+`equinor_asa_volve_data_village`, volume `volve`), under Equinor's licence based on CC BY 4.0. Only what the checks
+need is downloaded, 102 files, 845 MB; the 3D seismic cubes (TBs) and the OpenWorks archive (59 GB) are left out:
+
+| Folder | What | Read as |
+| --- | --- | --- |
+| `Production_data/` | the daily production workbook | history (Volve's reader); the wells' type and phase (#203) |
+| `Geophysical_Interpretations/Wells/` | OpenWorks well picks and perforations | tops (#189), perforations (#190) |
+| `Geophysical_Interpretations/Horizons/`, `Faults/`, `Fault_polygons/` | 32 OpenWorks horizon exports (depth and time), fault sticks, fault polygons | surfaces and faults (#191, #202) |
+| `Well_logs_pr_WELL/` | petrophysical LAS of 15/9-F-1 C, F-11, F-12 and F-14 | logs (#186, #187, #188) |
+| `Well_technical_data/EDM.XML/` | the Landmark EDM export (289 MB; `Compass/` is empty) | wells and definitive surveys (#192) |
+| `Seismic/VSP/` | the 15/9-F-15 A VSP and the checkshots | seismic and well data, under their well (#193) |
+| `Reports/` | the PUD (PDF) | a document |
+
+Nothing is typed in by hand. Two studies: **VOLVE_RAW** takes the whole extract as it came; **VOLVE_GEO** takes what a
+geo model of the Hugin reservoir needs (the picks, EDM for the surveys, the LAS of the two wells whose extract holds
+an interpretation, the Hugin horizons) with a `geo.json` written by the script, the engineer's part: Hugin top to
+base, 10 layers, 100 m cells around the F wells, the top from its depth horizon. A third, **VOLVE_WHOLE**, takes the
+raw data to a deck (below).
+
+```bash
+export VOLVE_RAW=<the extract's folder>   # or: source <data library>/arsnt-data.env
+export VOLVE_DECK=<Volve's VOLVE_2016.DATA> # for the whole study
+testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw    # phase 1: PASS or FAIL per check; about 4 minutes
+```
+
+**Last run (2026-12-06, with the fixes for #186–#193, #201–#203, #207 and #209): all 32 checks pass**, the whole
+study's deck waiting for its initial state to be accepted.
+
+| Check | Result |
+| --- | --- |
+| Production: stored, read back (each well's volumes, pressures and hours as in the workbook), replayed as history | pass: 15,634 days, 7 wells, 526 history events |
+| Tops: stored and read back (x, y, TVDSS as the export gives them); the picks left out said | pass: 320 picks, 34 wells, 16 surfaces; 89 left out (eroded, faulted out, not logged, not reached, crossed again, no TVDSS) |
+| Wells: EDM's named wellbores with wellhead and KB; the definitive surveys as EDM gives them (metres, TVDSS) | pass: 31 wells (28 unnamed wellbores, relief well plans among them, left out and said), 4,452 stations, 26 wells |
+| Wells: type and phase from the production workbook | pass (since [#203](https://github.com/agugun/arsnt/issues/203)): F-1 C and F-5, whose type changes, said |
+| Perforations: stored; the undated ones open from the well's first production | pass: 44 intervals, 9 wells |
+| Wells: consumed, a trajectory for each completed well with a survey | pass: 6 wells |
+| Logs: each LAS stored byte for byte, tied to its well (the NO prefix dropped); porosity looked for per well | pass: 7 files, 4 wells; PHIF read as porosity; F-11 and F-14 have none in the extract, and that is said |
+| Files: horizons as surfaces with their domain and CRS, faults, the VSP as seismic under 15/9-F-15 A, the PUD | pass: the two-horizon Seabed export with both horizons (since [#202](https://github.com/agugun/arsnt/issues/202)) |
+| Every file filed, or said and left in the inbox | pass: 100 filed; not recognised: `Horizon-OW-IO-formatfile.xml` (OpenWorks' format definition), `Volve F.edm.zip` (the XML zipped) |
+| Geo (VOLVE_GEO): ready, built, the Hugin top from its depth horizon, logs in MD placed in TVD with EDM's surveys | pass: 45 × 47 × 10; the horizon +0.5 m from its 17 tops on average, 9.8 m at most (F-1 C) |
+
+### The whole study: raw data, the gaps from the deck
+
+**VOLVE_WHOLE** takes the extract to a deck that initialises, filling what the raw data lacks from Volve's own deck
+(`VOLVE_2016.DATA`, read into a study VOLVE_DECK), and says where each part comes from. The script then stops: a
+person accepts the initial state, and phase 2 runs Flow.
+
+```bash
+export ARSNT_CONFIG=~/arsnt-testing/volve-raw/arsnt.toml
+arsnt results open --deck 1 --init                    # you: look at it
+arsnt review accept-init 1                            # you: accept it (a person, at a terminal)
+testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw --after-accept    # phase 2: the run
+```
+
+| Input | From |
+| --- | --- |
+| History, wells' types (#203), perforations, tops, logs | the raw data, as in VOLVE_RAW; the F-11 and F-14 logs left out (no porosity); the perforation export's F wells only |
+| Wellheads, surveys | EDM, the surveys **tied to the picks in depth** (below), in files named so in place of the EDM export |
+| Fluid | the deck's PVT tables of PVTNUM 5, the region with the most pore volume (36%), as one region |
+| SCAL | the deck's SATNUM 1 (83% of the pore volume), its SWFN, SGFN and SOF3 as SWOF and SGOF |
+| Contacts, rock | the deck's EQLNUM 5: OWC 3000 m, datum 3060 m at 337 bar; no gas cap |
+| Types the raw data lacks | F-1 B an injector, F-11 B a producer (perforated, never in the workbook) |
+| Perforations the export lacks | F-1 C and F-15 D (they produce with none): the MD where EDM's survey crosses the deck's open connections |
+| The workbook's 15/9-F-11 | read as F-11 B (F-11's survey stops at 292 m) |
+| Grid (`geo.json`) | BCU to Hugin base from their depth horizons: 3 layers over the Draupne and Heather, 10 over the Hugin, 50 m cells (90 × 93 × 13) |
+
+| Check | Result |
+| --- | --- |
+| The deck read; fluid from its PVTNUM 5 validated and approved | pass |
+| Geo, res and well ready; no well produces without a perforation (#207) | pass |
+| Geo, res and well built and approved; the wells get deck names (#209) | pass: 6 names longer than 8 characters, F-1B … F-15D |
+| The deck built, passes the OPM parser and initialises | pass: oil in place 89.3 million Sm³, 327 bar, no warnings |
+| It waits for a person to accept the initial state | pass: built with auto-approve off, as the workspace auto-approves the models |
+| Phase 2: Flow runs it; the producers produce oil | not run yet: waits for the acceptance |
+
+**Making it fit: EDM's depths and OpenWorks'.** The grid comes from OpenWorks (picks and depth horizons), the
+perforations are MD along EDM's surveys, and the two disagree in depth. Every perforation placed on EDM's survey
+fell above the Hugin top: the deck builder refused F-11 B's ("outside the grid").
+- **EDM's surveys sit up to 45 m above OpenWorks** at the reservoir: at each pick's MD the pick is 2–30 m deeper
+  (median, by well) and 12–61 m away. The reader isn't the cause: it gives EDM's own bottom holes (F-12: MD 3465.1 m,
+  TVDSS 2998.56 m, offsets 291.31 E, −359.89 N, exactly). The picks were made on other surveys; the perforation
+  export's own TVDSS agrees with the picks, not EDM.
+- **So each EDM survey is shifted in TVDSS** by the median of its well's Hugin and Heather sand picks less the
+  survey (+6 to +43 m; F-1 C +43, F-15 D +39, F-11 B +38). A rigid shift keeps each station step as EDM gives it:
+  tying along MD, linear between the picks, stretched the steps, and the well QC's spacing check failed. With it,
+  F-11 B's survey gives the export's own TVDSS to a metre (2966.8 against 2966.0 m at 4355 m MD).
+- **F-11 B's Hugin perforations are above the Hugin top**, horizon or picks: the export calls them Hugin, at
+  2897–3030 m TVDSS, 10–45 m above the top horizon along its kilometre of horizontal hole, with one pick at its
+  entry. Hence the grid from the BCU: they fall in the zone above.
+- **F-5 is perforated in the Hugin base's last metres**, where the base dips 30 m in 100 m: with 100 m cells the
+  cell's base (held at its centre) was 8 m above the interval. Hence 50 m cells.
+
+**What the data has, reported, not pass marks:**
+- **The picks and EDM's surveys disagree.** At each pick's MD, the pick's x, y and TVDSS less EDM's survey: horizontally
+  12–61 m by well (median), the picks 2–30 m deeper; the shallow picks of F-7, F-9 and F-11 agree to 0.2 m. Rotating
+  EDM's offsets by the site's grid convergence (−0.948°) doesn't close it, and KB is 54.9 m for all: the picks were
+  made on other surveys. The geo QC's largest tops misfit, −23.3 m (F-11 T2, Hugin base), is the same: sidetracks a
+  cell apart with picks tens of metres apart.
+- **The history and the perforations name different wellbores.** The workbook's 15/9-F-11 is F-11 B (F-11's own survey
+  stops at 292 m; F-11 B was perforated in July 2013, when "F-11" starts producing), and F-1 C and F-15 D produce with
+  no perforation in the export (F-1 B and F-15 C have them). F-1 B and F-11 B are perforated with no production, so
+  their type is the engineer's to give. A well that produces with no perforation is said (since
+  [#207](https://github.com/agugun/arsnt/issues/207)), naming its well's perforated wellbores.
+- 15/9-A-15, B-6 and C-2 H are perforated but in no EDM well (other platforms): not placed, and said.
+- F-12 and F-14 report negative water volumes on some days: said.
+
+**Found** (each fixed, in 0.6.0):
+- **PHIF is porosity** ([#186](https://github.com/agugun/arsnt/issues/186)): Equinor's effective porosity curve wasn't one of the names looked for.
+- **The NO prefix is the same well** ([#187](https://github.com/agugun/arsnt/issues/187)): 'NO 15/9-F-12' and 'NO_15/9-F-12' were other wells than 15/9-F-12.
+- **Curves are required per well** ([#188](https://github.com/agugun/arsnt/issues/188)): a well whose raw logs and interpretation are separate files was flagged.
+- **OpenWorks picks and perforations** ([#189](https://github.com/agugun/arsnt/issues/189), [#190](https://github.com/agugun/arsnt/issues/190)): not recognised; read now, with what they leave out said.
+- **OpenWorks horizons and faults** ([#191](https://github.com/agugun/arsnt/issues/191)): filed as other input; filed now with their domain, and a depth horizon can be a surface of the grid.
+- **EDM.XML** ([#192](https://github.com/agugun/arsnt/issues/192)): not recognised; Volve's only source of surveys.
+- **VSP data** ([#193](https://github.com/agugun/arsnt/issues/193)): its LAS was taken for a log, and its folder named no well.
+- **The load stopped** ([#201](https://github.com/agugun/arsnt/issues/201)) on EDM's wells (no type) with a history: `KeyError: 'type'`.
+- **A horizon export holding two horizons** ([#202](https://github.com/agugun/arsnt/issues/202)) wasn't inspected.
+- **Well types** ([#203](https://github.com/agugun/arsnt/issues/203)) given by the production workbook weren't read.
+- **A well that produces with no perforation** ([#207](https://github.com/agugun/arsnt/issues/207)) wasn't said: the deck couldn't flow it.
+- **Well names longer than 8 characters** ([#209](https://github.com/agugun/arsnt/issues/209)), the deck's limit (15/9-F-11 B), were only warned about: they get deck names now, and the history match reads the study's history under them.
 
 ## The whole study: Troll West to a run
 

@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Volve's raw data, tested together:** `testing/volve_raw_check.py` takes Equinor's Volve extract (102 files) through
+  the data manager, every type at once, and the whole study to a deck that initialises: from the raw data, and from
+  Volve's deck where it stops (fluid, SCAL, contacts, two wells' types and perforations), with EDM's surveys tied to
+  the OpenWorks picks in depth; a person accepts the initial state, then Flow runs it. testing/data-management.md has
+  the results and what the data disagrees on. (#95)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
