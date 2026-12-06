@@ -20,7 +20,7 @@ outside the repository, in the samples folder (`arsnt samples where`), with a ca
 | [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: all 12 checks pass (since #128 and #129) |
 | [The whole study: Troll West to a run](#the-whole-study-troll-west-to-a-run) | Troll West: Sodir's 31/2-14 PVT, 31/2-5 SCAL and contacts, FORCE logs and tops; an engineer's development plan | all, the deck builder, Flow | 2026-12-04: 20 of 20, then 5 of 5 after the initial state was accepted by a person; Flow runs the deck |
 | [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
-| [Volve's raw data: every type together](#volves-raw-data-every-type-together) | Equinor's Volve data village (an extract, 102 files, 845 MB) | data, well, geo, the catalog; the whole study to its initial state | 2026-12-06: all 32 checks pass with the fixes for #186–#193, #201–#203, #207 and #209; the run waits for a person to accept the initial state |
+| [Volve's raw data: every type together](#volves-raw-data-every-type-together) | Equinor's Volve data village (an extract, 102 files, 845 MB) | data, well, geo, the catalog; the whole study to its initial state | 2026-12-06: phase 1, 32 of 32 with the fixes for #186–#193, #201–#203, #207 and #209; phase 2, 3 of 3, the initial state accepted by a person |
 
 ## Before you start
 
@@ -509,8 +509,8 @@ export VOLVE_DECK=<Volve's VOLVE_2016.DATA> # for the whole study
 testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw    # phase 1: PASS or FAIL per check; about 4 minutes
 ```
 
-**Last run (2026-12-06, with the fixes for #186–#193, #201–#203, #207 and #209): all 32 checks pass**, the whole
-study's deck waiting for its initial state to be accepted.
+**Last run (2026-12-06, with the fixes for #186–#193, #201–#203, #207 and #209): phase 1, 32 of 32; phase 2, 3 of
+3**, the whole study's initial state accepted by a person in between.
 
 | Check | Result |
 | --- | --- |
@@ -557,7 +557,12 @@ testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw --after-accept    # ph
 | Geo, res and well built and approved; the wells get deck names (#209) | pass: 6 names longer than 8 characters, F-1B … F-15D |
 | The deck built, passes the OPM parser and initialises | pass: oil in place 89.3 million Sm³, 327 bar, no warnings |
 | It waits for a person to accept the initial state | pass: built with auto-approve off, as the workspace auto-approves the models |
-| Phase 2: Flow runs it; the producers produce oil | not run yet: waits for the acceptance |
+| Phase 2: accepted by a person; Flow runs it to its end; the producers produce oil | pass: 9 years in 3 min; 7.4 million Sm³ of oil |
+
+Oil, simulated against the history (million Sm³): F-12 4.30 / 5.01, F-14 2.12 / 4.47, F-11 B 0.47 / 1.22, F-1 C
+0.32 / 0.32, F-15 D 0.17 / 0.17; 7.4 against 11.2. A test of the chain, not a history match: one PVT, SCAL and
+equilibration region of the deck's eleven, porosity from two wells' logs over a 13-layer grid, and the wells that
+fall short (F-14, F-11 B) are those whose perforations sit highest in it (F-11 B's in the zone above the Hugin).
 
 **Making it fit: EDM's depths and OpenWorks'.** The grid comes from OpenWorks (picks and depth horizons), the
 perforations are MD along EDM's surveys, and the two disagree in depth. Every perforation placed on EDM's survey
