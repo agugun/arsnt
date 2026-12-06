@@ -96,8 +96,9 @@ FORMATS = [
     Format("segy", (".sgy", ".segy"), "seismic", "other_input", segy_inspect, None, ("Petrel", "OpendTect", "segyio")),
     Format("surface", (".irap", ".irapbin", ".zmap", ".gri", ".ts"), "surfaces", "surface",
            readers=("Petrel", "RMS", "xtgeo")),
-    Format("grid", (".egrid", ".grdecl", ".init", ".unrst", ".roff"), "grids", "grid",
-           readers=("ResInsight", "Petrel", "resdata")),
+    # .epc and its .h5: a RESQML package, kept side by side (#151); `arsnt geo import` reads GRDECL, EGRID + INIT, RESQML
+    Format("grid", (".egrid", ".grdecl", ".init", ".unrst", ".roff", ".epc", ".h5"), "grids", "grid",
+           readers=("arsnt geo import", "ResInsight", "Petrel", "resdata")),
     Format("document", (".pdf", ".docx", ".doc", ".pptx", ".txt", ".md"), "documents", "other_input"),
     Format("image", (".png", ".jpg", ".jpeg", ".tif", ".tiff"), "images", "core"),
     # OpenWorks interpretation exports (.dat, told apart by their content, #191)

@@ -149,7 +149,9 @@ def propose(con, kind: str, base_version_id: int, feedback_ids: list[int], spec_
             raise ToolError(INVALID_INPUT, f"comment {fid} is {f['status']}")
     base = base_spec(con, kind, base_version_id)
     if not base:
-        raise ToolError(INVALID_INPUT, f"{kind} version {base_version_id} has no spec to patch (a version from a deck)")
+        raise ToolError(INVALID_INPUT, f"{kind} version {base_version_id} has no spec to patch (a version from a deck"
+                                       + (", or an imported grid: change it where it was made and import it again)"
+                                          if kind == "geo" else ")"))
     spec = merge_patch(base, spec_patch)
     check_spec(con, kind, base_version_id, spec)
     changes = spec_diff(base, spec)

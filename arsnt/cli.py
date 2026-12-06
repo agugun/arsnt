@@ -664,6 +664,27 @@ def cmd_geo_build(args):
     raise SystemExit(0 if r.get("ok") else 2)
 
 
+def cmd_geo_import(args):
+    """Bring your own geo model (#151): a grid from other software as a geo version."""
+    import json
+    from .core.errors import ToolError
+    from .geo.grid_import import import_geo_model
+    cfg = cfgmod.load(args.config)
+    try:
+        wells = None
+        if args.surveys:
+            import pandas as pd
+            from .well.ingest import read_table, surveys as to_xyz
+            wells = pd.DataFrame(to_xyz(read_table(args.surveys), {}))
+        r = import_geo_model(cfg, args.files, name=args.name, units=args.units, unit_system=args.unit_system,
+                             grid_title=args.grid_title, kv_kh=args.kv_kh, minpv=args.minpv, pinch=args.pinch,
+                             description=args.description, wells=wells)
+    except ToolError as e:
+        r = e.to_dict()
+    print(json.dumps(r, indent=2, default=str)[:6000])
+    raise SystemExit(0 if r.get("ok") else 2)
+
+
 def cmd_geo_view(args):
     """The static view of a geo version: a static deck made into EGRID + INIT by an OPM Flow dry run."""
     import json
@@ -852,7 +873,8 @@ def cmd_study(args):
         if args.complete:
             studies.start_task(con, args.name, args.what, actor=getpass.getuser())
         r = _study_build(cfg, con, args.what, args.name, getattr(args, "from_proposal", None),
-                         fluid_options=_fluid_build_flags(args))
+                         fluid_options=_fluid_build_flags(args),
+                         grid_import=_grid_import_flags(args))
         if args.complete and r.get("ok"):
             key = "deck_id" if args.what == "deck" else "version_id"
             from .deck.init_review import state as init_state
@@ -993,14 +1015,36 @@ def _fluid_build_flags(args) -> dict:
     return {k: v for k, v in flags.items() if v is not None}
 
 
-def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict | None = None):
+def _grid_import_flags(args) -> dict | None:
+    """study build geo --import [files] --units --grid: None when not importing."""
+    files = getattr(args, "grid_import", None)
+    if files is None:
+        if getattr(args, "units", None) or getattr(args, "grid_title", None):
+            raise SystemExit("--units and --grid go with --import")
+        return None
+    return {"files": files, "units": getattr(args, "units", None), "grid_title": getattr(args, "grid_title", None)}
+
+
+def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict | None = None,
+                 grid_import: dict | None = None):
     """Run a modeler or the deck builder on the study's data in the database, with the study's names.
     from_proposal: geo only, an accepted review proposal on one of the study's geo versions.
-    fluid_options: fluid only, from _fluid_build_flags."""
+    fluid_options: fluid only, from _fluid_build_flags. grid_import: geo only, {files, units, grid_title}: import the
+    study's filed grid instead of building one (#151)."""
     import json
     from .core import studies
     from .core.errors import INVALID_INPUT, ToolError
     from .data import store
+    if grid_import is not None:
+        if what != "geo":
+            raise ToolError(INVALID_INPUT, f"--import imports a geo grid, not a {what} model")
+        from .geo.grid_import import import_geo_model, study_grid_files
+        st = studies.status(con, name)
+        paths, ids = study_grid_files(con, name, grid_import.get("files") or None)
+        return import_geo_model(cfg, paths, name=st["study"]["spec"]["models"]["geo"], units=grid_import.get("units"),
+                                unit_system=st["study"]["spec"].get("unit_system") or "METRIC",
+                                grid_title=grid_import.get("grid_title"), description=f"study {name}",
+                                data_source={"study": name}, source_file_ids=ids, wells=store.survey_xyz(con, name))
     fluid_options = dict(fluid_options or {})
     if fluid_options and what != "fluid":
         flag = lambda k: "no-eos-regression" if k == "eos_regression" else k.replace("_", "-")  # noqa: E731
@@ -1802,6 +1846,12 @@ def main(argv=None):
                    help="start the task first and complete it with the result (a model only once it is approved)")
     x.add_argument("--from-proposal", dest="from_proposal", type=int,
                    help="geo or res: build from an accepted review proposal (the base version's spec with its patch)")
+    x.add_argument("--import", dest="grid_import", nargs="*", metavar="FILE",
+                   help="geo: import the grid the data manager filed (data/grids/) instead of building one from tops "
+                        "and logs; name the files when there are several")
+    x.add_argument("--units", choices=["METRIC", "FIELD"],
+                   help="geo --import: the grid's units, when its file doesn't say")
+    x.add_argument("--grid", dest="grid_title", help="geo --import: the RESQML grid's title, when there are several")
     x.add_argument("--eos", choices=["PR", "PR78", "SRK"], help="fluid: the equation of state (default PR)")
     x.add_argument("--volume-shift", dest="volume_shift", action=argparse.BooleanOptionalAction, default=None,
                    help="fluid: Peneloux volume shift (default on)")
@@ -1859,6 +1909,22 @@ def main(argv=None):
                    help="build from an accepted review proposal: the base version's inputs and spec with its patch")
     x.add_argument("--description")
     x.set_defaults(fn=cmd_geo_build)
+    x = gm.add_parser("import", help="import a corner-point grid made in other software (GRDECL, EGRID + INIT, or "
+                                     "RESQML .epc) as a geo model, checked and submitted for review")
+    x.add_argument("files", nargs="+", help="GRDECL file(s) (geometry and properties), an EGRID [+ INIT], or an .epc")
+    x.add_argument("--name", required=True, help="the geo model's name")
+    x.add_argument("--units", choices=["METRIC", "FIELD"],
+                   help="the grid's units, when its file doesn't say (no GRIDUNIT): METRIC metres, FIELD feet")
+    x.add_argument("--as", dest="unit_system", choices=["METRIC", "FIELD"],
+                   help="the version's unit system: the grid's lengths are converted to it (default: the grid's own)")
+    x.add_argument("--grid", dest="grid_title", help="RESQML: the grid's title, when the package holds several")
+    x.add_argument("--kv-kh", dest="kv_kh", type=float, default=0.1,
+                   help="PERMZ = kv/kh x PERMX when the grid has no PERMZ (default 0.1)")
+    x.add_argument("--minpv", type=float, help="MINPV for this grid: cells with less pore volume are inactive")
+    x.add_argument("--pinch", type=float, help="PINCH threshold thickness for this grid")
+    x.add_argument("--surveys", help="well surveys (CSV: well_name, md, x, y, tvd) to place in the grid for the QC")
+    x.add_argument("--description")
+    x.set_defaults(fn=cmd_geo_import)
     x = gm.add_parser("view", help="static view: the geo model as EGRID + INIT (OPM Flow dry run) for ResInsight")
     x.add_argument("version_id", type=int)
     x.add_argument("--res", type=int, help="include this res version's region arrays (default: the res on this geo)")

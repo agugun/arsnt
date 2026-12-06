@@ -36,6 +36,7 @@ FLUID_TEMPLATE = TEMPLATE_DIR / "fluid_qc.ipynb"
 GEO_TEMPLATE = TEMPLATE_DIR / "geo_qc.ipynb"
 WELL_TEMPLATE = TEMPLATE_DIR / "well_qc.ipynb"
 RES_TEMPLATE = TEMPLATE_DIR / "res_qc.ipynb"
+GEO_IMPORT_TEMPLATE = TEMPLATE_DIR / "geo_import_qc.ipynb"   # a geo version imported from a grid file (#151)
 KINDS = ("fluid", "geo", "res", "well")
 KERNEL_NAME = "arsnt-qc"
 
@@ -49,10 +50,19 @@ def qc_dir(file_store: Path, model_name: str, version: int, kind: str = "fluid")
 
 
 def template(kind: str) -> Path:
-    if kind not in KINDS:
+    if kind not in KINDS and kind != "geo_import":
         raise ToolError(INVALID_INPUT, f"no QC notebook for {kind} models (only {', '.join(KINDS)})")
     # looked up at call time, so a test can swap a template
-    return {"fluid": FLUID_TEMPLATE, "geo": GEO_TEMPLATE, "res": RES_TEMPLATE, "well": WELL_TEMPLATE}[kind]
+    return {"fluid": FLUID_TEMPLATE, "geo": GEO_TEMPLATE, "res": RES_TEMPLATE, "well": WELL_TEMPLATE,
+            "geo_import": GEO_IMPORT_TEMPLATE}[kind]
+
+
+def qc_kind(kind: str, header: dict) -> str:
+    """The QC notebook of a version: an imported geo grid (spec_json grid_import) has its own (#151)."""
+    spec = header.get("spec_json") or {}
+    if isinstance(spec, str):
+        spec = json.loads(spec or "{}")
+    return "geo_import" if kind == "geo" and isinstance(spec, dict) and spec.get("grid_import") else kind
 
 
 def write_payload(folder: Path, payload: dict) -> Path:
@@ -178,11 +188,16 @@ LOADERS = {
     "res": ("data = qc.load(payload_path, db_path, version_id)\n"
             "sw, sg, grid = data['swof'], data['sgof'], data['grid']   # grid['PORV'][k, j, i], grid['SATNUM'] ... or None\n"
             "t = data['tables']   # rock, contacts, aquifers, aquifer_connections; qc.end_points(data), qc.region_volumes\n"),
+    "geo_import": ("import numpy as np\n"
+                   "data = qc.load(payload_path, db_path, version_id)\n"
+                   "arr, grid = data['arrays'], data['grid']   # arr['PORO'][k, j, i]; grid.locate(x, y, z), grid.corners()\n"
+                   "wells = data['wells']   # the study's well paths placed in the grid (qc.place_wells(data))\n"),
     "well": ("data = qc.load(payload_path, db_path, version_id)\n"
              "ev, comp, traj, measured = data['events'], data['completions'], data['trajectory'], data['measured']\n"
              "geo = data['geo']   # the geo version the wells sit in (or None); qc.place(data) puts perforations in cells\n"),
 }
-LIBS = {"fluid": "qc_lib", "geo": "geo_qc_lib", "res": "res_qc_lib", "well": "well_qc_lib"}
+LIBS = {"fluid": "qc_lib", "geo": "geo_qc_lib", "res": "res_qc_lib", "well": "well_qc_lib",
+        "geo_import": "geo_import_qc_lib"}
 
 
 def create_investigation(folder: Path, db_path: Path, version_id: int, purpose: str, kind: str = "fluid") -> Path:

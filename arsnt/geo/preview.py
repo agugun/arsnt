@@ -119,7 +119,8 @@ def run(cfg, con, base_version_id: int, spec_patch: dict, author_role: str, auth
     h = models.header(con, "geo", base_version_id)
     base_spec = props.base_spec(con, "geo", base_version_id)
     if not base_spec:
-        raise ToolError(INVALID_INPUT, f"geo v{h['version']} has no spec to change (a version from a deck)")
+        raise ToolError(INVALID_INPUT, f"geo v{h['version']} has no spec to change (a version from a deck, or an imported "
+                                       f"grid: a change to it is made in the software it came from and imported again)")
     if not isinstance(spec_patch, dict) or not spec_patch:
         raise ToolError(INVALID_INPUT, "spec_patch must be a non-empty JSON object (a merge patch on the spec)")
     bad = set(spec_patch) - set(props.PATCHABLE["geo"])

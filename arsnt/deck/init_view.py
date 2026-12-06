@@ -186,6 +186,11 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     """Initialise a built deck in OPM Flow and report its initial state. Writes files in the deck's folder only."""
     d = _deck_row(con, deck_id)
     out = folder_of(cfg, con, deck_id)
+    g = con.execute("SELECT nx, ny, nz FROM geo_model_versions WHERE id = ?", (d["geo_version_id"],)).fetchone()
+    if g and all(g[k] for k in ("nx", "ny", "nz")):
+        from ..sim.memory import check_flow_memory
+        check_flow_memory(int(g["nx"]) * int(g["ny"]) * int(g["nz"]), "The initialisation view",
+                          f"Make it where there is more memory (arsnt deck init {deck_id}).")
     deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout)
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
@@ -229,4 +234,7 @@ def after_build(cfg, con, deck_id: int) -> dict:
         return {"init_view": {k: v[k] for k in ("folder", "in_place", "units", "checks", "hydrocarbon_pv_fraction")},
                 "init_view_say": " " + v["spoken_summary"]}
     except Exception as e:  # noqa: BLE001
-        return {"init_view_error": getattr(e, "message", None) or f"{type(e).__name__}: {e}", "init_view_say": ""}
+        msg = getattr(e, "message", None) or f"{type(e).__name__}: {e}"
+        from ..sim.memory import NOT_ENOUGH_MEMORY
+        return {"init_view_error": msg,
+                "init_view_say": f" {msg}" if getattr(e, "code", None) == NOT_ENOUGH_MEMORY else ""}

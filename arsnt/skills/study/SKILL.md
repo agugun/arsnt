@@ -48,7 +48,9 @@ A's input (`load_study_input`)". The rest is as above. This is scenario 2 of `te
    starts Flow) read back the deck and models and get their "yes",
    then say "the engineer confirmed" in the hand-off; answer agents' questions the same way. Run independent tasks
    together: fluid and geo in parallel; then res (it waits for geo: it is defined on the geo grid) and well (after
-   geo if possible, so it uses the grid) in parallel.
+   geo if possible, so it uses the grid) in parallel. If the engineer brought their own geo model (a grid from
+   Petrel or RMS in the inbox), say so in the geo hand-off: "import the study's grid" (the geo modeler runs
+   `arsnt study build geo <name> --import`).
 3. Read each agent's answer, then the board again. Report a short table to the engineer: task, agent, status,
    result (model version, deck, run).
 4. **Blocked tasks.** A blocked task has an open request (shown under `open_requests`), usually to `data`. Hand

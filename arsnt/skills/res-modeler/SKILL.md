@@ -27,7 +27,8 @@ builder uses them together.
   measured rows `{sw, krw, krow, pcow}` / `{sg, krg, krog, pcog}`. Each SATNUM used by the regions needs a table.
 - Several equilibration regions: `"contacts": [{"eqlnum": 1, ...}, {"eqlnum": 2, ...}]` with an EQLNUM region rule.
 - Region rules: `{"by": "zone", "values": {zone: n}}` (geo modeler grids), `{"by": "layer", "values": {"1-3": 1}}`,
-  or `{"value": 1}`.
+  `{"value": 1}`, or `{"from": "grid"}`: the array an imported grid came with (its geo version's assumptions say
+  which). Use it when the engineer wants the regions of their own geo model.
 - Analytical aquifers: `"aquifers": [...]`, each Fetkovich `{"type": "fetkovich", "ct", "water_volume",
   "productivity_index"}` or Carter-Tracy `{"type": "carter_tracy", "ct", "permeability", "porosity",
   "inner_radius", "thickness", "angle"}`, with `"connections": [{"face": "I-"|"I+"|"J-"|"J+"|"K-"|"K+",

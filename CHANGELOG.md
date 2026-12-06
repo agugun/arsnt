@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Bring your own geo model:** `arsnt geo import <files> [--units] [--as] [--grid] [--kv-kh] [--minpv] [--pinch]
+  [--surveys]` imports a grid made in other software as a geo model version: GRDECL (the geometry, ACTNUM, FAULTS
+  and MULTFLT, the property files, as Petrel or RMS export them), EGRID with its INIT, or RESQML 2.0.1 (`.epc` and
+  `.h5`, with the optional extra `pip install 'arsnt[resqml]'`, resqpy). In a study, `arsnt study build geo <study>
+  --import [files]` imports the study's filed grid files, and the geo modeler does the same with Claude. Units are
+  converted to the study's (refused when the file doesn't say them and `--units` isn't given); grids whose layers go
+  up, negative depths, missing PORO or PERMX and editing keywords (EQUALS, COPY, MULTIPLY...) are refused; PERMY and
+  PERMZ, when missing, are filled from PERMX and said in the assumptions; cells with no PORO or PERMX (NaN, or -9999
+  as Petrel and RMS write it) are made inactive. The QC report (`geo_import`) checks the
+  grid, the properties' ranges, the faults, the wells' paths against the grid and the volumes. The res, well and deck
+  steps work on an imported grid as on a built one: completions by MD are placed in its corner-point cells, and its
+  region arrays (EQLNUM, SATNUM, FIPNUM) can be used by the res model (`{"from": "grid"}`). Norne's Petrel grid,
+  imported, gives a deck that starts exactly as Norne's own, and Volve's RMS grid one that differs only where Volve's
+  deck moves the exported corners (`testing/grid_import_check.py`); a 4.5-million-cell RESQML model from Petrel
+  (CompStrat, Mendeley Data) imports in 2 minutes. OPM Flow isn't started for a static or initialisation view on a
+  grid too big for the memory (about 3 kB a cell): the view is skipped and the build says why, where before the
+  kernel's OOM killer stopped Flow and the session that started it. (#151)
 - **The study report:** `arsnt study report <study> [--open]`, and the results viewer's `study_report` tool, write
   one document from the database that a reviewer can follow without ARSNT: the objective; the data with its sources
   and sha256; each model's version, QC findings, key numbers and assumptions; the review decisions (who, when, why;

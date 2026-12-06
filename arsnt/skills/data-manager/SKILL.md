@@ -45,7 +45,7 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
 | perforations (well_name, date, top_md, bottom_md) | `data_perforations` | well |
 | controls (well_name, date, control, rate, bhp) | `data_controls` | well |
 | history (rates, or Volve `Volve production data.xlsx`) | `data_production` | well |
-| SEG-Y, surfaces (IRAP, ZMAP), grids (EGRID, GRDECL), documents (PDF, Word), core photos | kept as files in `data/seismic/`, `surfaces/`, `grids/`, `documents/`, `images/`; catalogued | other software; the modelers through the catalog |
+| SEG-Y, surfaces (IRAP, ZMAP), grids (EGRID, INIT, GRDECL, RESQML `.epc` + `.h5`), documents (PDF, Word), core photos | kept as files in `data/seismic/`, `surfaces/`, `grids/`, `documents/`, `images/`; catalogued | other software; the modelers through the catalog (the geo modeler imports a grid: `arsnt study build geo <study> --import`) |
 
 Every row points at its source (`data_sources`: the inbox file, the sheet, the row count). What is still missing
 goes to `data_issues`, per modeler. Column name variants are mapped (WELL, EASTING, NORTHING, TVDSS, MD_TOP,

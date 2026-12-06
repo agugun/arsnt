@@ -95,6 +95,12 @@ def load_geo(con, gid: int) -> dict | None:
         geo["layer_depths"] = np.broadcast_to(z[:, None, None], (nz + 1, ny, nx)).copy()
     elif spec.get("layer_depths_file") and Path(spec["layer_depths_file"]).is_file():
         geo["layer_depths"] = np.load(spec["layer_depths_file"])
+    elif h["grid_type"] == "corner_point" and h["grid_file_id"]:
+        # any other corner-point grid (an imported one, #151): perforations are placed through its pillars and ZCORN
+        gf = _rows(con, "SELECT path, sha256 FROM files WHERE id = ?", h["grid_file_id"])
+        if gf and Path(gf[0]["path"]).is_file() and sha256_of(gf[0]["path"]) == gf[0]["sha256"]:
+            from ..geo.cells import CornerGrid
+            geo["corner_grid"] = CornerGrid.from_grdecl(gf[0]["path"])
     gs = spec.get("geo_spec") or {}
     if gs.get("surfaces") and gs.get("layers"):
         geo["surfaces"] = dict(zip(gs["surfaces"], np.concatenate([[0], np.cumsum(gs["layers"])]).astype(int).tolist()))
@@ -133,7 +139,8 @@ def place(data: dict) -> pd.DataFrame:
     the grid's layers, i = 0 outside its areal extent): one row per completion and cell, with the length."""
     g, tr, comp = data["geo"], data["trajectory"], data["completions"]
     cols = ["completion_id", "well_name", "event_date", "state", "i", "j", "k", "length_m", "tvd_top", "tvd_base"]
-    if g is None or g["layer_depths"] is None or not g["areal"] or comp.empty or tr.empty:
+    cg = (g or {}).get("corner_grid")
+    if g is None or (cg is None and (g["layer_depths"] is None or not g["areal"])) or comp.empty or tr.empty:
         return pd.DataFrame(columns=cols)
     a, ld = g["areal"], g["layer_depths"]
     rows = []
@@ -148,15 +155,19 @@ def place(data: dict) -> pd.DataFrame:
         n = max(2, int((c.bottom_md - c.top_md) / STEP) + 1)
         md = np.linspace(c.top_md, c.bottom_md, n)
         x, y, z = _interp(pts, md)
-        i = ((x - a["x0"]) // a["dx"]).astype(int) + 1
-        j = ((y - a["y0"]) // a["dy"]).astype(int) + 1
-        inside = (i >= 1) & (i <= g["nx"]) & (j >= 1) & (j <= g["ny"])
-        k = np.zeros(n, dtype=int)
-        for s in np.flatnonzero(inside):
-            col = ld[:, j[s] - 1, i[s] - 1]
-            kk = int(np.searchsorted(col, z[s], side="right"))      # layer k spans col[k-1] <= z < col[k]
-            k[s] = kk if 1 <= kk <= g["nz"] else 0
-        i[~inside], j[~inside] = 0, 0
+        if cg is not None:
+            ijk = [cg.locate(x[s], y[s], z[s], active_only=False) or (0, 0, 0) for s in range(n)]
+            i, j, k = (np.array([c[d] for c in ijk], dtype=int) for d in range(3))
+        else:
+            i = ((x - a["x0"]) // a["dx"]).astype(int) + 1
+            j = ((y - a["y0"]) // a["dy"]).astype(int) + 1
+            inside = (i >= 1) & (i <= g["nx"]) & (j >= 1) & (j <= g["ny"])
+            k = np.zeros(n, dtype=int)
+            for s in np.flatnonzero(inside):
+                col = ld[:, j[s] - 1, i[s] - 1]
+                kk = int(np.searchsorted(col, z[s], side="right"))      # layer k spans col[k-1] <= z < col[k]
+                k[s] = kk if 1 <= kk <= g["nz"] else 0
+            i[~inside], j[~inside] = 0, 0
         seg = (c.bottom_md - c.top_md) / (n - 1) if n > 1 else 0.0
         key = defaultdict(list)
         for s in range(n):
