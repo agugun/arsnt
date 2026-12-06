@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A well that produces with no perforations is said:** a well with production or injection but no perforation
+  (Volve's history names 15/9-F-11 where its perforations name F-11 B) is a warning, with the perforated wellbores of
+  its well beside it: the deck can't flow it. (#207)
 - **Well type and phase from Volve's production data:** a well the wells table gives no type or phase (EDM's) gets
   them from the Volve workbook's WELL_TYPE, its last (OP: PRODUCER of OIL; WI: INJECTOR of WATER); a well whose type
   changed is said. A type the wells table gives is kept. (#203)

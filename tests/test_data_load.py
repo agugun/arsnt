@@ -211,6 +211,29 @@ def test_equinor_phif_is_porosity(cfg, con):
     assert lg[lg["well_name"] == "A"]["phi"].notna().all()
 
 
+def test_a_well_that_produces_with_no_perforations_is_said(cfg, con):
+    """Volve's history names 15/9-F-11 where its perforations name F-11 B (#207): a well that flows with no perforation
+    is said, with the perforated wellbores of its well; a perforated well that flows is not."""
+    studies.init_study(con, cfg.studies_dir, "NP", "no perforations")
+    inbox = cfg.studies_dir / "NP" / "inbox"
+    pd.DataFrame([{"Wellbore": w, "Easting": 1000.0, "Northing": 1000.0, "Type": "PRODUCER", "Phase": "OIL"}
+                  for w in ("15/9-F-11", "15/9-F-11 B", "15/9-F-12", "15/9-F-14")]).to_csv(inbox / "wells.csv",
+                                                                                           index=False)
+    with pd.ExcelWriter(inbox / "more wells.xlsx") as x:
+        pd.DataFrame([{"WELL": w, "Date": "2013-07-01", "MD_TOP": 3000, "MD_BOTTOM": 3010}
+                      for w in ("15/9-F-11 B", "15/9-F-12")]).to_excel(x, sheet_name="Perfs", index=False)
+        pd.DataFrame([{"WELL": w, "Date": d, "Oil": o, "Water": 0.0}
+                      for w, d, o in (("15/9-F-11", "2013-07-08", 0.0), ("15/9-F-11", "2013-07-09", 50.0),
+                                      ("15/9-F-12", "2013-07-09", 80.0), ("15/9-F-14", "2013-07-09", 0.0))]
+                     ).to_excel(x, sheet_name="History", index=False)
+    m = load(con, "NP")
+    said = {i["item"]: i["message"] for i in m["issues"] if "no perforation" in i["message"]}
+    assert set(said) == {"15/9-F-11"}, said
+    assert said["15/9-F-11"] == ("15/9-F-11 produced or injected from 2013-07-09 but has no perforation: the deck can't "
+                                 "flow it; its well's perforated wellbores: 15/9-F-11 B (the same wellbore under "
+                                 "another name?)")
+
+
 def test_volve_well_types_fill_the_wells_table(cfg, con):
     """Wells with no type or phase (EDM's) get them from the Volve workbook's WELL_TYPE, its last; a converted well is
     said; a type the wells table gives is kept (#203)."""
