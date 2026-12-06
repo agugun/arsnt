@@ -29,7 +29,8 @@ def _ok(r):
 def build_well_model(cfg, files: dict, name: str, *, start_date: str | None = None, geo_version_id: int | None = None,
                      unit_system: str = "METRIC", description: str | None = None, allow_gaps: bool = False,
                      source_file_ids: list[int] | None = None, data_source: dict | None = None,
-                     data: dict | None = None, header: dict | None = None, origin: str | None = None) -> dict:
+                     data: dict | None = None, header: dict | None = None, origin: str | None = None,
+                     notes: list[str] | None = None) -> dict:
     """files: paths (or DataFrames, from a study's data store) per input; see well.ingest.read_inputs. From a study
     (data_source = {"study": name}) source_file_ids are the inbox files the tables were loaded from. data: the
     tables as read_inputs returns them, made already (a forecast scenario's, #149; files is then {}); header: more
@@ -47,7 +48,7 @@ def build_well_model(cfg, files: dict, name: str, *, start_date: str | None = No
     else:
         src = [D("register_file", path=p, kind={"surveys": "deviation_survey", "history": "production_data"}.get(
             k, "other_input"))["file_id"] for k, p in files.items() if p and k not in ("history_format",)]
-    assumptions = [f"{g['item']}: {g['message']}" for g in data["gaps"]]
+    assumptions = [f"{g['item']}: {g['message']}" for g in data["gaps"]] + list(notes or [])
     assumptions += data.get("assumptions", ["history aggregated to monthly average rates (volume / producing days)"])
     v = D("create_version", kind="well", model_name=name, source_file_ids=src, origin=origin, header={
         "unit_system": unit_system, "start_date": start, "geo_version_id": geo_version_id,

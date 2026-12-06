@@ -118,7 +118,7 @@ def cmd_res_template(args):
 
 def cmd_fluid_template(args):
     from .fluid.excel import write_template
-    print(f"template written: {write_template(args.out, example=args.example)}")
+    print(f"template written: {write_template(args.out, example=args.example, unit_system=args.unit_system)}")
 
 
 def cmd_fluid_build(args):
@@ -821,6 +821,17 @@ def cmd_study(args):
             for e in studies.events(con, args.name, args.limit):
                 print(f"  {e['at']}  {(e['task'] or '-'):<6} {e['event']:<10} {e['actor'] or '':<8} {e['detail'] or ''}"[:200])
             return
+        if args.scmd == "period":       # the study's start and end, after init (#156)
+            st = studies._study(con, args.name)
+            if not (args.start or args.end):
+                print(f"{args.name}: {st['spec']['start_date']} to {studies.end_date(st['spec'])}")
+                return
+            spec = studies.set_period(con, st["id"], args.start or st["spec"]["start_date"], args.end,
+                                      getpass.getuser(), "arsnt study period")
+            print(f"{args.name}: {spec['start_date']} to {studies.end_date(spec)}. Load the data again "
+                  f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
+                  "until rebuilt.")
+            return
         if args.scmd == "status":
             st = studies.status(con, args.name)
             if args.json:
@@ -846,6 +857,11 @@ def cmd_study(args):
             raise SystemExit(0 if r["ok"] else 2)
         if args.scmd == "task":
             res = json.loads(args.result) if args.result else {}
+            if args.action == "reopen":
+                st = studies.reopen_task(con, args.name, args.task, actor=getpass.getuser())
+                print(f"{args.task} is ready again" + (f"; waiting for it again: {', '.join(st['waiting_again'])}"
+                                                       if st["waiting_again"] else ""))
+                return
             t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser()) if args.action == "start" else
                  studies.complete_task(con, args.name, args.task, res, actor=getpass.getuser(),
                                        auto_approve=cfg.auto_approve))
@@ -1042,7 +1058,7 @@ def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict |
         st = studies.status(con, name)
         paths, ids = study_grid_files(con, name, grid_import.get("files") or None)
         return import_geo_model(cfg, paths, name=st["study"]["spec"]["models"]["geo"], units=grid_import.get("units"),
-                                unit_system=st["study"]["spec"].get("unit_system") or "METRIC",
+                                unit_system="METRIC",     # a study's models are METRIC (#156)
                                 grid_title=grid_import.get("grid_title"), description=f"study {name}",
                                 data_source={"study": name}, source_file_ids=ids, wells=store.survey_xyz(con, name))
     fluid_options = dict(fluid_options or {})
@@ -1123,9 +1139,11 @@ def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict |
     if what == "well":
         from .well.pipeline import build_well_model
         geo_v = (res.get("geo") or {}).get("version_id")
-        return build_well_model(cfg, store.well_inputs(con, name), spec["models"]["well"],
+        inputs, left_out = store.study_window(store.well_inputs(con, name), str(spec["start_date"])[:10],
+                                              studies.end_date(spec))
+        return build_well_model(cfg, inputs, spec["models"]["well"], notes=left_out,
                                 start_date=spec["start_date"], geo_version_id=geo_v,
-                                unit_system=spec.get("unit_system", "METRIC"), description=f"study {name}",
+                                unit_system="METRIC", description=f"study {name}",    # its data is METRIC (#156)
                                 data_source=src, source_file_ids=store.source_file_ids(con, name, store.FOR["well"]))
     if what == "deck":
         from .deck.build import build_deck
@@ -1145,6 +1163,7 @@ def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict |
 
 def cmd_data(args):
     """Data manager: load a study's inbox into the database (load), only report (check), or show what is loaded."""
+    import getpass
     import json
     from .core import db as dbmod
     from .core.errors import ToolError
@@ -1214,6 +1233,17 @@ def cmd_data(args):
         print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
     if m.get("unrecognised"):
         print(f"  not recognised (left in the inbox): {', '.join(m['unrecognised'])}")
+    if getattr(args, "complete", False) and m["all_ready"]:     # the terminal's way to finish the data task (#156)
+        from .core import studies
+        t = studies._task(con, studies._study(con, args.name)["id"], "data")
+        if t["status"] == "done":
+            print(f"  the data task was already done: a model built before this load keeps the data it was built "
+                  f"from until it is rebuilt (arsnt study task {args.name} <model> reopen, then arsnt study build "
+                  f"<model> {args.name} --complete)")
+        else:
+            studies.start_task(con, args.name, "data", actor=getpass.getuser())
+            studies.complete_task(con, args.name, "data", {}, actor=getpass.getuser())
+            print("  data task done: the modelers can start")
     raise SystemExit(0 if m["all_ready"] else 2)
 
 
@@ -1652,6 +1682,8 @@ def main(argv=None):
     t = fl.add_parser("template", help="write the Excel lab report template")
     t.add_argument("out")
     t.add_argument("--example", action="store_true", help="fill in the built-in demo oil")
+    t.add_argument("--unit-system", dest="unit_system", choices=["METRIC", "FIELD"], default="METRIC",
+                   help="the workbook's units: METRIC (degC, bar, sm3/sm3) or FIELD (degF, psia, scf/stb)")
     t.set_defaults(fn=cmd_fluid_template)
     b = fl.add_parser("build", help="build a fluid model from an Excel lab report and submit it for review")
     b.add_argument("--input", required=True)
@@ -1803,10 +1835,17 @@ def main(argv=None):
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")
     x.add_argument("--report", choices=["monthly", "quarterly", "yearly"], help="report steps (default monthly)")
-    x.add_argument("--unit-system", dest="unit_system", choices=["METRIC", "FIELD"], default="METRIC")
+    x.add_argument("--unit-system", dest="unit_system", choices=["METRIC", "FIELD"], default="METRIC",
+                   help="the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia); "
+                        "converted to METRIC on loading, the units of the study's models")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
     x.set_defaults(fn=cmd_study)
     sd.add_parser("list", help="all studies").set_defaults(fn=cmd_study)
+    x = sd.add_parser("period", help="the study's start and end dates; with --start or --end, change them")
+    x.add_argument("name")
+    x.add_argument("--start", help="the new start date (YYYY-MM-DD): the deck starts here, from equilibrium")
+    x.add_argument("--end", help="the new end date (YYYY-MM-DD)")
+    x.set_defaults(fn=cmd_study)
     x = sd.add_parser("status", help="tasks, open requests and what is next")
     x.add_argument("name")
     x.add_argument("--json", action="store_true")
@@ -1823,7 +1862,8 @@ def main(argv=None):
     x = sd.add_parser("task", help="start or complete a study task from a terminal (agents use start_task/complete_task)")
     x.add_argument("name")
     x.add_argument("task", choices=["data", "fluid", "geo", "res", "well", "deck", "run", "view", "match", "forecast"])
-    x.add_argument("action", choices=["start", "complete"])
+    x.add_argument("action", choices=["start", "complete", "reopen"],
+                   help="reopen: a done task ready again, to rebuild its model; the tasks after it wait for it again")
     x.add_argument("--result", help='the task result as JSON, e.g. \'{"version_id": 12}\'')
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("run", help="run the study's deck in Flow, store the results, complete the run task")
@@ -1875,6 +1915,9 @@ def main(argv=None):
                    ("from-study", "take the input another study read from a deck (no new read of the deck)")):
         x = da.add_parser(n_, help=h_)
         x.add_argument("name")
+        if n_ == "load":
+            x.add_argument("--complete", action="store_true",
+                           help="once all four modelers are ready, start the study's data task and complete it")
         if n_ == "from-deck":
             x.add_argument("deck", help="the .DATA file (absolute, or relative to the study inbox)")
             x.add_argument("--check", action="store_true", help="report only, write nothing")

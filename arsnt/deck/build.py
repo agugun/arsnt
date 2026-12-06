@@ -50,7 +50,8 @@ def cross_checks(fluid: dict, geo: dict, well: dict) -> list[str]:
             probs.append(f"{kw} uses region {int(p['const_value'])} but only {n} table set(s) exist")
     wv = well["header"].get("geo_version_id")
     if wv and wv != geo["header"]["id"]:
-        probs.append("well model was built for a different geo version")
+        probs.append(f"well model was built for a different geo version ({wv}, the deck's is {geo['header']['id']}): "
+                     "rebuild the well model on the deck's geo version")
     return probs
 
 

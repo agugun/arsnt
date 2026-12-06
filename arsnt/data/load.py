@@ -81,13 +81,14 @@ ROLES = [   # checked in this order: the first role whose columns a table has wi
     ("history", {"well_name", "date"}),
     ("wells", {"well_name", "x", "y"}),     # a wellhead list: positions, type and phase only if completed (#118)
 ]
-GEO_SPEC_KEYS = ("surfaces", "layers", "areal")
+GEO_SPEC_KEYS = ("surfaces", "layers", "areal")    # required; optional: horizons, petro, curves, contacts,
+# scal, rock, regions, aquifers, units (#156), tie_surveys_to_tops (#156)
 CONTACT_KEYS = ("datum_depth", "datum_pressure", "owc_depth", "goc_depth")
 from ..geo.build import CURVES as _CURVES   # the mnemonics the geo modeler takes, so the two agree
 POROSITY, PERMEABILITY, SHALE = set(_CURVES["phi"]), set(_CURVES["perm"]), set(_CURVES["vsh"])
 # dataset -> (table, file kind, columns written)
 DATASETS = {
-    "tops": ("data_tops", "tops", ["well_name", "surface", "x", "y", "tvd"]),
+    "tops": ("data_tops", "tops", ["well_name", "surface", "x", "y", "tvd", "md"]),
     "wells": ("data_wells", "other_input",
               ["well_name", "well_type", "phase", "group_name", "x", "y", "ref_depth", "i", "j", "kb"]),
     "surveys": ("data_surveys", "deviation_survey", ["well_name", "md", "x", "y", "tvd", "inc", "azi", "x0", "y0"]),
@@ -118,13 +119,13 @@ def _unit(n: str) -> tuple[str, str | None]:
 def canonical(df: pd.DataFrame) -> pd.DataFrame:
     """Rename variant column names to the modelers' names; unknown columns are kept as they are. A name that matches
     only without its unit ("Oil (Sm3)") is taken too, and the unit kept in attrs["units"] (#123)."""
-    rename, taken, units = {}, set(), {}
+    rename, taken, units, twice = {}, set(), {}, []
     for col in df.columns:
         n = _norm(col)
         base, unit = _unit(n)
         m = re.search(r"[(\[]([^)\]]*)[)\]]\s*$", str(col))      # the unit as written: "Sm3", not "sm3"
         unit = m.group(1).strip() if unit and m else unit
-        for name, u in ((n, None), (base, unit)):
+        for name, u in ((n, unit), (base, unit)):
             canon = next((c for c, variants in SYN.items() if name in variants and c not in taken), None)
             if canon:
                 rename[col] = canon
@@ -133,10 +134,15 @@ def canonical(df: pd.DataFrame) -> pd.DataFrame:
                     units[canon] = u
                 break
         else:
+            again = next((x for x in (n, base) if x in taken), None)   # a name already given to another column
+            if again:     # a second column for one already taken (Petrel's TVD after its Z): kept, not used (#156)
+                twice.append((str(col), again))
+                n = f"{n}_not_used"
             rename[col] = n
     out = df.rename(columns=rename)
     out.attrs["from"] = {v: str(k) for k, v in rename.items()}     # canonical -> the column as it came
     out.attrs["units"] = units
+    out.attrs["twice"] = [f"{c} is not used: {out.attrs['from'][canon]} is read as {canon}" for c, canon in twice]
     return out
 
 
@@ -308,6 +314,8 @@ def _openworks(p: Path, found: dict) -> bool:
 
 def _notes(L: "_Loader", modeler: str, label: str, df: pd.DataFrame) -> None:
     """What a reader left out of a table (df.attrs['notes']), said once per file."""
+    for t in df.attrs.get("twice") or []:
+        L.issue(modeler, "warning", label, f"{label}: {t}")
     notes = df.attrs.get("notes") or []
     if notes:
         more = f"; and {len(notes) - 3} more" if len(notes) > 3 else ""
@@ -352,6 +360,7 @@ def well_name(name) -> str:
 class _Loader:
     def __init__(self, con, study: dict, inbox: Path, write: bool):
         self.con, self.sid, self.inbox, self.write = con, study["id"], inbox, write
+        self.unit_system = (study["spec"].get("unit_system") or "METRIC").upper()   # of data that says no unit (#156)
         self.store = Path(study["folder"]) / "data"
         self.issues: list[dict] = []
         self._filed: dict[Path, dict] = {}
@@ -361,10 +370,12 @@ class _Loader:
         """Well names without the NO prefix; each name changed is said once (#187)."""
         names = names.astype(str).str.strip()
         out = names.map(well_name)
-        for a, b in sorted(set(zip(names, out))):
-            if a != b and a not in self._renamed:
-                self._renamed[a] = b
-                self.issue("data", "warning", a, f"{where}: well {a} is read as {b} (the NO prefix dropped)")
+        new = [(a, b) for a, b in sorted(set(zip(names, out))) if a != b and a not in self._renamed]
+        self._renamed.update(new)
+        if new:     # once per file, not once per well: a field's picks rename dozens (#156)
+            more = f" and {len(new) - 4} more" if len(new) > 4 else ""
+            self.issue("data", "warning", where, f"{where}: {len(new)} well name(s) read without the NO prefix: "
+                                                 f"{', '.join(f'{a} is read as {b}' for a, b in new[:4])}{more}")
         return out
 
     def filed(self, p: Path, category: str, kind: str, fmt: str, well: str | None = None,
@@ -406,6 +417,16 @@ class _Loader:
                                 "VALUES (?,?,?,?,?,?)",
                                 (self.sid, f["file_id"], str(f["path"]), label, dataset, rows)).lastrowid
 
+    def metric(self, modeler: str, df: pd.DataFrame, where: str, phases: dict | None = None) -> pd.DataFrame | None:
+        """The table in METRIC, what was converted said; None (and said) when a unit can't be converted (#156)."""
+        from .units import to_metric
+        out, notes, problems = to_metric(df, self.unit_system, where, phases)
+        for n in notes:
+            self.issue(modeler, "warning", where, n)
+        for m in problems:
+            self.issue(modeler, "required", where, m)
+        return None if problems else out
+
     def rel(self, p: Path) -> str:
         try:
             return str(Path(p).relative_to(self.inbox))
@@ -419,6 +440,23 @@ class _Loader:
         rows = [(self.sid, source_id, *(_val(v) for v in r)) for r in df.itertuples(index=False, name=None)]
         self.con.executemany(sql, rows)
         return len(rows)
+
+
+def _elevation(L: "_Loader", modeler: str, df: pd.DataFrame, z: str, label: str) -> pd.DataFrame | None:
+    """A Z column read as tvd: negative throughout, it is an elevation (as Sodir and Petrel give it), read as TVDSS
+    positive down and said (#109, #156); with both signs it is refused (None)."""
+    if _norm(_unit(_norm(z))[0]) != "z" or "tvd" not in df or not df["tvd"].notna().any():
+        return df
+    t = pd.to_numeric(df["tvd"], errors="coerce")
+    if (t <= 0).all():
+        L.issue(modeler, "warning", label, f"{label}: {z} is negative throughout, an elevation: read as TVDSS "
+                                           f"positive down (tvd = -{z})")
+        return df.assign(tvd=-t)
+    if (t < 0).any():
+        L.issue(modeler, "required", label, f"{label}: {z} has both signs, so it is neither an elevation nor a "
+                                            "depth: give tvd (TVDSS, positive down)")
+        return None
+    return df
 
 
 def _well_table(role: str, df: pd.DataFrame, L: "_Loader | None" = None, where: str = "") -> pd.DataFrame:
@@ -453,8 +491,9 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
             con.execute(f"DELETE FROM {t} WHERE study_id = ?", (st["id"],))
         _load_fluid(L, f)
         _load_geo(L, f, geo_spec)
-        _load_res(L, f, st["spec"].get("unit_system"))
+        _load_res(L, f)
         _load_well(L, f)
+        _tie_surveys(L)
         _load_files(L, f)
         from .checks import run_checks
         for i in run_checks(con, st["id"]):
@@ -539,16 +578,12 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
     for p, label, df in tops:
         _notes(L, "geo", label, df)
         z = df.attrs.get("from", {}).get("tvd", "tvd")
-        df = df[["well_name", "surface", "x", "y", "tvd"]].copy()
-        if _norm(z) == "z" and df["tvd"].notna().any():    # Z: an elevation, as Sodir gives it (#109)
-            if (df["tvd"] <= 0).all():
-                df["tvd"] = -df["tvd"]
-                L.issue("geo", "warning", label, f"{label}: {z} is negative throughout, an elevation: read as TVDSS "
-                                                 f"positive down (tvd = -{z})")
-            elif (df["tvd"] < 0).any():
-                L.issue("geo", "required", label, f"{label}: {z} has both signs, so it is neither an elevation nor a "
-                                                  "depth: give tvd (TVDSS, positive down)")
-                continue
+        df = L.metric("geo", df[[c for c in DATASETS["tops"][2] if c in df]].copy(), label)
+        if df is None:
+            continue
+        df = _elevation(L, "geo", df, z, label)
+        if df is None:
+            continue
         df["well_name"], df["surface"] = L.wells(df["well_name"], label), df["surface"].astype(str).str.strip()
         for key in zip(df["well_name"], df["surface"]):
             seen[key] = seen.get(key, 0) + 1
@@ -578,6 +613,11 @@ def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
         p = f["geo_spec"][0]
         spec = json.loads(p.read_text())
         spec_src = L.source("geo_spec", p, L.rel(p), "other_input", 1)
+    if spec:
+        from .units import spec_to_metric
+        spec, notes = spec_to_metric(spec, L.unit_system)
+        for n in notes:
+            L.issue("geo", "warning", "grid spec", n)
     if not spec:
         L.issue("geo", "required", "grid spec",
                 "no geo spec (geo.json: surfaces in order, layers per zone, areal grid x0/y0/dx/dy/nx/ny, contacts "
@@ -626,7 +666,7 @@ def _load_contacts(L: _Loader, given, spec_src) -> None:
 
 
 # ---------------------------------------------------------------- res (SCAL)
-def _load_res(L: _Loader, f: dict, unit_system: str | None) -> None:
+def _load_res(L: _Loader, f: dict) -> None:
     """The SCAL workbook into data_scal. Without one, the res modeler takes the geo spec's 'scal' or Corey defaults."""
     from ..res.scal_excel import read_scal
     if not f["scal"]:
@@ -646,14 +686,16 @@ def _load_res(L: _Loader, f: dict, unit_system: str | None) -> None:
     g = L.con.execute("SELECT spec_json FROM data_geo_spec WHERE study_id = ?", (L.sid,)).fetchone()
     if g and "scal" in json.loads(g[0]):
         L.issue("res", "warning", "scal", f"both geo.json and {L.rel(p)} give SCAL: the workbook is used")
-    if unit and unit_system and unit != unit_system:
-        L.issue("res", "required", L.rel(p), f"{L.rel(p)} is in {unit} (Pc units), the study is {unit_system}")
+    if unit == "FIELD" and types:    # Pc in psi -> bar: the models are METRIC (#156)
+        from .units import scal_to_metric
+        types = scal_to_metric(types)
+        L.issue("res", "warning", L.rel(p), f"{L.rel(p)} is in FIELD: Pc in psi, converted to bar")
     if any(g["severity"] == "required" for g in gaps) or not types:
         L.filed(p, "scal", "scal", "scal_workbook")
         return
     src = L.source("scal", p, L.rel(p), "scal", len(types))
     L.con.execute("INSERT INTO data_scal(study_id, source_id, unit_system, scal_json) VALUES (?,?,?,?)",
-                  (L.sid, src, unit, json.dumps(types)))
+                  (L.sid, src, "METRIC", json.dumps(types)))
 
 
 def _catalog_las(L: _Loader, p: Path, meta: dict) -> None:
@@ -791,6 +833,48 @@ def _volve_types(L: _Loader, p: Path) -> None:
                     f"{r.type}, its last; the well model holds one type per well")
 
 
+def _tie_surveys(L: _Loader) -> None:
+    """geo.json "tie_surveys_to_tops": true: each wellbore's survey shifted in TVDSS onto its own picks (the median
+    offset at the picks' MD), for surveys and picks from databases that disagree in depth (Volve's EDM and OpenWorks,
+    up to 45 m). Each shift is said; a wellbore with no pick with an MD is left as it is (#156)."""
+    g = L.con.execute("SELECT spec_json FROM data_geo_spec WHERE study_id = ?", (L.sid,)).fetchone()
+    if not g or not json.loads(g[0]).get("tie_surveys_to_tops"):
+        return
+    from .checks import survey_offsets
+    off = survey_offsets(L.con, L.sid)
+    if not off:
+        L.issue("well", "warning", "surveys", "tie_surveys_to_tops: no picks with an MD to tie the surveys to")
+        return
+    L.con.executemany("UPDATE data_surveys SET tvd = tvd + ? WHERE study_id = ? AND well_name = ?",
+                      [(o["offset"], L.sid, w) for w, o in off.items()])
+    shifts = ", ".join(f"{w} {o['offset']:+.1f} m ({o['picks']} picks)" for w, o in sorted(off.items()))
+    L.issue("well", "warning", "surveys", f"surveys tied to the tops (geo.json tie_surveys_to_tops), each shifted in "
+                                          f"TVDSS by its picks' median offset at their MD: {shifts}")
+
+
+def _combine_wells(L: _Loader, df: pd.DataFrame, loaded: set) -> pd.DataFrame:
+    """A well in more than one wells table (EDM's wellheads, and a table with the types) is one row: where both give
+    a value the later table's is kept, and what only one gives is kept too (#156)."""
+    again = sorted(set(df.loc[df["well_name"].isin(loaded) | df["well_name"].duplicated(), "well_name"]))
+    if not again:
+        return df
+    L.issue("well", "warning", "wells", f"{len(again)} well(s) in more than one wells table, combined (where both "
+                                        f"give a value, the later table's): {', '.join(again[:8])}"
+                                        + (f" and {len(again) - 8} more" if len(again) > 8 else ""))
+    df = df.groupby("well_name", sort=False, as_index=False).last()      # the last value given, per column
+    old = pd.read_sql_query("SELECT * FROM data_wells WHERE study_id = ? AND well_name IN "
+                            f"({', '.join('?' * len(again))})", L.con, params=[L.sid, *again])
+    if len(old):
+        old = old.set_index("well_name")
+        df = df.set_index("well_name")
+        for c in old.columns.intersection(DATASETS["wells"][2]):
+            have = df[c] if c in df else pd.Series(None, index=df.index, dtype=object)
+            df[c] = have.where(have.notna(), old[c].reindex(df.index))
+        df = df.reset_index()
+        L.con.executemany("DELETE FROM data_wells WHERE study_id = ? AND well_name = ?", [(L.sid, w) for w in old.index])
+    return df
+
+
 def _load_well(L: _Loader, f: dict) -> None:
     from ..well.ingest import volve_history
     names: dict[str, set] = {}
@@ -801,17 +885,19 @@ def _load_well(L: _Loader, f: dict) -> None:
             _notes(L, "well", label, df)
             units = {k: v for k, v in (df.attrs.get("units") or {}).items() if k in cols or k == "days_on"}
             df = _well_table(role, df, L, label)
+            if role == "surveys":
+                df = _elevation(L, "well", df, df.attrs.get("from", {}).get("tvd", "tvd"), label)
+                if df is None:
+                    continue
+            phases = dict(L.con.execute("SELECT well_name, phase FROM data_wells WHERE study_id = ?", (L.sid,)).fetchall())
+            df = L.metric("well", df, label, phases)
+            if df is None:
+                continue
             if units:                          # the units the table gave, with its source (#123)
                 label = f"{label} (units: {', '.join(f'{k} {v}' for k, v in units.items())})"
             src = L.source(role, p, label, kind, len(df))
             if role == "wells":
-                dup = df[df["well_name"].isin(names.get("wells", set())) | df["well_name"].duplicated()]
-                if len(dup):
-                    L.issue("well", "warning", "wells", f"wells listed twice (the last is kept): "
-                                                        f"{', '.join(sorted(set(dup['well_name']))[:8])}")
-                    L.con.executemany("DELETE FROM data_wells WHERE study_id = ? AND well_name = ?",
-                                      [(L.sid, w) for w in set(dup["well_name"])])
-                    df = df.drop_duplicates("well_name", keep="last")
+                df = _combine_wells(L, df, names.get("wells", set()))
             if role == "perforations" and "date" in df and df["date"].isna().any():
                 undated.append((df[df["date"].isna()], src))      # dated once the history is in (#190)
                 df = df[df["date"].notna()]

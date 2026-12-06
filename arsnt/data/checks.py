@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 
+import numpy as np
 import pandas as pd
 
 from ..core.errors import ToolError
@@ -132,6 +133,70 @@ def contacts_vs_logs(con, sid, logs=None) -> list[tuple]:
     return issues
 
 
+OFFSET_TOL = 5.0        # m: a survey further from its own picks than this is in another depth reference
+
+
+def survey_offsets(con, sid) -> dict:
+    """Per wellbore with picks that give an MD: the median of (pick TVDSS - the survey's TVDSS at the pick's MD), in
+    m, and how many picks. A survey with no TVD (inclination/azimuth only) is placed from its KB first."""
+    t = pd.read_sql_query("SELECT well_name, md, tvd FROM data_tops WHERE study_id = ? AND md IS NOT NULL",
+                          con, params=[sid])
+    sv = store.survey_xyz(con, sid)
+    if t.empty or sv is None or sv.empty:
+        return {}
+    out = {}
+    for w, p in t.groupby("well_name"):
+        s = sv[sv["well_name"] == w].sort_values("md")
+        p = p[(p["md"] >= s["md"].min()) & (p["md"] <= s["md"].max())] if len(s) > 1 else p.iloc[0:0]
+        if p.empty:
+            continue
+        d = p["tvd"].to_numpy(float) - np.interp(p["md"].to_numpy(float), s["md"], s["tvd"])
+        out[w] = {"offset": float(np.median(d)), "picks": int(len(d))}
+    return out
+
+
+def surveys_vs_tops(con, sid) -> list[tuple]:
+    """A wellbore whose survey is more than OFFSET_TOL from its own picks at their MD: the two come from databases
+    in different depth references, and the perforations and logs placed with the survey are that far from the grid
+    made from the picks (#156). Not said once the surveys are tied (geo.json tie_surveys_to_tops)."""
+    g = con.execute("SELECT spec_json FROM data_geo_spec WHERE study_id = ?", (sid,)).fetchone()
+    if g and json.loads(g[0]).get("tie_surveys_to_tops"):
+        return []
+    off = {w: o for w, o in survey_offsets(con, sid).items() if abs(o["offset"]) > OFFSET_TOL}
+    if not off:
+        return []
+    worst = sorted(off.items(), key=lambda x: -abs(x[1]["offset"]))
+    said = ", ".join(f"{w} {o['offset']:+.1f} m" for w, o in worst[:6]) + (f" and {len(off) - 6} more" if len(off) > 6
+                                                                            else "")
+    return [("well", "warning", "surveys",
+             f"{len(off)} wellbore(s) whose survey is more than {OFFSET_TOL:g} m from its own picks at their MD "
+             f"(the picks' TVDSS minus the survey's): {said}. Surveys and picks come from databases in different "
+             "depth references, and perforations placed with the survey are that far from the grid made from the "
+             "picks: tie the surveys to the picks (\"tie_surveys_to_tops\": true in geo.json), or give surveys that "
+             "agree with them")]
+
+
+def before_start(con, sid) -> list[tuple]:
+    """History with volumes dated before the study's start: the deck starts then, from equilibrium, so it can't be
+    replayed (#156). Empty rows (a workbook's days before first oil) are left out by the well build."""
+    row = con.execute("SELECT name, spec_json FROM studies WHERE id = ?", (sid,)).fetchone()
+    start = str(json.loads(row[1]).get("start_date") or "")[:10] if row else ""
+    if not start:
+        return []
+    inp, issues = store.well_inputs(con, sid), []
+    h = inp.get("history")
+    if h is not None:
+        vol = h[[c for c in store.VOLUMES if c in h]].apply(pd.to_numeric, errors="coerce").fillna(0)
+        early = h[(h["date"].astype(str) < start) & (vol.abs().sum(axis=1) > 0)]
+        if len(early):
+            first = str(early["date"].min())[:10]
+            issues.append(("well", "required", "history",
+                           f"history before the study's start ({start}): {len(early)} row(s) with volumes, the first "
+                           f"{first} ({', '.join(sorted(set(early['well_name']))[:5])}); the deck starts at the study's "
+                           f"start: arsnt study period {row[0]} --start {first[:7]}-01"))
+    return issues
+
+
 def production_vs_wells(con, sid) -> list[tuple]:
     inp = store.well_inputs(con, sid)
     h, w = inp.get("history"), inp.get("wells")
@@ -218,4 +283,4 @@ def run_checks(con, sid) -> list[tuple]:
     return (files_as_loaded(con, sid) + tops_vs_logs(con, sid, logs) + tops_outside_grid(con, sid)
             + contacts_vs_logs(con, sid, logs)
             + perforations_vs_surveys(con, sid) + production_vs_wells(con, sid)
-            + production_without_perforations(con, sid))
+            + production_without_perforations(con, sid) + before_start(con, sid) + surveys_vs_tops(con, sid))

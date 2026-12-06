@@ -109,6 +109,14 @@ def default_spec(name: str, requirement: str, **kw) -> dict:
     return spec
 
 
+def end_date(spec: dict) -> str:
+    """The study's end: its end_date, or its start plus its years (10 by default)."""
+    if spec.get("end_date"):
+        return str(spec["end_date"])
+    s = date.fromisoformat(str(spec["start_date"])[:10])
+    return s.replace(year=s.year + int(spec.get("years") or 10)).isoformat()
+
+
 def set_period(con, study_id: int, start_date: str, end_date: str | None, actor: str | None = None,
                why: str = "") -> dict:
     """Set the study's period (start, end) in both places its spec is kept: the studies table and study.json. An end
@@ -220,6 +228,34 @@ def start_task(con, name: str, task: str, actor: str | None = None) -> dict:
     return _task(con, s["id"], task)
 
 
+def reopen_task(con, name: str, task: str, actor: str | None = None, why: str = "") -> dict:
+    """A finished task, ready again (to rebuild its model from changed data, say), from a terminal (#156): the
+    finished tasks after it, built on its old result, wait for it again. Agents reopen a task by a request."""
+    s = _study(con, name)
+    t = _task(con, s["id"], task)
+    if t["status"] != "done":
+        raise ToolError(INVALID_INPUT, f"{task} is {t['status']}, not done: nothing to reopen")
+    _set(con, s["id"], task, "ready", note=why or "reopened", actor=actor, event="reopened")
+    after, todo = [], [task]
+    if task == "geo" and _task(con, s["id"], "well")["status"] == "done":    # its completions are in geo's grid
+        _set(con, s["id"], "well", "ready", note="reopened: geo is rebuilt, and the well model is placed in its grid",
+             actor=actor, event="reopened")
+        after.append("well")
+        todo.append("well")
+    while todo:
+        cur = todo.pop()
+        for nxt, deps in DEPENDS.items():
+            if cur in deps and nxt not in after and _task(con, s["id"], nxt)["status"] in ("done", "ready",
+                                                                                          "in_progress"):
+                _set(con, s["id"], nxt, "waiting", note=f"waits for {task} again (reopened)", actor=actor,
+                     event="waiting")
+                after.append(nxt)
+                todo.append(nxt)
+    out = status(con, name)
+    out["reopened"], out["waiting_again"] = task, after
+    return out
+
+
 def _check_result(con, study: str, task: str, result: dict, auto_approve: bool) -> dict:
     if task in MODEL_TASKS:
         vid = result.get("version_id")
@@ -282,7 +318,7 @@ def complete_task(con, name: str, task: str, result: dict | None = None, actor: 
     if opened:
         raise ToolError(INVALID_INPUT, f"{task} still has {opened} open request(s) addressed to it: resolve them first")
     res = _check_result(con, name, task, result or {}, auto_approve)
-    _set(con, s["id"], task, "done", result=res, actor=actor, event="completed")
+    _set(con, s["id"], task, "done", note="", result=res, actor=actor, event="completed")    # a reopen's note is done
     unlocked = []
     for nxt, deps in DEPENDS.items():
         if task in deps and _task(con, s["id"], nxt)["status"] == "waiting" and \
