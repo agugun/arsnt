@@ -112,7 +112,7 @@ Then finish hello: without auto-approve it stops after the four demo models (`ar
 | `opmagent`, the 0.3 name | `~/.local/bin/opmagent`, a link to the active install's alias (prints a note) | `install.sh`, `arsnt mode` |
 | OPM Flow (release build) | `/usr/bin/flow`, from the OPM package archive | `install.sh` (sudo) |
 | ResInsight | `~/.local/opt/ResInsight` (or `/opt/ResInsight` with `SYSTEM=1`) | `tools/install_resinsight.sh`, run by `install.sh` when it isn't found |
-| Open test decks (SPE1, SPE9, Norne) | `~/.local/share/arsnt/open-data` | `install.sh` (`tools/fetch_open_data.sh`) |
+| Open test decks (SPE1, SPE9, Norne) | `~/.local/share/arsnt/``samples` | `install.sh` (`arsnt samples fetch`) |
 | An agents' workspace: config, database, file store, `.mcp.json`, agents, skills, `CLAUDE.md` | `~/opm-agents` (one per mode, e.g. `~/opm-agents-dev`) | `arsnt workspace create` (`arsnt setup`) |
 | The default workspace | `~/.config/arsnt/arsnt.toml`, a link to the current workspace's config | `arsnt workspace create`, `switch` |
 | Known workspaces; the modes | `~/.config/arsnt/workspaces.json`; `~/.config/arsnt/modes.json` | `arsnt workspace`; `arsnt mode` |

@@ -82,7 +82,7 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 
 |  | Data manager |
 | --- | --- |
-| Input | Whatever you drop in the study inbox: the PVT lab report workbook, the SCAL workbook, tops, LAS logs, geo.json, the well table, surveys, perforations, controls and production history (CSV or any Excel sheet), and files such as SEG-Y, surfaces, grids, documents and images (a file in a folder named after one of the study's wells, such as 31\_2-5 for 31/2-5, is filed as that well's) |
+| Input | Whatever you drop in the study inbox: the PVT lab report workbook, the SCAL workbook, tops, LAS logs, geo.json, the well table, surveys, perforations, controls and production history (CSV or any Excel sheet), a Landmark EDM XML export (Compass, WellPlan: its named wellbores become wells with wellhead and KB, their definitive surveys the surveys, in metres), OpenWorks well picks and perforations exports (.dat, as Equinor gives Volve's: a perforation with no date is open from the well's first production), and files such as SEG-Y, surfaces, grids, documents and images (a file in a folder named after one of the study's wells, such as 31\_2-5 for 31/2-5, or 15\_9\_F\_15A\_VSP for 15/9-F-15 A, is filed as that well's; a LAS file in a VSP or checkshot folder is borehole seismic, not a log, and checkshot .ASC files are filed as well data); a well name written with Sodir's or Equinor's NO prefix ('NO 15/9-F-12', 'NO\_15/9-F-12') is the same well, 15/9-F-12, in every table, log and folder, and the data manager says which names it changed |
 | Process | Recognises each file by its content (any file name), maps column-name variants (WELL, EASTING, TVDSS, MD\_TOP …; a unit in the name, as in Oil (Sm3), is kept) (a tops Z that is negative throughout, as Sodir publishes it, is an elevation: read as TVDSS positive down, and said), checks tables against each other and the files (tops against logs, tops outside the grid's area, perforations against surveys, OWC against the water logs), and lists what each modeler still lacks; it never fills in a missing number |
 | Output | The study's data, ready for the modelers: tables in the database, file-native data filed and catalogued, every row pointing at its source file. Which model uses what is below. |
 
@@ -109,7 +109,7 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 4. **Add what it asks for.** Only you have the missing numbers; put the file in the inbox and check again.
 5. **Load.** The data goes into the database. When all four modelers are ready, the data task completes and the modelers can start.
 
-**Production history and the forecast.** If the field has produced, put its history in the inbox too: a table of well, date, and oil, water, gas and water injected (volumes per day or per month), with BHP; Volve's daily production workbook is read as it is. The well model replays it as history, and the controls dated after the last history month become the forecast. The history matcher uses the same table as its observations, and `data check` lists it as `history`.
+**Production history and the forecast.** If the field has produced, put its history in the inbox too: a table of well, date, and oil, water, gas and water injected (volumes per day or per month), with BHP; Volve's daily production workbook is read as it is. A well the well table gives no type or phase (an EDM export gives none) gets them from the workbook's WELL\_TYPE, its last: OP is a PRODUCER of OIL, WI an INJECTOR of WATER; a well whose type changed over time is said, since the well model holds one type per well. A well with production or injection but no perforation is a warning that names its well's perforated wellbores (Volve's history names 15/9-F-11 where its perforations name F-11 B): the deck can't flow it. The well model replays it as history, and the controls dated after the last history month become the forecast. The history matcher uses the same table as its observations, and `data check` lists it as `history`.
 
 Steps 3 to 5, in Claude and in the terminal:
 
@@ -234,9 +234,11 @@ The geo modeler builds the static model: surfaces from the well tops, a layer-ca
 | Process | Krigs each surface through the tops (ordinary kriging with GSTools; inverse distance below 3 wells), keeps surfaces from crossing, splits each zone into its layers on vertical pillars, upscales the logs (read with lasio) to the well cells, and krigs PORO, PERM and NTG between the wells |
 | In the deck | GRID section: COORD, ZCORN and ACTNUM, PORO, PERMX, PERMY, PERMZ and NTG; FAULTS and MULTFLT only for a geo model read from an existing deck |
 
-**Input files.** Formation tops (CSV or Excel: well, surface, x, y, TVD), LAS logs (TVD, or MD with deviation surveys), and a `geo.json` with the grid spec: surfaces in order, layers per zone, the areal grid (x0, y0, dx, dy, nx, ny), and optional curve and cut-off choices. Tops more than 3 cells outside the areal grid (areal.tops\_margin\_cells) don't shape its surfaces: the build leaves them out and names their wells in its assumptions. Without an OWC (no contacts in geo.json, or one set per EQLNUM), the build reports the pore volume and says there is no hydrocarbon pore volume.
+**Input files.** Formation tops (CSV or Excel: well, surface, x, y, TVD), LAS logs (TVD, or MD with deviation surveys), and a `geo.json` with the grid spec: surfaces in order, layers per zone, the areal grid (x0, y0, dx, dy, nx, ny), and optional curve and cut-off choices. Porosity is read from PHIE, PHIF (Equinor's effective porosity), PHIT, PORO, PHI or NPHI\_CORR, permeability from PERM, KLOGH, KH or PERMX, and shale volume from VSH, VCL or VSHALE. Each is looked for over all of a well's LAS files, so a well whose raw logs and interpretation are separate files has them; a well with none is named, with its files. Tops more than 3 cells outside the areal grid (areal.tops\_margin\_cells) don't shape its surfaces: the build leaves them out and names their wells in its assumptions. A surface can come from a depth horizon instead of the tops: geo.json "horizons" names, per surface, an OpenWorks horizon export the data manager filed (by its file name or the horizon's name), such as {"Hugin Fm. VOLVE Top": "Hugin\_Fm\_Top+ST10010ZC11\_Near\_190314\_adj2\_2760\_EasyDC+STAT+DEPTH.dat"}; the build says how far the horizon is from that surface's tops. A horizon in time is refused: it needs depth conversion first. Horizons, fault sticks and fault polygons are filed with their domain and CRS; the grid doesn't use faults yet. One export can hold several horizons (Volve's Seabed file holds the Seabed in depth, then the Hod horizon in time): the data manager lists each when it files the file; its file name takes the first horizon, and the horizon's own name, or {"file": "Seabed+VelBuild\_04\_08+PUB+DEPTH.dat", "horizon": "Seabed+VelBuild+04+08+depth\_2011"}, takes any of them. Without an OWC (no contacts in geo.json, or one set per EQLNUM), the build reports the pore volume and says there is no hydrocarbon pore volume.
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "Corner-point grid from the tops, 4 layers per zone, 100 m cells."
+
+**Terminal or Claude.** In the terminal you provide the tops, the logs and `geo.json`; with Claude, the geo modeler writes `geo.json` from your description, investigates its QC findings and discusses the model with you in the review workbench.
 
 **In Claude**
 
@@ -392,6 +394,8 @@ The agent tells you which recommended sheets are missing and what it will assume
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "Black oil, METRIC, sample WELL-A1 DST-2, pressure range 50–400 bar, one PVT region."
 
+**Terminal or Claude.** In the terminal you provide the lab report typed into the template and choose the options; with Claude, the fluid modeler chooses the options from your description, investigates its QC findings and answers your comments in its next version.
+
 **In Claude**
 
 ```
@@ -466,6 +470,8 @@ The res modeler builds on the geo grid: relative permeability and capillary pres
 **Aquifers** (optional, `aquifers` in geo.json or res.json): Fetkovich (`ct`, `water_volume`, `productivity_index`) or Carter-Tracy (`ct`, `permeability`, `porosity`, `inner_radius`, `thickness`, `angle`), each with `connections` to grid faces, e.g. `{"face": "I-", "layers": "2-3"}` or `{"face": "J+", "zone": "Lower"}`. A face alone connects that whole edge of the grid. Units follow the deck (METRIC: sm3, sm3/day/bar, 1/bar, mD, m). Say where the numbers come from (`source`: material balance, analogue, history match). The res QC page lists them, and the run reports influx per aquifer (AAQR, AAQT, AAQP).
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "Corey SCAL from the analogue core report, two rock types by zone, OWC 2150 m, datum 2100 m at 230 bar."
+
+**Terminal or Claude.** In the terminal you provide the contacts, SCAL, rock and regions in `geo.json` or `res.json`, or the SCAL workbook; with Claude, the res modeler writes the spec from your description and data, previews a contact, SCAL or rock change and proposes it for you to accept.
 
 **In Claude**
 
@@ -566,9 +572,11 @@ The well modeler builds the wells: trajectories from the surveys, perforations, 
 | Process | Builds each trajectory from its survey, finds the grid cells each perforation crosses, turns the history into monthly rates and the controls into prediction events |
 | In the deck | SCHEDULE section: WELSPECS and COMPDAT; WCONHIST and WCONINJH for the history; WCONPROD and WCONINJE for the prediction; DATES for each report step |
 
-**Input files.** Well table (name, x, y; type, phase and group for the wells that are completed: PRODUCER or INJECTOR, and OIL, WATER, GAS or LIQ. A wellhead list is enough for wells that only have logs: they stay out of the deck), deviation surveys (x, y and TVDSS; or MD, inclination and azimuth, which start at the wellhead and need the well's KB, the rig floor above sea level, in the well table to give TVDSS), perforation records, production and injection history (one row per well per date, daily or monthly; the Volve daily production workbook works as it is). An injector that took both water and gas (WAG) keeps both: each phase is its own injection event in the deck, and prediction controls.
+**Input files.** Well table (name, x, y; type, phase and group for the wells that are completed: PRODUCER or INJECTOR, and OIL, WATER, GAS or LIQ. A wellhead list is enough for wells that only have logs: they stay out of the deck). A well name longer than 8 characters, the deck's limit (15/9-F-12), gets a deck name without its block prefix and spaces (F-12, F-15D; cut and numbered if still too long or taken): the build lists them, the study keeps its own names, and the history match reads the study's history under the deck names, deviation surveys (x, y and TVDSS; or MD, inclination and azimuth, which start at the wellhead and need the well's KB, the rig floor above sea level, in the well table to give TVDSS), perforation records, production and injection history (one row per well per date, daily or monthly; the Volve daily production workbook works as it is). An injector that took both water and gas (WAG) keeps both: each phase is its own injection event in the deck, and prediction controls.
 
 **Describing the model.** In one or two sentences, say what you know and what you want, for example: "History 2015–2025 for 6 producers and 2 water injectors; producers on BHP limit 120 bar in prediction."
+
+**Terminal or Claude.** In the terminal you provide the well, survey, perforation, history and control tables; with Claude, the well modeler builds from your description, answers from the well data in review, and sends a change to the wells to the data manager as a data request.
 
 **In Claude**
 

@@ -95,3 +95,22 @@ Everything is stored in one SQLite database with a file store beside it, and eve
 - CO2 and hydrogen storage, and biofilm models
 
 The deck importer stops when a deck uses one of these, and says which feature it found.
+
+## Terminal or Claude
+
+Every step works from the terminal alone; Claude adds the reading, writing and judgement around the steps. In the terminal you prepare each input yourself and move the study along; with Claude the agents do that, and you review and decide.
+
+| Step | In the terminal: you prepare | With Claude: the agent does |
+| --- | --- | --- |
+| Load the data | `arsnt data check`, `arsnt data load`. You put the files in the inbox and fix what is missing. | The data manager finds files by the name you say, explains what is missing and why, and answers the modelers' data requests. |
+| Fluid model | `arsnt fluid template`, `arsnt study build fluid`. You type the lab report into the template and choose the options. | The fluid modeler chooses the options from your description, investigates each QC finding, and answers your comments in its next version. |
+| Geo and res models | `arsnt study build geo` / `res`. You write `geo.json` and `res.json`. | The geo and res modelers write the spec from your words, reply in the review workbench, preview a change and propose it for you to accept. |
+| Well model | `arsnt study build well`. You prepare the well, survey, perforation and control tables. | The well modeler builds from your description, and turns a review comment about the wells into a data request. |
+| Review | `arsnt review list`, `open`, `comment`, `approve`, `reject`. Comments wait until you act on them. | The modelers answer your comments in threads, with views and investigation notebooks. |
+| Deck and run | `arsnt study build deck`, `arsnt study run`, `arsnt runs`. | The deck builder and run agent build, run, watch and compare, and explain what they find. |
+| History matching | `arsnt hm …`. You choose the parameters, ranges and cases. | The history matcher sets it up, runs the sensitivities, reads them and proposes a match for you to accept. |
+| The study | `arsnt study status`, `arsnt study task`. You hand each task on. | The `study` skill gives each agent its ready task. |
+
+**What stays the same.** Every number comes from ARSNT's tools, never from the AI. Only you approve or reject a model: the database refuses an agent. Agents read back before changing data or starting a run, and wait for your yes. Both ways use the same database and files, so you can switch between them in the middle of a study.
+
+**What it costs.** The terminal needs no AI service and keeps everything on your machine. With Claude, what the agents read (tool results, the documents they open) goes to Anthropic, and Claude Code needs a Claude plan or an Anthropic API account.

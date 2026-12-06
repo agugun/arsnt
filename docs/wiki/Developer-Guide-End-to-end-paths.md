@@ -45,12 +45,13 @@ The deck importer reads an existing OPM/Eclipse deck and splits it into fluid, g
 | Deck content | Goes to | Notes |
 | --- | --- | --- |
 | PVTO/PVDO, PVDG/PVTG, PVTW, DENSITY, RSVD/PBVD | Fluid model | Tables stored as they are; no EOS. Origin imported, so QC shows table curves, not lab matches |
-| Grid (DIMENS, DX/DY/DZ/TOPS or COORD/ZCORN), PORO, PERM, NTG, ACTNUM, PVTNUM, MULT\*, MINPV, PINCH | Geo model | Cell arrays written to the file store as OPM computes them (COPY, MULTIPLY and the like already applied) |
+| Grid (DIMENS, DX/DY/DZ/TOPS or COORD/ZCORN), ADDZCORN (added to ZCORN, as Flow refuses it), PORO, PERM, NTG, ACTNUM, PVTNUM, MULT\*, MINPV, PINCH | Geo model | Cell arrays written to the file store as OPM computes them (COPY, MULTIPLY and the like already applied); region operators (MULTIREG and the like) too. PORV with every edit applied goes in EDIT, and its edits are not written again; edits on transmissibilities (TRANX/Y/Z), which are not cell arrays OPM keeps, are carried through as the deck has them |
 | FAULTS, MULTFLT | Geo model |  |
-| ROCK, SWOF/SGOF, EQUIL, SATNUM, EQLNUM, FIPNUM, SWATINIT | Res model | EQUIL becomes contacts per EQLNUM |
+| ROCK, SWOF/SGOF or SWFN/SGFN/SOF3 (kept as the deck has them), EQUIL, SATNUM, EQLNUM, FIPNUM, SWATINIT | Res model | EQUIL becomes contacts per EQLNUM |
 | WELSPECS, COMPDAT, GRUPTREE, WCON\*, GCON\*, WECON, WEFAC | Well model | Completions stay IJK, tied to the imported geo version; a schedule the model can't hold exactly (e.g. WAG) is carried verbatim |
 | RUNSPEC options, START, DATES/TSTEP, SUMMARY, TUNING, RPTRST | Deck spec | Becomes the requirement the deck builder rebuilds from |
 | Aquifers (AQUFETP, AQUCT, AQUANCON), end-point scaling, hysteresis and other keywords without a model home | Passthrough | Re-emitted verbatim by the deck builder |
+| EQLOPTS QUIESC, MOBILE, IRREVERS; PRIORITY when no GCONPRI or WELPRI uses it (a deck that uses it is refused) | Dropped | OPM Flow refuses them; the rest of EQLOPTS is kept. The import report, the data manager's warnings and the deck compare name each, with its file and line: Flow starts from plain equilibration, so the initial state may differ slightly from Eclipse's |
 
 **Coverage report.** Every keyword in the deck is listed as mapped, passthrough or unsupported.
 

@@ -1,6 +1,6 @@
-*The test cases for ARSNT 0.5.0.*
+*The test cases for ARSNT 0.6.0.*
 
-Every ARSNT test case on real open data: what it checks, how it runs, what it produced, and the data it used. Eight data-management cases (0.5.0) take each data type, then one field's whole study, from raw files to the modelers and an OPM Flow run; five engine scenarios check the deck path, the views, the reviews and history matching.
+Every ARSNT test case on real open data: what it checks, how it runs, what it produced, and the data it used. Nine data-management cases take each data type, then whole studies (Troll West; Volve from its raw data), from raw files to the modelers and an OPM Flow run; five engine scenarios check the deck path, the views, the reviews and history matching.
 
 ## Contents
 
@@ -15,5 +15,6 @@ Every ARSNT test case on real open data: what it checks, how it runs, what it pr
 - [TC-06 Production history](Test-Cases-TC-06-Production-history)
 - [TC-07 File data: SEG-Y, surfaces, grids, documents, images](Test-Cases-TC-07-File-data-SEG-Y-surfaces-grids-documents-images)
 - [TC-08 The whole study: Troll West to a run](Test-Cases-TC-08-The-whole-study-Troll-West-to-a-run)
+- [TC-09 Volve's raw data: every type together](Test-Cases-TC-09-Volve-s-raw-data-every-type-together)
 - [Engine scenarios](Test-Cases-Engine-scenarios)
 - [Running the cases](Test-Cases-Running-the-cases)

@@ -4,6 +4,7 @@
 
 - [Overview](User-Guide-Overview)
 - [Installation](User-Guide-Installation)
+- [Learn with sample data](User-Guide-Learn-with-sample-data)
 - [Working in a study](User-Guide-Working-in-a-study)
 - [Command reference](User-Guide-Command-reference)
 
@@ -33,5 +34,6 @@
 - [TC-06 Production history](Test-Cases-TC-06-Production-history)
 - [TC-07 File data: SEG-Y, surfaces, grids, documents, images](Test-Cases-TC-07-File-data-SEG-Y-surfaces-grids-documents-images)
 - [TC-08 The whole study: Troll West to a run](Test-Cases-TC-08-The-whole-study-Troll-West-to-a-run)
+- [TC-09 Volve's raw data: every type together](Test-Cases-TC-09-Volve-s-raw-data-every-type-together)
 - [Engine scenarios](Test-Cases-Engine-scenarios)
 - [Running the cases](Test-Cases-Running-the-cases)

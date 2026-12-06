@@ -9,6 +9,7 @@
 | `VALIDATION_FAILED` | Data broke a validator rule (listed in details) | The agent fixes it; if it can't, it asks you |
 | Tuning misses tolerance | EOS can't match the lab data within limits | Check the lab data, accept a wider tolerance, or change EOS options |
 | OPM parser check fails | The deck has a keyword or consistency error | The deck is stored as failed with the OPM log; fix the model or spec it names and build again |
+| OPM's parser refuses \<deck>: \<keyword> at \<file> line \<n>: ... | Reading an existing deck (data from-deck, import deck): OPM's parser refuses something in it. Two things Eclipse accepts are tolerated and listed as data warnings instead: records beyond a keyword's declared count, and text where a keyword was expected | Open the file at the line it names and fix the keyword there; data check lists what was tolerated, with its file and line |
 | ... was created before 0.3 | The database predates the res model | Move it aside and run arsnt init-db (or set up a new workspace), then rebuild the studies |
 | res model is defined on a different geo model version | The deck's res version was built on another grid | Build a res version on the deck's geo version, or use the geo version the res was built on |
 | \[paths\] flow\_bin points at the Debug build | Runs would use the slow Debug Flow | Set flow\_bin to the release flow; keep the Debug build under \[debug\] opm\_debug\_flow |

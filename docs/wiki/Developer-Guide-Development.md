@@ -29,8 +29,8 @@ The suite runs against scratch databases and never sees a real workspace; at 0.5
 ```bash
 pytest -q                                   # the suite, in parallel (pytest-xdist, up to 8 workers; -n 0 for one process: one test, a debugger)
 pytest -q -m e2e                            # a whole study, every decision yours, history match and forecast (~1 min, needs Flow)
-OPM_TESTS_DIR=~/.local/share/arsnt/open-data/opm-tests pytest -q                 # also the SPE1 and SPE9 round trips
-ARSNT_SLOW=1 OPM_TESTS_DIR=~/.local/share/arsnt/open-data/opm-tests pytest -q -k norne   # Norne (~20 min)
+OPM_TESTS_DIR=$(arsnt samples where opm-tests) pytest -q                 # also the SPE1 and SPE9 round trips
+ARSNT_SLOW=1 OPM_TESTS_DIR=$(arsnt samples where opm-tests) pytest -q -k norne   # Norne (~20 min)
 ```
 
 **QC notebooks in tests.** A test that builds a model but doesn't read its QC report gets a stand-in for the QC notebook (`tests/qc_stand_in.py`): the same files (the notebook, the HTML report, `qc_summary.json`), written without starting a kernel. Mark a test `@pytest.mark.qc` when it reads a QC report, its findings or its counts: it then runs the real notebook, as the QC notebook tests of every kind and the end-to-end study do. `pytest --real-qc` runs every notebook for real; CI's weekly run does that, over the whole suite.
