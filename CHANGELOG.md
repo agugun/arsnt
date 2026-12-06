@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A well that produces with no perforations is said:** a well with production or injection but no perforation
+  (Volve's history names 15/9-F-11 where its perforations name F-11 B) is a warning, with the perforated wellbores of
+  its well beside it: the deck can't flow it. (#207)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)

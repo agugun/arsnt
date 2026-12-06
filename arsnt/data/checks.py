@@ -12,6 +12,7 @@ corrected here: a check says what doesn't fit, the data manager or the engineer 
 from __future__ import annotations
 
 import json
+import re
 
 import pandas as pd
 
@@ -182,10 +183,39 @@ def tops_outside_grid(con, sid) -> list[tuple]:
                                        + "; the geo build leaves them out")]
 
 
+def _slot(well: str) -> str:
+    """A wellbore's well, without its sidetrack letters: 15/9-F-1 C -> 15/9-F-1."""
+    return re.sub(r"\s*[A-Z]+\d*$", "", well.strip())
+
+
+def production_without_perforations(con, sid) -> list[tuple]:
+    """A well that produced or injected but has no perforation can't flow in the deck (#207): Volve's history names
+    15/9-F-11 where the perforations name F-11 B. Said with its first day, and the perforated wellbores of its well.
+    Only when perforations are loaded at all (else the well modeler asks for them)."""
+    inp = store.well_inputs(con, sid)
+    h, p = inp.get("history"), inp.get("perforations")
+    if h is None or p is None:
+        return []
+    vol = [c for c in ("oil", "water", "gas", "water_inj", "gas_inj") if c in h]
+    flowing = h[h[vol].clip(lower=0).sum(axis=1) > 0] if vol else h.iloc[0:0]
+    perforated = set(p["well_name"])
+    issues = []
+    for well, g in flowing.groupby("well_name"):
+        if well in perforated:
+            continue
+        near = sorted(w for w in perforated if _slot(w) == _slot(well))
+        issues.append(("well", "warning", well, f"{well} produced or injected from {str(g['date'].min())[:10]} but has "
+                                                f"no perforation: the deck can't flow it"
+                                                + (f"; its well's perforated wellbores: {', '.join(near)} (the same "
+                                                   f"wellbore under another name?)" if near else "")))
+    return issues
+
+
 def run_checks(con, sid) -> list[tuple]:
     """All checks; the logs are read once and shared."""
     sid = store.study_id(con, sid)
     logs = _well_logs(con, sid)
     return (files_as_loaded(con, sid) + tops_vs_logs(con, sid, logs) + tops_outside_grid(con, sid)
             + contacts_vs_logs(con, sid, logs)
-            + perforations_vs_surveys(con, sid) + production_vs_wells(con, sid))
+            + perforations_vs_surveys(con, sid) + production_vs_wells(con, sid)
+            + production_without_perforations(con, sid))
