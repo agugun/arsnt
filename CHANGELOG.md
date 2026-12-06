@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
+  named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
+  TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
 - **OpenWorks horizons and faults are read and filed:** horizon exports (Volve's) are filed as surfaces with their
   domain (depth or time) and CRS, fault sticks and fault polygons as faults; geo.json "horizons" takes a depth horizon
   as a surface of the geo model instead of the tops, and the build says how far it is from them. (#191)
