@@ -232,3 +232,39 @@ def test_a_well_that_produces_with_no_perforations_is_said(cfg, con):
     assert said["15/9-F-11"] == ("15/9-F-11 produced or injected from 2013-07-09 but has no perforation: the deck can't "
                                  "flow it; its well's perforated wellbores: 15/9-F-11 B (the same wellbore under "
                                  "another name?)")
+
+
+def test_volve_well_types_fill_the_wells_table(cfg, con):
+    """Wells with no type or phase (EDM's) get them from the Volve workbook's WELL_TYPE, its last; a converted well is
+    said; a type the wells table gives is kept (#203)."""
+    studies.init_study(con, cfg.studies_dir, "VT", "Volve types")
+    inbox = cfg.studies_dir / "VT" / "inbox"
+    pd.DataFrame([{"Wellbore": w, "Easting": 1000.0, "Northing": 1000.0, "Type": t}
+                  for w, t in (("P1", None), ("I1", None), ("C1", None), ("K1", "INJECTOR"), ("Q1", None))]
+                 ).to_csv(inbox / "wells.csv", index=False)
+    kinds = {"P1": ["OP"] * 3, "I1": ["WI"] * 3, "C1": ["OP", "WI", "WI"], "K1": ["OP"] * 3}
+    pd.DataFrame([{"DATEPRD": f"2026-01-{d + 1:02d}", "NPD_WELL_BORE_NAME": w, "ON_STREAM_HRS": 24,
+                   "BORE_OIL_VOL": 300.0 if k == "OP" else 0.0, "BORE_WI_VOL": 500.0 if k == "WI" else 0.0,
+                   "WELL_TYPE": k} for w, ks in kinds.items() for d, k in enumerate(ks)]
+                 ).to_excel(inbox / "Volve production data.xlsx", index=False)
+    m = load(con, "VT")
+    w = store.wells(con, "VT").set_index("well_name")
+    assert (w.loc["P1", "type"], w.loc["P1", "phase"]) == ("PRODUCER", "OIL")
+    assert (w.loc["I1", "type"], w.loc["I1", "phase"]) == ("INJECTOR", "WATER")
+    assert w.loc["C1", "type"] == "INJECTOR" and w.loc["K1", "type"] == "INJECTOR" and pd.isna(w.loc["K1", "phase"]) and pd.isna(w.loc["Q1", "type"])
+    said = [i["message"] for i in m["issues"] if i["item"] == "C1"]
+    assert any("changed 1 time(s) (WI from 2026-01-02): read as INJECTOR, its last" in x for x in said), said
+    assert not [i for i in m["issues"] if i["item"] in ("P1", "I1") and "type is not given" in i["message"]]
+
+
+def test_wells_with_no_type_and_a_history_load(cfg, con):
+    """EDM's wellbores come with no type or phase; with a history the load goes on, not KeyError 'type' (#201)."""
+    studies.init_study(con, cfg.studies_dir, "NT", "no types")
+    inbox = cfg.studies_dir / "NT" / "inbox"
+    pd.DataFrame([{"Wellbore": "P1", "Easting": 1000.0, "Northing": 1000.0}]).to_csv(inbox / "wells.csv", index=False)
+    pd.DataFrame([{"DATEPRD": f"2026-01-{d:02d}", "NPD_WELL_BORE_NAME": "P1", "ON_STREAM_HRS": 24,
+                   "BORE_OIL_VOL": 300.0, "BORE_WAT_VOL": -1.0} for d in (1, 2)]
+                 ).to_excel(inbox / "Volve production data.xlsx", index=False)
+    m = load(con, "NT")
+    assert m["datasets"]["history"]["rows"] == 2 and m["datasets"]["wells"]["rows"] == 1
+    assert any("negative water volumes for P1" in i["message"] for i in m["issues"])

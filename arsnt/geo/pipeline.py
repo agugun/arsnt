@@ -72,30 +72,37 @@ def _report(path, name, version, g, logs, spec, assumptions, warnings):
 
 def _horizon_files(cfg, given: dict, data_source: dict | None) -> dict:
     """geo.json 'horizons' {surface: a file}: a path, or a horizon the study's data manager filed, named by its file
-    name, its path in the inbox, or the horizon's own name (#191)."""
+    name, its path in the inbox, or the horizon's own name (#191); {"file", "horizon"} names one of several horizons in
+    a file (#202)."""
     import json
     from pathlib import Path
     from ..core import db
     out = {}
     study = (data_source or {}).get("study")
     for s, ref in given.items():
+        want = ref.get("horizon") if isinstance(ref, dict) else None       # {"file", "horizon"} (#202)
+        ref = ref["file"] if isinstance(ref, dict) else ref
         p = Path(str(ref)).expanduser()
         if p.is_file():
-            out[s] = str(p)
+            out[s] = {"file": str(p), "horizon": want} if want else str(p)
             continue
         row = None
         if study:
             con = db.connect(cfg.database)
             for r in con.execute("SELECT f.path, f.original, f.meta_json FROM data_files f JOIN studies st ON "
                                  "st.id = f.study_id WHERE st.name = ? AND f.format = 'ow_horizon'", (study,)):
-                name = (json.loads(r["meta_json"]) if r["meta_json"] else {}).get("name")
-                if ref in (r["original"], Path(r["original"]).name, Path(r["original"]).stem, name):
+                meta = json.loads(r["meta_json"]) if r["meta_json"] else {}
+                names = [h["name"] for h in meta.get("horizons") or []] or [meta.get("name")]
+                if ref in (r["original"], Path(r["original"]).name, Path(r["original"]).stem):
                     row = r
+                    break
+                if ref in names:            # a horizon's own name, the first in its file or not
+                    row, want = r, (ref if ref != names[0] else want)
                     break
         if row is None:
             raise ToolError(INVALID_INPUT, f"horizons: no horizon file {ref!r} for {s}" +
                             (f" among study {study}'s filed horizons" if study else ""))
-        out[s] = row["path"]
+        out[s] = {"file": row["path"], "horizon": want} if want else row["path"]
     return out
 
 

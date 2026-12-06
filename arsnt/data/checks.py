@@ -137,7 +137,7 @@ def production_vs_wells(con, sid) -> list[tuple]:
     h, w = inp.get("history"), inp.get("wells")
     if h is None or w is None:
         return []
-    kind = dict(zip(w["well_name"], w["type"]))
+    kind = dict(zip(w["well_name"], w["type"])) if "type" in w else {}
     issues = []
     for col in ("oil", "water", "gas", "water_inj", "gas_inj"):
         if col in h and (h[col] < 0).any():
