@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-06)
+
+**Upgrade from 0.5:** `~/arsnt/tools/upgrade.sh` (or `arsnt mode upgrade` with modes on), then restart Claude Code in
+the workspace. The database is the same as 0.5's: the three new saturation-function tables are added when it opens.
+
 - **Volve's raw data, tested together:** `testing/volve_raw_check.py` takes Equinor's Volve extract (102 files) through
   the data manager, every type at once, and the whole study to a deck that initialises: from the raw data, and from
   Volve's deck where it stops (fluid, SCAL, contacts, two wells' types and perforations), with EDM's surveys tied to

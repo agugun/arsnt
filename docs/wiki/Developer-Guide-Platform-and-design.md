@@ -37,9 +37,10 @@ arsnt/
   sim/          Flow runner and progress
   hm/           history matching: observations, misfit, parameters, variant jobs, proposals
   hello/        demo models
+  samples/      sample data: the catalog (sources, licences, sha256), fetch and verify, derived.py, guided studies
   doctor.py  setup.py  viewer.py  maintenance.py (backup, clean)  cli.py
 skills/         one SKILL.md per agent, plus study, hello, opm-doctor
-tools/          install.sh, create_workspace.sh, install_resinsight.sh, fetch_open_data.sh
+tools/          install.sh, create_workspace.sh, install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests)
 testing/        scenarios to follow by hand or by script
 ```
 
@@ -69,7 +70,7 @@ testing/        scenarios to follow by hand or by script
 
 **Runtime:** Ubuntu, Python 3.11+ in a venv made from the system Python, Java 17+ for NeqSim, OPM Flow from the OPM Ubuntu packages, a Jupyter kernel of the same venv for the QC notebooks, ResInsight for viewing. The test suite runs against scratch databases and never sees the user's default workspace; with the open decks it also runs the SPE1, SPE9 and Norne round trips.
 
-**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/open-data` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/opm-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, and never includes the reviewer. Details are in Installation details, under System details.
+**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/``samples` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/opm-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, and never includes the reviewer. Details are in Installation details, under System details.
 
 **Upkeep.** `arsnt backup` puts a consistent copy of the database (SQLite online backup), the config and a manifest in one archive, with `--files` for the file store. `arsnt clean` lists, then with `--yes` removes, three things, and only inside the file store: failed runs' outputs (their rows stay), older imports with no approved model, and the views (remade when opened).
 
@@ -84,7 +85,7 @@ One SQLite file (`schema_base.sql` plus generated lifecycle triggers, then migra
 - **Study data:** `data_*` tables (wells, tops, surveys, perforations, controls, production, PVT samples, contacts, geo spec), the file catalog (`data_files`, `data_log_curves`), the deck input (`data_deck`, `data_deck_rows`), and `data_issues`.
 - **Fluid:** versions, PVTO, PVDO, PVDG, PVTG, PVTW, DENSITY, RSVD, PBVD.
 - **Geo:** versions, properties (constant or file), faults, fault multipliers.
-- **Res:** versions (each on one geo version), region arrays and SWATINIT, SWOF, SGOF, ROCK, contacts, aquifers, aquifer connections.
+- **Res:** versions (each on one geo version), region arrays and SWATINIT, SWOF, SGOF, or SWFN, SGFN, SOF3 (one family per version), ROCK, contacts, aquifers, aquifer connections.
 - **Well:** versions, groups, wells, trajectories, completions, events, economic limits, group controls, VFP tables.
 - **Review:** `approvals` (append-only log of decisions) and `review_feedback` (comments item by item, with the modeler's answers).
 - **Decks and runs:** deck records, their files and passthrough keywords; `runs` and `results`; `audit_log` of every write.
@@ -111,7 +112,7 @@ Data passes four gates before a simulation runs: the modeler's own validator, th
 | --- | --- | --- |
 | Fluid | Fluid modeler, re-run by data server | PVTO: Rs and Bo rise along the saturated line; Bo falls and oil viscosity rises above Pb; undersaturated branch at least for the highest Rs. PVDG: Bg falls and gas viscosity rises with pressure. PVTW, DENSITY plausible. RSVD/PBVD within table ranges. One table set per PVTNUM. |
 | Geo | Geo modeler, re-run by data server | Array length = nx·ny·nz; porosity and NTG in 0–1; permeability ≥ 0; ACTNUM 0/1. PVTNUM numbered from 1 with no gaps. Faults and fault multipliers on existing cells and faults. |
-| Res | Res modeler, re-run by data server | Region arrays as long as the geo grid, integers numbered from 1 with no gaps; SWATINIT in 0–1. SWOF/SGOF per SATNUM monotonic with zero end points, kro at connate water consistent between them; a table for every SATNUM used. ROCK present; contacts for every EQLNUM, datum within the grid. Aquifer connections inside the grid. |
+| Res | Res modeler, re-run by data server | Region arrays as long as the geo grid, integers numbered from 1 with no gaps; SWATINIT in 0–1. SWOF/SGOF per SATNUM monotonic with zero end points, kro at connate water consistent between them; a table for every SATNUM used. Or SWFN, SGFN and SOF3: saturations increasing, kr monotonic and zero at the first row, krow and krog equal at the highest So; never both families in one version. ROCK present; contacts for every EQLNUM, datum within the grid. Aquifer connections inside the grid. |
 | Well | Well modeler, re-run by data server | Unique names ≤ 8 characters; group tree rooted at FIELD, no loops. TVD ≤ MD, perforations inside the trajectory. Event dates not before start. Each control mode has its required values; THP control has an existing VFP table. Injectors have a rate; producers a BHP limit in prediction. |
 | QC notebook | Modeler, for your review | Fluid, geo and well: pass / warn / fail findings beyond the rules (lab vs model, logs vs model, volumes the deck applies vs measured, and more); they don't block, they go to the reviewer. |
 | Human review | You | QC report and findings; approve or reject with a comment. |

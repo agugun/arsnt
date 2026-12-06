@@ -1728,6 +1728,14 @@ Follow a run: report step, date, % done, elapsed, time left, stalls. Ctrl-C stop
 arsnt runs watch 12
 ```
 
+#### arsnt runs store
+
+```bash
+arsnt runs store 12
+```
+
+Stores a finished run's results, for a run whose results weren't stored when it ended (its status stays `done`, not `stored`). Values Flow leaves undefined, such as the oil-efficiency ratio (ROEW) of a region that holds no oil, aren't stored; a vector with no defined value at all is named. Storing a run already stored changes nothing.
+
 **Output:** *Needs the OPM Flow binary; not captured.* Same progress line as `run`; warns after 2 minutes without new log output, and prints the last log lines if Flow exits without finishing.
 
 **Ask Claude:** "How is run 12 doing?"
