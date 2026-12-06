@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- **ARSNT on Windows, through WSL2:** `install-arsnt.ps1`, attached to each release, turns on WSL2, installs
+  Ubuntu 24.04 with a Linux user, ARSNT (the apt package, Java 17, OPM Flow) and Claude Code in it, ResInsight for
+  Windows in `%LOCALAPPDATA%\Programs\ResInsight`, the workspace, and an ARSNT Start-menu entry (a terminal in the
+  workspace); safe to run again, and it explains its refusals (WSL blocked by policy, virtualisation off, no
+  administrator rights). In WSL, `arsnt results open` and `arsnt doctor` use ResInsight for Windows, giving it runs
+  by their `\\wsl.localhost\…` path (`arsnt/wsl.py`); files are catalogued from their Windows path (`C:\Users\…`)
+  as from their `/mnt/c` one, and an inbox follows linked folders, so a Windows exports folder can be linked into
+  it. CI and every release run the installer in a Windows runner's WSL2, then doctor, the hello Flow run, the
+  ResInsight path and a `C:\` file (`tools/windows/check_wsl.sh`); a failure refuses the release. (#141)
 - **ARSNT installs with apt:** `curl -fsSL …/get.sh | bash` now adds ARSNT's signed apt repository and the OPM
   PPA and runs `apt install arsnt`, which brings ARSNT, Java 17 and OPM Flow; `sudo apt upgrade` upgrades it and
   `sudo apt remove arsnt` leaves the workspaces. The package carries its own Python under `/opt/arsnt`. **Ubuntu

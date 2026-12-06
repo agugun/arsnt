@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Make a release of ARSNT. Installs follow releases (tools/get.sh, tools/upgrade.sh); main is the development
 # channel. A release is a vX.Y.Z tag on a main commit; pushing the tag makes the GitHub release
-# (.github/workflows/release.yml: checks, wheel and sdist, notes from CHANGELOG.md, get.sh attached).
+# (.github/workflows/release.yml: checks, wheel and sdist, apt repository, a Windows check, notes from
+# CHANGELOG.md, get.sh and install-arsnt.ps1 attached).
 #
 # Usage:
 #   tools/release.sh prepare X.Y.Z   on a branch: set the version (arsnt/__init__.py, README) and turn the

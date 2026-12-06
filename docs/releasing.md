@@ -88,8 +88,11 @@ for the next release.
 
 3. The tag starts `.github/workflows/release.yml`: it checks the tag is on `main` and matches the version, a
    dated CHANGELOG section, `docs/wiki/` (no release without its documentation) and the milestone (no open
-   issues), builds the wheel and sdist, and publishes the GitHub release with that section as the
-   notes (plus a link to its milestone's issues) and `tools/get.sh` attached (so `releases/latest/download/get.sh` installs it). Its `wiki` job then
+   issues), builds the wheel, the sdist and the signed apt repository, checks them on Windows (its `windows` job:
+   `tools/windows/install-arsnt.ps1` in WSL2, then `tools/windows/check_wsl.sh`; a failure refuses the release
+   before anything is published), and publishes the GitHub release with that section as the notes (plus a link to
+   its milestone's issues), `tools/get.sh` and `tools/windows/install-arsnt.ps1` attached (so
+   `releases/latest/download/get.sh` installs it). Its `wiki` job then
    publishes the tag's `docs/wiki/` to the [wiki](https://github.com/agugun/arsnt/wiki)
    (`tools/wiki/publish_wiki.sh`): the wiki is always the documentation of the latest release. The release's
    milestone is closed. Follow it with

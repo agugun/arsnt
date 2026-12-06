@@ -1,0 +1,4 @@
+# Shell scripts keep LF line endings in every checkout, a Windows one too (git's autocrlf): WSL runs them from
+# the Windows checkout (#141). PowerShell scripts are Windows files.
+*.sh text eol=lf
+*.ps1 text eol=crlf

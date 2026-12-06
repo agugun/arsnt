@@ -77,12 +77,11 @@ def cmd_doctor(args):
                                       "libopm-simulators-bin (or the opm extra: " + extras + ")")
 
     def resinsight():
-        from .viewer import find_resinsight
+        from .viewer import find_resinsight, install_hint
         exe = find_resinsight(cfg.resinsight_bin if cfg else None)
         if exe:
-            return exe
-        raise FileNotFoundError("not found (optional, to view runs): install it from https://resinsight.org (in "
-                                "/opt/ResInsight), or set [viewer] resinsight_bin")
+            return exe + (" (ResInsight for Windows)" if exe.lower().endswith(".exe") else "")
+        raise FileNotFoundError("not found (optional, to view runs): " + install_hint())
     try:
         print(f"[ok]   ResInsight: {resinsight()}")
     except FileNotFoundError as e:

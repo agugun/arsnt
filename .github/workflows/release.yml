@@ -6,7 +6,9 @@
 # apt package from the same wheel (tools/deb/build_deb.sh: ARSNT with its own Python in /opt/arsnt) and attach it to
 # the release as a flat apt repository signed with the ARSNT_APT_KEY secret (tools/deb/make_repo.sh), which
 # get.sh's apt source reads from releases/latest/download/ (#140); a package that fails to build, or a missing key,
-# refuses the release before anything is published; and
+# refuses the release before anything is published; check that release on Windows, as a user installs it there
+# (tools/windows/install-arsnt.ps1 in WSL2, then tools/windows/check_wsl.sh: doctor, a Flow run, ResInsight for
+# Windows; #141), which also refuses it before anything is published, and attach install-arsnt.ps1; and
 # publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub
 # wiki. A tag without docs/wiki/ for its version, or whose milestone (the issues planned for it) has open issues,
 # is refused before anything is released; the notes link the milestone, and the release closes it.
@@ -21,14 +23,17 @@ permissions:
   issues: write        # read and close the release's milestone
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      milestone: ${{ steps.check.outputs.milestone }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: The tag is a main commit, and matches the version, the CHANGELOG, the documentation and the milestone
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,7 +47,7 @@ jobs:
           m="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq ".[] | select(.title == \"$v\") | .number")"
           if [ -n "$m" ]; then
             printf '\n**Issues:** [milestone %s](%s/%s/milestone/%s?closed=1)\n' "$v" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$m" >> notes.md
-            echo "MILESTONE=$m" >> "$GITHUB_ENV"
+            echo "milestone=$m" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-python@v7
@@ -67,23 +72,74 @@ jobs:
           tools/deb/make_repo.sh apt
           ls -la apt
 
-      - name: Keep the wheel and sdist for PyPI
+      - name: Keep the wheel and sdist (for PyPI), the apt repository and the notes
         uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/
+            apt/
+            notes.md
+
+  # the release on Windows, before it is published: install-arsnt.ps1 in WSL2 with this release's signed apt
+  # repository, then check_wsl.sh (as in the tests workflow's windows-wsl job)
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist
+
+      - uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+
+      - name: install-arsnt.ps1 (Windows PowerShell 5.1, as users run it)
+        shell: powershell
+        run: |
+          .\tools\windows\install-arsnt.ps1 -AptRepo "$env:RUNNER_TEMP\dist\apt" -GetSh tools\get.sh `
+            -User arsnt -NoPassword -NoClaude
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: check_wsl.sh in WSL, as the user the installer made
+        shell: powershell
+        run: |
+          $env:WSL_UTF8 = '1'
+          # --exec: no shell between wsl.exe and the command (a shell would eat the path's backslashes)
+          $repo = (wsl.exe -d Ubuntu-24.04 -u root --exec wslpath -a ($env:GITHUB_WORKSPACE -replace '\\', '/') | Out-String).Trim()
+          if (-not $repo) { Write-Host "::error::wslpath gave nothing for $env:GITHUB_WORKSPACE"; exit 1 }
+          wsl.exe -d Ubuntu-24.04 -u arsnt --cd ~ --exec bash -l "$repo/tools/windows/check_wsl.sh" "$repo/tests"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  release:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh apt/* \
+          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
 
       - name: Close the milestone
-        if: env.MILESTONE != ''
+        if: needs.build.outputs.milestone != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          MILESTONE: ${{ needs.build.outputs.milestone }}
         run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/milestones/$MILESTONE" -f state=closed --jq '"closed milestone " + .title'
 
   pypi:
@@ -98,7 +154,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: .
 
       - name: Publish the wheel and sdist to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
