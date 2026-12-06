@@ -19,7 +19,7 @@ outside the repository, in the samples folder (`arsnt samples where`), with a ca
 | [Production history: a generic monthly table](#production-history-a-generic-monthly-table) | Norne's per-well history (OPM's opm-tests) | well | 2026-12-04: all 7 checks pass (since #124) |
 | [File data: SEG-Y, surfaces, grids, documents, images](#file-data-seg-y-surfaces-grids-documents-images) | USGS OF 99-449 SEG-Y; Norne's grids; Sodir's reports and core photos; Troll surfaces (derived) | the catalog, geo | 2026-12-04: all 12 checks pass (since #128 and #129) |
 | [The whole study: Troll West to a run](#the-whole-study-troll-west-to-a-run) | Troll West: Sodir's 31/2-14 PVT, 31/2-5 SCAL and contacts, FORCE logs and tops; an engineer's development plan | all, the deck builder, Flow | 2026-12-04: 20 of 20, then 5 of 5 after the initial state was accepted by a person; Flow runs the deck |
-| [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-03: SPE9 and Norne 74 of 74 checks pass (since #90); Volve's deck is refused (#92, #93, in 0.6.0) |
+| [Study input from a deck, or from another study](#study-input-from-a-deck-or-from-another-study) | SPE9 and Norne (OPM's opm-tests); Volve (Equinor) | all four, and the deck builder | 2026-12-05: SPE9 and Norne 74 of 74 checks pass (since #90); Volve 35 of 35, then 6 of 6 once a person accepted its initial states (#182) |
 | [Volve's raw data: every type together](#volves-raw-data-every-type-together) | Equinor's Volve data village (an extract, 102 files, 845 MB) | data, well, geo, the catalog; the whole study to its initial state | 2026-12-06: phase 1, 32 of 32 with the fixes for #186–#193, #201–#203, #207 and #209; phase 2, 3 of 3, the initial state accepted by a person |
 
 ## Before you start
@@ -178,8 +178,8 @@ testing/deck_study_check.py --decks spe9,norne,volve    # prints PASS or FAIL pe
 testing/deck_study_check.py --decks spe9 --keep
 ```
 
-**Last run (2026-12-03, commit `3269181` with the fix for #90): SPE9 and Norne, 74 of 74 checks pass; Volve is
-refused.**
+**Last run (2026-12-05, with the fix for #182): SPE9 and Norne, 74 of 74 checks pass; Volve, 35 of 35, then 6 of 6
+with `--after-accept` once a person had accepted its two decks' initial states.**
 
 | | SPE9 | Norne |
 | --- | --- | --- |
@@ -197,16 +197,26 @@ deck's). **Fixed**: from-deck and from-study now set the study's period to the d
 2017-06-19, Norne 1997-11-06 to 2006-12-01), and `study_data` reports it. Also found: `data from-deck --json` printed
 its text summary before the JSON; **fixed** in [#91](https://github.com/agugun/arsnt/issues/91).
 
-**Volve** (108 × 100 × 63, 203,522 active cells) is refused before anything is read:
+**Volve** (108 × 100 × 63, 203,522 active cells) passes since 0.6.0. Its deck tasks stop at the initial state,
+which has warnings for a person to look at (`arsnt results open --deck N --init`, `arsnt review accept-init N`);
+`--after-accept` in the same workspace then completes them and compares (#182). Each compare finds the source deck
+again, with the items the import dropped because Flow refuses them: EQLOPTS `MOBILE` and `QUIESC` (#177), and
+`PRIORITY` (#180).
 
-- **OPM's parser stops on what Eclipse accepts**: `ROCK` has 13 records where `TABDIMS` declares 12 PVT regions (the
-  13th marked `#13`), and `RSVD` likewise has more tables than `EQLDIMS` declares. `data from-deck` ends in a Python
-  traceback rather than a message ([#92](https://github.com/agugun/arsnt/issues/92), 0.6.0). Tolerating extra records and stray text, as Eclipse does, the deck
-  parses in about a second.
-- **Then the importer refuses it on purpose**: "active cell count changed by MINPV/PINCH (386892 -> 203522); array
+Before 0.6.0 Volve was refused before anything was read. **Fixed**, in 0.6.0:
+
+- **OPM's parser stopped on what Eclipse accepts**: `ROCK` has 13 records where `TABDIMS` declares 12 PVT regions (the
+  13th marked `#13`), and `RSVD` likewise has more tables than `EQLDIMS` declares; `data from-deck` ended in a Python
+  traceback. Extra records and stray text are now tolerated as Eclipse does, each listed as a data warning
+  ([#92](https://github.com/agugun/arsnt/issues/92)).
+- **The importer refused it on purpose**: "active cell count changed by MINPV/PINCH (386892 -> 203522); array
   mapping would be ambiguous". Volve's `ACTNUM` leaves 386,892 cells active, and its minimum pore volume and pinch-out
-  rules remove 183,370 more; the importer maps the deck's arrays onto active cells and stops when the two counts
-  differ ([#93](https://github.com/agugun/arsnt/issues/93), 0.6.0).
+  rules remove 183,370 more. The importer now uses OPM's own map of the active cells
+  ([#93](https://github.com/agugun/arsnt/issues/93)).
+- **Then the models and the deck**: the fluid's RSVD above the PVTO's saturated Rs is a warning (#168), EQUIL records
+  for regions no cell uses are kept (#170), SWFN, SGFN and SOF3 are read (#169), ADDZCORN is applied to ZCORN (#174),
+  edit operators are applied once (#175), and the EQLOPTS items and PRIORITY that Flow refuses are dropped, with a
+  warning (#177, #180).
 
 ## SCAL workbook and contacts
 
@@ -348,7 +358,8 @@ as expected of six wells 2–25 km apart in a faulted field built without faults
 **Sources.** Troll West's six exploration wells of the geo section (block 31/2), from the FORCE 2020 LAS position
 curves (X_LOC, Y_LOC, Z_LOC = TVDSS, with MD from RKB). No open, non-Volve source with real perforations and
 controls was found (Teapot Dome's CC0 archive is described as well logs and couldn't be fetched here), and these
-wells were never produced: real perforations and controls are Volve's, in 0.6.0 (#60's comment).
+wells were never produced: real perforations and controls are Volve's, in
+[Volve's raw data](#volves-raw-data-every-type-together) (#60's comment).
 
 **Derived** (`arsnt/samples/derived.py`, `force_2020`), from the LAS positions:
 - `wells.csv`, a wellhead list as one comes: Wellbore, Purpose (EXPLORATION), Easting, Northing, KB (m) (the top
