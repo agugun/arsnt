@@ -9,6 +9,10 @@ ResInsight reads Flow's output directly: the grid (.EGRID), static properties (.
 Without it, ResInsight is looked for on PATH (`resinsight`, `ResInsight`) and then in /opt/ResInsight and
 ~/.local/opt/ResInsight, so an install there (or a link in /usr/local/bin) needs no setting.
 
+In WSL (ARSNT on Windows, #141), ResInsight for Windows comes first: %LOCALAPPDATA%\\Programs\\ResInsight (where
+install-arsnt.ps1 puts it) or C:\\Program Files\\ResInsight; it opens the case by its Windows path
+(\\\\wsl.localhost\\<distro>\\...), needs no display setting, and resinsight_bin may be a Windows path (C:\\...).
+
 The prebuilt Linux ResInsight bundles Qt with the X11 platform plugin only, so on a Wayland desktop it runs
 through XWayland: QT_QPA_PLATFORM=xcb is set unless you set it yourself.
 """
@@ -19,6 +23,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import wsl
 from .core import db, studies
 
 
@@ -81,14 +86,26 @@ STANDARD_PLACES = (Path("/opt/ResInsight/bin/resinsight"), Path.home() / ".local
 
 
 def find_resinsight(configured: str | None = None) -> str | None:
-    """The ResInsight launcher: the configured path, else on PATH, else the standard install places."""
+    """The ResInsight launcher: the configured path, else (in WSL) ResInsight for Windows, else on PATH, else the
+    standard install places."""
     if configured:
-        p = Path(configured).expanduser()
+        p = Path(wsl.linux_path(configured)).expanduser()
         return str(p) if p.exists() else None
+    win = wsl.windows_resinsight()
+    if win:
+        return win
     for name in ("resinsight", "ResInsight"):
         if shutil.which(name):
             return shutil.which(name)
     return next((str(p) for p in STANDARD_PLACES if p.exists()), None)
+
+
+def install_hint() -> str:
+    if wsl.is_wsl():
+        return ("install ResInsight for Windows: run install-arsnt.ps1 again, or unzip ResInsight's win64 release "
+                "(github.com/OPM/ResInsight/releases) into %LOCALAPPDATA%\\Programs\\ResInsight; or set [viewer] "
+                "resinsight_bin in arsnt.toml (a C:\\ path is fine).")
+    return "install it in /opt/ResInsight (tools/install_resinsight.sh), or set [viewer] resinsight_bin in arsnt.toml."
 
 
 def resinsight_bin(cfg) -> str | None:
@@ -105,13 +122,15 @@ def open_in_resinsight(cfg, *, run_id: int | None = None, study: str | None = No
     if not exe:
         where = (f"[viewer] resinsight_bin = {cfg.resinsight_bin} doesn't exist" if cfg.resinsight_bin else
                  "not on PATH, not in /opt/ResInsight or ~/.local/opt/ResInsight")
-        return {"ok": False, "spoken_summary": f"ResInsight not found ({where}): install it in /opt/ResInsight, or set "
-                                               "[viewer] resinsight_bin in arsnt.toml."}
-    cmd = [exe, "--case", str(egrid)]
+        return {"ok": False, "spoken_summary": f"ResInsight not found ({where}): {install_hint()}"}
     env = dict(os.environ)
-    if not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
-        return {"ok": False, "command": cmd, "spoken_summary": "No display: ResInsight needs a desktop session."}
-    env.setdefault("QT_QPA_PLATFORM", "xcb")
+    if exe.lower().endswith(".exe"):          # ResInsight for Windows, from WSL: the case by its Windows path
+        cmd = [exe, "--case", wsl.windows_path(egrid)]
+    else:
+        cmd = [exe, "--case", str(egrid)]
+        if not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+            return {"ok": False, "command": cmd, "spoken_summary": "No display: ResInsight needs a desktop session."}
+        env.setdefault("QT_QPA_PLATFORM", "xcb")
     has_summary = egrid.with_suffix(".SMSPEC").exists()
     say = (f"Opening {where} in ResInsight: {egrid.name}"
            + (", with its summary vectors." if has_summary else " (no summary file next to it)."))

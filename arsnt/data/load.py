@@ -188,7 +188,7 @@ def survey_inbox(inbox: Path) -> dict:
     """Classify every file in the inbox (recursively). Nothing is written."""
     found = {"lab_reports": [], "scal": [], "las": [], "tables": {}, "volve": [], "geo_spec": [], "decks": [],
              "files": [], "other": []}
-    for p in sorted(x for x in Path(inbox).rglob("*") if x.is_file()):
+    for p in filesmod.walk_files(inbox):            # linked folders too (Windows exports under /mnt/c, #141)
         suf = p.suffix.lower()
         fmt = formats.format_of(p)
         if suf == ".las" and _VSP.search(str(p.relative_to(inbox))):

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from pathlib import Path
 
+from ..wsl import linux_path
 from .errors import INVALID_INPUT, NOT_FOUND, ToolError
 
 KINDS = {
@@ -25,7 +27,7 @@ def register_file(con: sqlite3.Connection, path: str | Path, kind: str, note: st
     """Record a file (idempotent on path + content). Returns its file id."""
     if kind not in KINDS:
         raise ToolError(INVALID_INPUT, f"unknown file kind '{kind}'", {"allowed": sorted(KINDS)})
-    p = Path(path).expanduser().resolve()
+    p = Path(linux_path(path)).expanduser().resolve()   # a Windows path (C:\\...) too, in WSL (#141)
     if not p.is_file():
         raise ToolError(NOT_FOUND, f"file not found: {p}")
     digest = sha256_of(p)
@@ -46,15 +48,28 @@ def get_file(con: sqlite3.Connection, file_id: int) -> dict:
     return dict(row)
 
 
+def walk_files(folder: str | Path) -> list[Path]:
+    """Every file under folder, sorted, following linked folders (an inbox may link to a folder elsewhere, such as
+    Windows exports under /mnt/c, #141), each real folder once (a link back up is not followed again)."""
+    found, seen = [], set()
+    for root, dirs, names in os.walk(folder, followlinks=True):
+        real = os.path.realpath(root)
+        if real in seen:
+            dirs[:] = []
+            continue
+        seen.add(real)
+        found += [Path(root) / n for n in names if os.path.isfile(os.path.join(root, n))]
+    return sorted(found)
+
+
 def find_in_inbox(inbox: Path, query: str) -> list[str]:
     """Spoken-name file lookup: case-insensitive match of all query words in the file name."""
     words = [w for w in query.lower().replace("_", " ").replace("-", " ").split() if w]
     if not inbox.is_dir():
         return []
     hits = []
-    for p in sorted(inbox.rglob("*")):
-        if p.is_file():
-            name = p.name.lower().replace("_", " ").replace("-", " ")
-            if all(w in name for w in words):
-                hits.append(str(p))
+    for p in walk_files(inbox):
+        name = p.name.lower().replace("_", " ").replace("-", " ")
+        if all(w in name for w in words):
+            hits.append(str(p))
     return hits

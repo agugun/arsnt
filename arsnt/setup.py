@@ -72,7 +72,7 @@ def _resinsight_line() -> str:
     from .viewer import find_resinsight
     found = find_resinsight()
     if found:
-        return f'# resinsight_bin = "{found}"   # found on PATH or in /opt; set it only to use another one'
+        return f'# resinsight_bin = "{found}"   # found without a setting; set it only to use another one'
     return '# resinsight_bin = "/opt/ResInsight/bin/resinsight"   # not found: install ResInsight there, or set this'
 
 
