@@ -20,6 +20,7 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
   - task: `study_status`, `start_task`, `complete_task`, `fail_task`
   - requests: `resolve_request`, `raise_request`
   - loading: `load_study_data(name, check_only)` (inbox → database; a reload replaces the study's rows)
+  - the study's wells: `set_study_wells(name, only, leave_out)` (names or patterns with `*`; the well tables keep only those at the next load)
   - reading back: `study_data(name)` (what is loaded, the issues, who is ready), `study_data_rows`, `log_stats`, `log_samples`, `fluid_sample`
   - files: `study_files(name, category, well)` (the catalog), `verify_study_files(name)` (every file still as loaded)
   - checks: `check_study_data(name)`. These combine tables and files: tops vs porosity logs, perforations vs surveys, OWC vs SW logs, production vs well types. They also run as part of every load.
@@ -27,6 +28,7 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
 - Shell:
   - `arsnt data check <study>` (reports only, writes nothing)
   - `arsnt data load <study>`
+  - `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]`
   - `arsnt data show <study> [dataset|files] [--well W]`
   - `arsnt data verify <study>`
   - `arsnt fluid template <file> [--example]` (the lab report template)
@@ -58,6 +60,7 @@ once they are in the inbox.
 2. `load_study_data(name, check_only=true)` (or `arsnt data check <name>`). Read the issues, including the checks that combine tables and files:
    - `required` and `decision` items block a modeler; `warning` items don't.
    - Files it doesn't recognise are listed. Say what they seem to be.
+   - `wells not in the wells table` for wells of another platform or field in the export: don't edit the files. Ask the engineer which wells the study models, then `set_study_wells` (e.g. `only=["15/9-F-*"]`) and load again; the rows of other wells are left out and said, file by file.
 3. Fix what you can from the files themselves, never by making numbers up. For example: a table with odd headers, a second sheet, a workbook that needs re-saving as the template. For each thing only the engineer has (a lab report, the contacts, logs for a well), ask them in one short list, with where to put the file.
 4. `load_study_data(name)` until `study_data(name)` shows all four modelers ready. Then call `complete_task(name, {})`. It checks the data is loaded and ready, records the row counts, and makes the fluid, geo and well tasks ready.
 5. If the engineer can't provide something for a long time, `fail_task(name, "<what is missing>")`.

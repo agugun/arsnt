@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A study chooses its wells:** `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]` keeps only
+  some wells in a study's well tables (wells, surveys, perforations, controls, history), by names or patterns
+  (`15/9-F-*`), stored with the study like its period; the data manager does the same (`set_study_wells`). Exports
+  holding other platforms' wells load unedited: the load says, file by file, how many rows of which wells it left
+  out. Tops and logs of other wells are kept, since they still shape the surfaces. A selection matching no well in
+  the wells tables is refused at the data check. (#232)
+
 ## 0.8.0 (2026-12-06)
 
 **Upgrade from 0.7:** `sudo apt update && sudo apt upgrade`, `pipx upgrade arsnt` or `arsnt mode upgrade`, then

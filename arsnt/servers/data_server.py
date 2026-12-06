@@ -263,6 +263,19 @@ class DataService:
         from ..data.load import load
         return {"ok": True, **load(self.con, name, write=not check_only)}
 
+    def set_study_wells(self, name: str, only: list[str] | None = None, leave_out: list[str] | None = None) -> dict:
+        """Data manager: the study's wells (#232). The well tables (wells, surveys, perforations, controls, history)
+        keep only the wells matching `only` (names or patterns with * and ?; all wells when empty), less those
+        matching `leave_out`, at the next load; tops and logs of other wells are kept. Both empty: every well.
+        Load the data again afterwards."""
+        if self.profile != "data":
+            raise ToolError(FORBIDDEN, "only the data manager sets the study's wells")
+        from ..core import studies
+        st = studies._study(self.con, name)
+        spec = studies.set_wells(self.con, st["id"], only, leave_out, self.profile, "set_study_wells")
+        return {"ok": True, "wells": spec.get("wells") or "all", "said": studies.describe_wells(spec),
+                "next": f"load the study's data again (load_study_data {name})"}
+
     def load_deck_data(self, name: str, deck_path: str, check_only: bool = False) -> dict:
         """Data manager, the reverse process: read an existing deck (absolute path, or relative to the study inbox)
         into the study's data, so the modelers rebuild exactly that deck: tables (PVT, SCAL, contacts, wells,
@@ -857,7 +870,7 @@ TOOLS = {
     "deck": COMMON + ["create_deck", "add_deck_file", "set_deck_status", "list_decks", "get_deck", "init_study",
                       "init_view"] + STUDY,
     "run": COMMON + ["list_decks", "get_deck", "init_view"] + STUDY,
-    "data": COMMON + ["register_file", "load_study_data", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
+    "data": COMMON + ["register_file", "load_study_data", "set_study_wells", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
     "view": COMMON + ["list_decks", "get_deck", "static_view", "init_view", "study_report",
                       "study_report_narrative"] + STUDY,
     # history matcher: reads every model, the decks and the study data, and runs the study's match task; its own
@@ -870,7 +883,7 @@ TOOLS = {
 }
 WRITE_TOOLS = (set(WRITER) | {"create_deck", "add_deck_file", "set_deck_status", "approve", "reject", "init_study",
                                "accept_init_view", "reject_init_view",
-                               "load_study_data", "load_deck_data", "load_study_input", "answer_review_feedback", "add_review_comment",
+                               "load_study_data", "set_study_wells", "load_deck_data", "load_study_input", "answer_review_feedback", "add_review_comment",
                                "reply_review", "propose_geo_change", "decide_geo_proposal",
                                "preview_geo_change", "request_geo_change", "propose_res_change", "preview_res_change",
                                "preview_change", "request_change", "decide_proposal", "study_report",
