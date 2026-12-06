@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A wheel holds only the arsnt package:** setuptools copies a stale `build/` from an earlier build into the wheel
+  as it is, whatever `pyproject.toml` lists (a 0.7.0 test build carried 0.3's `opmagent/` that way).
+  `tools/check_wheel.sh` now refuses a wheel with anything at its top but `arsnt/` and its `.dist-info`, naming
+  what else it holds, before installing it; the release workflow runs that check on the wheel it publishes
+  (`ONLY_CONTENTS=1`). `ROADMAP.md` lists 0.7 as released, and ARSNT with other AI tools (#142) moves to 0.9.0.
+  (#225)
+
 ## 0.7.1 (2026-12-06)
 
 **Upgrade from 0.7.0:** nothing changes for an install that works: `sudo apt update && sudo apt upgrade`,
