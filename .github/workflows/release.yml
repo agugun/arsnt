@@ -2,7 +2,11 @@
 # CHANGELOG, build the wheel and sdist, and publish them with the CHANGELOG section as notes and tools/get.sh
 # attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release; publish
 # the same wheel and sdist to PyPI (`pipx install "arsnt[geo,opm]"`, #139) with trusted publishing: no token in the
-# repository, PyPI trusts this workflow in the `pypi` environment (set up once on PyPI by the maintainer); and
+# repository, PyPI trusts this workflow in the `pypi` environment (set up once on PyPI by the maintainer); build the
+# apt package from the same wheel (tools/deb/build_deb.sh: ARSNT with its own Python in /opt/arsnt) and attach it to
+# the release as a flat apt repository signed with the ARSNT_APT_KEY secret (tools/deb/make_repo.sh), which
+# get.sh's apt source reads from releases/latest/download/ (#140); a package that fails to build, or a missing key,
+# refuses the release before anything is published; and
 # publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub
 # wiki. A tag without docs/wiki/ for its version, or whose milestone (the issues planned for it) has open issues,
 # is refused before anything is released; the notes link the milestone, and the release closes it.
@@ -52,6 +56,17 @@ jobs:
           ls dist
           test -f "dist/arsnt-${GITHUB_REF_NAME#v}.tar.gz"
 
+      - name: Build the apt package and sign its repository (refused without the key)
+        env:
+          ARSNT_APT_KEY: ${{ secrets.ARSNT_APT_KEY }}
+        run: |
+          [ -n "$ARSNT_APT_KEY" ] || { echo "::error::the ARSNT_APT_KEY secret (the apt signing key) isn't set"; exit 1; }
+          python -m pip install -q uv
+          command -v apt-ftparchive >/dev/null || sudo apt-get install -yq apt-utils
+          tools/deb/build_deb.sh "dist/arsnt-${GITHUB_REF_NAME#v}-py3-none-any.whl" apt
+          tools/deb/make_repo.sh apt
+          ls -la apt
+
       - name: Keep the wheel and sdist for PyPI
         uses: actions/upload-artifact@v4
         with:
@@ -62,7 +77,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh \
+          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh apt/* \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
 
       - name: Close the milestone

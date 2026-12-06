@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- **ARSNT installs with apt:** `curl -fsSL …/get.sh | bash` now adds ARSNT's signed apt repository and the OPM
+  PPA and runs `apt install arsnt`, which brings ARSNT, Java 17 and OPM Flow; `sudo apt upgrade` upgrades it and
+  `sudo apt remove arsnt` leaves the workspaces. The package carries its own Python under `/opt/arsnt` (Ubuntu
+  22.04's python3 is too old), so one `arsnt_X.Y.Z_amd64.deb` serves 22.04 and 24.04. Each release attaches it with
+  a flat apt repository signed with the `ARSNT_APT_KEY` secret, read from `releases/latest/download/`
+  (`tools/deb/build_deb.sh`, `make_repo.sh`); a package that fails to build refuses the release. `arsnt mode` takes
+  `/opt/arsnt` as the user install and upgrades it with apt. The clone install stays for development
+  (`INSTALL=clone` or `CHANNEL=main`). CI installs, upgrades and removes the package in fresh Ubuntu 22.04 and 24.04
+  containers (`tools/deb/check_apt.sh`). (#140)
 - **ARSNT installs from PyPI:** the release workflow publishes the wheel and sdist to PyPI with trusted publishing
   (no token in the repository), so `pipx install "arsnt[geo,opm]"` (or `uv tool install`) installs ARSNT with no
   clone; Java 17 and OPM Flow stay system installs, and `arsnt doctor` now says how to install what's missing. The
