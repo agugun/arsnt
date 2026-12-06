@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Forecast scenarios:** `arsnt scenario create <study> <name> --end <date> [--data <folder>]` makes a forecast
+  case from the study's base: the confirmed history match if there is one, else the study's run. Without a folder it
+  runs the base on to a later end date; a folder may add wells (wellheads, surveys, perforations by MD or by grid
+  cells) and new controls from a date on, and is refused if it changes anything up to the end of the history. The
+  scenario's well version is built and reviewed like any other; its deck keeps the base's fluid, geo and res, and
+  its initial state is carried over from the base deck's accepted one when the fluids in place are the same.
+  Verbatim schedules (Norne, imported decks) keep the history as it is and add the forecast after it.
+  `arsnt scenario run` runs one, `arsnt scenario compare` makes a report of the scenarios side by side (field rates,
+  cumulatives, recovery factor, well rates, each case at its end date), and `arsnt scenario list` says each one's
+  next step. The run agent has the same tools, and studies get an optional `forecast` task after the run, done once
+  a scenario has run and been compared. The well QC no longer asks for a trajectory of a well completed by grid
+  cells only. (#149)
 - **A wheel holds only the arsnt package:** setuptools copies a stale `build/` from an earlier build into the wheel
   as it is, whatever `pyproject.toml` lists (a 0.7.0 test build carried 0.3's `opmagent/` that way).
   `tools/check_wheel.sh` now refuses a wheel with anything at its top but `arsnt/` and its `.dist-info`, naming

@@ -436,6 +436,35 @@ MIGRATIONS = [
         krow REAL NOT NULL CHECK (krow BETWEEN 0 AND 1), krog REAL NOT NULL CHECK (krog BETWEEN 0 AND 1),
         PRIMARY KEY (version_id, satnum, so));
         """ + _res_locks("swfn", "sgfn", "sof3")),
+    # Forecast scenarios (#149): a study's what-ifs on its base deck (the confirmed match's, or the run's). A scenario
+    # changes the wells after the history only (a well version derived from the base's) and runs to its own end date.
+    ("scenarios", """CREATE TABLE scenarios (
+        id INTEGER PRIMARY KEY, study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE,
+        name TEXT NOT NULL CHECK (name GLOB '[A-Za-z0-9_-]*' AND length(name) > 0), description TEXT,
+        base_deck_id INTEGER NOT NULL REFERENCES decks(id), base_run_id INTEGER REFERENCES runs(id),
+        well_version_id INTEGER NOT NULL REFERENCES well_model_versions(id), data_folder TEXT,
+        end_date TEXT NOT NULL, deck_id INTEGER REFERENCES decks(id), run_id INTEGER REFERENCES runs(id),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','ready','run','failed')), note TEXT,
+        created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE (study_id, name));"""),
+    # The study task 'forecast' (#149), optional, after run: SQLite can't change a CHECK in place, so study_tasks is
+    # rebuilt with it; every study gets the task (ready where its run is done).
+    ("study_tasks_forecast", """CREATE TABLE study_tasks_v2 (
+        id INTEGER PRIMARY KEY, study_id INTEGER NOT NULL REFERENCES studies(id) ON DELETE CASCADE,
+        task TEXT NOT NULL
+          CHECK (task IN ('data','fluid','geo','res','well','deck','run','view','match','forecast')),
+        status TEXT NOT NULL DEFAULT 'waiting'
+          CHECK (status IN ('waiting','ready','in_progress','blocked','done','failed')),
+        depends_on TEXT NOT NULL DEFAULT '', result_json TEXT, note TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE (study_id, task));
+        INSERT INTO study_tasks_v2 SELECT * FROM study_tasks;
+        DROP TABLE study_tasks;
+        ALTER TABLE study_tasks_v2 RENAME TO study_tasks;
+        CREATE INDEX study_tasks_match ON study_tasks(study_id, task);
+        INSERT INTO study_tasks(study_id, task, status, depends_on)
+          SELECT s.id, 'forecast', CASE WHEN EXISTS (SELECT 1 FROM study_tasks t WHERE t.study_id = s.id
+            AND t.task = 'run' AND t.status = 'done') THEN 'ready' ELSE 'waiting' END, 'run' FROM studies s;
+        CREATE INDEX study_tasks_forecast ON study_tasks(study_id, status);"""),
 ]
 
 

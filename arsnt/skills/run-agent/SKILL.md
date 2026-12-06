@@ -1,6 +1,6 @@
 ---
 name: run-agent
-description: Run validated OPM decks, report progress, store and query results, compare runs, or open a VS Code debug session of OPM on a deck. Use when asked to run, check, compare or debug a simulation.
+description: Run validated OPM decks, report progress, store and query results, compare runs, run forecast scenarios of a study (what-ifs after the history, to a later end date), or open a VS Code debug session of OPM on a deck. Use when asked to run, check, compare, forecast or debug a simulation.
 ---
 
 # Run agent
@@ -65,3 +65,31 @@ If the study was rebuilt from a deck, prove it in two levels:
 Report pass or fail per level, and on a fail the first differences (reports in `<study>/deck/compare_with_source_deck.json`
 and `<study>/runs/compare_with_source.json`).
 
+
+## Forecast scenarios
+A study's what-ifs: "what if we add an injector?", "run the matched model to 2040". The study's `forecast` task
+(optional) is ready after its run. A scenario starts from the **base deck**: the deck of the confirmed history match,
+or the study's run deck if there is no match (`scenario_create` refuses while a match is under way). It keeps the
+base's fluid, geo and res; it changes the wells after the history only, and runs from the start (not a restart).
+
+1. Ask the engineer for each scenario: a short name (letters, digits, `_`, `-`), its end date, what it tries, and its
+   folder of tables if it changes the wells: new wells (a `wells` table with type and phase, `surveys`,
+   `perforations` by MD, or by cells `i, j, k1, k2`) and `controls` (well, date, control, rate, bhp) for new or
+   existing wells. A base case needs no folder: the base wells run on to the end date. Read it back; create on yes:
+   `scenario_create(study, name, end_date, data_folder, description)`.
+2. A folder makes a new well version (`<base well model>_<name>`), built and QC'd by the well modeler's pipeline. It is
+   refused, with the difference named, if it changes anything up to the history's end; say what it named and ask
+   the engineer to fix the folder. Never change the dates yourself.
+3. The well version waits for review like any model: tell the engineer (`arsnt review open well <id>`, or
+   `arsnt review approve well <id>`). You can't approve it. Then `scenario_build`. The base deck's accepted initial
+   state carries over when the fluids in place are the same; otherwise the engineer accepts it
+   (`arsnt review accept-init <deck id>`).
+4. On the engineer's yes: `scenario_run(study, name)`, then follow it as any run (`job_status`, `wait`, which stores
+   the results; `arsnt runs watch <run id>` for them). `scenario_list` gives each one's status and what is next.
+5. `scenario_compare(study)` (or the names): a report notebook with field rates, cumulatives, recovery factor, well
+   rates and an end-date table, with the base run. Give the end-date numbers and the report path. It is a report,
+   not an approval.
+6. In a study: `start_task(name, "forecast")` before the first scenario, and `complete_task(name, "forecast")` once
+   a scenario has run and been compared.
+
+From a terminal the same steps are `arsnt scenario create | list | build | run | compare`.

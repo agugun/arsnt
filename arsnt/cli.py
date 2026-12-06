@@ -896,6 +896,45 @@ def _study_run(cfg, con, name, timeout_s=3600):
                               + (w.get("spoken_summary") or "")}
 
 
+def cmd_scenario(args):
+    """Forecast scenarios (#149): a study's what-ifs on its base deck (the confirmed match's, or the run's)."""
+    import getpass
+    import json
+    from .core import db as dbmod
+    from .core.errors import ToolError
+    from .forecast import scenarios as sc
+    cfg = cfgmod.load(args.config)
+    con = dbmod.connect(cfg.database)
+    try:
+        if args.ccmd == "create":
+            r = sc.create(cfg, con, args.study, args.name, end_date=args.end, data=args.data,
+                          description=args.description, actor=getpass.getuser())
+        elif args.ccmd == "list":
+            r = sc.list_scenarios(con, args.study)
+            if not args.json:
+                for x in r["scenarios"]:
+                    print(f"  {x['name']:<16} {x['status']:<6} to {x['end_date']}  well {x['well']} ({x['well_status']})"
+                          f"  deck {x['deck_id'] or '-'}  run {x['run_id'] or '-'}  next: {x['next']}")
+                print(r["spoken_summary"])
+                return
+        elif args.ccmd == "build":
+            r = sc.build(cfg, con, args.study, args.name)
+        elif args.ccmd == "run":
+            def started(run_id, deck_id):
+                print(f"run {run_id} started (deck {deck_id}); follow it with `arsnt runs watch {run_id}`",
+                      file=sys.stderr)
+            r = sc.run(cfg, con, args.study, args.name, timeout_s=args.timeout, on_start=started)
+        else:
+            r = sc.compare(cfg, con, args.study, args.names or None)
+            if r.get("ok") and args.open:
+                import webbrowser
+                webbrowser.open(Path(r["report"]).as_uri())
+    except ToolError as e:
+        r = e.to_dict()
+    print(json.dumps(r, indent=2, default=str)[:8000] if args.json else r.get("spoken_summary") or r.get("message"))
+    raise SystemExit(0 if r.get("ok") else 2)
+
+
 def _study_view(con, name, kinds, open_=False, cfg=None):
     """Each model of the study as its QC report (plots and tables of what the model holds), before any simulation:
     the version the modeler completed its task with, or the study's latest version while it waits for review."""
@@ -1731,7 +1770,7 @@ def main(argv=None):
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("task", help="start or complete a study task from a terminal (agents use start_task/complete_task)")
     x.add_argument("name")
-    x.add_argument("task", choices=["data", "fluid", "geo", "res", "well", "deck", "run", "view", "match"])
+    x.add_argument("task", choices=["data", "fluid", "geo", "res", "well", "deck", "run", "view", "match", "forecast"])
     x.add_argument("action", choices=["start", "complete"])
     x.add_argument("--result", help='the task result as JSON, e.g. \'{"version_id": 12}\'')
     x.set_defaults(fn=cmd_study)
@@ -1871,6 +1910,36 @@ def main(argv=None):
     x = im.add_parser("verify", help="after approval: rebuild, run both, compare")
     x.add_argument("--name", required=True)
     x.set_defaults(fn=cmd_import)
+    sn = sub.add_parser("scenario", help="forecast scenarios: what-ifs on a study's base deck (the confirmed "
+                        "match's, or the run's), run to a later end date and compared").add_subparsers(
+        dest="ccmd", required=True)
+    x = sn.add_parser("create", help="a scenario: the wells it adds and new controls (a folder), and its end date; "
+                                     "its well version is reviewed like any other")
+    x.add_argument("study")
+    x.add_argument("name")
+    x.add_argument("--end", required=True, help="the scenario's end date, YYYY-MM-DD (after the base deck's)")
+    x.add_argument("--data", help="folder of CSV or Excel tables: wells, surveys, perforations (MD or cells "
+                                  "i, j, k1, k2) for new wells; controls (from a date) for any well. None: the "
+                                  "base wells, run on to the end date")
+    x.add_argument("--description", help="what the scenario tries")
+    x = sn.add_parser("list", help="the study's scenarios: status, well version, deck, run and what is next")
+    x.add_argument("study")
+    x = sn.add_parser("build", help="build the scenario's deck (once its well version is approved)")
+    x.add_argument("study")
+    x.add_argument("name")
+    x = sn.add_parser("run", help="run the scenario in Flow from the start (its deck built first if need be) and "
+                                  "store its results")
+    x.add_argument("study")
+    x.add_argument("name")
+    x.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the run")
+    x = sn.add_parser("compare", help="the comparison report of the run scenarios, with the base run: rates, "
+                                      "cumulatives, recovery factor, well rates, the end date")
+    x.add_argument("study")
+    x.add_argument("names", nargs="*", help="scenarios to compare (default: every one that has run)")
+    x.add_argument("--open", action="store_true", help="open the report in the browser")
+    for x in sn.choices.values():
+        x.add_argument("--json", action="store_true", help="the full result as JSON")
+        x.set_defaults(fn=cmd_scenario)
     hm = sub.add_parser("hm", help="history matching: observations, misfit and the HM report (read only)") \
         .add_subparsers(dest="hcmd", required=True)
     for name, hlp in (("observations", "what can be matched: per well the quantities with data, the history control"),

@@ -58,12 +58,13 @@ def load(payload_path: str | Path, db_path: str | Path | None = None, version_id
         t = {k: _rows(con, f"SELECT * FROM {k} WHERE version_id = ? ORDER BY {o}", vid)
              for k, o in (("wells", "well_name"), ("well_groups", "group_name"), ("well_trajectory", "well_name, md"),
                           ("well_completions", "well_name, event_date, id"), ("well_events", "well_name, event_date, mode"))}
+        cols = {k: [r[1] for r in con.execute(f"PRAGMA table_info({k})")] for k in t}   # an empty table keeps them
         data["geo"] = load_geo(con, h["geo_version_id"]) if h["geo_version_id"] else None
     finally:
         con.close()
-    data.update(header=h, tables=t, tables_from_db=True,
-                wells=pd.DataFrame(t["wells"]), trajectory=pd.DataFrame(t["well_trajectory"]),
-                completions=pd.DataFrame(t["well_completions"]), events=pd.DataFrame(t["well_events"]))
+    frame = lambda k: pd.DataFrame(t[k], columns=cols[k])  # noqa: E731
+    data.update(header=h, tables=t, tables_from_db=True, wells=frame("wells"), trajectory=frame("well_trajectory"),
+                completions=frame("well_completions"), events=frame("well_events"))
     hp = payload_path.parent / (data.get("history_file") or "history.csv")
     data["measured"] = pd.read_csv(hp, parse_dates=["date"]) if hp.is_file() else pd.DataFrame()
     return data
@@ -223,7 +224,10 @@ def well_checks(data: dict) -> list[dict]:
 def trajectory_checks(data: dict) -> list[dict]:
     area, out = "trajectories", []
     w, tr = data["wells"], data["trajectory"]
-    missing = sorted(set(w["well_name"]) - set(tr["well_name"])) if len(tr) else w["well_name"].tolist()
+    comp = data.get("completions", pd.DataFrame())
+    by_cells = set(comp[comp["top_md"].isna()]["well_name"]) - set(comp[comp["top_md"].notna()]["well_name"]) \
+        if len(comp) and "top_md" in comp else set()        # completed by grid cells: no survey needed (#149)
+    missing = sorted(set(w["well_name"]) - set(tr["well_name"] if len(tr) else []) - by_cells)
     out.append(finding(area, "Every well has a trajectory", "fail" if missing else "pass",
                        f"no trajectory: {missing}" if missing else f"{tr['well_name'].nunique()} wells"))
     if tr.empty:

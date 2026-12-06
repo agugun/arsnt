@@ -194,6 +194,32 @@ WELL_TYPES = ("PRODUCER", "INJECTOR")
 PHASES = ("OIL", "WATER", "GAS", "LIQ")
 
 
+def _perforated_interval(r) -> dict:
+    """A perforation by measured depth (top_md, bottom_md), or by grid cells (i, j, k1, k2: a well with no survey)."""
+    if "top_md" in r and pd.notna(r["top_md"]):
+        return {"top_md": float(r["top_md"]), "bottom_md": float(r["bottom_md"])}
+    if all(k in r and pd.notna(r[k]) for k in ("i", "j", "k1", "k2")):
+        return {k: int(r[k]) for k in ("i", "j", "k1", "k2")}
+    raise ValueError(f"perforation of {r['well_name']} needs top_md and bottom_md, or the cells i, j, k1, k2")
+
+
+def control_events(table, wells: dict) -> list[dict]:
+    """Prediction controls (well_name, date, control, rate, bhp) as well events; wells: name -> its well_type."""
+    events = []
+    for _, r in _lower(read_table(table)).iterrows():
+        w_ = str(r["well_name"])
+        inj = wells.get(w_, {}).get("well_type") == "INJECTOR"
+        ev = {"well_name": w_, "event_date": pd.to_datetime(r["date"]).date().isoformat(), "mode": "PREDICTION",
+              "status": str(r["status"]).strip().upper() if "status" in r and pd.notna(r["status"]) else "OPEN",
+              "control": str(r["control"]).upper(), "bhp": float(r["bhp"]) if "bhp" in r and pd.notna(r["bhp"]) else None}
+        rate = float(r["rate"]) if "rate" in r and pd.notna(r["rate"]) else None
+        key = "inj_rate" if inj else {"ORAT": "oil_rate", "WRAT": "water_rate", "GRAT": "gas_rate", "LRAT": "liquid_rate"}.get(ev["control"])
+        if key:
+            ev[key] = rate
+        events.append(ev)
+    return events
+
+
 def read_inputs(files: dict) -> dict:
     """files: {'wells': path, 'surveys': path, 'perforations': path, 'history': path, 'controls': path,
     'groups': path, 'history_format': 'standard'|'volve'}. Returns rows for the well model and a gap list."""
@@ -218,19 +244,19 @@ def read_inputs(files: dict) -> dict:
         kbs[name] = float(r["kb"]) if "kb" in r and pd.notna(r["kb"]) else None     # places the surveys only (#119)
     heads = {n: (x["head_x"], x["head_y"], kbs[n]) for n, x in wells.items()}
     traj = surveys(read_table(files["surveys"]), heads, gaps) if _given(files.get("surveys")) else []
-    if not traj:
-        gaps.append({"severity": "required", "item": "surveys", "message": "no deviation surveys: perforations can't be placed"})
     perfs = []
     if _given(files.get("perforations")):
         p = _lower(read_table(files["perforations"]))
         for _, r in p.iterrows():
             perfs.append({"well_name": str(r["well_name"]), "event_date": pd.to_datetime(r["date"]).date().isoformat(),
-                          "top_md": float(r["top_md"]), "bottom_md": float(r["bottom_md"]),
+                          **_perforated_interval(r),
                           "state": str(r.get("state") or "OPEN").upper() if pd.notna(r.get("state")) else "OPEN",
                           "skin": float(r["skin"]) if "skin" in r and pd.notna(r["skin"]) else 0.0,
                           "diameter": float(r["diameter"]) if "diameter" in r and pd.notna(r["diameter"]) else None})
     else:
         gaps.append({"severity": "required", "item": "perforations", "message": "no perforation records"})
+    if not traj and (not perfs or any(p.get("top_md") is not None for p in perfs)):   # cells need no survey (#149)
+        gaps.append({"severity": "required", "item": "surveys", "message": "no deviation surveys: perforations can't be placed"})
     events, hist = [], None
     if _given(files.get("history")):
         hist = volve_history(files["history"]) if files.get("history_format") == "volve" else read_table(files["history"])
@@ -239,18 +265,7 @@ def read_inputs(files: dict) -> dict:
         if unknown:
             gaps.append({"severity": "warning", "item": "history", "message": f"history for wells not in the wells table: {unknown[:5]}"})
     if _given(files.get("controls")):
-        c = _lower(read_table(files["controls"]))
-        for _, r in c.iterrows():
-            w_ = str(r["well_name"])
-            inj = wells.get(w_, {}).get("well_type") == "INJECTOR"
-            ev = {"well_name": w_, "event_date": pd.to_datetime(r["date"]).date().isoformat(), "mode": "PREDICTION",
-                  "status": "OPEN", "control": str(r["control"]).upper(),
-                  "bhp": float(r["bhp"]) if "bhp" in r and pd.notna(r["bhp"]) else None}
-            rate = float(r["rate"]) if "rate" in r and pd.notna(r["rate"]) else None
-            key = "inj_rate" if inj else {"ORAT": "oil_rate", "WRAT": "water_rate", "GRAT": "gas_rate", "LRAT": "liquid_rate"}.get(ev["control"])
-            if key:
-                ev[key] = rate
-            events.append(ev)
+        events += control_events(read_table(files["controls"]), wells)
     if not events:
         gaps.append({"severity": "recommended", "item": "history/controls", "message": "no history or prediction controls"})
     # a well with perforations, controls or history goes in the deck: it needs a type and a phase the deck takes. A well
