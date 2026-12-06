@@ -365,6 +365,23 @@ class _Loader:
         self.issues: list[dict] = []
         self._filed: dict[Path, dict] = {}
         self._renamed: dict[str, str] = {}
+        self.spec = study["spec"]
+        self.keep = studies.well_selection(study["spec"])      # the study's wells, None for all (#232)
+        self.left_out: set[str] = set()
+
+    def selected(self, df: pd.DataFrame, where: str) -> pd.DataFrame:
+        """A well table's rows of the study's wells (#232); the rows of other wells are left out, said per file."""
+        if self.keep is None or df.empty:
+            return df
+        mask = df["well_name"].map(self.keep).astype(bool)
+        if mask.all():
+            return df
+        out = sorted(set(df.loc[~mask, "well_name"]))
+        self.left_out.update(out)
+        more = f" and {len(out) - 8} more" if len(out) > 8 else ""
+        self.issue("well", "warning", where, f"{where}: {int((~mask).sum())} row(s) of {len(out)} well(s) not among "
+                                             f"the study's wells left out: {', '.join(out[:8])}{more}")
+        return df[mask]
 
     def wells(self, names: pd.Series, where: str) -> pd.Series:
         """Well names without the NO prefix; each name changed is said once (#187)."""
@@ -884,7 +901,7 @@ def _load_well(L: _Loader, f: dict) -> None:
         for p, label, df in f["tables"].get(role, []):
             _notes(L, "well", label, df)
             units = {k: v for k, v in (df.attrs.get("units") or {}).items() if k in cols or k == "days_on"}
-            df = _well_table(role, df, L, label)
+            df = L.selected(_well_table(role, df, L, label), label)
             if role == "surveys":
                 df = _elevation(L, "well", df, df.attrs.get("from", {}).get("tvd", "tvd"), label)
                 if df is None:
@@ -908,12 +925,17 @@ def _load_well(L: _Loader, f: dict) -> None:
             df = volve_history(p)
             df["date"] = _dates(df["date"])
             df["well_name"] = L.wells(df["well_name"], L.rel(p))
+            df = L.selected(df, L.rel(p))
             src = L.source("history", p, f"{L.rel(p)} (Volve daily production)", "production_data", len(df))
             L.insert("data_production", DATASETS["history"][2], df, src)
             names.setdefault("history", set()).update(df["well_name"])
             _volve_types(L, p)
     for df, src in undated:
         names.setdefault("perforations", set()).update(_undated_perforations(L, df, src))
+    if L.keep is not None and not names.get("wells") and L.left_out:
+        L.issue("well", "required", "wells", f"the study's wells ({studies.describe_wells(L.spec)}) match no well in "
+                                             "the wells tables: change them with arsnt study wells")
+        return
     if not names.get("wells"):
         L.issue("well", "required", "wells", "no wells table (columns well_name and x, y; type and phase for the "
                                              "wells that are completed)")

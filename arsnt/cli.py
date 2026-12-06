@@ -832,6 +832,19 @@ def cmd_study(args):
                   f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
                   "until rebuilt.")
             return
+        if args.scmd == "wells":        # the study's well selection (#232)
+            st = studies._study(con, args.name)
+            if args.all:
+                spec = studies.set_wells(con, st["id"], None, None, getpass.getuser(), "arsnt study wells --all")
+            elif args.only or args.leave_out:
+                spec = studies.set_wells(con, st["id"], args.only, args.leave_out, getpass.getuser(),
+                                         "arsnt study wells")
+            else:
+                print(f"{args.name}: {studies.describe_wells(st['spec'])}")
+                return
+            print(f"{args.name}: {studies.describe_wells(spec)}. Load the data again (arsnt data load {args.name}) "
+                  "so the well tables follow it; built models keep their wells until rebuilt.")
+            return
         if args.scmd == "status":
             st = studies.status(con, args.name)
             if args.json:
@@ -1845,6 +1858,16 @@ def main(argv=None):
     x.add_argument("name")
     x.add_argument("--start", help="the new start date (YYYY-MM-DD): the deck starts here, from equilibrium")
     x.add_argument("--end", help="the new end date (YYYY-MM-DD)")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("wells", help="the study's wells: the well tables keep only these when the data is loaded; "
+                                    "with no option, says which they are")
+    x.add_argument("name")
+    x.add_argument("--only", action="append", metavar="WELLS",
+                   help="keep only these wells: names or patterns (* and ?), comma separated or repeated, "
+                        "e.g. \"15/9-F-*\"")
+    x.add_argument("--leave-out", action="append", metavar="WELLS",
+                   help="leave out these wells (names or patterns), after --only")
+    x.add_argument("--all", action="store_true", help="clear the selection: every well in the data is the study's")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("status", help="tasks, open requests and what is next")
     x.add_argument("name")

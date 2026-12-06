@@ -143,6 +143,73 @@ def set_period(con, study_id: int, start_date: str, end_date: str | None, actor:
     return spec
 
 
+def _patterns(given) -> list[str]:
+    """Well names or patterns, from a list or comma-separated text; blanks dropped, order kept, each once."""
+    if not given:
+        return []
+    items = [given] if isinstance(given, str) else list(given)
+    out: list[str] = []
+    for item in items:
+        for p in str(item).split(","):
+            p = p.strip()
+            if p and p not in out:
+                out.append(p)
+    return out
+
+
+def well_selection(spec: dict):
+    """The study's wells (#232): a predicate on a well name, or None when every well is the study's. `only` keeps
+    the wells matching one of its names or patterns (fnmatch: * and ?, case ignored); `leave_out` then drops those
+    matching one of its."""
+    from fnmatch import fnmatchcase
+    sel = spec.get("wells") or {}
+    only = [p.upper() for p in sel.get("only") or []]
+    out = [p.upper() for p in sel.get("leave_out") or []]
+    if not (only or out):
+        return None
+
+    def keep(name) -> bool:
+        n = str(name).strip().upper()
+        return ((not only or any(fnmatchcase(n, p) for p in only))
+                and not any(fnmatchcase(n, p) for p in out))
+    return keep
+
+
+def set_wells(con, study_id: int, only=None, leave_out=None, actor: str | None = None, why: str = "") -> dict:
+    """Set the study's well selection (#232) in the studies table and study.json: the well tables keep only these
+    wells when the data is loaded. No `only` and no `leave_out` clears it: every well is the study's again."""
+    row = con.execute("SELECT spec_json, folder FROM studies WHERE id = ?", (study_id,)).fetchone()
+    old = json.loads(row[0])
+    sel = {k: v for k, v in (("only", _patterns(only)), ("leave_out", _patterns(leave_out))) if v}
+    spec = {k: v for k, v in old.items() if k != "wells"}
+    if sel:
+        spec["wells"] = sel
+    if spec == old:
+        return spec
+    con.execute("UPDATE studies SET spec_json = ?, updated_at = datetime('now') WHERE id = ?",
+                (json.dumps(spec), study_id))
+    path = Path(row[1]) / "study.json"
+    on_disk = json.loads(path.read_text()) if path.is_file() else {}
+    on_disk.pop("wells", None)
+    if sel:
+        on_disk["wells"] = sel
+    path.write_text(json.dumps(on_disk, indent=2))
+    _event(con, study_id, "data", "wells", {"from": old.get("wells") or "all", "to": sel or "all", "why": why}, actor)
+    return spec
+
+
+def describe_wells(spec: dict) -> str:
+    sel = spec.get("wells") or {}
+    if not sel:
+        return "every well in the data"
+    bits = []
+    if sel.get("only"):
+        bits.append("only " + ", ".join(sel["only"]))
+    if sel.get("leave_out"):
+        bits.append("leaving out " + ", ".join(sel["leave_out"]))
+    return "; ".join(bits)
+
+
 def init_study(con, studies_dir: Path, name: str, requirement: str, actor: str | None = None, **spec_kw) -> dict:
     """Create the study, its folder and its task chain; the data task is ready."""
     import re

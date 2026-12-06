@@ -101,7 +101,7 @@ def _rate(df: pd.DataFrame, written: str | None, system: str, where: str, said: 
     """A controls table's target rate: liquid (stb/d, sm3/d) or gas (Mscf/d, sm3/d) by the row's control."""
     ctl = df["control"].astype(str).str.upper() if "control" in df else pd.Series("", index=df.index)
     wells = df["well_name"].astype(str) if "well_name" in df else pd.Series("", index=df.index)
-    gas = ctl.isin(GAS_CONTROLS) | ((ctl == "RATE") & wells.map(lambda w: str(phases.get(w) or "").upper() == "GAS"))
+    gas = ctl.isin(GAS_CONTROLS) | ((ctl == "RATE") & wells.map(lambda w: str(phases.get(w) or "").upper() == "GAS").astype(bool))
     rate = pd.to_numeric(df["rate"], errors="coerce")
     problems = []
     for q, rows in (("liquid", ~gas), ("gas", gas)):
