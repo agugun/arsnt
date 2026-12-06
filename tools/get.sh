@@ -12,6 +12,7 @@
 #   VERSION=vX.Y.Z      a given release instead of the latest (apt then stays on it)
 #   NO_PPA=1            don't add the OPM PPA (OPM Flow from elsewhere)
 #   ARSNT_APT_URL=...   the apt repository (default: the latest release's files; the tests use a local folder)
+#   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
 #
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
 # by tools/install.sh.
@@ -34,7 +35,13 @@ die()  { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # ------------------------------------------------------------------ the apt package
 install_apt() {
-  [ -r /etc/os-release ] && . /etc/os-release
+  # Only ID and VERSION_ID, read in a subshell: sourcing os-release here would set its VERSION ("24.04.1 LTS
+  # (Noble Numbat)") over ours, the release tag, and the apt URL with it (#220).
+  local os="${ARSNT_OS_RELEASE:-/etc/os-release}" ID="" VERSION_ID=""
+  if [ -r "$os" ]; then
+    ID="$(. "$os"; printf '%s' "${ID:-}")"
+    VERSION_ID="$(. "$os"; printf '%s' "${VERSION_ID:-}")"
+  fi
   [ "${ID:-}" = ubuntu ] && command -v apt-get >/dev/null \
     || die "the apt package is for Ubuntu 24.04 or newer; elsewhere: pipx install \"arsnt[geo,opm]\", or INSTALL=clone"
   [ "${VERSION_ID%%.*}" -ge 24 ] 2>/dev/null \

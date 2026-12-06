@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **get.sh installs the apt package again:** 0.7.0's `get.sh` read `/etc/os-release` into its own variables, and
+  that file's `VERSION` ("24.04.1 LTS (Noble Numbat)") took the place of the release to install, so the apt URL was
+  broken and the default install (and `install-arsnt.ps1`, which runs it) failed on every Ubuntu. It now reads only
+  `ID` and `VERSION_ID`, in a subshell; a test runs get.sh with every system command stubbed and checks the
+  repository it reads, which CI's install checks missed because they always set `ARSNT_APT_URL`. (#220)
+
 ## 0.7.0 (2026-12-06)
 
 **Upgrade from 0.6:** Ubuntu 24.04 or newer is required now (on 22.04, OPM Flow from the OPM PPA is gone, and
