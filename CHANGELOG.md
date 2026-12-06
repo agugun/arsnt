@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **The data management notes give Volve's deck result:** `testing/data-management.md` said Volve's deck is
+  refused; it now gives the 2026-12-05 run (35 of 35, then 6 of 6 once a person accepted the initial states) and
+  lists what 0.6.0 fixed for it. (#213)
+
 ## 0.6.0 (2026-12-06)
 
 **Upgrade from 0.5:** `~/arsnt/tools/upgrade.sh` (or `arsnt mode upgrade` with modes on), then restart Claude Code in
