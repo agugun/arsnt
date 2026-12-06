@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Volve's raw data, tested together:** `testing/volve_raw_check.py` takes Equinor's Volve extract (102 files) through
+  the data manager, every type at once, and the whole study to a deck that initialises: from the raw data, and from
+  Volve's deck where it stops (fluid, SCAL, contacts, two wells' types and perforations), with EDM's surveys tied to
+  the OpenWorks picks in depth; a person accepts the initial state, then Flow runs it. testing/data-management.md has
+  the results and what the data disagrees on. (#95)
 - **A well name longer than 8 characters gets a deck name:** Norwegian wellbore names (15/9-F-12) are longer than a
   deck takes; the well modeler stopped on them. A longer name gets a deck name without its block prefix and spaces
   (F-12, F-15D), listed in the build's assumptions and recorded in the well model; the study keeps its names, and the
