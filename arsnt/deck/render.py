@@ -140,6 +140,7 @@ def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> 
         if not pts:
             raise RenderError(f"{c['well_name']}: MD completion but no trajectory")
         cells: dict[tuple[int, int], set[int]] = defaultdict(set)
+        zs: list[float] = []
         n = min(4000, max(2, int((c["bottom_md"] - c["top_md"]) / 0.5) + 1))   # sample every 0.5 m MD
         for s in range(n):
             md = c["top_md"] + (c["bottom_md"] - c["top_md"]) * s / (n - 1)
@@ -147,6 +148,7 @@ def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> 
                 if a["md"] <= md <= b["md"]:
                     f = (md - a["md"]) / (b["md"] - a["md"]) if b["md"] > a["md"] else 0
                     x, y, z = (a[k] + f * (b[k] - a[k]) for k in ("x", "y", "tvd"))
+                    zs.append(z)
                     if ar is None:
                         cell = cg.locate(x, y, z, active_only=False)
                         if cell:
@@ -159,8 +161,11 @@ def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> 
                                 cells[(i, j)].add(k)
                                 break
                     break
-        if not cells:
-            raise RenderError(f"{c['well_name']}: perforation {c['top_md']}-{c['bottom_md']} m MD is outside the grid")
+        if not cells:      # what to do about it, said with it (#156)
+            at = f" ({min(zs):.1f}-{max(zs):.1f} m TVDSS on its survey)" if zs else ""
+            raise RenderError(f"{c['well_name']}: perforation {c['top_md']}-{c['bottom_md']} m MD{at} is outside the "
+                              "grid: give the grid a shallower top or a deeper base surface to hold it, or check the "
+                              "survey and the tops are in the same depth reference")
         for (i, j), ks in sorted(cells.items()):
             out.append({**c, "i": i, "j": j, "k1": min(ks), "k2": max(ks)})
     return out

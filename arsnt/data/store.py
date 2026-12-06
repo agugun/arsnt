@@ -315,6 +315,37 @@ def well_inputs(con, study) -> dict:
     return out
 
 
+VOLUMES = ["oil", "water", "gas", "water_inj", "gas_inj"]
+
+
+def study_window(inputs: dict, start: str, end: str) -> tuple[dict, list[str]]:
+    """The well inputs within the study's period (#156): history rows before the start that report nothing (a
+    workbook's empty days before first oil), and history, controls and perforations from the end on, are left out.
+    Returns (inputs, what was left out, said)."""
+    out, notes = dict(inputs), []
+    h = out.get("history")
+    if h is not None:
+        d = h["date"].astype(str)
+        vol = h[[c for c in VOLUMES + ["bhp", "thp"] if c in h]].apply(pd.to_numeric, errors="coerce").fillna(0)
+        empty = (d < start) & (vol.abs().sum(axis=1) == 0)
+        if empty.any():
+            notes.append(f"history: {int(empty.sum())} row(s) before the study's start ({start}) with no volumes "
+                         "left out")
+        late = d >= end
+        if late.any():
+            notes.append(f"history: {int(late.sum())} row(s) from the study's end ({end}) on left out, of "
+                         f"{', '.join(sorted(set(h.loc[late, 'well_name']))[:6])}")
+        out["history"] = h[~empty & ~late]
+    for k in ("controls", "perforations"):
+        t = out.get(k)
+        if t is not None and "date" in t:
+            late = t["date"].astype(str) >= end
+            if late.any():
+                notes.append(f"{k}: {int(late.sum())} row(s) from the study's end ({end}) on left out")
+                out[k] = t[~late]
+    return {k: v for k, v in out.items() if not (isinstance(v, pd.DataFrame) and v.empty)}, notes
+
+
 # ---------------------------------------------------------------- analysis
 def inventory(con, study) -> dict:
     """What is loaded for each dataset (rows, wells, sources), the open issues and which modelers are ready."""

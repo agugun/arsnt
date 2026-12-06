@@ -69,10 +69,10 @@ def _step(las):
 
 
 def las_read(path: Path) -> pd.DataFrame:
-    """The log table: the depth index first, then one column per curve (mnemonics upper case)."""
-    df = _las(path).df().reset_index()
-    df.columns = [str(c).upper() for c in df.columns]
-    return df
+    """The log table: the depth index first, then one column per curve (mnemonics upper case); depths in m and
+    porosity a fraction, whatever the file's units (#156)."""
+    from .units import las_frame
+    return las_frame(_las(path))[0]
 
 
 # ---------------------------------------------------------------- SEG-Y (catalogued; header if segyio is there)

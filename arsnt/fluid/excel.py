@@ -20,7 +20,7 @@ INFO_FIELDS = [
     ("sample_name", "Sample or well/test name", True),
     ("reservoir_temperature_c", "Reservoir temperature, degC", True),
     ("saturation_pressure_bar", "Measured saturation (bubble) pressure, bar", True),
-    ("unit_system", "METRIC (only METRIC supported now)", True),
+    ("unit_system", "METRIC, or FIELD: degF, psia, scf/stb, rb/stb, lb/ft3 (converted to METRIC on reading)", True),
     ("pressure_reference", "absolute (default) or gauge: how every pressure in this workbook is given; "
                            "gauge adds 1.01325 bar to each", False),
     ("salinity_ppm", "Formation water salinity, ppm (blank if unknown: PVTW then uses fresh water, and says so)", False),
@@ -37,6 +37,20 @@ SHEETS = {
     "DL": [P_HEAD, "Rs (sm3/sm3)", "Bo (rm3/sm3)", "Oil density (kg/m3)"],
     "Viscosity": [P_HEAD, "Oil viscosity (cP)"],
 }
+# FIELD workbooks (#156): the Info fields whose unit differs, by their FIELD names; the sheets' columns in FIELD
+FIELD_INFO = {"reservoir_temperature_c": ("reservoir_temperature_f", "Reservoir temperature, degF"),
+              "saturation_pressure_bar": ("saturation_pressure_psia", "Measured saturation (bubble) pressure, psia"),
+              "p_min_bar": ("p_min_psia", "Lowest table pressure, psia"),
+              "p_max_bar": ("p_max_psia", "Highest table pressure, psia"),
+              "measured_gor_sm3_sm3": ("measured_gor_scf_stb", "Separator test GOR, scf/stb"),
+              "measured_bo_fb": ("measured_bo_fb", "Separator test Bo at bubble point, rb/stb")}
+P_HEAD_FIELD = "Pressure (psia; absolute, or psig with pressure_reference = gauge)"
+SHEETS_FIELD = {
+    "Separator": ["Stage", P_HEAD_FIELD, "Temperature (degF)"],
+    "CCE": [P_HEAD_FIELD, "Relative volume (V/Vsat)"],
+    "DL": [P_HEAD_FIELD, "Rs (scf/stb)", "Bo (rb/stb)", "Oil density (lb/ft3)"],
+    "Viscosity": [P_HEAD_FIELD, "Oil viscosity (cP)"],
+}
 COMPOSITION_HEAD = ["Component (N2, CO2, H2S, C1-C6; then C7, C8 ... as the report lists them; last the plus fraction, "
                     "e.g. C7+ or C10+)", "Mol %", "MW (g/mol; C7 and heavier)", "SG (C7 and heavier)"]
 P_ATM = 1.01325
@@ -52,8 +66,19 @@ def _header(ws, cols):
         ws.column_dimensions[chr(65 + i)].width = 28
 
 
-def write_template(path: str | Path, example: bool = False) -> Path:
-    """Create the lab report template. example=True fills in the built-in demo oil."""
+def _f(c: float) -> float:
+    return c * 1.8 + 32.0
+
+
+def _c(f: float | None) -> float | None:
+    return None if f is None else (f - 32.0) / 1.8
+
+
+def write_template(path: str | Path, example: bool = False, unit_system: str = "METRIC") -> Path:
+    """Create the lab report template. example=True fills in the built-in demo oil. unit_system FIELD: the Info
+    fields and sheets in degF, psia, scf/stb, rb/stb and lb/ft3 (#156)."""
+    from ..data.units import PSI
+    field = str(unit_system).upper() == "FIELD"
     wb = Workbook()
     ws = wb.active
     ws.title = "Info"
@@ -61,8 +86,12 @@ def write_template(path: str | Path, example: bool = False) -> Path:
     demo = {"sample_name": "DEMO-1", "reservoir_temperature_c": 100, "saturation_pressure_bar": 131.7,
             "unit_system": "METRIC", "pressure_reference": "absolute", "salinity_ppm": 30000, "p_min_bar": 20,
             "p_max_bar": 400}
+    if field:
+        demo.update(unit_system="FIELD", reservoir_temperature_c=_f(100), saturation_pressure_bar=131.7 / PSI,
+                    p_min_bar=20 / PSI, p_max_bar=400 / PSI)
     for key, desc, req in INFO_FIELDS:
-        ws.append([key, demo.get(key) if example else None, desc + (" (required)" if req else "")])
+        name, desc = FIELD_INFO[key] if field and key in FIELD_INFO else (key, desc)
+        ws.append([name, demo.get(key) if example else None, desc + (" (required)" if req else "")])
     ws = wb.create_sheet("Composition")
     _header(ws, COMPOSITION_HEAD)
     from ..pvt.defaults import DEFAULT_COMPOSITION
@@ -71,12 +100,12 @@ def write_template(path: str | Path, example: bool = False) -> Path:
         mol = DEFAULT_COMPOSITION.get(COMPONENT_NAMES[lab.upper()], 0.0) if example else None
         ws.append([lab, mol])
     ws.append(["C7+", 46.0 if example else None, 220.0 if example else None, 0.86 if example else None])
-    for name, cols in SHEETS.items():
+    for name, cols in (SHEETS_FIELD if field else SHEETS).items():
         ws = wb.create_sheet(name)
         _header(ws, cols)
         if name == "Separator" and example:
-            ws.append([1, 30.0, 40.0])
-            ws.append([2, 1.01325, 15.56])
+            ws.append([1, 30.0 / PSI, _f(40.0)] if field else [1, 30.0, 40.0])
+            ws.append([2, 1.01325 / PSI, _f(15.56)] if field else [2, 1.01325, 15.56])
     wb.save(path)
     return Path(path)
 
@@ -112,15 +141,30 @@ def read_lab_report(path: str | Path) -> tuple[dict, list[dict]]:
         gap("required", "sheets", f"missing sheets: {', '.join(missing)} (use the template)")
         return {}, gaps
 
+    from ..data.units import LB_FT3, PSI, SCF_PER_STB
     info = {}
     for row in wb["Info"].iter_rows(min_row=2, values_only=True):
         if row and row[0]:
             info[str(row[0]).strip()] = row[1]
+    # a field's name says its unit: one given by its FIELD name is converted to its METRIC one (#156)
+    to_metric = {"reservoir_temperature_f": _c, "saturation_pressure_psia": lambda v: v * PSI,
+                 "p_min_psia": lambda v: v * PSI, "p_max_psia": lambda v: v * PSI,
+                 "measured_gor_scf_stb": lambda v: v * SCF_PER_STB}
+    for key, (fname, _) in FIELD_INFO.items():
+        if fname != key and info.get(fname) not in (None, "") and info.get(key) in (None, ""):
+            v = _num(info[fname])
+            info[key] = None if v is None else to_metric[fname](v)
     for key, desc, req in INFO_FIELDS:
         if req and info.get(key) in (None, ""):
             gap("required", key, f"{desc} is missing")
-    if str(info.get("unit_system") or "METRIC").upper() != "METRIC":
-        gap("required", "unit_system", "only METRIC is supported so far")
+    unit = str(info.get("unit_system") or "METRIC").strip().upper()
+    if unit not in ("METRIC", "FIELD"):
+        gap("required", "unit_system", f"unit_system must be METRIC or FIELD, not {info.get('unit_system')}")
+    field = unit == "FIELD"
+    if field:
+        gap("recommended", "unit_system", "the workbook is in FIELD (degF, psia, scf/stb, lb/ft3): converted to "
+                                          "METRIC (degC, bar, sm3/sm3, kg/m3)")
+    p_ = (lambda v: v * PSI) if field else (lambda v: v)          # the sheets' pressures in bar
 
     ref = str(info.get("pressure_reference") or "absolute").strip().lower()
     if ref not in ("absolute", "gauge"):
@@ -182,12 +226,13 @@ def read_lab_report(path: str | Path) -> tuple[dict, list[dict]]:
     for line in complete_scn(scn)[1]:
         gap("recommended", "composition", line)
 
-    stages = [{"pressure": p + dp, "temperature": t} for _, p, t in _rows(wb["Separator"], 3)]
+    stages = [{"pressure": p_(p) + dp, "temperature": _c(t) if field else t} for _, p, t in _rows(wb["Separator"], 3)]
     if not stages:
         gap("required", "separator", "field separator stages are missing")
-    cce = [{"pressure": p + dp, "relative_volume": rv} for p, rv in _rows(wb["CCE"], 2)]
-    dl = [{"pressure": p + dp, "rs": rs, "bo": bo, "oil_density": d} for p, rs, bo, d in _rows(wb["DL"], 4)]
-    visc = [{"pressure": p + dp, "mu_o": mu} for p, mu in _rows(wb["Viscosity"], 2)]
+    cce = [{"pressure": p_(p) + dp, "relative_volume": rv} for p, rv in _rows(wb["CCE"], 2)]
+    dl = [{"pressure": p_(p) + dp, "rs": rs * SCF_PER_STB if field else rs, "bo": bo,
+           "oil_density": d * LB_FT3 if field else d} for p, rs, bo, d in _rows(wb["DL"], 4)]
+    visc = [{"pressure": p_(p) + dp, "mu_o": mu} for p, mu in _rows(wb["Viscosity"], 2)]
     for name, data in (("CCE", cce), ("DL", dl), ("Viscosity", visc)):
         if not data:
             gap("recommended", name, f"no {name} data: the model can't be checked against it")

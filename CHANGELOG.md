@@ -2,12 +2,27 @@
 
 ## Unreleased
 
+- **Your first own study:** a User Guide section on what each model needs from you, in what form and units, what
+  ARSNT does when something is missing, data from Petrel, OFM, Landmark and lab reports, the refusals and a checklist,
+  followed from scratch to a Flow run on a Volve subset. FIELD data is converted to METRIC on loading, so a study's
+  models, deck and results are METRIC whatever its unit system, which now says the units of data that names none:
+  a column's unit in its name (`TVDSS (ft)`, `Oil [stb]`, `bhp_psia`, gauge pressures made absolute), a target rate
+  by its control, geo.json (`"units"`), LAS depths and porosity in %, SCAL Pc in psi, and FIELD lab workbooks
+  (`arsnt fluid template --unit-system FIELD`); each conversion is said, and a unit ARSNT doesn't convert, of the
+  wrong kind or that doesn't fit a rate's control is refused. A FIELD study gives the same deck as its METRIC
+  equivalent (`tests/test_units.py`). Found on the way: `arsnt study period <study> [--start] [--end]`; history
+  with volumes before the study's start is refused at the data check, and empty history before it and everything
+  from its end on are left out of the well model; `arsnt data load --complete`; `arsnt study task <study> <model>
+  reopen` to rebuild a done model (the tasks built on it wait again); a data check for surveys more than 5 m from
+  their own picks and `"tie_surveys_to_tops"` in geo.json; a well in several wells tables is combined; Petrel's TVD
+  column beside Z is not used, and said; tops keep their MD; clearer messages for a perforation outside the grid
+  and a well model on another geo version. (#156)
 - **Bring your own geo model:** `arsnt geo import <files> [--units] [--as] [--grid] [--kv-kh] [--minpv] [--pinch]
   [--surveys]` imports a grid made in other software as a geo model version: GRDECL (the geometry, ACTNUM, FAULTS
   and MULTFLT, the property files, as Petrel or RMS export them), EGRID with its INIT, or RESQML 2.0.1 (`.epc` and
   `.h5`, with the optional extra `pip install 'arsnt[resqml]'`, resqpy). In a study, `arsnt study build geo <study>
   --import [files]` imports the study's filed grid files, and the geo modeler does the same with Claude. Units are
-  converted to the study's (refused when the file doesn't say them and `--units` isn't given); grids whose layers go
+  converted to METRIC in a study, the units of its models (refused when the file doesn't say them and `--units` isn't given); grids whose layers go
   up, negative depths, missing PORO or PERMX and editing keywords (EQUALS, COPY, MULTIPLY...) are refused; PERMY and
   PERMZ, when missing, are filled from PERMX and said in the assumptions; cells with no PORO or PERMX (NaN, or -9999
   as Petrel and RMS write it) are made inactive. The QC report (`geo_import`) checks the

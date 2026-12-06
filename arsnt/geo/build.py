@@ -100,8 +100,9 @@ def read_logs(paths: list[str], surveys: pd.DataFrame | None = None, curve_map_:
         p = Path(p)
         if p.suffix.lower() == ".las":
             import lasio
-            las = lasio.read(str(p))
-            frames.append(pick_curves(las.df().reset_index(), str(las.well.WELL.value or p.stem), surveys, cm))
+            from ..data.units import las_frame
+            las = lasio.read(str(p))      # depths in m, porosity a fraction, whatever the file's units (#156)
+            frames.append(pick_curves(las_frame(las)[0], str(las.well.WELL.value or p.stem), surveys, cm))
         else:
             df = pd.read_csv(p)
             df.columns = [c.lower() for c in df.columns]
