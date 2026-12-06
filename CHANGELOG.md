@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A well name longer than 8 characters gets a deck name:** Norwegian wellbore names (15/9-F-12) are longer than a
+  deck takes; the well modeler stopped on them. A longer name gets a deck name without its block prefix and spaces
+  (F-12, F-15D), listed in the build's assumptions and recorded in the well model; the study keeps its names, and the
+  history match reads the study's history under the deck names. (#209)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)

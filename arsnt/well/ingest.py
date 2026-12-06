@@ -186,8 +186,6 @@ def read_inputs(files: dict) -> dict:
     for _, r in w.iterrows():
         name = str(r["well_name"]).strip()
         typ, ph = text(r, "type"), text(r, "phase")
-        if len(name) > 8:
-            gaps.append({"severity": "warning", "item": name, "message": f"well name longer than 8 characters: {name}"})
         wells[name] = {"well_name": name, "well_type": typ, "preferred_phase": ph,
                        "group_name": str(r.get("group") or "FIELD") if pd.notna(r.get("group")) else "FIELD",
                        "head_x": float(r["x"]) if "x" in r and pd.notna(r["x"]) else None,
@@ -258,5 +256,19 @@ def read_inputs(files: dict) -> dict:
     else:
         names = {w["group_name"] for w in wells.values()} - {"FIELD"}
         groups = [{"group_name": n, "parent_group": "FIELD"} for n in sorted(names)]
+    # a deck's well names take 8 characters: a longer one gets a deck name, the study keeps its own (#209)
+    from .names import deck_names
+    dn = deck_names([*wells, *(p["well_name"] for p in perfs), *(e["well_name"] for e in events)])
+    hist_in = _lower(hist) if hist is not None else None
+    if dn:
+        gaps.append({"severity": "warning", "item": "well names", "message": f"{len(dn)} well name(s) longer than 8 "
+                     f"characters, the deck's limit, get deck names: " + ", ".join(f"{a} as {b}" for a, b in
+                                                                         list(dn.items())[:8])
+                     + (f" and {len(dn) - 8} more" if len(dn) > 8 else "")})
+        ren = lambda rows: [dict(r, well_name=dn.get(r["well_name"], r["well_name"])) for r in rows]  # noqa: E731
+        wells = {dn.get(n, n): dict(x, well_name=dn.get(n, n)) for n, x in wells.items()}
+        traj, perfs, events = ren(traj), ren(perfs), ren(events)
+        if hist_in is not None and "well_name" in hist_in:
+            hist_in = hist_in.assign(well_name=hist_in["well_name"].astype(str).map(lambda n: dn.get(n, n)))
     return {"wells": list(wells.values()), "well_trajectory": traj, "well_completions": perfs, "well_events": events,
-            "well_groups": groups, "gaps": gaps, "history_input": _lower(hist) if hist is not None else None}
+            "well_groups": groups, "gaps": gaps, "history_input": hist_in, "deck_names": dn}
