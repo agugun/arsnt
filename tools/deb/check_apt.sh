@@ -32,8 +32,8 @@ cd "$HOME"
 arsnt setup "$WS" >/dev/null
 arsnt --config "$WS/arsnt.toml" doctor --workspace "$WS" || die "arsnt doctor"
 ok "arsnt setup and doctor"
-arsnt mode >/dev/null || die "arsnt mode"
-arsnt mode | grep -q "/opt/arsnt" || die "arsnt mode doesn't take /opt/arsnt as the user install"
+modes="$(arsnt mode)" || die "arsnt mode"          # captured: grep -q in a pipe would break arsnt's output
+grep -q "install    /opt/arsnt" <<<"$modes" || die "arsnt mode doesn't take /opt/arsnt as the user install: $modes"
 ok "arsnt mode takes /opt/arsnt as the user install"
 
 cd "$WS"
