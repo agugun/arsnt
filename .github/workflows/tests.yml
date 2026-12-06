@@ -178,3 +178,79 @@ jobs:
           arsnt --config /tmp/ws/arsnt.toml hello --json > /tmp/hello.json
           python3 -c 'import json; r = json.load(open("/tmp/hello.json")); print(r["spoken_summary"]); assert r["stage"] == "waiting_for_approval", r'
 
+  # The apt package (#140): built from this run's wheel (tools/deb/build_deb.sh), a flat repository signed with a
+  # throwaway key, and a second one with a newer version to upgrade to; then, in a fresh Ubuntu 24.04
+  # container, installed by tools/get.sh as a user would, checked, upgraded and removed (tools/deb/check_apt.sh).
+  # On pull requests that change packaging, on pushes to main, weekly and by hand.
+  apt-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: What the pull request changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PACKAGING: '^(pyproject\.toml|arsnt/launcher\.py|arsnt/setup\.py|arsnt/workspace\.py|arsnt/skills/.*|tools/deb/.*|tools/(install|get|upgrade|check_wheel)\.sh|tools/arsnt|\.github/workflows/(tests|release)\.yml)$'
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only HEAD^1 HEAD | grep -q -E "$PACKAGING"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "No packaging change: skipped."
+          fi
+
+      - uses: actions/setup-python@v7
+        if: steps.changes.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: The package, two signed repositories (this version and a newer one)
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          python -m pip install -q build uv
+          command -v apt-ftparchive >/dev/null || sudo apt-get install -yq apt-utils
+          python -m build --wheel -o dist .
+          tools/deb/build_deb.sh dist/arsnt-*.whl repo
+          # the next version: the same package, its version raised (what apt upgrade moves to)
+          dpkg-deb -R repo/arsnt_*_amd64.deb /tmp/next
+          sed -i 's/^Version: .*/&+next1/' /tmp/next/DEBIAN/control
+          mkdir next && dpkg-deb --root-owner-group -Zxz -z1 -b /tmp/next next/ >/dev/null
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --passphrase '' --quick-gen-key "ARSNT CI throwaway <ci@example.invalid>" ed25519 sign never
+          export ARSNT_APT_KEY="$(gpg --batch --armor --export-secret-keys)"
+          tools/deb/make_repo.sh repo
+          tools/deb/make_repo.sh next
+          ls -la repo next
+
+      - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.run == 'true'
+        with:
+          name: apt-repos
+          path: |
+            repo/
+            next/
+          retention-days: 3
+
+  apt-in-ubuntu:
+    needs: apt-package
+    if: needs.apt-package.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apt-repos
+          path: /tmp/apt
+
+      - name: get.sh installs the package; doctor, setup, hello; upgrade; remove
+        run: bash tools/deb/check_apt.sh /tmp/apt/repo /tmp/apt/next
+

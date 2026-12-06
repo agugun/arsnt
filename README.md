@@ -75,7 +75,7 @@ same database, so you can switch between them in the middle of a study. The
 
 ## Get started
 
-On Ubuntu 22.04 or 24.04, with Python 3.11+:
+On Ubuntu 24.04 or newer, with Python 3.11+:
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash

@@ -227,3 +227,36 @@ def test_a_package_install_is_the_user_install(sandbox, tmp_path):
     assert "pipx install --force arsnt[geo,opm]==0.7.1" in c            # VERSION, with or without the v
     assert f"package:arsnt workspace update {home / 'opm-agents-user'}" in c
     assert "upgrade.sh" not in r.stdout + c
+
+
+def test_the_apt_package_is_the_user_install(sandbox, tmp_path):
+    """#140: the apt package's install (/opt/arsnt, moved here by ARSNT_APT_PREFIX) is the user install when there's no
+    checkout; `arsnt mode upgrade` upgrades it with apt-get, through sudo."""
+    home, dev, user, arsnt = sandbox
+    import shutil
+    shutil.rmtree(user)
+    opt = tmp_path / "opt" / "arsnt"
+    (opt / "bin").mkdir(parents=True)
+    (opt / "pyvenv.cfg").write_text("home = /opt/arsnt/python/bin\n")
+    for n in ("arsnt", "opmagent"):
+        (opt / "bin" / n).write_text(STUB)
+        (opt / "bin" / n).chmod(0o755)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "sudo").write_text(f"#!/bin/sh\necho \"sudo $*\" >> {home}/calls.log\n")
+    (tools / "sudo").chmod(0o755)
+    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", ARSNT_APT_PREFIX=str(opt))
+    for v in ("OPWS", "XDG_DATA_HOME", "PIPX_HOME", "VERSION"):
+        env.pop(v, None)
+    run = lambda *a: subprocess.run([sys.executable, str(ARSNT), *a], env=env, capture_output=True, text=True,
+                                    cwd=home)
+    assert f"install    {opt}  arsnt (package)" in run("mode").stdout
+    r = run("mode", "user")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert bound(home / "opm-agents-user").startswith(str(opt))
+    calls(home, reset=True)
+    r = run("mode", "upgrade")
+    assert r.returncode == 0, r.stdout + r.stderr
+    c = calls(home)
+    assert "sudo apt-get update -q" in c and "sudo apt-get install -y --only-upgrade arsnt" in c
+    assert f"package:arsnt workspace update {home / 'opm-agents-user'}" in c

@@ -3,9 +3,9 @@
 
 Two installs side by side, each with its own workspace:
 
-  user  the latest release, workspace ~/opm-agents: the package from PyPI in a virtual environment (default
-        ~/arsnt/.venv; or the one `pipx install arsnt` or `uv tool install arsnt` made), or, as before 0.7, a
-        checkout of a vX.Y.Z tag at ~/arsnt
+  user  the latest release, workspace ~/opm-agents: the apt package (/opt/arsnt), or the package from PyPI in a
+        virtual environment (default ~/arsnt/.venv; or the one `pipx install arsnt` or `uv tool install arsnt`
+        made), or, as before 0.7, a checkout of a vX.Y.Z tag at ~/arsnt
   dev   your development clone (main or a feature branch), workspace ~/opm-agents-dev
 
 `arsnt <command>` runs <command> with the install of the workspace you are in (the one its MCP servers run), else
@@ -18,8 +18,8 @@ never touches the release's data.
                               first time)
   arsnt mode dev              switch to the development clone
   arsnt mode upgrade          the user install to the newest release (VERSION=X.Y.Z for a given one) and refresh
-                              its workspace: pip, pipx or uv for a package, tools/upgrade.sh for a checkout; never
-                              touches the dev install
+                              its workspace: apt (sudo) for the apt package, pip, pipx or uv for a PyPI package,
+                              tools/upgrade.sh for a checkout; never touches the dev install
   arsnt mode sync             the dev install's dependencies and the dev workspace's agents and skills, from the
                               working tree (after a git pull, or after editing skills or agents)
   arsnt mode set <key> <path> user-dir, user-workspace, dev-dir or dev-workspace
@@ -37,7 +37,9 @@ import sys
 from pathlib import Path
 
 RELEASE_GET = "https://github.com/agugun/arsnt/releases/latest/download/get.sh"
-PACKAGE = "arsnt[geo,opm]"                             # what a user install holds: the package with every agent's extras
+PACKAGE = "arsnt[geo,opm]"
+APT_INSTALL = Path(os.environ.get("ARSNT_APT_PREFIX", "/opt/arsnt"))   # the apt package's install (#140): a venv
+                                                                      # with its own Python (the tests move it)                             # what a user install holds: the package with every agent's extras
 MODES = ("user", "dev")
 KEYS = {"user-dir": ("user", "dir"), "user-workspace": ("user", "workspace"),
         "dev-dir": ("dev", "dir"), "dev-workspace": ("dev", "workspace")}
@@ -216,9 +218,11 @@ def tool_venvs() -> list[Path]:
 
 
 def tool_of(install: Path) -> str | None:
-    """'pipx' or 'uv' when the install is a venv that tool made (it upgrades it), else None."""
+    """'apt', 'pipx' or 'uv' when the install is one that tool made (it upgrades it), else None."""
     pipx, uv = tool_venvs()
     r = install.resolve()
+    if r == APT_INSTALL.resolve():
+        return "apt"
     return "pipx" if r == pipx.resolve() else "uv" if r == uv.resolve() else None
 
 
@@ -234,7 +238,10 @@ def package_install(install: Path) -> None:
     v = wanted_version()
     spec = f"{PACKAGE}=={v}" if v else PACKAGE
     tool = tool_of(install)
-    if tool == "pipx":
+    if tool == "apt":                                    # the newest the apt source has (VERSION: that release)
+        run(["sudo", "apt-get", "update", "-q"])
+        run(["sudo", "apt-get", "install", "-y", "--only-upgrade", f"arsnt={v}" if v else "arsnt"])
+    elif tool == "pipx":
         run(["pipx", "install", "--force", spec])
     elif tool == "uv":
         run(["uv", "tool", "install", "--force", spec])
@@ -260,8 +267,8 @@ def guess() -> dict:
     if dev_dir is None:
         dev_dir = h / "repo" / "arsnt"
     user_dir = h / "arsnt"
-    if not installed(user_dir):                              # a package install made by pipx or uv
-        for venv in tool_venvs():
+    if not installed(user_dir):                              # the apt package, or a package install by pipx or uv
+        for venv in (APT_INSTALL, *tool_venvs()):
             if installed(venv):
                 user_dir = venv
                 break
@@ -339,6 +346,7 @@ def ensure_install(s: dict, mode: str) -> Path:
                 if not any(d.iterdir()):
                     d.rmdir()
             warn(f"{e}: the package isn't on PyPI here, so the release's get.sh installs a checkout instead")
+        env.update(INSTALL="clone")                      # get.sh's clone install, not the apt package
         get = None
         dev_get = paths(s, "dev")[0] / "tools" / "get.sh"
         try:
