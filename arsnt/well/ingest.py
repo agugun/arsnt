@@ -56,6 +56,28 @@ def volve_history(path: str | Path, sheet: str | None = None) -> pd.DataFrame:
     return df[[c for c in VOLVE_COLUMNS.values() if c in df.columns]]
 
 
+VOLVE_TYPES = {"OP": ("PRODUCER", "OIL"), "WI": ("INJECTOR", "WATER")}   # WELL_TYPE -> type, phase (#203)
+
+
+def volve_well_types(path: str | Path, sheet: str | None = None) -> pd.DataFrame:
+    """Each well's type and phase from the Volve workbook's WELL_TYPE (OP or WI), its last; changes lists the dates
+    it changed, with the type from each (#203)."""
+    df = read_table(path, sheet)
+    if "WELL_TYPE" not in df.columns:
+        return pd.DataFrame(columns=["well_name", "type", "phase", "changes"])
+    t = df[["DATEPRD", "NPD_WELL_BORE_NAME", "WELL_TYPE"]].dropna()
+    t = t[t["WELL_TYPE"].astype(str).str.strip().str.upper().isin(VOLVE_TYPES)]
+    t = t.assign(WELL_TYPE=t["WELL_TYPE"].astype(str).str.strip().str.upper(),
+                 DATEPRD=pd.to_datetime(t["DATEPRD"])).sort_values("DATEPRD", kind="stable")
+    rows = []
+    for well, g in t.groupby("NPD_WELL_BORE_NAME", sort=False):
+        ch = g[g["WELL_TYPE"] != g["WELL_TYPE"].shift()]
+        last = g["WELL_TYPE"].iloc[-1]
+        rows.append({"well_name": well, "type": VOLVE_TYPES[last][0], "phase": VOLVE_TYPES[last][1],
+                     "changes": [(d.strftime("%Y-%m-%d"), k) for d, k in zip(ch["DATEPRD"], ch["WELL_TYPE"])][1:]})
+    return pd.DataFrame(rows, columns=["well_name", "type", "phase", "changes"])
+
+
 def min_curvature(md, inc_deg, azi_deg, x0=0.0, y0=0.0, z0=0.0):
     """Minimum curvature: survey stations -> x (east), y (north), tvd."""
     md, inc, azi = (np.asarray(v, dtype=float) for v in (md, inc_deg, azi_deg))

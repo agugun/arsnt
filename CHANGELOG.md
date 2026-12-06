@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Well type and phase from Volve's production data:** a well the wells table gives no type or phase (EDM's) gets
+  them from the Volve workbook's WELL_TYPE, its last (OP: PRODUCER of OIL; WI: INJECTOR of WATER); a well whose type
+  changed is said. A type the wells table gives is kept. (#203)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)
