@@ -73,14 +73,21 @@ function Test-Admin {
     return ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# a bash script run in the distribution, from a file (no quoting through wsl.exe's command line); its output shown
+# a bash script run in the distribution, from a file (no quoting through wsl.exe's command line); its output shown,
+# its exit code returned; with -Capture its output returned (a failure stops the install). --exec everywhere:
+# without it wsl.exe hands the command line to a shell, which eats a Windows path's backslashes.
 function Invoke-Wsl([string]$Script, [string]$As = 'root', [switch]$Capture) {
     $f = Join-Path $env:TEMP ('arsnt-' + [guid]::NewGuid().ToString('N') + '.sh')
     [IO.File]::WriteAllText($f, "set -euo pipefail`n" + ($Script -replace "`r`n", "`n"))
     try {
-        $lf = (& wsl.exe -d $Distro -u root -- wslpath -a "$f" | Out-String).Trim()
-        if ($Capture) { return (& wsl.exe -d $Distro -u $As -- bash -l $lf | Out-String).Trim() }
-        & wsl.exe -d $Distro -u $As -- bash -l $lf | Out-Host
+        $lf = (& wsl.exe -d $Distro -u root --exec wslpath -a ($f -replace '\\', '/') | Out-String).Trim()
+        if (-not $lf) { Fail "WSL can't see $f (wslpath); is $Distro running?" }
+        if ($Capture) {
+            $out = (& wsl.exe -d $Distro -u $As --exec bash -l $lf | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { Fail "in $Distro, as ${As}: $($Script.Trim()) failed: $out" }
+            return $out
+        }
+        & wsl.exe -d $Distro -u $As --exec bash -l $lf | Out-Host
         return $LASTEXITCODE
     } finally {
         Remove-Item -Force $f -ErrorAction SilentlyContinue
@@ -146,10 +153,13 @@ if ((Get-Distros) -notcontains $Distro) {
     }
 }
 $v = Invoke-Wsl '. /etc/os-release; echo "$VERSION_ID"' -Capture
+if ($v -notmatch '^\d+\.\d+$') { Fail "$Distro doesn't say its Ubuntu version (/etc/os-release): '$v'" }
 if ([version]$v -lt [version]'24.04') { Fail "$Distro is Ubuntu ${v}: ARSNT needs Ubuntu 24.04 or newer (-Distro Ubuntu-24.04)." }
 Ok "$Distro (Ubuntu $v)"
 
-$linuxUser = Invoke-Wsl 'getent passwd 1000 | cut -d: -f1' -Capture
+# the user asked for (-User), else the distribution's own first user (uid 1000), else a new one named after yours
+if ($User) { $linuxUser = Invoke-Wsl "getent passwd $(Q $User) | cut -d: -f1 || true" -Capture }
+else       { $linuxUser = Invoke-Wsl 'getent passwd 1000 | cut -d: -f1 || true' -Capture }
 if (-not $linuxUser) {
     if (-not $User) { $User = ($env:USERNAME.ToLower() -replace '[^a-z0-9_-]', '') }
     if ($User -notmatch '^[a-z_][a-z0-9_-]*$') { Fail "'$User' isn't a Linux user name: give one with -User" }
@@ -162,7 +172,7 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
     $linuxUser = $User
     if (-not $NoPassword) {
         Write-Host "Choose a password for $linuxUser in Ubuntu (sudo asks for it; it needn't be your Windows one):"
-        & wsl.exe -d $Distro -u root -- passwd $linuxUser
+        & wsl.exe -d $Distro -u root --exec passwd $linuxUser
         if ($LASTEXITCODE -ne 0) { Fail "the password wasn't set: run wsl -d $Distro -u root passwd $linuxUser" }
     }
     Ok "Linux user $linuxUser, the default in $Distro"

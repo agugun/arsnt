@@ -111,8 +111,10 @@ jobs:
         shell: powershell
         run: |
           $env:WSL_UTF8 = '1'
-          $repo = (wsl.exe -d Ubuntu-24.04 -u root -- wslpath -a "$env:GITHUB_WORKSPACE" | Out-String).Trim()
-          wsl.exe -d Ubuntu-24.04 -u arsnt --cd ~ -- bash -l "$repo/tools/windows/check_wsl.sh" "$repo/tests"
+          # --exec: no shell between wsl.exe and the command (a shell would eat the path's backslashes)
+          $repo = (wsl.exe -d Ubuntu-24.04 -u root --exec wslpath -a ($env:GITHUB_WORKSPACE -replace '\\', '/') | Out-String).Trim()
+          if (-not $repo) { Write-Host "::error::wslpath gave nothing for $env:GITHUB_WORKSPACE"; exit 1 }
+          wsl.exe -d Ubuntu-24.04 -u arsnt --cd ~ --exec bash -l "$repo/tools/windows/check_wsl.sh" "$repo/tests"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   release:
