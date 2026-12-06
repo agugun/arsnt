@@ -68,3 +68,18 @@ The infill doesn't pay: B-5H at (17, 50) is in watered-out rock, 93 % water cut 
 limit throughout (450 sm³/d of oil in 2007, 17 in 2012, none by 2015, 0.35 million sm³ in all), and it takes
 pressure from its neighbours, so the field makes 0.43 million sm³ less. That is the comparison doing its job: the
 plots show it at a glance.
+
+## The study report on Troll West
+
+The study report (#150) of the same study, from the database. On TC-08's workspace, or on the copy the check above
+leaves with `--keep` (which has the scenarios too); it writes the report into the study's folder and an event, and
+changes nothing else.
+
+```bash
+testing/study_report_check.py --ws ~/arsnt-testing/whole-troll    # PASS or FAIL per check; seconds
+```
+
+**Last run (2026-12-06), on the copy with the scenarios: 6 of 6.** The report is made (HTML, Word, trace.json); its
+77 numbers all read back from the database as shown, from eight tables (data sources, the four model versions, the
+initial-state review, results, the study); every section is there; the summary and discussion are placeholders; the
+Word file has the same 10 sections and 19 tables.

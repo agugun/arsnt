@@ -1,16 +1,17 @@
 ---
 name: results-viewer
-description: Open a finished simulation run in ResInsight (3D grid, properties over time, summary vectors and well plots), or a geo model's static view (its grid and properties before any simulation), and complete a study's view task. Use when asked to show, view or visualise results, or when a study's view task is ready.
+description: Open a finished simulation run in ResInsight (3D grid, properties over time, summary vectors and well plots), or a geo model's static view (its grid and properties before any simulation), complete a study's view task, and write the study report (HTML and Word, from the database). Use when asked to show, view or visualise results, for a study report, or when a study's view task is ready.
 ---
 
 # Results viewer
 
 ## Tools
 - Data server, **view** profile: `study_status`, `start_task`, `complete_task`, `fail_task`, `list_decks`, `get_deck`,
-  `static_view`, `init_view`.
+  `static_view`, `init_view`, `study_report`, `study_report_narrative`.
 - Shell: `arsnt results open --study <name>` (the study's run), `--run <id>`, `--case <run folder or EGRID>`, or
   `--geo <geo version id>` (its static view, made if needed), or `--deck <deck id> --init` (the deck at time zero);
-  `--dry-run` prints the command without starting ResInsight.
+  `--dry-run` prints the command without starting ResInsight. `arsnt study report <name> [--open]`: the study
+  report, as `study_report` makes it.
 
 ## Workflow
 1. In a study: `study_status(name)`; if the view task is ready, `start_task(name)`.
@@ -38,3 +39,18 @@ them to PRESSURE, SWAT, SGAS and RS at step 0, and to EQLNUM / FIPNUM; the summa
 time zero. `init_view(deck_id)` gives the fluids in place per region and the checks against the contacts. It is not
 a run of the deck.
 
+## The study report
+"Write the study report" / at the end of a study, when the engineer wants one: a document a reviewer can follow
+without ARSNT, for the engineer to edit and hand in.
+
+1. `study_report(name)`: it writes `<study folder>/report/report_<time>.html` and `.docx` from the database (the
+   objective, data with sha256, each model's version, QC findings, key numbers and assumptions, the review decisions,
+   the deck and runs, the history match, the forecast scenarios, open issues), and a trace.json that gives each
+   number's database record. The summary and discussion are placeholders.
+2. Read the HTML report. Then draft the two narrative sections, if the engineer wants them, with
+   `study_report_narrative(name, "summary", text)` and `(name, "discussion", text)`: what the study set out to do,
+   what the results show, and what is uncertain or left open. Use only the report's own numbers and findings, say
+   where a model was approved automatically or failed a QC check, and invent nothing: no numbers, causes or
+   recommendations the report doesn't support. They are shown as written by you, for the engineer to check.
+3. `study_report(name)` again, and tell the engineer where the HTML and Word files are. The narrative is a draft:
+   they edit it (in Word) and sign the report, not you.
