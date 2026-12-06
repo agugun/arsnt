@@ -109,6 +109,14 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 4. **Add what it asks for.** Only you have the missing numbers; put the file in the inbox and check again.
 5. **Load.** The data goes into the database. When all four modelers are ready, the data task completes and the modelers can start.
 
+**On Windows.** Files exported on the Windows side (from Petrel, say, under `C:\Users\…`) can stay there: link their folder into the study's inbox, and the data manager reads it with the rest of the inbox. In the ARSNT terminal:
+
+```
+ln -s /mnt/c/Users/me/Exports/FieldA ~/opm-agents/studies/FieldA/inbox/exports
+```
+
+A single file can also be given by its Windows path (`C:\Users\me\Exports\A1.las`, as Explorer's "Copy as path" gives it): the agents read it from `/mnt/c`. Reading across to Windows is slower than the workspace's own disk, so for large files (SEG-Y, big LAS sets) copy them into the inbox instead.
+
 **Production history and the forecast.** If the field has produced, put its history in the inbox too: a table of well, date, and oil, water, gas and water injected (volumes per day or per month), with BHP; Volve's daily production workbook is read as it is. A well the well table gives no type or phase (an EDM export gives none) gets them from the workbook's WELL\_TYPE, its last: OP is a PRODUCER of OIL, WI an INJECTOR of WATER; a well whose type changed over time is said, since the well model holds one type per well. A well with production or injection but no perforation is a warning that names its well's perforated wellbores (Volve's history names 15/9-F-11 where its perforations name F-11 B): the deck can't flow it. The well model replays it as history, and the controls dated after the last history month become the forecast. The history matcher uses the same table as its observations, and `data check` lists it as `history`.
 
 Steps 3 to 5, in Claude and in the terminal:

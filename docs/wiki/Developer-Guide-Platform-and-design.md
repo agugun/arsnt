@@ -39,8 +39,9 @@ arsnt/
   hello/        demo models
   samples/      sample data: the catalog (sources, licences, sha256), fetch and verify, derived.py, guided studies
   doctor.py  setup.py  viewer.py  maintenance.py (backup, clean)  cli.py
-skills/         one SKILL.md per agent, plus study, hello, opm-doctor
-tools/          install.sh, create_workspace.sh, install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests)
+  skills/       one SKILL.md per agent, plus study, hello, opm-doctor (in the package, so a pip install has them)
+  launcher.py   the arsnt on PATH: runs the right install, arsnt mode (tools/arsnt links to it)
+tools/          install.sh, create_workspace.sh, check_wheel.sh (the wheel installed and checked away from the source tree), install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests)
 testing/        scenarios to follow by hand or by script
 ```
 

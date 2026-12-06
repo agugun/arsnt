@@ -1,4 +1,4 @@
-*The test cases for ARSNT 0.6.0.*
+*The test cases for ARSNT 0.7.0.*
 
 Every ARSNT test case on real open data: what it checks, how it runs, what it produced, and the data it used. Nine data-management cases take each data type, then whole studies (Troll West; Volve from its raw data), from raw files to the modelers and an OPM Flow run; five engine scenarios check the deck path, the views, the reviews and history matching.
 

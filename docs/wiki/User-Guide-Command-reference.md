@@ -56,7 +56,7 @@ Workspace ready: ~/opm-agents
 
 ### arsnt workspace update
 
-After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$OPWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$OPWS`, else the default workspace. Restart Claude Code in the workspace afterwards.
+After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade, run it yourself): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$OPWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$OPWS`, else the default workspace. Restart Claude Code in the workspace afterwards.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
