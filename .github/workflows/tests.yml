@@ -132,7 +132,9 @@ jobs:
   pipx-in-a-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: openporousmedia/opmreleases:2026.10
+    container:
+      image: openporousmedia/opmreleases:2026.10
+      options: --user root       # the image's user can't run apt-get; ARSNT itself runs with HOME=/tmp/home below
     steps:
       - name: Java, pipx and git from Ubuntu
         run: |
