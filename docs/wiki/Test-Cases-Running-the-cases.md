@@ -14,6 +14,9 @@ testing/whole_study_check.py --ws ~/arsnt-testing/whole-troll                  #
 testing/whole_study_check.py --ws ~/arsnt-testing/whole-troll --after-accept   # TC-08, phase 2
 testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw                     # TC-09, phase 1
 testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw --after-accept      # TC-09, phase 2
+testing/forecast_check.py --from ~/arsnt-testing/whole-troll                 # forecast scenarios, after TC-08
+testing/grid_import_check.py                                                  # bring your own geo model: Norne, Volve
+testing/study_report_check.py --ws ~/arsnt-testing/whole-troll               # study report, after TC-08
 ```
 
 They need the sample data (`arsnt samples fetch all --derive`) and find it there by themselves; the environment variables each script names still point them elsewhere. TC-01 is followed by hand (`testing/data-management.md`, "PVT lab report"). TC-08's phase 2 runs only after a person has accepted the deck's initial state; between the phases the script prints the commands. TC-09 needs the Volve extract and deck, which aren't in the sample catalog ($VOLVE\_RAW and $VOLVE\_DECK; testing/data-management.md says which files); its phase 2 too waits for a person.

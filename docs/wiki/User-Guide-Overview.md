@@ -7,7 +7,7 @@ A study takes field data to a forecast in eleven steps, listed in order in the t
 | Step | Model | Reservoir simulation workflow | In this application |
 | --- | --- | --- | --- |
 | 1 | Data | Data gathering | You put the data in the study inbox; the data manager loads it and says what each modeler is missing |
-| 2 | Static | Structure and grid | The geo modeler builds surfaces from the well tops and a corner-point grid with layers per zone on vertical pillars (faults come only from an existing deck) |
+| 2 | Static | Structure and grid | The geo modeler builds surfaces from the well tops and a corner-point grid with layers per zone on vertical pillars (faults come only from an existing deck or an imported grid), or imports a grid made in other software |
 | 3 | Static | Rock properties | The geo modeler fills porosity, permeability and NTG from the LAS logs; you review its QC report and approve |
 | 4 | Dynamic | Fluid (PVT) | The fluid modeler tunes a NeqSim EOS to the lab report and writes black-oil tables (PVTO, PVDG, PVTW, DENSITY); you approve |
 | 5 | Dynamic | Rock-fluid and initial conditions | On the geo grid, the res modeler sets relative permeability and capillary pressure per SATNUM, rock compressibility, contacts and initial pressure, regions and aquifers; you approve |
@@ -67,7 +67,7 @@ The OPM agent suite (`arsnt`, version 0.5.0) automates the workflow above: it ta
 | Workflow step | Agent | MCP servers | What it does |
 | --- | --- | --- | --- |
 | 1 Data gathering | Data manager | Data | Loads the inbox into the database and says what each modeler is missing |
-| 2–3 Static model | Geo modeler | Data | Builds the surfaces, the corner-point grid and the rock properties (faults only when the geo model comes from an existing deck) |
+| 2–3 Static model | Geo modeler | Data | Builds the surfaces, the corner-point grid and the rock properties (faults only when the geo model comes from an existing deck or is imported), or imports a grid made in other software (GRDECL, EGRID, RESQML) |
 | 4 Fluid (PVT) | Fluid modeler | Data, PVT (NeqSim) | Tunes the EOS and writes the black-oil tables |
 | 5 Rock-fluid and initial conditions | Res modeler | Data | SCAL, rock compressibility, contacts, regions and aquifers on the geo grid |
 | 6 Wells | Well modeler | Data | Wells, surveys, perforations, history and controls |

@@ -363,7 +363,7 @@ Start a study: folder, study.json, task chain (deck builder).
 | `--end-date` |  | or an end date (YYYY-MM-DD) |
 | `--start-date` |  | simulation start (YYYY-MM-DD; default: the first of the current month) |
 | `--report` |  | report frequency: `monthly` (default), `quarterly`, `yearly` |
-| `--unit-system` |  | `METRIC` (default) or `FIELD` |
+| `--unit-system` |  | `METRIC` (default) or `FIELD`: the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia), converted to METRIC on loading; the study's models are METRIC |
 | `--summary` |  | summary vectors, comma separated (default set if omitted) |
 
 **Example**
@@ -466,6 +466,22 @@ arsnt study events FieldA_WF --limit 20
 
 **Ask Claude:** "What has happened in FieldA\_WF?"
 
+#### arsnt study period
+
+The study's start and end dates; with `--start` or `--end`, change them. The deck starts at the start, from equilibrium; the well model takes the history, controls and perforations up to the end. Load the data again afterwards, so its checks use the new period.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `<name>` | yes | study name |
+| `--start` |  | the new start date (YYYY-MM-DD) |
+| `--end` |  | the new end date (YYYY-MM-DD); replaces the study's years |
+
+**Example**
+
+```bash
+arsnt study period VOLVE --start 2008-02-01 --end 2011-01-01
+```
+
 #### arsnt study task
 
 Start or complete a study task from a terminal. Agents use their own `start_task` / `complete_task` tools; this is the terminal equivalent. Completing checks the result (an approved model, a validated deck, a finished run) and prints the updated study as JSON.
@@ -474,7 +490,7 @@ Start or complete a study task from a terminal. Agents use their own `start_task
 | --- | --- | --- |
 | `<name>` | yes | study name |
 | `<task>` | yes | the task (`data`, `fluid`, `geo`, `res`, `well`, `deck`, `run`, `view`, `match`) |
-| `<action>` | yes | `start` or `complete` |
+| `<action>` | yes | `start` or `complete`, or `reopen`: a done task ready again, to rebuild its model; the tasks built on it wait for it again (reopening geo reopens well too) |
 | `--result` |  | the task result as JSON, e.g. '{"version\_id": 12}' |
 
 **Example**
@@ -570,6 +586,29 @@ arsnt study run FieldA_WF
 
 **Ask Claude:** "Run study FieldA\_WF."
 
+#### arsnt study report
+
+The study report: one HTML and Word document from the database, every number traced to its record (Study report in Working in a study). The summary and discussion are left for you to write; in Claude, the results viewer can draft them.
+
+| Parameter | Meaning |
+| --- | --- |
+| `<name>` | The study |
+| `--open` | Open the HTML report in the browser |
+
+**Example**
+
+```bash
+arsnt study report TROLL_WEST --open
+```
+
+**Output** (Troll West after TC-08 and its forecast scenarios, on 2026-12-06; the path shortened)
+
+```plain
+Study report of TROLL_WEST: ~/arsnt-ws/data/files/studies/TROLL_WEST/report/report_20261206_162218.html (and the Word file report_20261206_162218.docx beside it), 77 numbers from the database, each traced in report_20261206_162218_trace.json. The summary and discussion are left for the engineer to write.
+```
+
+**Ask Claude:** "Write the study report for TROLL\_WEST."
+
 ### Data
 
 #### arsnt data check
@@ -624,6 +663,7 @@ Convert the study inbox into the study data tables for the modelers. Same report
 | --- | --- | --- |
 | `<name>` | yes | study name |
 | `--json` |  | print the result as JSON |
+| `--complete` |  | once all four modelers are ready, start the study's data task and complete it (already done: says how to rebuild the models on the new data) |
 
 **Example**
 
@@ -764,6 +804,7 @@ Write the Excel lab report template.
 | --- | --- | --- |
 | `<out>` | yes | the .xlsx file to write |
 | `--example` |  | fill in the built-in demo oil |
+| `--unit-system` |  | METRIC (default: °C, bar, sm3/sm3, kg/m3) or FIELD (°F, psia, scf/stb, rb/stb, lb/ft3); a FIELD workbook is converted to METRIC when it's read |
 
 **Example**
 
@@ -929,6 +970,30 @@ arsnt geo build --from-proposal 1
 ```
 
 **Ask Claude:** "Build the geo model from tops.csv, the LAS files and geo.json."
+
+#### arsnt geo import
+
+Import a grid made in other software as a geo model version: GRDECL, EGRID with its INIT, or RESQML 2.0.1 (see Importing a grid made in other software). In a study use `study build geo <study> --import` instead.
+
+| Parameter | Description |
+| --- | --- |
+| `files` | The grid's files: the GRDECL geometry and property files, an `.egrid` and its `.init`, or an `.epc` (its `.h5` beside it) |
+| `--name` | The geo model's name (required) |
+| `--units` | `METRES` or `FEET`, for a file that doesn't say its units |
+| `--as` | `METRIC` or `FIELD`: the unit system to convert to (default METRIC) |
+| `--grid` | A RESQML package's grid, by title, when it holds more than one |
+| `--kv-kh` | PERMZ = kv/kh × PERMX when the files have no PERMZ (default 0.1) |
+| `--minpv`, `--pinch` | MINPV and the PINCH threshold for the deck |
+| `--surveys` | Well surveys (CSV: well\_name, md, x, y, tvd) to place in the grid for the QC |
+| `--description` | A note on the version |
+
+**Example**
+
+```bash
+arsnt geo import IRAP_1005.GRDECL ACTNUM_0704.prop FAULT_JUN_05.INC PORO_0704.prop PERM_0704.prop --name NORNE_Geo --units METRIC --minpv 500 --pinch 0.001
+```
+
+**Ask Claude:** "Import the Petrel grid in the inbox as the geo model."
 
 #### arsnt geo review
 
@@ -2341,3 +2406,117 @@ Proposal 1 confirmed: run 3 equals case 18 on 720 monthly values (largest differ
 ```
 
 **Ask Claude:** "Does run 15 confirm proposal 3?"
+
+### Forecast scenarios
+
+Forecast cases of a study, from its base (the confirmed history match, else the study's run); see Forecast scenarios in Working in a study. The outputs below are real, captured on 2026-12-06 with OPM Flow on the Troll West study (TC-08), with a water injector added down-dip (`testing/forecast_check.py`). Workspace paths are shortened to `~/arsnt-ws`.
+
+#### arsnt scenario create
+
+Make a scenario: its well model version (from the data folder, or the base's) and, once that version is approved, its deck. The initial state is carried over from the base deck when the fluids in place are the same.
+
+| Parameter | Meaning |
+| --- | --- |
+| `<study>` `<name>` | The study, and the scenario's name (letters, digits, - and \_) |
+| `--end <date>` | The scenario's end date, YYYY-MM-DD, after the base deck's |
+| `--data <folder>` | CSV or Excel tables: wells, surveys, perforations (MD, or cells i, j, k1, k2) for new wells; controls from a date for any well. Without it, the base wells run on to the end date |
+| `--description <text>` | What the scenario tries |
+| `--json` | The full result as JSON |
+
+**Example**
+
+```bash
+arsnt scenario create TROLL_WEST injw --end 2040-01-01 --data ~/troll-injector --description "P1 and P2 with water injector I1 down-dip from 2027"
+```
+
+**Output**
+
+```plain
+Scenario injw of study TROLL_WEST: base deck TROLL_WEST (the study's run), new wells I1, to 2040-01-01. Deck TROLL_WEST_injw is built and passed the OPM parser. Initial state accepted: carried over from deck 1 (same fluid, geo and res, same fluids in place), accepted by gugun.
+```
+
+**Ask Claude:** "Make a forecast scenario for TROLL\_WEST to 2040 with the injector in \~/troll-injector."
+
+#### arsnt scenario list
+
+The study's scenarios, each with its status, well version, deck, run and next step.
+
+| Parameter | Meaning |
+| --- | --- |
+| `<study>` | The study |
+| `--json` | The full result as JSON |
+
+**Example**
+
+```bash
+arsnt scenario list TROLL_WEST
+```
+
+**Output**
+
+```plain
+  base             run    to 2040-01-01  well TROLL_WEST_Wells v1 (approved)  deck 2  run 2  next: compare it
+  inj              run    to 2040-01-01  well TROLL_WEST_Wells_inj v1 (approved)  deck 3  run 3  next: compare it
+  injw             run    to 2040-01-01  well TROLL_WEST_Wells_injw v1 (approved)  deck 4  run 4  next: compare it
+Study TROLL_WEST has 3 scenario(s): base run; inj run; injw run.
+```
+
+**Ask Claude:** "Which forecast scenarios does TROLL\_WEST have?"
+
+#### arsnt scenario build
+
+Build a scenario's deck after its well version is approved (`create` does it at once when the version is approved already).
+
+| Parameter | Meaning |
+| --- | --- |
+| `<study>` `<name>` | The study and the scenario |
+| `--json` | The full result as JSON |
+
+#### arsnt scenario run
+
+Run a scenario's deck to its end date and wait for it. Refused until the well version is approved and the deck's initial state accepted.
+
+| Parameter | Meaning |
+| --- | --- |
+| `<study>` `<name>` | The study and the scenario |
+| `--timeout <s>` | Seconds to wait for the run |
+| `--json` | The full result as JSON |
+
+**Example**
+
+```bash
+arsnt scenario run TROLL_WEST injw
+```
+
+**Output**
+
+```plain
+Scenario injw ran (run 3) and its results are stored. Stored 52 vectors for run 3. At the end: FOPR 42.2, FPR 149, FWCT 0.957.
+```
+
+**Ask Claude:** "Run the injw scenario."
+
+#### arsnt scenario compare
+
+The comparison report of the scenarios that have run, with the base run: field rates, cumulatives, recovery factor, well rates and each case at its end date. Kept in the study folder and listed with its QC reports; it completes the study's forecast task.
+
+| Parameter | Meaning |
+| --- | --- |
+| `<study>` | The study |
+| `[names …]` | The scenarios to compare (default: every one that has run) |
+| `--open` | Open the report in the browser |
+| `--json` | The full result as JSON |
+
+**Example**
+
+```bash
+arsnt scenario compare TROLL_WEST base injw
+```
+
+**Output**
+
+```plain
+Compared 2 scenario(s) to their end dates: base run: oil 191,000 sm3, recovery 0.09%; base: oil 248,120 sm3, recovery 0.12%; injw: oil 300,071 sm3, recovery 0.15%. Report: ~/arsnt-ws/data/files/studies/TROLL_WEST/forecast/compare_20261206_155101/forecast_compare.html
+```
+
+**Ask Claude:** "Compare the forecast scenarios of TROLL\_WEST."

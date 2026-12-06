@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-06)
+
+**Upgrade from 0.7:** `sudo apt update && sudo apt upgrade`, `pipx upgrade arsnt` or `arsnt mode upgrade`, then
+`arsnt workspace update` and restart Claude Code; the database is migrated when it's opened. A study made with
+`--unit-system FIELD` now builds METRIC models: load its data again and rebuild its models (`arsnt study task <study>
+<model> reopen`), since a deck refuses models in two unit systems.
 
 - **Your first own study:** a User Guide section on what each model needs from you, in what form and units, what
   ARSNT does when something is missing, data from Petrel, OFM, Landmark and lab reports, the refusals and a checklist,
