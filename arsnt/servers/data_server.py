@@ -749,6 +749,26 @@ class DataService:
         res = latest_res_on(self.con, version_id) if include_res else None
         return build_static_view(self.cfg, self.con, version_id, res_version_id=res)
 
+    def study_report(self, name: str) -> dict:
+        """The study report (#150): one document a reviewer can follow without ARSNT, from the database: the
+        objective, the data with sources and sha256, each model's version, QC findings, key numbers and assumptions,
+        the review decisions (who, when, why), the deck, runs, history match, forecast scenarios, and open issues.
+        Writes <study folder>/report/report_<time>.html and .docx, and a trace.json that gives each number's
+        database record. The summary and discussion are yours to draft first (study_report_narrative) or are left
+        as placeholders for the engineer. Make it at the end of a study, or when the engineer asks."""
+        from ..reports import study_report
+        return study_report.write(self.cfg, self.con, name, actor=self.profile)
+
+    def study_report_narrative(self, name: str, section: str, text: str) -> dict:
+        """Draft a narrative section of the study report: section 'summary' or 'discussion'. The only text in the
+        report not from the database: it is shown as written by you, for the engineer to check and edit. Write it
+        from the report's own numbers (make the report first and read it), say what the results mean and what is
+        uncertain, and invent nothing. Paragraphs separated by a blank line; an empty text clears the section.
+        Then make the report again (study_report)."""
+        from ..reports import study_report
+        return study_report.set_narrative(self.cfg, self.con, name, section, text,
+                                          author="Claude (the results viewer agent)")
+
     def init_view(self, deck_id: int) -> dict:
         """The initialisation view of a built deck: the dynamic model (fluid, geo, res, well) at time zero, run in
         OPM Flow without wells for one 1e-4 day step. Returns the fluids in place (field and per FIPNUM region), the
@@ -837,7 +857,8 @@ TOOLS = {
                       "init_view"] + STUDY,
     "run": COMMON + ["list_decks", "get_deck", "init_view"] + STUDY,
     "data": COMMON + ["register_file", "load_study_data", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
-    "view": COMMON + ["list_decks", "get_deck", "static_view", "init_view"] + STUDY,
+    "view": COMMON + ["list_decks", "get_deck", "static_view", "init_view", "study_report",
+                      "study_report_narrative"] + STUDY,
     # history matcher: reads every model, the decks and the study data, and runs the study's match task; its own
     # tables are the HM server's. The requests to the modelers are raised when the engineer accepts a proposal.
     "hm": COMMON + ["list_decks", "get_deck", "init_view", "study_data", "study_data_rows"] + STUDY,
@@ -851,7 +872,8 @@ WRITE_TOOLS = (set(WRITER) | {"create_deck", "add_deck_file", "set_deck_status",
                                "load_study_data", "load_deck_data", "load_study_input", "answer_review_feedback", "add_review_comment",
                                "reply_review", "propose_geo_change", "decide_geo_proposal",
                                "preview_geo_change", "request_geo_change", "propose_res_change", "preview_res_change",
-                               "preview_change", "request_change", "decide_proposal"}
+                               "preview_change", "request_change", "decide_proposal", "study_report",
+                               "study_report_narrative"}
                | set(STUDY) | set(QC_NOTEBOOKS)) - {"run_validator", "study_status", "list_studies"}
 
 

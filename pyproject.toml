@@ -17,6 +17,7 @@ dependencies = [
   "scipy",                 # least squares: the fluid modeler's viscosity regression, history matching
   "pandas",
   "openpyxl",
+  "python-docx",           # the study report's Word export (#150)
   "jinja2",
   "plotly>=5.22",          # textfont.shadow (geo review workbench labels)
   # QC notebooks: executed headlessly in a kernel of this interpreter, exported to HTML

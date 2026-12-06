@@ -834,6 +834,14 @@ def cmd_study(args):
             r = _study_run(cfg, con, args.name, args.timeout)
             print(r["spoken_summary"])
             raise SystemExit(0 if r["ok"] else 2)
+        if args.scmd == "report":
+            from .reports import study_report
+            r = study_report.write(cfg, con, args.name, actor=getpass.getuser())
+            if args.open:
+                import webbrowser
+                webbrowser.open(Path(r["html"]).as_uri())
+            print(r["spoken_summary"])
+            return
         if args.scmd == "view":
             r = _study_view(con, args.name, args.kinds or list(MODEL_KINDS), args.open, cfg)
             for v in r["views"]:
@@ -1782,6 +1790,10 @@ def main(argv=None):
     x.add_argument("name")
     x.add_argument("kinds", nargs="*", choices=list(MODEL_KINDS), metavar="fluid|geo|res|well")
     x.add_argument("--open", action="store_true", help="open the reports in the browser")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("report", help="the study report: one HTML and Word document from the database (#150)")
+    x.add_argument("name")
+    x.add_argument("--open", action="store_true", help="open the HTML report in the browser")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("build", help="build a model or the deck from the study's data in the database")
     x.add_argument("what", choices=["fluid", "geo", "res", "well", "deck"])

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The study report:** `arsnt study report <study> [--open]`, and the results viewer's `study_report` tool, write
+  one document from the database that a reviewer can follow without ARSNT: the objective; the data with its sources
+  and sha256; each model's version, QC findings, key numbers and assumptions; the review decisions (who, when, why;
+  automatic approvals and carried-over initial states said as such); the deck, its initial state and the runs; the
+  history match; the forecast scenarios; open issues. HTML and a Word file (`.docx`, to edit and hand in), in
+  `<study folder>/report/`, with links to the QC reports and the forecast comparison for the plots. Every number
+  comes from the database and is traced to its record (a tooltip in the HTML, and `trace.json` beside it). The
+  summary and discussion are placeholders from the terminal; the agent may draft them (`study_report_narrative`),
+  marked as written by the agent for the engineer to edit. New dependency: python-docx. (#150)
 - **Forecast scenarios:** `arsnt scenario create <study> <name> --end <date> [--data <folder>]` makes a forecast
   case from the study's base: the confirmed history match if there is one, else the study's run. Without a folder it
   runs the base on to a later end date; a folder may add wells (wellheads, surveys, perforations by MD or by grid

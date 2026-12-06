@@ -85,6 +85,9 @@ A's input (`load_study_input`)". The rest is as above. This is scenario 2 of `te
    the owning agent to retry.
 11. When the results viewer has opened ResInsight, the study is complete: summarise the main results the run
    agent reported (field oil rate, water cut, pressure) and where the files are.
+12. **Study report.** Offer it at the end (or when asked): hand it to the **results-viewer** ("write the study
+   report for <name>"), which makes it from the database and, if the engineer wants, drafts the summary and
+   discussion for them to edit. From a terminal: `arsnt study report <name> --open`.
 
 Keep each message to the engineer short: what just finished, what is next, and anything you need from them.
 
