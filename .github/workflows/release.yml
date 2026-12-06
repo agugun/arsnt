@@ -61,6 +61,9 @@ jobs:
           ls dist
           test -f "dist/arsnt-${GITHUB_REF_NAME#v}.tar.gz"
 
+      - name: The wheel holds only the arsnt package (#225)
+        run: ONLY_CONTENTS=1 tools/check_wheel.sh "dist/arsnt-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+
       - name: Build the apt package and sign its repository (refused without the key)
         env:
           ARSNT_APT_KEY: ${{ secrets.ARSNT_APT_KEY }}

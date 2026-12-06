@@ -7,6 +7,7 @@
 #
 #   tools/check_wheel.sh                 build the wheel from this checkout, then check it
 #   tools/check_wheel.sh dist/arsnt-X.Y.Z-py3-none-any.whl
+#   ONLY_CONTENTS=1                      only check what the wheel holds (the release workflow, the tests)
 #   KEEP=1                               keep the scratch folder (its path is printed)
 #   PYTHON=python3.12                    the Python for the virtual environment (default python3)
 set -euo pipefail
@@ -27,6 +28,18 @@ else
 fi
 [ -f "$WHEEL" ] || die "no wheel at $WHEEL"
 ok "wheel: $(basename "$WHEEL")"
+
+# Only the arsnt package and its metadata: a stale build/ left by an earlier build is copied into the wheel as it is,
+# whatever pyproject.toml's packages.find says (a 0.7.0 test build carried 0.3's opmagent/ that way, #225).
+others="$("$PYTHON" - "$WHEEL" <<'PY'
+import re, sys, zipfile
+tops = sorted({n.split("/")[0] for n in zipfile.ZipFile(sys.argv[1]).namelist()})
+print(" ".join(t for t in tops if t != "arsnt" and not re.fullmatch(r"arsnt-[^/]+\.dist-info", t)))
+PY
+)" || die "can't read $WHEEL as a wheel"
+[ -z "$others" ] || die "the wheel holds $(printf '%s/ ' $others)besides the arsnt package: a stale build/? rm -rf build dist and build again"
+ok "the wheel holds the arsnt package and its metadata, nothing else"
+[ -z "${ONLY_CONTENTS:-}" ] || exit 0
 
 "$PYTHON" -m venv "$TMP/venv"
 "$TMP/venv/bin/python" -m pip install -q --upgrade pip
