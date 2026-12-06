@@ -5,6 +5,17 @@
   deck takes; the well modeler stopped on them. A longer name gets a deck name without its block prefix and spaces
   (F-12, F-15D), listed in the build's assumptions and recorded in the well model; the study keeps its names, and the
   history match reads the study's history under the deck names. (#209)
+- **A well that produces with no perforations is said:** a well with production or injection but no perforation
+  (Volve's history names 15/9-F-11 where its perforations name F-11 B) is a warning, with the perforated wellbores of
+  its well beside it: the deck can't flow it. (#207)
+- **Well type and phase from Volve's production data:** a well the wells table gives no type or phase (EDM's) gets
+  them from the Volve workbook's WELL_TYPE, its last (OP: PRODUCER of OIL; WI: INJECTOR of WATER); a well whose type
+  changed is said. A type the wells table gives is kept. (#203)
+- **A horizon export holding two horizons is read:** an OpenWorks export with several horizons one after the other
+  (Volve's Seabed file: the Seabed in depth, then Hod in time) is inspected with each horizon's name, domain and
+  points; geo.json "horizons" takes any of them by its name, or `{"file", "horizon"}`. (#202)
+- **Wells with no type load with a history:** a wells table that gives no type or phase (EDM's wellbores) loaded
+  with production history no longer stops the load; the producer/injector check waits for the types. (#201)
 - **EDM.XML gives wells and surveys:** a Landmark EDM export (Volve's well technical data) is read, streamed: its
   named wellbores become wells with their wellhead and KB, and their definitive actual surveys the surveys, as x, y,
   TVDSS in metres (EDM keeps feet). Casings and hole sections are counted, not used. (#192)

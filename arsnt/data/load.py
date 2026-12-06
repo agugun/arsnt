@@ -769,6 +769,28 @@ def _undated_perforations(L: _Loader, df: pd.DataFrame, src: int) -> set[str]:
     return done
 
 
+def _volve_types(L: _Loader, p: Path) -> None:
+    """A well the wells table gives no type or phase gets them from the Volve workbook's WELL_TYPE, its last: OP is a
+    PRODUCER of OIL, WI an INJECTOR of WATER; a well whose type changed is said (#203)."""
+    from ..well.ingest import volve_well_types
+    t = volve_well_types(p)
+    if t.empty:
+        return
+    t["well_name"] = L.wells(t["well_name"], L.rel(p))
+    for r in t.itertuples(index=False):
+        # the phase only with the type it goes with: a type the wells table gives is kept, and so is its phase
+        cur = L.con.execute("UPDATE data_wells SET phase = COALESCE(phase, CASE WHEN well_type IS NULL OR "
+                            "well_type = ? THEN ? END), well_type = COALESCE(well_type, ?) WHERE study_id = ? AND "
+                            "well_name = ? AND (well_type IS NULL OR phase IS NULL)",
+                            (r.type, r.phase, r.type, L.sid, r.well_name))
+        if cur.rowcount and r.changes:
+            seq = ", ".join(f"{k} from {d}" for d, k in r.changes[:4]) + (
+                f" and {len(r.changes) - 4} more" if len(r.changes) > 4 else "")
+            L.issue("well", "warning", r.well_name,
+                    f"{r.well_name}: its type in {L.rel(p)} (WELL_TYPE) changed {len(r.changes)} time(s) ({seq}): read as "
+                    f"{r.type}, its last; the well model holds one type per well")
+
+
 def _load_well(L: _Loader, f: dict) -> None:
     from ..well.ingest import volve_history
     names: dict[str, set] = {}
@@ -803,6 +825,7 @@ def _load_well(L: _Loader, f: dict) -> None:
             src = L.source("history", p, f"{L.rel(p)} (Volve daily production)", "production_data", len(df))
             L.insert("data_production", DATASETS["history"][2], df, src)
             names.setdefault("history", set()).update(df["well_name"])
+            _volve_types(L, p)
     for df, src in undated:
         names.setdefault("perforations", set()).update(_undated_perforations(L, df, src))
     if not names.get("wells"):
