@@ -1,4 +1,4 @@
-# ARSNT 0.7.0
+# ARSNT 0.7.1
 
 ARSNT runs the reservoir simulation workflow, from raw field data to a validated, simulated and history-matched model, on free and open-source software and its own custom logic, with agentic AI as the integrator and orchestrator. You make the engineering decisions.
 
@@ -7,4 +7,4 @@ ARSNT runs the reservoir simulation workflow, from raw field data to a validated
 - **[Troubleshooting](Troubleshooting)**: for both. The messages ARSNT gives when it refuses or something doesn't work, what each means, and what to do.
 - **[Test Cases](Test-Cases)**: how ARSNT is tested on real open data. Each case's process, data sources, checks and results, and the engine scenarios.
 
-This wiki is the documentation of release 0.7.0. The code, the CHANGELOG and the releases are in the [repository](https://github.com/agugun/arsnt).
+This wiki is the documentation of release 0.7.1. The code, the CHANGELOG and the releases are in the [repository](https://github.com/agugun/arsnt).

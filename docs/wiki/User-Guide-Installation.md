@@ -110,6 +110,14 @@ sudo apt update && sudo apt upgrade
 arsnt workspace update
 ```
 
+From a clone install of 0.6 to the apt package (0.7.1 on): run `get.sh` (step 1). It replaces 0.6's `arsnt` launcher in `~/.local/bin`, which knows only clone installs, and, while your user install is still the clone, ends with the line that switches it:
+
+```bash
+arsnt mode set user-dir /opt/arsnt && arsnt mode user
+```
+
+Then restart Claude Code in the workspace; the old `~/arsnt` folder can be deleted once `arsnt mode` shows `/opt/arsnt`.
+
 A clone install (before 0.7.0, or `INSTALL=clone`):
 
 ```bash
