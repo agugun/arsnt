@@ -561,8 +561,8 @@ testing/volve_raw_check.py --ws ~/arsnt-testing/volve-raw --after-accept    # ph
 
 Oil, simulated against the history (million Sm³): F-12 4.30 / 5.01, F-14 2.12 / 4.47, F-11 B 0.47 / 1.22, F-1 C
 0.32 / 0.32, F-15 D 0.17 / 0.17; 7.4 against 11.2. A test of the chain, not a history match: one PVT, SCAL and
-equilibration region of the deck's eleven, porosity from two wells' logs over a 13-layer grid, and the wells that
-fall short (F-14, F-11 B) are those whose perforations sit highest in it (F-11 B's in the zone above the Hugin).
+equilibration region of the deck's eleven, and porosity from two wells' logs over a 13-layer grid. Why F-14 and
+F-11 B fall short isn't looked into; F-11 B's perforations are in the zone above the Hugin.
 
 **Making it fit: EDM's depths and OpenWorks'.** The grid comes from OpenWorks (picks and depth horizons), the
 perforations are MD along EDM's surveys, and the two disagree in depth. Every perforation placed on EDM's survey
