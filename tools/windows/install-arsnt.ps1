@@ -146,7 +146,7 @@ if ((Get-Distros) -notcontains $Distro) {
     }
 }
 $v = Invoke-Wsl '. /etc/os-release; echo "$VERSION_ID"' -Capture
-if ([version]$v -lt [version]'24.04') { Fail "$Distro is Ubuntu $v: ARSNT needs Ubuntu 24.04 or newer (-Distro Ubuntu-24.04)." }
+if ([version]$v -lt [version]'24.04') { Fail "$Distro is Ubuntu ${v}: ARSNT needs Ubuntu 24.04 or newer (-Distro Ubuntu-24.04)." }
 Ok "$Distro (Ubuntu $v)"
 
 $linuxUser = Invoke-Wsl 'getent passwd 1000 | cut -d: -f1' -Capture

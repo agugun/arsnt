@@ -124,6 +124,14 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: tools/check_wheel.sh
 
+      # the Windows installer parses (#141): a syntax error found here, not after the windows-wsl job's set-up
+      - name: install-arsnt.ps1 parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/tools/windows/install-arsnt.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Host "::error::line $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+
   # `pipx install` in a fresh Ubuntu 24.04 with Java and OPM Flow and nothing else (#139): OPM's own image (Ubuntu
   # 24.04 with Flow from the OPM packages), Java and pipx from Ubuntu, then the wheel this run builds, installed as a
   # user would (`pipx install "arsnt[geo,opm]"`), a workspace from `arsnt setup`, `arsnt doctor` and `arsnt hello`
