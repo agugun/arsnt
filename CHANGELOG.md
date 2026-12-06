@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 (2026-12-06)
+
+**Upgrade from 0.7.0:** nothing changes for an install that works: `sudo apt update && sudo apt upgrade`,
+`pipx upgrade arsnt` or `arsnt mode upgrade`. If 0.7.0's `get.sh` failed (`URL rejected`), run it again: it installs
+now. Coming from a 0.6 clone install, `get.sh` also replaces the old launcher in `~/.local/bin` and says how to make
+the package your user install.
 
 - **get.sh installs the apt package again:** 0.7.0's `get.sh` read `/etc/os-release` into its own variables, and
   that file's `VERSION` ("24.04.1 LTS (Noble Numbat)") took the place of the release to install, so the apt URL was
