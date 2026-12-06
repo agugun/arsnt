@@ -75,15 +75,25 @@ same database, so you can switch between them in the middle of a study. The
 
 ## Get started
 
-On Ubuntu 24.04 or newer, with Python 3.11+:
+On **Ubuntu 24.04 or newer**: the apt package, with Java 17 and OPM Flow.
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
 arsnt workspace create ~/opm-agents      # the agents' workspace, checked end to end with a short demo
 ```
 
-Then start Claude Code in `~/opm-agents` and ask, for example, *"start a study FieldA_WF: waterflood with 2
-injectors, 20 years"*. Upgrade later with `~/arsnt/tools/upgrade.sh`.
+On **Windows 10 or 11**: ARSNT runs in Ubuntu under WSL2, set up by one script, with ResInsight for Windows and an
+ARSNT entry in the Start menu. In PowerShell:
+
+```powershell
+irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
+powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
+```
+
+Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
+
+Then start Claude Code in the workspace and ask, for example, *"start a study FieldA_WF: waterflood with 2
+injectors, 20 years"*. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
 
 ## Documentation
 
@@ -101,8 +111,12 @@ In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
 ARSNT is free software under the [GNU General Public License v3.0 or later](LICENSE), the same terms as OPM. You
 may use, change and share it; what you distribute that builds on it must be under the same license, with its source.
 
-## Contributing
+## Help, contributing and the roadmap
 
-Development happens on `main` through pull requests; installs follow tagged releases. Set up a development clone
-beside the release with `arsnt mode` ([Developer Guide, Development](https://github.com/agugun/arsnt/wiki/Developer-Guide-Development)), and add each change's entry under
-`## Unreleased` in the CHANGELOG.
+- **Questions** go to [Discussions](https://github.com/agugun/arsnt/discussions) (Q&A), **bugs** to an
+  [issue](https://github.com/agugun/arsnt/issues/new/choose). ARSNT has one maintainer and help is best effort:
+  [SUPPORT.md](SUPPORT.md).
+- **Contributing:** every change starts as an agreed issue, then a branch and a pull request with its tests and
+  CHANGELOG entry: [CONTRIBUTING.md](CONTRIBUTING.md). Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **Security problems** are reported privately: [SECURITY.md](SECURITY.md).
+- **Where it's going:** [ROADMAP.md](ROADMAP.md), release by release.

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **Ready for visitors:** `CONTRIBUTING.md` (questions in Discussions, every change from an agreed issue, branches,
+  tests, the CHANGELOG entry and the pull request's Docs line), `SECURITY.md` (report a vulnerability privately,
+  through GitHub's advisories), `CODE_OF_CONDUCT.md` (the Contributor Covenant 2.1), `SUPPORT.md` (one maintainer,
+  best effort, where each kind of question goes) and `ROADMAP.md` (the releases to 1.0.0 and the ideas after it).
+  The issue forms now point questions and ideas to Discussions and security reports to a private advisory (no
+  blank issues), the README's Get started covers apt, Windows and pipx, and `docs/assets/social-preview.png` is
+  the repository's social preview. (#147)
 - **ARSNT on Windows, through WSL2:** `install-arsnt.ps1`, attached to each release, turns on WSL2, installs
   Ubuntu 24.04 with a Linux user, ARSNT (the apt package, Java 17, OPM Flow) and Claude Code in it, ResInsight for
   Windows in `%LOCALAPPDATA%\Programs\ResInsight`, the workspace, and an ARSNT Start-menu entry (a terminal in the
