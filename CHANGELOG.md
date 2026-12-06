@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **A well name longer than 8 characters gets a deck name:** Norwegian wellbore names (15/9-F-12) are longer than a
+  deck takes; the well modeler stopped on them. A longer name gets a deck name without its block prefix and spaces
+  (F-12, F-15D), listed in the build's assumptions and recorded in the well model; the study keeps its names, and the
+  history match reads the study's history under the deck names. (#209)
 - **A well that produces with no perforations is said:** a well with production or injection but no perforation
   (Volve's history names 15/9-F-11 where its perforations name F-11 B) is a warning, with the perforated wellbores of
   its well beside it: the deck can't flow it. (#207)

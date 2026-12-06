@@ -36,6 +36,14 @@ def run_row(con, run_id: int) -> dict:
     return r
 
 
+def deck_names(con, run_id: int) -> dict[str, str]:
+    """{study well name: deck name} of the run's well model, for the names longer than 8 characters (#209)."""
+    import json
+    r = con.execute("SELECT v.spec_json FROM runs r JOIN decks d ON d.id = r.deck_id JOIN well_model_versions v ON "
+                    "v.id = d.well_version_id WHERE r.id = ?", (run_id,)).fetchone()
+    return (json.loads(r[0]) if r and r[0] else {}).get("deck_names") or {}
+
+
 def _production(con, study) -> pd.DataFrame:
     sid = study_id(con, study)
     return pd.read_sql_query("SELECT well_name, date, oil, water, gas, water_inj, gas_inj, bhp, thp, hours "
@@ -53,7 +61,13 @@ def observations(con, *, study: str | None = None, run_id: int | None = None, so
             raise ToolError(INVALID_INPUT, "source 'run' needs truth_run_id (the run whose series are the truth)")
         return "run", series.from_summary(run_row(con, truth_run_id)["smspec_path"], wells=wells)
     if source in ("auto", "data_production") and study:
-        obs = series.from_production(_production(con, study), wells)
+        obs = series.from_production(_production(con, study))
+        dn = deck_names(con, run_id) if run_id is not None else {}
+        if dn and not obs.empty:          # the run's summary names the wells by their deck names (#209)
+            obs = obs.assign(well=obs["well"].map(lambda w: dn.get(w, w)))
+        if wells:
+            want = set(wells) | {dn[w] for w in wells if w in dn}
+            obs = obs[obs["well"].isin(want)].reset_index(drop=True)
         if not obs.empty or source == "data_production":
             if obs.empty:
                 raise ToolError(NO_HISTORY, f"study {study} has no measured production history")
