@@ -9,7 +9,7 @@ from arsnt.core import config, db, studies
 from arsnt.doctor import agents_report, format_report
 from arsnt.setup import AGENTS
 
-REPO_SKILLS = Path(__file__).resolve().parent.parent / "skills"
+REPO_SKILLS = Path(__file__).resolve().parent.parent / "arsnt" / "skills"
 
 
 @pytest.fixture

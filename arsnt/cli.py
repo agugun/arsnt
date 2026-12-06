@@ -35,7 +35,7 @@ def cmd_doctor(args):
     """Check the prerequisites the servers need."""
     ok = True
 
-    def check(name, fn):
+    def check(name, fn, fix=None):
         nonlocal ok
         try:
             detail = fn()
@@ -43,6 +43,10 @@ def cmd_doctor(args):
         except Exception as e:  # noqa: BLE001
             ok = False
             print(f"[FAIL] {name}: {e}")
+            if fix:
+                print(f"       install: {fix}")
+
+    extras = 'pipx install --force "arsnt[geo,opm]" (or pip install "arsnt[geo,opm]" in its virtual environment)'
 
     cfg = None
     try:
@@ -56,27 +60,29 @@ def cmd_doctor(args):
     except Exception as e:  # noqa: BLE001
         ok = False
         print(f"[FAIL] config: {e}")
-    check("java", lambda: next(line for line in subprocess.run(["java", "-version"], capture_output=True, text=True, check=True).stderr.splitlines() if "version" in line))
-    check("neqsim", lambda: __import__("neqsim").__name__ and "importable")
+    check("java", lambda: next(line for line in subprocess.run(["java", "-version"], capture_output=True, text=True, check=True).stderr.splitlines() if "version" in line),
+          "Java 17, for NeqSim: sudo apt install openjdk-17-jre-headless")
+    check("neqsim", lambda: __import__("neqsim").__name__ and "importable", extras)
     flow = cfg.flow_bin if cfg else "flow"
-    check("opm parser (opm.io)", lambda: __import__("opm.io") and "importable")
+    check("opm parser (opm.io)", lambda: __import__("opm.io") and "importable", extras)
     check("lasio, segyio (LAS and SEG-Y catalog)", lambda: __import__("lasio") and __import__("segyio")
-          and "importable")
+          and "importable", extras)
 
     def simulator():
         if shutil.which(flow):
             return f"flow binary: {shutil.which(flow)}"
         __import__("opm.simulators")
         return "opm.simulators Python bindings (flow binary not on PATH; optional)"
-    check("OPM simulator", simulator)
+    check("OPM simulator", simulator, "OPM Flow: sudo add-apt-repository ppa:opm/ppa && sudo apt install "
+                                      "libopm-simulators-bin (or the opm extra: " + extras + ")")
 
     def resinsight():
         from .viewer import find_resinsight
         exe = find_resinsight(cfg.resinsight_bin if cfg else None)
         if exe:
             return exe
-        raise FileNotFoundError("not found (optional, to view runs): install it in /opt/ResInsight, or set "
-                                "[viewer] resinsight_bin")
+        raise FileNotFoundError("not found (optional, to view runs): install it from https://resinsight.org (in "
+                                "/opt/ResInsight), or set [viewer] resinsight_bin")
     try:
         print(f"[ok]   ResInsight: {resinsight()}")
     except FileNotFoundError as e:
@@ -89,8 +95,8 @@ def cmd_doctor(args):
     cp = cfgmod.find_path(args.config)
     ws = Path(args.workspace).expanduser() if args.workspace else (cp.parent if cp else None)
     if ws is not None and (ws / ".mcp.json").is_file():
-        repo_skills = Path(__file__).resolve().parent.parent / "skills"
-        r = agents_report(ws, cfg, repo_skills, deep=args.deep)
+        from .setup import SKILLS
+        r = agents_report(ws, cfg, SKILLS, deep=args.deep)
         if args.json:
             import json
             print(json.dumps(r, indent=2, default=str))
@@ -1298,8 +1304,7 @@ def cmd_setup(args):
     from pathlib import Path
     from .core import db as dbmod
     from .setup import write_workspace
-    repo_skills = Path(__file__).resolve().parent.parent / "skills"
-    r = write_workspace(Path(args.workspace), repo_skills=repo_skills, config=args.config, force=args.force)
+    r = write_workspace(Path(args.workspace), config=args.config, force=args.force)
     cfg = cfgmod.load(r["config"])
     if not cfg.database.exists():
         dbmod.init_db(cfg.database)
@@ -1388,14 +1393,14 @@ def cmd_clean(args):
 
 
 def _mode(argv) -> None:
-    """`arsnt mode ...` belongs to the arsnt on PATH (tools/arsnt), which switches installs; this install's own
-    command (an activated venv, .venv/bin/arsnt) hands it over."""
-    from .release import repo_root
+    """`arsnt mode ...` belongs to the arsnt on PATH (the launcher, arsnt/launcher.py), which switches installs; this
+    install's own command (an activated venv, .venv/bin/arsnt, or a pipx or uv install) hands it over: to the copy
+    on PATH when there is one, else to the launcher in this package."""
     here = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
-    for cand in (Path.home() / ".local" / "bin" / "arsnt", (repo_root() or Path("/nonexistent")) / "tools" / "arsnt"):
+    for cand in (Path.home() / ".local" / "bin" / "arsnt", Path(__file__).resolve().with_name("launcher.py")):
         if cand.is_file() and cand.resolve() != here:
             os.execv(sys.executable, [sys.executable, str(cand), "mode", *argv])
-    sys.exit("arsnt mode: the arsnt on PATH isn't installed: run tools/install.sh")
+    sys.exit("arsnt mode: the launcher isn't installed (arsnt/launcher.py)")
 
 
 def cmd_samples(args):

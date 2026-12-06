@@ -87,7 +87,7 @@ def test_opmagent_alias_and_mode_handoff(capsys, monkeypatch, tmp_path):
     assert "`opmagent` is now `arsnt`" in capsys.readouterr().err
     seen = {}
     monkeypatch.setattr(cli.os, "execv", lambda exe, argv: seen.update(argv=argv))
-    monkeypatch.setenv("HOME", str(tmp_path))                          # no ~/.local/bin/arsnt: the repo's tools/arsnt
+    monkeypatch.setenv("HOME", str(tmp_path))                          # no ~/.local/bin/arsnt: the package's launcher
     with pytest.raises(SystemExit):                                     # execv stubbed: falls through to argparse
         cli.main(["mode", "dev"])
-    assert seen["argv"][1].endswith("tools/arsnt") and seen["argv"][2:] == ["mode", "dev"]
+    assert seen["argv"][1].endswith("arsnt/launcher.py") and seen["argv"][2:] == ["mode", "dev"]

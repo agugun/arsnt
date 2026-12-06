@@ -29,6 +29,7 @@ AGENTS = {
     "history-matcher": ("hm", ["opm-hm"], "Compares simulated with measured history (misfit per well and quantity), sets up history-match parameters, runs variant decks and sensitivities, and reports them. Never edits a model."),
 }
 SKILL_OF = {name: name for name in AGENTS}
+SKILLS = Path(__file__).resolve().parent / "skills"   # the skills, shipped in the package: one folder each, with its SKILL.md
 
 CLAUDE_MD = """# OPM agents workspace
 
@@ -114,7 +115,7 @@ def migrate_config(ws: Path) -> Path | None:
     return None
 
 
-def write_workspace(ws: Path, *, repo_skills: Path, config: Path | None = None, force: bool = False) -> dict:
+def write_workspace(ws: Path, *, repo_skills: Path = SKILLS, config: Path | None = None, force: bool = False) -> dict:
     ws = ws.expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=True)
     if not config:

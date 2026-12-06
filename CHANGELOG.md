@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- **ARSNT installs from PyPI:** the release workflow publishes the wheel and sdist to PyPI with trusted publishing
+  (no token in the repository), so `pipx install "arsnt[geo,opm]"` (or `uv tool install`) installs ARSNT with no
+  clone; Java 17 and OPM Flow stay system installs, and `arsnt doctor` now says how to install what's missing. The
+  package holds everything it needs at runtime: the agents' skills moved into it (`arsnt/skills/`), and so did the
+  launcher (`arsnt/launcher.py`; `tools/arsnt` links to it), so `arsnt mode` works from a package install. The user
+  mode runs on the package: `arsnt mode user` installs it from PyPI into `~/arsnt/.venv` (or takes pipx's or uv's),
+  and `arsnt mode upgrade` upgrades it with pip, pipx or uv; a user install that is still a checkout keeps
+  `tools/upgrade.sh`. CI builds the wheel, installs it in a clean virtual environment and checks it there
+  (`tools/check_wheel.sh`), and installs it with pipx in a fresh Ubuntu 24.04 container with Java and Flow. (#139)
 - **The data management notes give Volve's deck result:** `testing/data-management.md` said Volve's deck is
   refused; it now gives the 2026-12-05 run (35 of 35, then 6 of 6 once a person accepted the initial states) and
   lists what 0.6.0 fixed for it. (#213)

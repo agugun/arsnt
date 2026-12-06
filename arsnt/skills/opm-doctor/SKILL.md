@@ -39,7 +39,7 @@ runs). Don't list every ok check unless asked.
 Fixes are the engineer's to make; say which one, don't do it yourself:
 | Doctor says | Fix |
 | --- | --- |
-| agent file or skill missing, skill differs from the repo's | `arsnt setup <workspace>` again, then restart Claude Code |
+| agent file or skill missing, skill differs from the installed arsnt's | `arsnt workspace update <workspace>`, then restart Claude Code |
 | server not approved | approve it when Claude Code asks at start, or add it to `enabledMcpjsonServers` in `.claude/settings.local.json`, then restart |
 | server disabled | remove it from `disabledMcpjsonServers` |
 | command not found / does not start | the arsnt virtual environment moved or broke: reinstall (`pip install -e .`) and run setup again |

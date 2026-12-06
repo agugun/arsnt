@@ -1,6 +1,8 @@
 # A GitHub release for every vX.Y.Z tag (made by tools/release.sh tag): check the tag against the version and the
 # CHANGELOG, build the wheel and sdist, and publish them with the CHANGELOG section as notes and tools/get.sh
-# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release; and
+# attached, so https://github.com/agugun/arsnt/releases/latest/download/get.sh installs the latest release; publish
+# the same wheel and sdist to PyPI (`pipx install "arsnt[geo,opm]"`, #139) with trusted publishing: no token in the
+# repository, PyPI trusts this workflow in the `pypi` environment (set up once on PyPI by the maintainer); and
 # publish the release's documentation (docs/wiki/, built from the guides by the publish-docs skill) to the GitHub
 # wiki. A tag without docs/wiki/ for its version, or whose milestone (the issues planned for it) has open issues,
 # is refused before anything is released; the notes link the milestone, and the release closes it.
@@ -50,6 +52,12 @@ jobs:
           ls dist
           test -f "dist/arsnt-${GITHUB_REF_NAME#v}.tar.gz"
 
+      - name: Keep the wheel and sdist for PyPI
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,6 +70,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/milestones/$MILESTONE" -f state=closed --jq '"closed milestone " + .title'
+
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/arsnt/
+    permissions:
+      id-token: write    # trusted publishing: PyPI checks this workflow's identity, no token stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish the wheel and sdist to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
 
   wiki:
     needs: release
