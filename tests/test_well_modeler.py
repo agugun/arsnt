@@ -68,3 +68,49 @@ def test_well_model_to_deck(cfg, tmp_path):
     text = open(d["path"]).read()
     assert "WCONHIST" in text and "WCONINJH" in text and "WCONPROD" in text
     assert " 'P1' 10 10 1 3 'OPEN'" in text   # MD 2001-2028 on a 45 deg path from (950, 950) lands in column (10, 10)
+
+
+def test_deck_names():
+    """A deck takes 8 characters of a well's name (#209): a longer one loses its block prefix and spaces, and is cut
+    and numbered when still too long or taken."""
+    from arsnt.well.names import deck_names
+    assert deck_names(["15/9-F-12", "15/9-F-15 D", "15/9-F-11 T2", "P1", "15/9-F-1"]) == {
+        "15/9-F-12": "F-12", "15/9-F-15 D": "F-15D", "15/9-F-11 T2": "F-11T2"}
+    assert deck_names(["15/9-F-12", "16/9-F-12", "F-121"]) == {"15/9-F-12": "F-12", "16/9-F-12": "F-122"}
+    assert deck_names(["A VERY LONG NAME"]) == {"A VERY LONG NAME": "AVERYLO1"}
+
+
+def test_long_well_names_get_deck_names(cfg, tmp_path):
+    """Volve's wells, 9 to 11 characters, build into a well model with deck names; the model records the map (#209)."""
+    files = write_inputs(tmp_path)
+    for k, p in files.items():
+        p.write_text(p.read_text().replace("P1", "15/9-F-12").replace("I1", "15/9-F-15 D"))
+    r = build_well_model(cfg, {k: str(v) for k, v in files.items()}, "Long_Wells")
+    assert r["ok"], r
+    said = [a for a in r["assumptions"] if "deck names" in a]
+    assert said and "15/9-F-12 as F-12" in said[0] and "15/9-F-15 D as F-15D" in said[0], r["assumptions"]
+    from arsnt.core import db
+    con = db.connect(cfg.database)
+    assert {w for (w,) in con.execute("SELECT well_name FROM wells WHERE version_id = ?", (r["version_id"],))} == {
+        "F-12", "F-15D"}
+    import json
+    spec = json.loads(con.execute("SELECT spec_json FROM well_model_versions WHERE id = ?",
+                                  (r["version_id"],)).fetchone()[0])
+    assert spec["deck_names"] == {"15/9-F-12": "F-12", "15/9-F-15 D": "F-15D"}
+
+
+def test_the_history_match_reads_the_study_s_history_under_deck_names(cfg, monkeypatch):
+    """The run's summary names wells by their deck names: the study's history is read under them (#209)."""
+    from arsnt.core import db, studies
+    from arsnt.hm import service
+    con = db.connect(cfg.database)
+    studies.init_study(con, cfg.studies_dir, "DN", "deck names")
+    sid = con.execute("SELECT id FROM studies WHERE name = 'DN'").fetchone()[0]
+    src = con.execute("INSERT INTO data_sources(study_id, dataset, path, label) VALUES (?, 'history', 'h.csv', "
+                      "'h.csv')", (sid,)).lastrowid
+    con.executemany("INSERT INTO data_production(study_id, source_id, well_name, date, oil, hours) VALUES "
+                    "(?, ?, ?, ?, 100.0, 24)", [(sid, src, "15/9-F-12", f"2026-01-{d:02d}") for d in (1, 2, 3)])
+    monkeypatch.setattr(service, "deck_names", lambda con, run_id: {"15/9-F-12": "F-12"})
+    src_, obs = service.observations(con, study="DN", run_id=1)
+    assert src_ == "data_production" and set(obs["well"]) == {"F-12"}
+    assert set(service.observations(con, study="DN", run_id=1, wells=["15/9-F-12"])[1]["well"]) == {"F-12"}

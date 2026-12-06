@@ -49,7 +49,8 @@ def build_well_model(cfg, files: dict, name: str, *, start_date: str | None = No
     v = D("create_version", kind="well", model_name=name, source_file_ids=src, header={
         "unit_system": unit_system, "start_date": start, "geo_version_id": geo_version_id,
         "user_description": description, "assumptions_json": assumptions,
-        "spec_json": {"inputs": data_source or {k: str(p) for k, p in files.items() if isinstance(p, str)}}})
+        "spec_json": {"inputs": data_source or {k: str(p) for k, p in files.items() if isinstance(p, str)},
+                      **({"deck_names": data["deck_names"]} if data.get("deck_names") else {})}})
     vid = v["version_id"]
     for t in ("well_groups", "wells", "well_trajectory", "well_completions", "well_events"):
         if data[t]:

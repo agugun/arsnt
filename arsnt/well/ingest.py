@@ -56,6 +56,28 @@ def volve_history(path: str | Path, sheet: str | None = None) -> pd.DataFrame:
     return df[[c for c in VOLVE_COLUMNS.values() if c in df.columns]]
 
 
+VOLVE_TYPES = {"OP": ("PRODUCER", "OIL"), "WI": ("INJECTOR", "WATER")}   # WELL_TYPE -> type, phase (#203)
+
+
+def volve_well_types(path: str | Path, sheet: str | None = None) -> pd.DataFrame:
+    """Each well's type and phase from the Volve workbook's WELL_TYPE (OP or WI), its last; changes lists the dates
+    it changed, with the type from each (#203)."""
+    df = read_table(path, sheet)
+    if "WELL_TYPE" not in df.columns:
+        return pd.DataFrame(columns=["well_name", "type", "phase", "changes"])
+    t = df[["DATEPRD", "NPD_WELL_BORE_NAME", "WELL_TYPE"]].dropna()
+    t = t[t["WELL_TYPE"].astype(str).str.strip().str.upper().isin(VOLVE_TYPES)]
+    t = t.assign(WELL_TYPE=t["WELL_TYPE"].astype(str).str.strip().str.upper(),
+                 DATEPRD=pd.to_datetime(t["DATEPRD"])).sort_values("DATEPRD", kind="stable")
+    rows = []
+    for well, g in t.groupby("NPD_WELL_BORE_NAME", sort=False):
+        ch = g[g["WELL_TYPE"] != g["WELL_TYPE"].shift()]
+        last = g["WELL_TYPE"].iloc[-1]
+        rows.append({"well_name": well, "type": VOLVE_TYPES[last][0], "phase": VOLVE_TYPES[last][1],
+                     "changes": [(d.strftime("%Y-%m-%d"), k) for d, k in zip(ch["DATEPRD"], ch["WELL_TYPE"])][1:]})
+    return pd.DataFrame(rows, columns=["well_name", "type", "phase", "changes"])
+
+
 def min_curvature(md, inc_deg, azi_deg, x0=0.0, y0=0.0, z0=0.0):
     """Minimum curvature: survey stations -> x (east), y (north), tvd."""
     md, inc, azi = (np.asarray(v, dtype=float) for v in (md, inc_deg, azi_deg))
@@ -186,8 +208,6 @@ def read_inputs(files: dict) -> dict:
     for _, r in w.iterrows():
         name = str(r["well_name"]).strip()
         typ, ph = text(r, "type"), text(r, "phase")
-        if len(name) > 8:
-            gaps.append({"severity": "warning", "item": name, "message": f"well name longer than 8 characters: {name}"})
         wells[name] = {"well_name": name, "well_type": typ, "preferred_phase": ph,
                        "group_name": str(r.get("group") or "FIELD") if pd.notna(r.get("group")) else "FIELD",
                        "head_x": float(r["x"]) if "x" in r and pd.notna(r["x"]) else None,
@@ -258,5 +278,19 @@ def read_inputs(files: dict) -> dict:
     else:
         names = {w["group_name"] for w in wells.values()} - {"FIELD"}
         groups = [{"group_name": n, "parent_group": "FIELD"} for n in sorted(names)]
+    # a deck's well names take 8 characters: a longer one gets a deck name, the study keeps its own (#209)
+    from .names import deck_names
+    dn = deck_names([*wells, *(p["well_name"] for p in perfs), *(e["well_name"] for e in events)])
+    hist_in = _lower(hist) if hist is not None else None
+    if dn:
+        gaps.append({"severity": "warning", "item": "well names", "message": f"{len(dn)} well name(s) longer than 8 "
+                     f"characters, the deck's limit, get deck names: " + ", ".join(f"{a} as {b}" for a, b in
+                                                                         list(dn.items())[:8])
+                     + (f" and {len(dn) - 8} more" if len(dn) > 8 else "")})
+        ren = lambda rows: [dict(r, well_name=dn.get(r["well_name"], r["well_name"])) for r in rows]  # noqa: E731
+        wells = {dn.get(n, n): dict(x, well_name=dn.get(n, n)) for n, x in wells.items()}
+        traj, perfs, events = ren(traj), ren(perfs), ren(events)
+        if hist_in is not None and "well_name" in hist_in:
+            hist_in = hist_in.assign(well_name=hist_in["well_name"].astype(str).map(lambda n: dn.get(n, n)))
     return {"wells": list(wells.values()), "well_trajectory": traj, "well_completions": perfs, "well_events": events,
-            "well_groups": groups, "gaps": gaps, "history_input": _lower(hist) if hist is not None else None}
+            "well_groups": groups, "gaps": gaps, "history_input": hist_in, "deck_names": dn}

@@ -114,17 +114,21 @@ def read_logs(paths: list[str], surveys: pd.DataFrame | None = None, curve_map_:
 
 # ---------------------------------------------------------------- build
 def _horizons(given: dict, surfaces: list) -> dict:
-    """geo.json 'horizons': {surface: a depth horizon file (OpenWorks export)} -> {surface: its points}. A horizon in
+    """geo.json 'horizons': {surface: a depth horizon file (OpenWorks export), or {"file", "horizon"}} -> {surface: its
+    points}. A horizon in
     time can't be a surface of the grid: it needs a velocity model first."""
     from ..data.horizons import read_horizon
     out = {}
-    for s, path in given.items():
+    for s, ref in given.items():
         if s not in surfaces:
             raise ValueError(f"horizons: {s} is not one of the surfaces {surfaces}")
-        h = read_horizon(Path(path))
+        # a file (its first horizon), or {"file": ..., "horizon": name} for one of several in it (#202)
+        path, name = (ref["file"], ref.get("horizon")) if isinstance(ref, dict) else (ref, None)
+        h = read_horizon(Path(path), name)
         if h.attrs.get("domain") != "DEPTH":
-            raise ValueError(f"horizons: {Path(path).name} is in {h.attrs.get('domain') or 'an unknown domain'}, not "
-                             "depth: a time horizon needs depth conversion first")
+            raise ValueError(f"horizons: {h.attrs.get('name')} ({Path(path).name}) is in "
+                             f"{h.attrs.get('domain') or 'an unknown domain'}, not depth: a time horizon needs depth "
+                             "conversion first")
         out[s] = h
     return out
 
