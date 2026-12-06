@@ -4,7 +4,7 @@ For every agent `arsnt setup` creates, it checks what the agent needs to work in
 doing in the database:
 
   installed   .claude/agents/<agent>.md exists and names its MCP servers in `tools:`
-  skill       .claude/skills/<skill>/SKILL.md exists and is the current version from the repo
+  skill       .claude/skills/<skill>/SKILL.md exists and is the current version from the package
   servers     each server the agent uses is in .mcp.json, its command exists, and Claude Code has approved it
               (.claude/settings.local.json); with deep=True each server is started over stdio and lists its tools
   profile     its data-server profile loads and exposes the tools it should
@@ -175,7 +175,7 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False) -> di
         if not have.is_file():
             checks.append(_check("skill", "fail", f"skill {sk} missing: run arsnt setup {ws}"))
         elif want.is_file() and _sha(have) != _sha(want):
-            checks.append(_check("skill", "warn", f"skill {sk} differs from the repo's: run arsnt setup {ws} to update"))
+            checks.append(_check("skill", "warn", f"skill {sk} differs from the installed arsnt's: run arsnt workspace update {ws}"))
         else:
             checks.append(_check("skill", "ok", f"{sk} (current)"))
         for s in servers_of(name):

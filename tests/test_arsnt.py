@@ -17,12 +17,13 @@ STUB = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
 me = Path(__file__).resolve()
-install = me.parent.parent.parent
-legacy = (install / "opmagent").is_dir()
+pkg = (me.parent.parent / "pyvenv.cfg").exists()           # a package install: a bare venv (pipx's, uv's)
+install = me.parent.parent if pkg else me.parent.parent.parent
+legacy = not pkg and (install / "opmagent").is_dir()
 name = "opmagent" if legacy else "arsnt"
 home = Path(os.environ["HOME"])
 a = sys.argv[1:]
-who = "release" if legacy else "dev"
+who = "package" if pkg else "release" if legacy else "dev"
 with (home / "calls.log").open("a") as f:
     f.write(f"{who}:{me.name} {' '.join(a)}\n")
 if a == ["--version"]:
@@ -188,3 +189,41 @@ def test_dev_needs_a_clone_and_no_install_says_how(sandbox):
         (home / p).unlink()                                             # no mode, nothing behind opmagent
     r = arsnt("study", ok=False)
     assert r.returncode == 1 and "releases/latest/download/get.sh" in r.stdout
+
+
+def test_a_package_install_is_the_user_install(sandbox, tmp_path):
+    """0.7 (#139): the user install can be the package from PyPI, in pipx's venv: found, used, upgraded with pipx."""
+    home, dev, user, arsnt = sandbox
+    import shutil
+    shutil.rmtree(user)                                                 # no checkout at ~/arsnt
+    venv = home / ".local/share/pipx/venvs/arsnt"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    for n in ("arsnt", "opmagent"):
+        (venv / "bin" / n).write_text(STUB)
+        (venv / "bin" / n).chmod(0o755)
+    tools = tmp_path / "tools"                                          # a pipx that only says what it was asked
+    tools.mkdir()
+    (tools / "pipx").write_text(f"#!/bin/sh\necho \"pipx $*\" >> {home}/calls.log\n")
+    (tools / "pipx").chmod(0o755)
+    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", VERSION="v0.7.1")
+    env.pop("OPWS", None)
+    env.pop("XDG_DATA_HOME", None)
+    env.pop("PIPX_HOME", None)
+    run = lambda *a, cwd=home: subprocess.run([sys.executable, str(ARSNT), *a], env=env, capture_output=True,
+                                              text=True, cwd=cwd)
+
+    assert f"install    {venv}  arsnt (package)" in run("mode").stdout
+    r = run("mode", "user")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert bound(home / "opm-agents-user").startswith(str(venv))
+    assert os.readlink(home / ".local/bin/opmagent") == str(venv / "bin/opmagent")
+    assert run("study", "x").stdout.strip() == "study via package"
+
+    calls(home, reset=True)
+    r = run("mode", "upgrade")
+    assert r.returncode == 0, r.stdout + r.stderr
+    c = calls(home)
+    assert "pipx install --force arsnt[geo,opm]==0.7.1" in c            # VERSION, with or without the v
+    assert f"package:arsnt workspace update {home / 'opm-agents-user'}" in c
+    assert "upgrade.sh" not in r.stdout + c

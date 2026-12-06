@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# The package as a user gets it from PyPI, checked away from the source tree (#139): build the wheel (or take one),
+# install it with its extras in a new virtual environment, and, from an empty folder, make a workspace with
+# `arsnt setup`, run `arsnt doctor` and `arsnt hello` up to its review; then the suite's tests that take the hello
+# study through its deck, its initial state and an OPM Flow run, on the installed package. Needs Java 17 and OPM
+# Flow, as a user's machine does.
+#
+#   tools/check_wheel.sh                 build the wheel from this checkout, then check it
+#   tools/check_wheel.sh dist/arsnt-X.Y.Z-py3-none-any.whl
+#   KEEP=1                               keep the scratch folder (its path is printed)
+#   PYTHON=python3.12                    the Python for the virtual environment (default python3)
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PYTHON="${PYTHON:-python3}"
+ok()  { printf '\033[32mok\033[0m   %s\n' "$*"; }
+die() { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
+
+TMP="$(mktemp -d)"
+if [ -z "${KEEP:-}" ]; then trap 'rm -rf "$TMP"' EXIT; else echo "scratch: $TMP"; fi
+
+if [ $# -ge 1 ]; then
+  WHEEL="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+else
+  "$PYTHON" -m pip wheel -q --no-deps -w "$TMP/dist" "$REPO" >/dev/null
+  WHEEL="$(ls "$TMP"/dist/arsnt-*.whl)"
+fi
+[ -f "$WHEEL" ] || die "no wheel at $WHEEL"
+ok "wheel: $(basename "$WHEEL")"
+
+"$PYTHON" -m venv "$TMP/venv"
+"$TMP/venv/bin/python" -m pip install -q --upgrade pip
+"$TMP/venv/bin/python" -m pip install -q "${WHEEL}[geo,opm]"
+BIN="$TMP/venv/bin"
+
+cd "$TMP"                                     # nothing from the source tree on sys.path
+where="$("$BIN/python" -c 'import arsnt, pathlib; print(pathlib.Path(arsnt.__file__).parent)')"
+case "$where" in "$REPO"*) die "arsnt imports from the source tree ($where), not the wheel" ;; esac
+ok "$("$BIN/arsnt" --version) from $where"
+
+skills="$(ls "$where/skills"/*/SKILL.md | wc -l)"
+[ "$skills" -ge 13 ] || die "the wheel has $skills skills"
+[ -f "$where/launcher.py" ] || die "the wheel has no launcher (arsnt/launcher.py)"
+ok "the wheel holds the skills ($skills) and the launcher"
+
+export HOME="$TMP/home"                       # no ~/.config/arsnt, no workspace of the machine's
+mkdir -p "$HOME"
+WS="$TMP/ws"
+"$BIN/arsnt" setup "$WS" >/dev/null
+[ "$(ls "$WS"/.claude/skills/*/SKILL.md | wc -l)" -eq "$skills" ] || die "setup didn't copy every skill"
+grep -q "$BIN/arsnt-data" "$WS/.mcp.json" || die ".mcp.json doesn't run the installed servers"
+ok "arsnt setup: a workspace with every skill, its servers from $BIN"
+
+CFG="$WS/arsnt.toml"
+"$BIN/arsnt" --config "$CFG" doctor --workspace "$WS" || die "arsnt doctor"
+ok "arsnt doctor passes"
+
+"$BIN/arsnt" mode >/dev/null || die "arsnt mode (the packaged launcher)"
+ok "arsnt mode runs the packaged launcher"
+
+cd "$WS"
+out="$("$BIN/arsnt" --config "$CFG" hello --json 2>/dev/null)" || die "arsnt hello: $out"
+printf '%s\n' "$out" | "$BIN/python" -c '
+import json, sys
+r = json.loads(sys.stdin.read())
+if r.get("stage") != "waiting_for_approval":
+    sys.exit("hello did not reach the review: " + str(r.get("spoken_summary")))' || die "arsnt hello"
+ok "arsnt hello: the demo models built, QC'd and waiting for a person's review"
+
+# the rest of hello needs a person to approve; the suite's own tests stand in for that person, so run the ones that
+# take the hello study through its deck, its initial state and an OPM Flow run, against the installed package: a
+# copy of tests/ away from the source tree, so `import arsnt` is the wheel's
+mkdir -p "$TMP/suite"
+cp -r "$REPO/tests" "$TMP/suite/tests"
+"$TMP/venv/bin/python" -m pip install -q pytest
+cd "$TMP/suite"
+"$BIN/python" -m pytest -q -p no:cacheprovider -o addopts="" \
+  tests/test_deck_hello.py tests/test_init_gate.py tests/test_sim_server.py tests/test_setup.py \
+  || die "the hello deck, initial state and Flow run tests, on the installed package"
+ok "the hello study's deck, initial state and OPM Flow run pass on the installed package"
+echo "PASS the wheel installs and works without the source tree"

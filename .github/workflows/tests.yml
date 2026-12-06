@@ -1,6 +1,7 @@
 # The test suite, on a machine like a user's: Ubuntu with Java 17 (NeqSim) and OPM Flow from the OPM packages, so the
 # tests that need `flow` run instead of skipping.
-#   - every pull request and every push to main: `pytest -q` (the suite without the end-to-end test);
+#   - every pull request and every push to main: `pytest -q` (the suite without the end-to-end test), then the wheel
+#     installed in a clean virtual environment and checked there (tools/check_wheel.sh, #139);
 #   - weekly: everything, the end-to-end study included, with every QC notebook for real (`--real-qc`, #88);
 #   - by hand (Actions tab, Run workflow): unit, e2e or all, with or without --real-qc.
 # A pull request that changes only docs (DOCS_ONLY below) passes without installing anything (#85): the job still runs,
@@ -115,3 +116,63 @@ jobs:
           esac
           echo "suite: $SUITE ${REAL_QC}"
           python -m pytest -q -m "$marks" $REAL_QC -rs --durations=10
+
+      # The package as a user gets it (#139): the wheel built, installed with its extras in a clean virtual
+      # environment and checked from an empty folder, not from the source tree: setup, doctor, hello up to its
+      # review, and the hello study's deck, initial state and Flow run tests on the installed package.
+      - name: The wheel, installed away from the source tree
+        if: steps.changes.outputs.docs_only != 'true'
+        run: tools/check_wheel.sh
+
+  # `pipx install` in a fresh Ubuntu 24.04 with Java and OPM Flow and nothing else (#139): OPM's own image (Ubuntu
+  # 24.04 with Flow from the OPM packages), Java and pipx from Ubuntu, then the wheel this run builds, installed as a
+  # user would (`pipx install "arsnt[geo,opm]"`), a workspace from `arsnt setup`, `arsnt doctor` and `arsnt hello`
+  # up to its review. On pull requests that change packaging (pyproject.toml, the launcher, setup, the install tools
+  # or this file), weekly and by hand.
+  pipx-in-a-container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: openporousmedia/opmreleases:2026.10
+    steps:
+      - name: Java, pipx and git from Ubuntu
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq openjdk-17-jre-headless pipx python3-venv python3-pip git
+          flow --version 2>/dev/null | head -1 || command -v flow
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: What the pull request changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PACKAGING: '^(pyproject\.toml|arsnt/launcher\.py|arsnt/setup\.py|arsnt/workspace\.py|arsnt/skills/.*|tools/(install|get|upgrade|check_wheel)\.sh|tools/arsnt|\.github/workflows/tests\.yml)$'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$EVENT" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only HEAD^1 HEAD | grep -q -E "$PACKAGING"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "No packaging change: skipped."
+          fi
+
+      - name: pipx install the wheel, then setup, doctor and hello
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          python3 -m pip wheel -q --no-deps --break-system-packages -w /tmp/dist . 2>/dev/null \
+            || python3 -m pip wheel -q --no-deps -w /tmp/dist .
+          wheel="$(ls /tmp/dist/arsnt-*.whl)"
+          cd /tmp
+          export HOME=/tmp/home PATH="/tmp/home/.local/bin:$PATH"
+          mkdir -p "$HOME"
+          pipx install "${wheel}[geo,opm]"
+          arsnt --version
+          arsnt setup /tmp/ws
+          arsnt --config /tmp/ws/arsnt.toml doctor --workspace /tmp/ws
+          arsnt mode
+          cd /tmp/ws
+          arsnt --config /tmp/ws/arsnt.toml hello --json > /tmp/hello.json
+          python3 -c 'import json; r = json.load(open("/tmp/hello.json")); print(r["spoken_summary"]); assert r["stage"] == "waiting_for_approval", r'
+

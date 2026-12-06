@@ -51,8 +51,7 @@ def _setup(ws: Path, out=print) -> dict:
     from .core import config as cfgmod
     from .core import db as dbmod
     from .setup import write_workspace
-    repo_skills = Path(__file__).resolve().parent.parent / "skills"
-    r = write_workspace(ws, repo_skills=repo_skills)
+    r = write_workspace(ws)
     cfg = cfgmod.load(r["config"])
     if not cfg.database.exists():
         dbmod.init_db(cfg.database)
@@ -423,7 +422,8 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
 
 
 def servers_install(ws: Path) -> Path | None:
-    """The install a workspace's MCP servers run: <install> of <install>/.venv/bin/arsnt-* in .mcp.json."""
+    """The install a workspace's MCP servers run: <install> of <install>/.venv/bin/arsnt-* in .mcp.json, or the
+    virtual environment itself for a package install (<venv>/bin/arsnt-*, pipx's or uv's)."""
     try:
         servers = json.loads((ws / ".mcp.json").read_text()).get("mcpServers", {})
     except (OSError, ValueError):
@@ -432,6 +432,8 @@ def servers_install(ws: Path) -> Path | None:
         cmd = Path(spec.get("command", ""))
         if cmd.parent.name == "bin" and cmd.parent.parent.name == ".venv":
             return cmd.parent.parent.parent.resolve()
+        if cmd.parent.name == "bin" and (cmd.parent.parent / "pyvenv.cfg").exists():
+            return cmd.parent.parent.resolve()
     return None
 
 

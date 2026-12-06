@@ -37,3 +37,20 @@ def test_setup_allows_arsnt_and_the_workspace_servers_never_the_reviewer(tmp_pat
                                        "Bash(arsnt review open:*)",
                                        "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
                                        "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]
+
+
+def test_servers_install_of_a_package_install(tmp_path):
+    """A workspace whose servers run from a package install (a bare venv, #139) names that venv; a clone's .venv
+    names the clone."""
+    import json
+    from arsnt.workspace import servers_install
+    venv = tmp_path / "pipx" / "venvs" / "arsnt"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"opm-pvt": {"command": str(venv / "bin" / "arsnt-pvt")}}}))
+    assert servers_install(ws) == venv.resolve()
+    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"opm-pvt": {
+        "command": str(tmp_path / "clone" / ".venv" / "bin" / "arsnt-pvt")}}}))
+    assert servers_install(ws) == (tmp_path / "clone").resolve()

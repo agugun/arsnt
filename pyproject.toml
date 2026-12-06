@@ -58,4 +58,4 @@ include = ["arsnt*"]
 version = {attr = "arsnt.__version__"}
 
 [tool.setuptools.package-data]
-arsnt = ["core/*.sql", "notebooks/*.ipynb", "geo/review_static/*", "samples/reference.json"]
+arsnt = ["core/*.sql", "notebooks/*.ipynb", "geo/review_static/*", "samples/reference.json", "skills/*/SKILL.md"]
