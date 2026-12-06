@@ -13,6 +13,7 @@
 #   NO_PPA=1            don't add the OPM PPA (OPM Flow from elsewhere)
 #   ARSNT_APT_URL=...   the apt repository (default: the latest release's files; the tests use a local folder)
 #   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
+#   ARSNT_APT_PREFIX=   where the package installs (default: /opt/arsnt; for the tests)
 #
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
 # by tools/install.sh.
@@ -73,7 +74,9 @@ install_apt() {
   fi
   $sudo apt-get update -q
   $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq arsnt
-  ok "$(arsnt --version) in /opt/arsnt"
+  local prefix="${ARSNT_APT_PREFIX:-/opt/arsnt}"
+  ok "$("$prefix/bin/arsnt" --version) in $prefix"
+  refresh_launcher "$prefix"
   cat <<'EOF'
 
 Installed. Next:
@@ -81,6 +84,26 @@ Installed. Next:
   arsnt workspace update                     # or: refresh the current one after an upgrade
 Upgrade later with: sudo apt update && sudo apt upgrade
 EOF
+}
+
+# A launcher in ~/.local/bin/arsnt (`arsnt mode`; tools/install.sh put it there) comes first on PATH. 0.6's knows
+# only checkouts, so the package would show as "not installed" and `arsnt` would run the old install: replace it with
+# the package's (a link, a development clone's, is left alone), and say how to make the package the user install
+# when another one is set (#222).
+refresh_launcher() {
+  local prefix="$1" launcher="$HOME/.local/bin/arsnt" user_dir
+  [ -f "$launcher" ] || return 0
+  if [ ! -L "$launcher" ] && grep -q 'runs the right install' "$launcher" && ! grep -q 'def venv_bin(' "$launcher"; then
+    "$prefix/bin/python" -c 'import importlib.util as u, shutil, sys; shutil.copyfile(u.find_spec("arsnt.launcher").origin, sys.argv[1])' "$launcher" \
+      && chmod +x "$launcher" \
+      && ok "the arsnt launcher ($launcher): the package's, in place of an older one that knew only checkouts"
+  fi
+  user_dir="$("$prefix/bin/python" -c 'import json, sys; print(json.load(open(sys.argv[1]))["user"]["dir"])' \
+    "$HOME/.config/arsnt/modes.json" 2>/dev/null)" || return 0
+  if [ -n "$user_dir" ] && [ "$user_dir" != "$prefix" ]; then
+    printf 'note your user install is %s; to make it this package:\n' "$user_dir"
+    printf '       arsnt mode set user-dir %s && arsnt mode user\n' "$prefix"
+  fi
 }
 
 # ------------------------------------------------------------------ the clone install

@@ -64,7 +64,7 @@ def sandbox(tmp_path):
     home.mkdir()
     dev = make_install(home / "repo" / "arsnt", legacy=False, git=True)
     user = make_install(home / "arsnt", legacy=True, git=False)        # the v0.3.0 release
-    env = dict(os.environ, HOME=str(home))
+    env = dict(os.environ, HOME=str(home), ARSNT_APT_PREFIX=str(home / "no-apt-install"))   # not this machine's /opt/arsnt
     env.pop("OPWS", None)
     # the state 0.3 setup left: the dev clone behind `opmagent` on PATH, its workspace ~/opm-agents (0.3 names)
     (home / ".local/bin").mkdir(parents=True)
@@ -206,7 +206,8 @@ def test_a_package_install_is_the_user_install(sandbox, tmp_path):
     tools.mkdir()
     (tools / "pipx").write_text(f"#!/bin/sh\necho \"pipx $*\" >> {home}/calls.log\n")
     (tools / "pipx").chmod(0o755)
-    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", VERSION="v0.7.1")
+    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", VERSION="v0.7.1",
+               ARSNT_APT_PREFIX=str(home / "no-apt-install"))           # not this machine's /opt/arsnt
     env.pop("OPWS", None)
     env.pop("XDG_DATA_HOME", None)
     env.pop("PIPX_HOME", None)

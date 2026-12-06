@@ -88,6 +88,7 @@ def step(msg: str) -> None:
 
 
 # ------------------------------------------------------------------ what is installed where
+# get.sh and `arsnt mode` (cli._mode) take a launcher with venv_bin for one that knows package installs (#222).
 def venv_bin(install: Path) -> Path:
     """The install's scripts: <checkout>/.venv/bin for a clone (and a user install made by `arsnt mode user`),
     <venv>/bin for a bare virtual environment (pipx's, uv's)."""
