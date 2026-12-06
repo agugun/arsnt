@@ -1,20 +1,26 @@
 | Message | Meaning | What to do |
 | --- | --- | --- |
 | `fluid model version is not approved` (or geo, res, well) | A deck asked for a model that hasn't been approved | Review and approve it, or name an approved version |
-| `fluid and geo unit systems differ` | Models in METRIC and FIELD were mixed | Rebuild one model in the other unit system |
-| `well model was built against a different geo model version` | IJK completions belong to another grid | Use that geo version, or ask for MD completions |
+| `fluid and geo unit systems differ` | Models in METRIC and FIELD were mixed (outside a study: a study's models are always METRIC) | Rebuild one model in the other unit system |
+| `well model was built for a different geo version` | IJK completions belong to another grid | Rebuild the well model on the deck's geo version (in a study, reopening geo reopens the well task), or use the geo version it was built on |
 | `... is qc_ready (frozen for review)` | The agent tried to edit a version under review | Expected; the agent moves it back to draft to revise |
 | `approve/reject only through the approvals table` | Something tried to approve without the reviewer tool | Approve from your own client |
 | `reviewed QC report does not match` | The report changed after you opened it | Re-open the latest report, then decide |
 | `VALIDATION_FAILED` | Data broke a validator rule (listed in details) | The agent fixes it; if it can't, it asks you |
 | Tuning misses tolerance | EOS can't match the lab data within limits | Check the lab data, accept a wider tolerance, or change EOS options |
 | OPM parser check fails | The deck has a keyword or consistency error | The deck is stored as failed with the OPM log; fix the model or spec it names and build again |
+| `The static view (or the initialisation view) was not made: OPM Flow needs about … GB for … cells` | The grid is too big for this computer's free memory (Flow needs about 3 kB a cell). The model is built and reviewed as usual; only the view is skipped. Without this check the kernel would stop Flow, and the session that started it | Close other programs and make it again (arsnt geo view \<id>, arsnt deck init \<id>), or make it on a computer with more memory |
 | OPM's parser refuses \<deck>: \<keyword> at \<file> line \<n>: ... | Reading an existing deck (data from-deck, import deck): OPM's parser refuses something in it. Two things Eclipse accepts are tolerated and listed as data warnings instead: records beyond a keyword's declared count, and text where a keyword was expected | Open the file at the line it names and fix the keyword there; data check lists what was tolerated, with its file and line |
 | ... was created before 0.3 | The database predates the res model | Move it aside and run arsnt init-db (or set up a new workspace), then rebuild the studies |
 | res model is defined on a different geo model version | The deck's res version was built on another grid | Build a res version on the deck's geo version, or use the geo version the res was built on |
 | \[paths\] flow\_bin points at the Debug build | Runs would use the slow Debug Flow | Set flow\_bin to the release flow; keep the Debug build under \[debug\] opm\_debug\_flow |
 | An agent can't call its tools | Its MCP server isn't approved, or its install is out of date | Run arsnt doctor (or ask how are the agents) and apply the fix it names |
 | the \<model> data isn't ready | The study lacks data that modeler needs | Add the file to the inbox and run arsnt data load again; data check lists what is missing |
+| `history before the study's start (…)` | The production history has volumes before the date the deck starts from (equilibrium) | arsnt study period \<study> --start \<the first month of history>, then arsnt data load again |
+| `<column> is in <unit>, a unit ARSNT doesn't convert (or: not a unit of …; rate is in …, but n row(s) are gas rates)` | A column's unit, in its name, isn't one ARSNT converts, is of the wrong kind, or doesn't fit the controls of some rows (a liquid unit on GRAT rows) | Give the column in a unit listed in the User Guide, Your first own study › Units; give gas and liquid target rates in their own units, or all in sm3/d |
+| `<n> wellbore(s) whose survey is more than 5 m from its own picks at their MD (a warning)` | Surveys and tops from two databases (EDM and OpenWorks, say) in different depth references | Set "tie\_surveys\_to\_tops": true in geo.json (each survey is shifted onto its picks, and the shift is said), or export surveys that agree with the picks |
+| `perforation … m MD (… m TVDSS on its survey) is outside the grid` | A perforation lies above the grid's top surface or below its base | Give the grid a shallower top or a deeper base surface in geo.json; if the depths look wrong, check the surveys and tops are in the same depth reference |
+| `<model> can't start: it is already done` | A study task is done, and its model is to be built again (new data, a changed geo.json) | arsnt study task \<study> \<model> reopen, then build it again; the tasks built on it wait for it again |
 | deck \<n> not found (database ...) | The command used another workspace's database | arsnt doctor shows which config it used; pass --config or set ARSNT\_CONFIG for a workspace other than the default |
 | ResInsight not found | Not on PATH, in /opt/ResInsight or in \~/.local/opt/ResInsight | Run tools/install\_resinsight.sh, or set \[viewer\] resinsight\_bin to the launcher |
 | The agents don't know a new command or skill | The workspace predates the upgrade | arsnt workspace update \~/opm-agents (in a clone: arsnt mode sync), then restart Claude Code |

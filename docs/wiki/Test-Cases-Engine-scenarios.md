@@ -1,4 +1,4 @@
-Five scenarios check the deck path, the views, the reviews and history matching on the open decks SPE9 and Norne; each has its own page in `testing/`.
+Eight scenarios check the deck path, the views, the reviews and history matching, forecast scenarios, the study report and an imported grid on the open decks SPE9 and Norne and on Troll West; each has its own page in `testing/`.
 
 | Scenario | What it proves | Data | Script | Time |
 | --- | --- | --- | --- | --- |
@@ -7,5 +7,8 @@ Five scenarios check the deck path, the views, the reviews and history matching 
 | Initialisation view (`init-view.md`) | The rebuilt deck initialises as its models say, exactly as the source deck does; the initial-state gate | hello, SPE9, Norne | `init_view.sh`, `init_view_check.py` | about 45 s |
 | Review loops (`geo-review.md`) | Engineer and agents go back and forth in the review workbench: comments, replies, proposals built, what-if previews | hello models | `geo_review_loop.sh`, `geo_review_check.py` | about 50 s |
 | History matching on Norne (`history-match-norne.md`) | The history matcher on a real field: misfit against Norne's 1997–2006 history, a sensitivity on PERMX and faults | Norne | `hm_norne.py` | about 45 min; reported, not a pass mark |
+| Forecast scenarios (`forecast-scenarios.md`) | A study's forecast cases from its base: Troll West (TC-08) run on to 2040 and with a water injector added, the initial state carried over, a scenario touching the base's wells refused, the comparison report; Norne's verbatim deck with an infill producer after its history | Troll West, Norne | `forecast_check.py` (Troll West); Norne by hand | a few minutes; 11 of 11 on 6 December 2026 |
+| Study report (`forecast-scenarios.md`) | Troll West's study report is made from the database, HTML and Word, every section there; each of its numbers reads back from the database as shown | Troll West | `study_report_check.py` | seconds; 6 of 6 on 6 December 2026 (77 numbers) |
+| Bring your own geo model (`grid-import.md`) | Norne's Petrel grid files (geometry, ACTNUM, faults, properties) imported as the geo model pass their QC, and the deck built on them starts exactly as the deck rebuilt from Norne's own: active cells, PORV, depths, pressure, saturations, fluids in place in all 16 regions; Volve's RMS grid the same, except the cells its deck moves afterwards; a 4.5-million-cell RESQML model from Petrel imports | Norne, Volve; CompStrat (RESQML, Mendeley Data) | `grid_import_check.py` | about 4 min; 50 of 50 on 6 December 2026 (Norne identical; Volve the same but 1.6 % of cells its deck's ADDZCORN moves); CompStrat's 4.5 million cells in 2 min |
 
 Under all of them, the `pytest` suite (323 tests, 6 skipped) checks the same logic on small decks; it runs on every pull request in GitHub Actions, with OPM Flow from Docker.

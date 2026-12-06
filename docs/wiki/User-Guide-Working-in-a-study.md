@@ -11,7 +11,9 @@ A study is one simulation activity with a specific goal, such as a 20-year water
 5. **Run:** the history, then the forecast under the prediction controls to the study's end date.
 6. **Match** (optional, needs production history): misfit, setup, base case, sensitivity, search, proposal. *You* accept it; the modelers build new versions, *you* approve them; the deck is rebuilt, *you* accept its initial state, and its run confirms the match (History matching).
 7. **Forecast:** the matched deck's run to the end date (Prediction).
-8. **Results:** the results viewer opens the run, and the study is complete.
+8. **Forecast scenarios** (optional): other forecast cases from the same base, with new wells or new controls, run and compared in one report (Forecast scenarios).
+9. **Results:** the results viewer opens the run, and the study is complete.
+10. **Report** (when you want one): the study report, one HTML and Word document from the database, for you to edit and hand in (Study report).
 
 **In Claude**
 
@@ -83,7 +85,7 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 |  | Data manager |
 | --- | --- |
 | Input | Whatever you drop in the study inbox: the PVT lab report workbook, the SCAL workbook, tops, LAS logs, geo.json, the well table, surveys, perforations, controls and production history (CSV or any Excel sheet), a Landmark EDM XML export (Compass, WellPlan: its named wellbores become wells with wellhead and KB, their definitive surveys the surveys, in metres), OpenWorks well picks and perforations exports (.dat, as Equinor gives Volve's: a perforation with no date is open from the well's first production), and files such as SEG-Y, surfaces, grids, documents and images (a file in a folder named after one of the study's wells, such as 31\_2-5 for 31/2-5, or 15\_9\_F\_15A\_VSP for 15/9-F-15 A, is filed as that well's; a LAS file in a VSP or checkshot folder is borehole seismic, not a log, and checkshot .ASC files are filed as well data); a well name written with Sodir's or Equinor's NO prefix ('NO 15/9-F-12', 'NO\_15/9-F-12') is the same well, 15/9-F-12, in every table, log and folder, and the data manager says which names it changed |
-| Process | Recognises each file by its content (any file name), maps column-name variants (WELL, EASTING, TVDSS, MD\_TOP …; a unit in the name, as in Oil (Sm3), is kept) (a tops Z that is negative throughout, as Sodir publishes it, is an elevation: read as TVDSS positive down, and said), checks tables against each other and the files (tops against logs, tops outside the grid's area, perforations against surveys, OWC against the water logs), and lists what each modeler still lacks; it never fills in a missing number |
+| Process | Recognises each file by its content (any file name), maps column-name variants (WELL, EASTING, TVDSS, MD\_TOP …; a unit in the name, as in Oil (Sm3), is read, and FIELD units are converted to METRIC (Your first own study › Units)) (a tops Z that is negative throughout, as Sodir publishes it, is an elevation: read as TVDSS positive down, and said), checks tables against each other and the files (tops against logs, tops outside the grid's area, perforations against surveys, OWC against the water logs), and lists what each modeler still lacks; it never fills in a missing number |
 | Output | The study's data, ready for the modelers: tables in the database, file-native data filed and catalogued, every row pointing at its source file. Which model uses what is below. |
 
 | Data | Stored as | Used by |
@@ -107,7 +109,7 @@ Model inputs go to the **data manager** agent, which owns the study's data task.
 2. **Put every file in the inbox**, `$OPWS_STUDIES/<study>/inbox/`, under any file name. The table above is the checklist.
 3. **Check** what the data manager recognises and what each modeler still lacks. Nothing is written yet.
 4. **Add what it asks for.** Only you have the missing numbers; put the file in the inbox and check again.
-5. **Load.** The data goes into the database. When all four modelers are ready, the data task completes and the modelers can start.
+5. **Load.** The data goes into the database. When all four modelers are ready, the data task completes and the modelers can start. In the terminal, `arsnt data load <study> --complete` completes it.
 
 **On Windows.** Files exported on the Windows side (from Petrel, say, under `C:\Users\…`) can stay there: link their folder into the study's inbox, and the data manager reads it with the rest of the inbox. In the ARSNT terminal:
 
@@ -213,6 +215,92 @@ Only a passing import is marked round-trip verified. Imported models can then be
 
 **Check the system yourself.** `~/arsnt/testing/spe9-reverse-loop.md` walks through the SPE9 reverse loop by hand, with the output to expect at each step; `~/arsnt/testing/spe9_loop.sh` runs it in about 30 seconds and prints PASS or FAIL per step.
 
+## Your first own study
+
+The samples come ready; your own field doesn't. This section says what each model needs from you, in what form and units, what ARSNT does when something is missing, and how to read what it refuses, so you can gather it before you start. The steps are those of Preparing model inputs: put the files in the study's inbox, check, add what's asked for, load.
+
+### What each model needs
+
+| Model | Required | Optional, and without it | Form |
+| --- | --- | --- | --- |
+| Fluid | A PVT lab report: sample, reservoir temperature, saturation pressure; the composition to a plus fraction, with the plus fraction's MW and SG; the separator stages | CCE, DL and viscosity: without them the fluid model isn't checked or tuned against the lab. Salinity: fresh water, said. Table pressures: 10 % to 3 × Psat. Measured GOR, Bo and API: compared in the QC report | `arsnt fluid template lab.xlsx`; `--unit-system FIELD` for °F, psia, scf/stb, rb/stb and lb/ft3. A PDF report is typed into it |
+| Geo | Tops (well, surface, x, y, TVDSS); LAS logs with porosity in some wells; geo.json: surfaces top to base, layers per zone, the areal grid | Permeability log: a poro-perm transform, said. Shale volume: no net-to-gross cut-off. Surveys: a log in MD is placed with its well's survey, else MD = TVD. Depth horizons for the surfaces (`horizons`) | Tops: CSV or any Excel sheet. LAS 2.0. geo.json: Building models › Geo model. Or a grid from other software (Bring your own geo model) |
+| Res | Contacts in geo.json: datum depth and pressure, OWC (GOC with a gas cap) | SCAL: Corey defaults, each said. Rock: 4.5e-5 1/bar at the datum pressure. Regions: one of each. Aquifers: none | `arsnt res template scal.xlsx`, or `scal`, `rock`, `regions` and `aquifers` in geo.json |
+| Well | Wells (well, x, y; type and phase for those completed); surveys (MD with x, y and TVDSS, or inclination and azimuth); perforations (well, date, top and bottom MD) | KB. Groups: one, FIELD. Controls: none after the history. Production history: none to replay, so the run starts on the controls | CSV or any Excel sheet, one table per sheet, with column names ARSNT recognises (WELL, EASTING, TVDSS, MD\_TOP …); a Landmark EDM export gives wells and surveys, OpenWorks exports give tops and perforations |
+
+A table is recognised by its columns, not its file name: a sheet with well, date and control is the controls. A well may come in more than one wells table (EDM's wellheads, and a table you add with the types): its rows are combined, and where both give a value the later table's is kept.
+
+### The study's period
+
+A study runs from its start date (the deck starts there, from equilibrium) to its end date. The well model takes what lies between: empty history rows before the start (a workbook's days before first oil) and everything from the end on are left out, and said. History with volumes before the start is refused at the data check: move the start with `arsnt study period <study> --start <date>`, which also changes the end (`--end`). A study of the field's first years is a study with an end date before the last history.
+
+### Units
+
+The models ARSNT builds from your data are METRIC (m, sm3, bar, °C). Your data may be in FIELD units: it is converted when it's loaded, and each conversion is said.
+
+- **A column says its unit in its name:** `TVDSS (ft)`, `Oil [stb]`, `bhp_psia`, `Gas (Mscf)`. Converted: m, ft; sm3, m3, stb, bbl, Mstb, MMstb; scf, Mscf, MMscf; bar, barg, psi, psia, psig, kPa, MPa; each per day too. Gauge pressures become absolute.
+- **A column with no unit is in the study's unit system** (`arsnt study init --unit-system FIELD`): FIELD means lengths in ft, oil and water in stb, gas in Mscf, pressures in psia. A target rate is in stb/d or Mscf/d by its control (GRAT, and RATE of a gas injector, are gas).
+- **LAS files** say their own units: depths in ft become m, porosity in % or PU becomes a fraction.
+- **geo.json** is in the study's unit system, or in its own with `"units": "FIELD"`: lengths in ft, pressures in psia, compressibility in 1/psi, aquifer volumes in stb.
+- **The lab and SCAL workbooks** say theirs in Info (`unit_system`): FIELD lab data in °F, psia, scf/stb, rb/stb and lb/ft3; FIELD Pc in psi.
+- **Refused:** a unit ARSNT doesn't convert (`Oil (kbbl)`), a unit of the wrong kind (`Gas (stb)`), and a rate column whose unit doesn't fit some of its rows (`Rate (stb/d)` with GRAT rows). The data manager says which column and what to give instead.
+
+A study's models, deck and results are METRIC whatever its unit system; a grid imported in feet is converted too.
+
+### From other software
+
+- **Petrel.** The grid: export GRDECL or RESQML and import it (Bring your own geo model). Well tops: a table with well, surface, X, Y and Z (or TVDSS); a Z negative throughout is read as an elevation, TVDSS = −Z. Well paths: MD, X, Y and Z (or TVDSS) per well, or inclination and azimuth; Petrel's TVD column (from the KB) is then not used, and said. Logs: LAS 2.0 per well, with the depth unit in the curve header.
+- **OFM, or a production spreadsheet.** One table: well, date, and oil, water, gas, water injected and gas injected (volumes per month or per day), with BHP if you have it, and producing days or hours if the wells were shut in part of the month. Units in the column names, or the study's.
+- **Landmark.** EDM (Compass, WellPlan) gives wells and surveys; OpenWorks well picks and perforations are read as exported. Surveys and picks from two databases may disagree in depth: the data check measures each wellbore's survey against its own picks at their MD and says those more than 5 m apart (Volve's EDM sits about 30 m above its OpenWorks picks). `"tie_surveys_to_tops": true` in geo.json shifts each survey onto its picks, and says by how much.
+- **Lab reports.** Typed into the lab template, sheet by sheet, as the report gives them. A report with no composition (only Psat, GOR and Bo, as a development plan gives them) can't make a fluid model: the EOS needs a composition. An analogue's composition with your Psat runs, but only Psat is tuned (and Bo and Rs too, given a DL table): Volve's GOR of 159 sm3/sm3 came out at 81 on the template's demo oil. Get the composition from the lab report, or take the fluid from a deck (From an existing deck).
+
+### In the terminal, step by step
+
+```bash
+arsnt study init MyField --requirement "…" --start-date 2008-02-01 --end-date 2011-01-01
+# put the files in the study's inbox, then until each modeler is ready:
+arsnt data check MyField
+arsnt data load MyField --complete
+arsnt study build geo MyField --complete      # then fluid, well, res, and last the deck
+arsnt study build deck MyField --complete
+arsnt study run MyField
+```
+
+`--complete` finishes each task once its model is approved. To rebuild a model after you changed its data (load again first), reopen its task: `arsnt study task MyField geo reopen`. The tasks built on it wait for it again: res, the deck, and the well model, which is placed in geo's grid.
+
+### Reading the refusals
+
+The data manager answers a check with what each modeler still needs; the deck builder refuses what doesn't fit together. The common ones on real data:
+
+| It says | What to do |
+| --- | --- |
+| `no PVT lab report workbook in the template format` | Fill `arsnt fluid template`; a PDF can't be read. |
+| `<well>: no porosity curve (PHIE, PHIF, PHIT or PORO)` | Give that well's interpretation LAS, or say which curve is porosity: `"curves": {"phi": "MYPHI"}` in geo.json. |
+| `surfaces with no tops picks: …` | geo.json's surfaces are named as in the tops: copy the names exactly. |
+| `wells not in the wells table: …` | Every well the other tables name is in a wells table. Wells of another field or platform: leave their rows out of your export. |
+| `<well> is completed but its type is not given` | Add a table with well, type and phase (PRODUCER OIL, INJECTOR WATER); it's combined with the wells you have. |
+| `history before the study's start` | `arsnt study period <study> --start <the first month>`. |
+| `<well> perforation … is outside its survey` | The perforation is deeper than the survey, or the two are in different depth references. |
+| `whose survey is more than 5 m from its own picks` (a warning) | `"tie_surveys_to_tops": true` in geo.json, or surveys that agree with the picks. |
+| `perforation … m MD (… m TVDSS on its survey) is outside the grid` | Give the grid a shallower top or a deeper base surface; or tie the surveys to the picks. |
+| `<col> is in <unit>, a unit ARSNT doesn't convert` | Give the column in a unit listed under Units. |
+| `<model> can't start: it is already done` | `arsnt study task <study> <model> reopen`, then build it again. |
+| `well model was built for a different geo version` | Rebuild the well model: reopening geo reopens it. |
+
+Each is in Troubleshooting with its cause.
+
+### Before you start: a checklist
+
+- [ ] The lab report typed into the template, with its unit system.
+- [ ] Tops for every surface of the grid in the wells you'll model, named as you'll name them in geo.json.
+- [ ] Porosity logs for some wells, with their depth units; surveys for the wells whose logs are in MD.
+- [ ] geo.json: surfaces top to base (the grid must hold every perforation), layers, the areal grid, contacts with datum depth and pressure.
+- [ ] Wells, surveys and perforations; controls for after the history; production history if the field has produced.
+- [ ] The study's start before its first history, and its end where you want the run to stop.
+- [ ] Units: in the column names, or the study's unit system for those that say none.
+- [ ] Surveys and picks in the same depth reference (the data check says).
+- [ ] The same well names everywhere (the NO prefix is dropped for you).
+
 ## Building models
 
 Ask a modeler in plain language, attach the files, and answer its questions; it works through ingest, build, validate and QC on its own.
@@ -240,7 +328,7 @@ The geo modeler builds the static model: surfaces from the well tops, a layer-ca
 | --- | --- |
 | Input | Well tops (CSV or Excel), LAS logs, and geo.json: surfaces in order, layers per zone, the areal grid, optional curve and cut-off choices |
 | Process | Krigs each surface through the tops (ordinary kriging with GSTools; inverse distance below 3 wells), keeps surfaces from crossing, splits each zone into its layers on vertical pillars, upscales the logs (read with lasio) to the well cells, and krigs PORO, PERM and NTG between the wells |
-| In the deck | GRID section: COORD, ZCORN and ACTNUM, PORO, PERMX, PERMY, PERMZ and NTG; FAULTS and MULTFLT only for a geo model read from an existing deck |
+| In the deck | GRID section: COORD, ZCORN and ACTNUM, PORO, PERMX, PERMY, PERMZ and NTG; FAULTS and MULTFLT for a geo model read from an existing deck or imported from other software |
 
 **Input files.** Formation tops (CSV or Excel: well, surface, x, y, TVD), LAS logs (TVD, or MD with deviation surveys), and a `geo.json` with the grid spec: surfaces in order, layers per zone, the areal grid (x0, y0, dx, dy, nx, ny), and optional curve and cut-off choices. Porosity is read from PHIE, PHIF (Equinor's effective porosity), PHIT, PORO, PHI or NPHI\_CORR, permeability from PERM, KLOGH, KH or PERMX, and shale volume from VSH, VCL or VSHALE. Each is looked for over all of a well's LAS files, so a well whose raw logs and interpretation are separate files has them; a well with none is named, with its files. Tops more than 3 cells outside the areal grid (areal.tops\_margin\_cells) don't shape its surfaces: the build leaves them out and names their wells in its assumptions. A surface can come from a depth horizon instead of the tops: geo.json "horizons" names, per surface, an OpenWorks horizon export the data manager filed (by its file name or the horizon's name), such as {"Hugin Fm. VOLVE Top": "Hugin\_Fm\_Top+ST10010ZC11\_Near\_190314\_adj2\_2760\_EasyDC+STAT+DEPTH.dat"}; the build says how far the horizon is from that surface's tops. A horizon in time is refused: it needs depth conversion first. Horizons, fault sticks and fault polygons are filed with their domain and CRS; the grid doesn't use faults yet. One export can hold several horizons (Volve's Seabed file holds the Seabed in depth, then the Hod horizon in time): the data manager lists each when it files the file; its file name takes the first horizon, and the horizon's own name, or {"file": "Seabed+VelBuild\_04\_08+PUB+DEPTH.dat", "horizon": "Seabed+VelBuild+04+08+depth\_2011"}, takes any of them. Without an OWC (no contacts in geo.json, or one set per EQLNUM), the build reports the pore volume and says there is no hydrocarbon pore volume.
 
@@ -376,6 +464,28 @@ The captures below come from the review test scenario (`testing/geo_review_loop.
 
 ![Geo review workbench: What-if preview, PERMZ difference from v2](images/geo-review-workbench-what-if-preview-permz-difference-from-v2.png)
 
+**Importing a grid made in other software**
+
+When the geologists already have a model (Petrel, RMS, ResInsight, resqpy), import it instead of building one. The import makes a geo model version from the grid as it is: the geometry, active cells, faults and properties, and its region arrays.
+
+| Format | Files |
+| --- | --- |
+| GRDECL | The grid export (SPECGRID, COORD, ZCORN, ACTNUM; FAULTS and MULTFLT if any) and the property files (PORO, PERMX, PERMY, PERMZ, NTG, EQLNUM, SATNUM, FIPNUM, ...), as Petrel or RMS export them |
+| EGRID and INIT | A grid written by a simulator or ResInsight, with its INIT for the properties |
+| RESQML 2.0.1 | The `.epc` and its `.h5`; needs the optional extra: `pip install 'arsnt[resqml]'` (resqpy) |
+
+```bash
+arsnt geo import FIELD_GRID.GRDECL FIELD_PROPS.GRDECL --name FieldA_Geo --units METRIC
+```
+
+- **Units.** Taken from the file (GRIDUNIT, MAPUNITS, the RESQML CRS) and converted to METRIC in a study, the units of its models (`--as METRIC` or `FIELD` outside a study). A file that doesn't say its units is refused until you give `--units METRES` or `FEET`.
+- **Refused:** PORO or PERMX missing, negative depths, layers that go up, and editing keywords (EQUALS, COPY, MULTIPLY...): export the edited arrays instead. Keywords the grid doesn't use (a facies array, for one) are left out and named.
+- **Filled in:** PERMY = PERMX and PERMZ = kv/kh × PERMX (`--kv-kh`, 0.1 by default) when the files don't have them, listed in the version's assumptions. `--minpv` and `--pinch` set MINPV and PINCH in the deck. Cells with no PORO or PERMX (NaN, or -9999 as Petrel and RMS write an undefined value) are made inactive, and the assumptions say how many.
+- **The QC report** (`geo_import`): the grid (size, active cells, orientation, cell thicknesses, layers with no active cells), the property ranges, the faults and their multipliers, the wells' paths against the grid (`--surveys`, or the study's surveys: a well that misses the grid is named), the pore volume per layer, and the files with their sha256.
+- **Then** the version is reviewed and approved like a built one, its static view opens in ResInsight (on a grid too big for the computer's memory, OPM Flow needing about 3 kB a cell, the view is skipped and the result says so), and the res, well and deck steps use it as they use a built grid: completions by MD are placed in its corner-point cells, and its region arrays can be the res model's (`{"from": "grid"}`, see Res model).
+
+**In a study**, file the grid with the study's data (format `grid`), then `arsnt study build geo FieldA --import` imports the study's grid files (or the ones named after `--import`) converted to METRIC. With Claude: "use the grid from Petrel for the geo model"; the geo modeler imports it, tells you what the QC found, and offers the grid's region arrays to the res model.
+
 ### Fluid model
 
 The fluid modeler builds the black-oil PVT tables from the lab report: it characterises and tunes a NeqSim EOS, then writes PVTO, PVDG, PVTW and DENSITY.
@@ -471,7 +581,7 @@ The res modeler builds on the geo grid: relative permeability and capillary pres
 | Process | Builds the relative permeability and capillary pressure tables per rock type, assigns the region arrays to the cells and sets up the initial equilibrium and the aquifer connections |
 | In the deck | PROPS: SWOF, SGOF and ROCK. REGIONS: SATNUM, EQLNUM and FIPNUM. SOLUTION: EQUIL with RSVD or PBVD, and the aquifers (AQUFETP or AQUCT with AQUANCON) |
 
-**Input files.** In the same `geo.json`: `contacts` (datum depth and pressure, OWC, GOC; one set, or a list with one set per equilibration region, each with its eqlnum, numbered 1..n), and optionally `scal` (Corey parameters per rock type, with their source), `rock` (compressibility, reference pressure) and `regions` (SATNUM, EQLNUM, FIPNUM by zone or layer range). Outside a study the res modeler takes a `res.json` with the same keys.
+**Input files.** In the same `geo.json`: `contacts` (datum depth and pressure, OWC, GOC; one set, or a list with one set per equilibration region, each with its eqlnum, numbered 1..n), and optionally `scal` (Corey parameters per rock type, with their source), `rock` (compressibility, reference pressure) and `regions` (SATNUM, EQLNUM, FIPNUM by zone or layer range, or {"from": "grid"} for an array an imported grid holds). Outside a study the res modeler takes a `res.json` with the same keys.
 
 **SCAL workbook** (instead of `scal` in geo.json): `arsnt res template scal.xlsx` writes it, and `--example` fills in one Corey and one measured rock type. Fill in **Info** (unit system: METRIC with Pc in bar, or FIELD with Pc in psi), **RockTypes** (one row per SATNUM: name, method `corey` or `tables`, the source, and the Corey parameters; blanks take the defaults), and **SWOF** / **SGOF** (measured points for `tables` rock types; a blank Pcow or Pcog is taken as 0, no capillary transition, and the warning and the model's assumptions say so; an explicit 0 is taken as given). The data manager recognises it by its RockTypes sheet, and the res modeler uses it ahead of geo.json. It stops on errors that would break the tables (no unit system, SATNUMs not 1..n, saturation not increasing, kr outside 0–1, Swc + Sorw ≥ 1, a `tables` rock type without rows, a first krw or krg that isn't 0, an SGOF not starting at Sg 0, kr going the wrong way, and an oil kr that doesn't reach 0 at the last row: a test stopped before residual oil, where it asks for the end point, kro 0 at Sg = 1 − Swc − Sorg or Sw = 1 − Sorw, or a Corey rock type) and warns on the rest.
 
@@ -1030,4 +1140,64 @@ Run 1 finished and stored; the run task is done. Stored 38 vectors for run 1. At
 $ arsnt runs watch --once
 run 1 of deck FieldA_WF (stored), log ~/opm-agents/data/files/runs/run1_FieldA_WF/run.log
 finished, report step 79/80, 01-Oct-2045, 100.0% of simulated time, 2s elapsed
+```
+
+## Forecast scenarios
+
+A forecast scenario is one forecast case of a study: the same reservoir, run on to a later end date, with the wells as they are or with new wells and new controls. Scenarios start from the study's base: the confirmed history match if the study has one, else the study's run. Make as many as you like, run them, and compare them in one report.
+
+**What a scenario may change.** Only the forecast period, after the end of the history. Without a data folder, the scenario runs the base wells on to its end date under their prediction controls. A data folder (CSV or Excel tables, as in Preparing model inputs) may hold:
+
+- new wells: a well table (name, x, y, type, phase, group), and their perforations, by measured depth with a deviation survey or by grid cells (i, j, k1, k2) without one;
+- new controls from a date on, for any well (well\_name, date, control, rate, bhp): for a base well they replace its prediction controls from that date.
+
+A scenario that would change a base well, its trajectory or completions, the group tree, or anything up to the end of the history is refused, with what it changes. The fluid, geo and res models are the base's: a scenario never changes the reservoir.
+
+**Your decisions.** The scenario's wells are a new well model version (TROLL\_WEST\_Wells\_injw), built by the well modeler's pipeline with its QC report: you approve it as any well version. Its deck's initial state is the base deck's, so it is accepted for you when the fluids in place are the same ("carried over from deck 1"); if they differ, you look at it and accept it yourself. Nothing runs before both.
+
+**The report.** `arsnt scenario compare` runs a comparison notebook on the scenarios that have run, with the base run as a dotted line: field oil, water and gas rates, water injection, pressure, the cumulatives and the recovery factor over time, the well rates of each scenario, and a table of each case at its end date. The report is kept in the study folder (`forecast/compare_<time>/`) and listed with the study's QC reports.
+
+**In a study.** The study's `forecast` task opens after the run, like the match task, and is optional. It is done once at least one scenario has run and the scenarios have been compared.
+
+**Imported decks.** A deck that keeps its SCHEDULE as it was (Norne, a deck import) keeps its history as it is; the scenario adds the new wells and controls after the last history date.
+
+**In Claude:** "Make a forecast scenario for TROLL\_WEST to 2040 with a water injector down-dip from 2027: the tables are in \~/troll-injector", then "Run it" and "Compare the scenarios".
+
+**Terminal:**
+
+```bash
+arsnt scenario create TROLL_WEST base --end 2040-01-01
+arsnt scenario create TROLL_WEST injw --end 2040-01-01 --data ~/troll-injector --description "P1 and P2 with water injector I1 down-dip from 2027"
+arsnt scenario run TROLL_WEST base
+arsnt scenario run TROLL_WEST injw
+arsnt scenario compare TROLL_WEST --open
+```
+
+## Study report
+
+At the end of a study, ARSNT writes the study report: one document a reviewer can follow without opening ARSNT, as an HTML page and a Word file for you to edit and hand in. It is written from the database, in ten sections:
+
+1. **Objective:** the study's requirement, dates and tasks.
+2. **Summary** (narrative, below).
+3. **Data:** each source the data manager loaded, its rows and its sha256; the requests between the agents and how they were resolved.
+4. **Models:** for each of fluid, geo, res and well, the version the final deck uses, its QC result and findings that aren't a pass, its key numbers, and the assumptions the modeler recorded, with a link to its QC report.
+5. **Review decisions:** who approved or rejected what, when and why; the initial states accepted; the history match decisions. Decisions not made by a person (`auto_approve`, an initial state carried over to a scenario deck) are said as such.
+6. **Deck and runs:** the deck, its fluids in place and initialisation checks, and each run at its end.
+7. **History match:** the cases, the misfits, the proposals and their confirmation.
+8. **Forecast scenarios:** each scenario at its end date, with a link to the comparison.
+9. **Discussion** (narrative).
+10. **Open issues and assumptions:** tasks not done, open requests and review comments, models approved with failing QC findings, and the data manager's warnings.
+
+**Every number comes from the database.** Hover over a number in the HTML report to see its record (the table, the row, the column); `trace.json` beside the report lists them all. The plots stay in the QC reports and the forecast comparison, which the report links.
+
+**The narrative.** The summary and the discussion are the only text not from the database. From a terminal they are placeholders for you to write. In Claude, the results viewer can draft them from the report's own numbers; they are then shown as written by the agent, not from the database, for you to check and edit in Word. The draft is kept, so making the report again keeps it.
+
+The report is written to the study folder, `report/report_<time>.html` and `.docx`; each new report is a new file.
+
+**In Claude:** "Write the study report for FieldA\_WF", or "Write the study report with a summary and discussion".
+
+**Terminal:**
+
+```bash
+arsnt study report FieldA_WF --open
 ```

@@ -30,11 +30,11 @@ arsnt/
   validators/   fluid, geo, res, well rules
   servers/      data_server, pvt_server, sim_server, hm_server (MCP)
   pvt/          NeqSim engine
-  fluid/ geo/ res/ well/   the modelers' pipelines; geo/static_view (the static model for ResInsight)
+  fluid/ geo/ res/ well/   the modelers' pipelines; geo/static_view (the static model for ResInsight); geo/grid_import (GRDECL, EGRID+INIT, RESQML into a geo version) and geo/cells (keyword reader, CornerGrid: cells located by x, y, z on any corner-point grid)
   deck/         renderer, builder, init_view (time zero), importer, round trip, deck comparison
-  notebooks/    QC notebook templates (fluid, geo, res, well) and the HM report, check libraries, headless runner
+  notebooks/    QC notebook templates (fluid, geo, geo_import, res, well) and the HM report, check libraries, headless runner
   reports/      static QC pages, model views of deck data
-  sim/          Flow runner and progress
+  sim/          Flow runner and progress, memory (will Flow fit: about 3 kB a cell, checked before the static and initialisation views)
   hm/           history matching: observations, misfit, parameters, variant jobs, proposals
   hello/        demo models
   samples/      sample data: the catalog (sources, licences, sha256), fetch and verify, derived.py, guided studies
