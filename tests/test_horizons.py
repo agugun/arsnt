@@ -111,3 +111,40 @@ def test_filed_and_taken_by_the_geo_modeler(cfg):
     with pytest.raises(Exception, match="not depth: a time horizon needs depth conversion first"):
         build_geo_model(cfg, tops=store.tops(con, "HZ"), logs=store.logs(con, "HZ"), spec=g, name="HZ_Geo2",
                         data_source={"study": "HZ"}, source_file_ids=src)
+
+
+def test_an_export_holding_two_horizons(cfg, tmp_path):
+    """Volve's Seabed+VelBuild file holds two horizons one after the other (#202): both are read and inspected, and
+    geo.json 'horizons' takes either by its name; the file's name alone takes its first."""
+    t = horizon_file(tmp_path / "t.dat", domain="TIME").read_text()
+    d = horizon_file(tmp_path / "d.dat", depth=lambda x, y: 1998.0 + 0.01 * x).read_text()
+    body = d.split("\nST10010\n", 1)[1].replace("TopRes+ST10010+STAT+DEPTH", "TopRes depth")
+    two = tmp_path / "two.dat"
+    two.write_text(t + "ST10010\n" + body)
+    hs = horizons.read_horizons(two)
+    assert [h.attrs["name"] for h in hs] == ["TopRes+ST10010+STAT+TIME", "TopRes depth"]
+    assert [h.attrs["domain"] for h in hs] == ["TIME", "DEPTH"] and len(hs[1]) == 41 * 41
+    m = horizons.horizon_inspect(two)
+    assert m["name"] == "TopRes+ST10010+STAT+TIME" and [h["domain"] for h in m["horizons"]] == ["TIME", "DEPTH"]
+    assert horizons.read_horizon(two, "TopRes depth").z.min() == pytest.approx(1998.0)
+    with pytest.raises(ValueError, match="holds TopRes"):
+        horizons.read_horizon(two, "Base")
+
+    con = db.connect(cfg.database)
+    studies.init_study(con, cfg.studies_dir, "HZ2", "two horizons")
+    inbox = cfg.studies_dir / "HZ2" / "inbox"
+    write_raw(inbox)
+    (inbox / "Seabed+Hod.dat").write_bytes(two.read_bytes())
+    m = load(con, "HZ2")
+    f = {x["original"]: x for x in store.files(con, "HZ2")}["Seabed+Hod.dat"]
+    assert f["format"] == "ow_horizon" and len(f["meta"]["horizons"]) == 2, f
+    from arsnt.geo.pipeline import build_geo_model
+    g = store.geo_spec(con, "HZ2")
+    src = store.source_file_ids(con, "HZ2", store.FOR["geo"])
+    run = lambda ref, name: build_geo_model(  # noqa: E731
+        cfg, tops=store.tops(con, "HZ2"), logs=store.logs(con, "HZ2"), spec={**g, "horizons": {"TopRes": ref}},
+        name=name, data_source={"study": "HZ2"}, source_file_ids=src)
+    r = run("TopRes depth", "HZ2_a")
+    assert "TopRes from TopRes depth" in " ".join(r.get("assumptions") or []), r
+    with pytest.raises(Exception, match="TopRes\\+ST10010\\+STAT\\+TIME .* not depth"):
+        run("Seabed+Hod.dat", "HZ2_b")
