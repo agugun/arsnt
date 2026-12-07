@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The README's opening, for the public beta:** who ARSNT is for and what it does in two lines, the install
+  commands for Ubuntu and Windows, and two screenshots from the Troll West sample study (a geo model's review
+  workbench and a fluid model's QC report); Get started names the four AI tools and starts with the sample study.
+  For the launch, in `docs/launch/`: the demo video's shot list, the outside test's sheet (a clean Windows laptop,
+  the guides only) with its **Outside test** issue form, and the 1.0.0 announcement's draft. (#148)
 - **A deck's file is its own:** each build writes its deck to `decks/<name>/<deck id>/<NAME>.DATA`, so building
   a deck again no longer writes over the previous deck's file (its runs and its recorded sha256 pointed at bytes that
   had changed). `arsnt data verify <study>` now also checks the study's decks (its deck and its forecast scenarios'

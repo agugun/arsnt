@@ -2,11 +2,38 @@
 
 [![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
 
-ARSNT runs the reservoir simulation workflow, from raw field data to a validated, simulated and history-matched
-model, on **free and open-source software and its own custom logic**, with **agentic AI as the integrator and
-orchestrator** that joins them into one workflow. You make the engineering decisions.
+**For reservoir engineers:** ARSNT takes a simulation study from raw field data to a validated, simulated and
+history-matched OPM Flow model. Your AI tool does the coordination, free and open-source software does the
+engineering, and you approve every model before it's used.
+
+On **Ubuntu 24.04 or newer**:
+
+```bash
+curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
+```
+
+On **Windows 10 or 11**, in PowerShell:
+
+```powershell
+irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
+powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
+```
+
+Then [get started](#get-started) with the sample study.
 
 Version 0.9.0: see [CHANGELOG.md](CHANGELOG.md).
+
+<!-- The demo video (#148, docs/launch/demo-video.md): drag the .mp4 into this line in GitHub's editor, which
+     uploads it and writes its link here. -->
+
+| You review each model in a workbench… | …with its QC report |
+| --- | --- |
+| [![The review workbench: a geo model's porosity section through a well, with the gas-oil and oil-water contacts, and the comment panel](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![A fluid model's QC report: the tuning checks against their tolerances, two outside, then every finding, worst first](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
+<!-- The ResInsight screenshot (#148): docs/assets/resinsight.png, a third column "…and see the results in ResInsight". -->
+
+ARSNT runs the reservoir simulation workflow on **free and open-source software and its own custom logic**, with
+**agentic AI as the integrator and orchestrator** that joins them into one workflow. You make the engineering
+decisions.
 
 ## Objective
 
@@ -129,8 +156,10 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 
 Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
 
-Then start Claude Code in the workspace and ask, for example, *"start a study FieldA_WF: waterflood with 2
-injectors, 20 years"*. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
+Then start your AI tool (Claude Code, GitHub Copilot CLI, Codex CLI or Antigravity CLI) in the workspace and ask
+*"start the Troll West sample study"*: public North Sea data, downloaded from its sources, taken from the raw files
+to a Flow run with you deciding each step. For your own field, ask for example *"start a study FieldA_WF:
+waterflood with 2 injectors, 20 years"* and put its data in the study's inbox. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
 
 **Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
 says where (`~/.local/share/arsnt/backups`), then upgrades it all at once or not at all. Every release is tested on
