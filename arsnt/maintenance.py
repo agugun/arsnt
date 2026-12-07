@@ -56,8 +56,10 @@ def _views(fs: Path) -> list[Path]:
     return [fs / "init_views", *sorted((fs / "qc").glob("geo_*_v*/static"))]
 
 
-def backup(cfg, *, config_path: Path | None, out: Path | None = None, files: bool = False) -> dict:
-    """One archive: opm.db (a consistent copy), arsnt.toml, manifest.json, and with files=True the file store."""
+def backup(cfg, *, config_path: Path | None, out: Path | None = None, files: bool = False,
+           label: str = "") -> dict:
+    """One archive: opm.db (a consistent copy), arsnt.toml, manifest.json, and with files=True the file store.
+    label goes in the archive's name (the backup before an upgrade: "before-1.0.0")."""
     db, fs = Path(cfg.database), Path(cfg.file_store)
     if not db.is_file():
         raise FileNotFoundError(f"no database at {db}")
@@ -65,7 +67,7 @@ def backup(cfg, *, config_path: Path | None, out: Path | None = None, files: boo
     out = Path(out).expanduser() if out else backups_dir()
     out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    archive = out / f"{ws.name}-{stamp}.tar.gz"
+    archive = out / f"{ws.name}-{label + '-' if label else ''}{stamp}.tar.gz"
     tmp = out / f".{archive.name}.db"
     try:
         src = sqlite3.connect(f"file:{db}?mode=ro", uri=True)

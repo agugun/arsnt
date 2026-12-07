@@ -95,6 +95,13 @@ Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,op
 Then start Claude Code in the workspace and ask, for example, *"start a study FieldA_WF: waterflood with 2
 injectors, 20 years"*. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
 
+**Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
+says where (`~/.local/share/arsnt/backups`), then upgrades it all at once or not at all. Every release is tested on
+workspaces made by the releases before it, from 0.6.0 on, and isn't published if one loses anything. From 1.0.0,
+ARSNT follows [semantic versioning](https://semver.org): a change that breaks your database, a command or a file
+format comes only in a major version (2.0.0), and its CHANGELOG says how to move. A database a newer release
+upgraded is refused by an older one, never opened.
+
 ## Documentation
 
 In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:

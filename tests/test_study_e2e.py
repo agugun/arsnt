@@ -225,7 +225,7 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
     call("run", "start_task", name=NAME)
     run1 = run(deck)
     ends_at_study_end(run1)
-    assert call("run", "complete_task", name=NAME, result={"run_id": run1})["unlocked"] == ["view", "match"]
+    assert call("run", "complete_task", name=NAME, result={"run_id": run1})["unlocked"] == ["view", "match", "forecast"]
 
     # ---------------------------------------------------------------- history match, on the study's production
     H = lambda n, **k: hwrap(HMService(cfg), n)(**k)  # noqa: E731

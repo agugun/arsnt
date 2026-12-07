@@ -51,7 +51,8 @@ opmagent = "arsnt.cli:legacy_main"
 # (NeqSim) and notebook kernels, so memory runs out before CPUs do. `-n 0` runs them in one process (one test, a
 # debugger). The hello models and deck are built once per run and copied for each test (tests/hello_template.py).
 markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with -m e2e",
-           "qc: runs the real QC notebook (the others get a stand-in, tests/qc_stand_in.py; --real-qc: all real)"]
+           "qc: runs the real QC notebook (the others get a stand-in, tests/qc_stand_in.py; --real-qc: all real)",
+           "upgrade: an earlier release's workspace upgraded to this one (#157); needs ARSNT_UPGRADE_FIXTURES"]
 addopts = "-m 'not e2e' -n auto --maxprocesses=8"
 
 [tool.setuptools.packages.find]
