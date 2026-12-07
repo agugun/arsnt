@@ -29,6 +29,9 @@ ROOT="/tmp/arsnt-upgrade/$VERSION"
 # 0.8.0 added the forecast task, and its e2e test still expected only view and match after the run (fixed in #157)
 sed -i 's/result={"run_id": run1})\["unlocked"\] == \["view", "match"\]/result={"run_id": run1})["unlocked"] in (["view", "match"], ["view", "match", "forecast"])/' \
   tests/test_study_e2e.py
+# and expected every task done at the end, the optional forecast too (fixed in #157)
+sed -i 's/    assert all(s_ in ("done", "skipped") for s_ in tasks().values()), tasks()/    assert all(s_ in ("done", "skipped") for t_, s_ in tasks().items() if t_ != "forecast"), tasks()/' \
+  tests/test_study_e2e.py
 
 "$PYTHON" -m venv "$SRC/venv"
 "$SRC/venv/bin/python" -m pip install -q --upgrade pip

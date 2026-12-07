@@ -51,6 +51,12 @@ def _rows(con, table) -> dict:
     return {"cols": cols, "rows": [tuple(r) for r in con.execute(f"SELECT {', '.join(cols)} FROM {table} ORDER BY rowid")]}
 
 
+def _hashes(root: Path) -> dict:
+    """Every file in the workspace but the database, by its sha256."""
+    return {str(p): sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*"))
+            if p.is_file() and not p.is_symlink() and not p.name.startswith("opm.db")}
+
+
 def test_fixtures_present():
     if not FIXTURES:
         pytest.skip("ARSNT_UPGRADE_FIXTURES not set (gh release download upgrade-fixtures)")
@@ -64,16 +70,18 @@ def test_upgrade_keeps_every_study(archive, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))         # the backup before the upgrade goes here
     with tarfile.open(archive) as tar:
         manifest = json.loads(tar.extractfile("manifest.json").read())
-        assert _version(manifest["arsnt"]) < _version(__version__), "a fixture from this release or a later one"
+        # on main the version stays at the last release until the next is prepared: its own fixture is upgraded too
+        assert _version(manifest["arsnt"]) <= _version(__version__), "a fixture from a later release"
         root = Path(manifest["root"])
         shutil.rmtree(root, ignore_errors=True)
         root.parent.mkdir(parents=True, exist_ok=True)
-        tar.extractall(root.parent, filter="data")
+        tar.extractall(root.parent, filter="tar")   # our own asset; history-match cases link to absolute paths in it
     try:
         path = root / "opm.db"
         old = sqlite3.connect(path)
         before = {t: _rows(old, t) for t in KEPT}
         old.close()
+        files_before = _hashes(root)
         assert before["studies"]["rows"] and before["runs"]["rows"] and before["approvals"]["rows"]
 
         con = db.connect(path)                                             # the upgrade
@@ -82,11 +90,13 @@ def test_upgrade_keeps_every_study(archive, tmp_path, monkeypatch):
         for t, b in before.items():
             if not b:
                 continue
-            now = [r[:len(b["cols"])] for r in con.execute(
-                f"SELECT {', '.join(b['cols'])} FROM {t} ORDER BY rowid").fetchall()]
-            assert [tuple(r) for r in now] == b["rows"], f"{t}: rows changed by the upgrade from {manifest['arsnt']}"
+            now = {tuple(r[:len(b["cols"])]) for r in con.execute(f"SELECT {', '.join(b['cols'])} FROM {t}")}
+            lost = [r for r in b["rows"] if r not in now]          # rows a migration adds (a new task) are fine
+            assert not lost, f"{t}: {len(lost)} rows changed or lost by the upgrade from {manifest['arsnt']}: {lost[:3]}"
+        assert _hashes(root) == files_before, "the upgrade changed files in the workspace"
         missing, changed = [], []
-        for r in con.execute("SELECT path, sha256 FROM files"):
+        newest = "SELECT path, sha256 FROM files WHERE id IN (SELECT MAX(id) FROM files GROUP BY path)"
+        for r in con.execute(newest):
             p = Path(r["path"])
             if not p.is_file():
                 if not p.exists():

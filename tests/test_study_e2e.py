@@ -292,4 +292,5 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
     assert v["ok"] and v["case"].endswith(".EGRID"), v
     end = call("view", "complete_task", name=NAME, result={"opened": v["case"]})
     assert end["study"]["status"] == "complete", end
-    assert all(s_ in ("done", "skipped") for s_ in tasks().values()), tasks()
+    left = {t: s_ for t, s_ in tasks().items() if s_ not in ("done", "skipped")}
+    assert set(left) <= {"forecast"}, left          # forecast is optional: the study completes without it
