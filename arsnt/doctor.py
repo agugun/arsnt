@@ -13,7 +13,9 @@ doing in the database:
               waiting for review, runs in progress
 
 Each agent gets a status: ok, warn (works, but something needs a look) or fail (it can't work as set up).
-Workspace-wide checks: the reviewer server is not in the agents' workspace, and the database is current.
+Workspace-wide checks: the reviewer server is not in the agents' workspace, the other AI tools set up there
+(or asked for with `clients`) have their servers, roles, AGENTS.md and skills (clients.client_checks), and the
+database is current.
 Read only: nothing is written or approved.
 """
 from __future__ import annotations
@@ -147,7 +149,7 @@ def _work(con, name: str) -> tuple[dict, list[dict]]:
     return work, checks
 
 
-def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False) -> dict:
+def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False, clients: list[str] | None = None) -> dict:
     """The condition of every agent `arsnt setup` defines, in workspace `ws`."""
     ws = Path(ws).expanduser().resolve()
     mcp_path, settings_path = ws / ".mcp.json", ws / ".claude" / "settings.local.json"
@@ -229,6 +231,10 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False) -> di
     unknown = sorted(set(mcp) - {s for n in AGENTS for s in servers_of(n)} - {"opm-reviewer"})
     if unknown:
         workspace.append(_check("servers", "warn", f".mcp.json has servers no agent uses: {unknown}"))
+    from . import clients as clmod
+    for c in [c for c in clmod.installed(ws) if c != "claude"] + [c for c in (clients or []) if c != "claude"
+                                                                   and c not in clmod.installed(ws)]:
+        workspace += clmod.client_checks(ws, c, repo_skills)
     if con is None:
         workspace.append(_check("database", "warn", "no database yet: activity and work not shown"))
     status = _worst([*workspace, *({"status": a["status"]} for a in agents)])

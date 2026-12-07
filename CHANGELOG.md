@@ -16,6 +16,14 @@
   reach is said and ends in a decision. `--no-recombination` keeps the composition as given. The QC report lists
   GOR and Bo as tuning targets, and warns when Psat needs a C1-C7+ kij beyond +-0.10 (a composition that likely
   doesn't fit the fluid). Volve's GOR 159 and Bo 1.5 on the demo oil: GOR 81 before, now within tolerance. (#231)
+- **Other AI tools:** `arsnt setup --client copilot|codex|antigravity` (also `arsnt workspace create` and
+  `update`; repeat or comma-separate) sets up GitHub Copilot, Codex CLI or Antigravity CLI beside Claude Code: the
+  agents' MCP servers in that tool's config (never the reviewer's), one agent per role (`.github/agents`,
+  `.codex/agents`, `.agents/agents`), the skills in `.agents/skills`, and `AGENTS.md`, made from the same rules as
+  `CLAUDE.md`. Copilot limits each role to its own servers; Codex and Antigravity can't, so there the role's
+  instructions name its servers. A workspace update refreshes the tools already set up. `arsnt doctor` checks each
+  one's servers, roles, rules and skills (`--client` checks one not set up yet). Gemini CLI isn't supported: it no
+  longer takes a personal Google sign-in, and Google moved its users to Antigravity CLI. (#142)
 
 ## 0.8.0 (2026-12-06)
 

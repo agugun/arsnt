@@ -1,4 +1,4 @@
-"""`arsnt setup`: create a local agents workspace for Claude Code.
+"""`arsnt setup`: create a local agents workspace for Claude Code (and other AI tools: arsnt/clients.py).
 
     <workspace>/
       arsnt.toml                 config (paths inside the workspace unless given)
@@ -31,9 +31,8 @@ AGENTS = {
 SKILL_OF = {name: name for name in AGENTS}
 SKILLS = Path(__file__).resolve().parent / "skills"   # the skills, shipped in the package: one folder each, with its SKILL.md
 
-CLAUDE_MD = """# OPM agents workspace
-
-Agents build reservoir simulation inputs for OPM Flow. The SQLite database is the hub; agents never
+# The workspace rules: one source for CLAUDE.md (Claude Code) and AGENTS.md (the other AI tools, arsnt/clients.py)
+RULES = """Agents build reservoir simulation inputs for OPM Flow. The SQLite database is the hub; agents never
 talk to each other directly. Each agent uses only its own data-server profile.
 
 ## Studies
@@ -59,12 +58,10 @@ In a study the database holds everything:
   `spoken_summary` you can use.
 - New input files go in `data/files/inbox/`; find them by spoken name with `find_inbox_file`.
 - Units: METRIC unless an imported deck says FIELD.
-
-## Agents
-{agents}
-
-Quick check of the whole install: `arsnt hello` (see the hello skill).
 """
+
+CLAUDE_MD = ("# OPM agents workspace\n\n" + RULES + "\n## Agents\n{agents}\n\n"
+             "Quick check of the whole install: `arsnt hello` (see the hello skill).\n")
 
 
 def _resinsight_line() -> str:
@@ -115,7 +112,10 @@ def migrate_config(ws: Path) -> Path | None:
     return None
 
 
-def write_workspace(ws: Path, *, repo_skills: Path = SKILLS, config: Path | None = None, force: bool = False) -> dict:
+def write_workspace(ws: Path, *, repo_skills: Path = SKILLS, config: Path | None = None, force: bool = False,
+                    clients: list[str] | None = None) -> dict:
+    """The workspace's files for Claude Code, and for the other AI tools in `clients` and those already set up there
+    (arsnt/clients.py)."""
     ws = ws.expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=True)
     if not config:
@@ -202,4 +202,8 @@ Run `arsnt` commands with `--config {c}` if the working directory isn't the work
     (ws / "CLAUDE.md").write_text(CLAUDE_MD.format(agents="\n".join(lines)))
     created.append(str(_permissions(ws, servers)))
     created += [str(agents_dir), str(skills_dir), str(ws / "CLAUDE.md")]
-    return {"workspace": str(ws), "config": c, "created": created, "servers": sorted(servers), "reviewer": str(ws / "reviewer-mcp.json")}
+    from . import clients as clmod
+    others = list(dict.fromkeys([c for c in clmod.installed(ws) if c != "claude"] + list(clients or [])))
+    created += clmod.write_clients(ws, others, servers, c, repo_skills)
+    return {"workspace": str(ws), "config": c, "created": created, "servers": sorted(servers),
+            "reviewer": str(ws / "reviewer-mcp.json"), "clients": ["claude", *others]}

@@ -46,12 +46,12 @@ def note(msg: str, out=print) -> None:
     out(f"     {msg}")
 
 
-def _setup(ws: Path, out=print) -> dict:
+def _setup(ws: Path, out=print, clients: list[str] | None = None) -> dict:
     """The workspace's files (arsnt setup): config kept if there, database and file store made."""
     from .core import config as cfgmod
     from .core import db as dbmod
     from .setup import write_workspace
-    r = write_workspace(ws)
+    r = write_workspace(ws, clients=clients)
     cfg = cfgmod.load(r["config"])
     if not cfg.database.exists():
         dbmod.init_db(cfg.database)
@@ -59,6 +59,10 @@ def _setup(ws: Path, out=print) -> dict:
         (cfg.file_store / sub).mkdir(parents=True, exist_ok=True)
     ok(f"config {r['config']}, database {cfg.database}", out)
     ok(f"MCP servers ({len(r['servers'])}) in .mcp.json; agents and skills in .claude/; rules in CLAUDE.md", out)
+    from .clients import NAMES
+    if r["clients"][1:]:
+        ok("also for " + ", ".join(NAMES[c] for c in r["clients"][1:]) + ": their servers and agents, skills in "
+           ".agents/skills/, rules in AGENTS.md", out)
     return {"toml": Path(r["config"])}
 
 
@@ -351,7 +355,8 @@ def _doctor(toml: Path, ws: Path) -> None:
     from argparse import Namespace
     from .cli import cmd_doctor
     try:
-        cmd_doctor(Namespace(config=str(toml), workspace=str(ws), deep=False, verbose=False, json=False))
+        cmd_doctor(Namespace(config=str(toml), workspace=str(ws), deep=False, verbose=False, json=False,
+                             client=None))
     except SystemExit:
         pass
 
@@ -363,7 +368,7 @@ def _step(title: str, out=print) -> None:
 # ---------------------------------------------------------------- create / update
 def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsight: str | None = None,
            approve: bool = False, default: bool = True, opws: bool = True, hello: bool = True,
-           doctor: bool = True, out=print) -> dict:
+           doctor: bool = True, clients: list[str] | None = None, out=print) -> dict:
     ws = Path(ws).expanduser().resolve()
     if ws.exists() and any(ws.iterdir()):
         raise ToolError(INVALID_INPUT, f"{ws} already exists and isn't empty: move it aside (e.g. mv {ws} {ws}.old) "
@@ -371,7 +376,7 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
     if resinsight and not os.access(resinsight, os.X_OK):
         raise ToolError(INVALID_INPUT, f"--resinsight {resinsight} isn't an executable")
     _step(f"Workspace: {ws}", out)
-    toml = _setup(ws, out)["toml"]
+    toml = _setup(ws, out, clients)["toml"]
     if auto_approve:
         _set_toml(toml, r"^auto_approve = false", "auto_approve = true")
         ok("auto-approve on: models that pass their validator are approved, recorded as 'auto (approval disabled)'", out)
@@ -438,7 +443,7 @@ def servers_install(ws: Path) -> Path | None:
 
 
 def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = False, doctor: bool = True,
-           out=print) -> dict:
+           clients: list[str] | None = None, out=print) -> dict:
     """Refresh a workspace; with no folder, the current one ($OPWS, else the default workspace)."""
     ws = _resolve(ws)
     toml = ws_config(ws)
@@ -449,7 +454,7 @@ def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = F
     was = servers_install(ws)
     if toml.name == "opmagent.toml":
         ok("opmagent.toml renamed arsnt.toml (the old name stays, a link to it)", out)
-    toml = _setup(ws, out)["toml"]                   # keeps arsnt.toml, and so the database and the data
+    toml = _setup(ws, out, clients)["toml"]          # keeps arsnt.toml, and so the database and the data
     now = servers_install(ws)
     if was and now and was != now:
         note(f"its MCP servers ran {was}; now {now} (this arsnt). `arsnt mode` switches user and dev modes "

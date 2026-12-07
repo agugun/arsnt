@@ -91,8 +91,8 @@ def test_cli(monkeypatch):
     monkeypatch.setattr(wsmod, "switch", lambda ws, **k: seen.append(("switch", ws, k)))
     cli.main(["workspace", "switch", "/tmp/y"])
     assert seen[0] == ("create", "/tmp/x", {"auto_approve": True, "resinsight": None, "approve": True,
-                                             "default": True, "opws": False, "hello": False})
-    assert seen[1] == ("update", None, {"opws": True, "approve": False})     # no folder: the current workspace
+                                             "default": True, "opws": False, "hello": False, "clients": []})
+    assert seen[1] == ("update", None, {"opws": True, "approve": False, "clients": []})     # no folder: the current workspace
     assert seen[2] == ("switch", "/tmp/y", {})
 
 
