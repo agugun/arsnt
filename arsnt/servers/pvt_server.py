@@ -118,13 +118,18 @@ class PVTService:
         return {"ok": True, "rows": rows, "spoken_summary": f"Viscosity at {len(rows)} pressures."}
 
     def tune(self, fluid_handle: str, psat_lab: float, lab_dl: list[dict] | None = None,
-             lab_viscosity: list[dict] | None = None, regress_dl: bool = True) -> dict:
+             lab_viscosity: list[dict] | None = None, regress_dl: bool = True, measured_gor: float | None = None,
+             measured_bo: float | None = None, stages: list[dict] | None = None, recombine: bool = True) -> dict:
         """Tune the EOS to the lab saturation pressure (the C1 / plus-fraction interaction coefficient), then check
         Bo, Rs and viscosity against the lab DL and viscosity data and the configured tolerances. If Bo or Rs misses,
         the EOS is regressed to the DL and Psat together (bo_rs_tuning: kij, the plus fraction's molar mass, the
         pseudo-components' Tc and Pc) and checked again; then, if the oil viscosity misses, LBC's coefficients are
         regressed to the lab viscosity (viscosity_tuning). What still misses needs the user's decision.
-        regress_dl=False: Bo and Rs are only checked (the EOS as characterised and tuned to Psat)."""
+        regress_dl=False: Bo and Rs are only checked (the EOS as characterised and tuned to Psat).
+        With no DL, a measured separator GOR and Bo at Pb (the lab report's Info sheet; stages, the separator train) are
+        tuning targets (#231): if the GOR misses, the light ends (N2 to C6) are recombined with the oil until it
+        matches (summary_tuning.recombination; recombine=False: not); if the GOR or Bo still misses, the EOS is
+        regressed to Psat, GOR and Bo together (summary_tuning.regression; regress_dl=False: not)."""
         spec = self._spec(fluid_handle)
         try:
             tuned, psat_report = engine.tune_psat(spec, float(psat_lab))
@@ -156,6 +161,17 @@ class PVTService:
                                    "psat_error_after": checks["psat"]["error"], "after": tuned.kij_c1_plus}
                     dl = dl_checks(tuned)
             checks.update(dl)
+        summary_tuning = None
+        if not lab_dl and (measured_gor or measured_bo):
+            tuned, psat_report, summary_tuning = self._tune_summary(
+                tuned, psat_report, float(psat_lab), measured_gor, measured_bo, self._stages(stages), tol,
+                recombine=recombine, regress=regress_dl)
+            e = summary_tuning["errors"]
+            checks["psat"]["error"] = e["psat"]
+            if measured_gor:
+                checks["gor"] = {"error": e["gor"], "tolerance": tol.get("gor", tol["rs"])}
+            if measured_bo:
+                checks["bo_fb"] = {"error": e["bo_fb"], "tolerance": tol["bo"]}
         viscosity_tuning = None
         if lab_viscosity:
             def mu_error(spec):
@@ -183,13 +199,60 @@ class PVTService:
         tuned_mu = (f" Regressed the oil viscosity model (LBC) to {viscosity_tuning['points']} lab points: "
                     f"{viscosity_tuning['max_error_before']*100:+.0f} percent before, "
                     f"{viscosity_tuning['max_error_after']*100:+.1f} percent after." if viscosity_tuning else "")
+        tuned_summary = ""
+        if summary_tuning:
+            rc, rg = summary_tuning.get("recombination"), summary_tuning.get("regression")
+            if rc and rc.get("light_ends_factor"):
+                tuned_summary += (f" Recombined the gas with the oil to the measured GOR: light ends times "
+                                  f"{rc['light_ends_factor']:.2f}, GOR {rc['gor_before']:.0f} to {rc['gor_after']:.0f}.")
+            elif rc:
+                tuned_summary += f" Not recombined: {rc['reason']}"
+            if rg and rg.get("kept", True):
+                tuned_summary += " Regressed the fluid to Psat, GOR and Bo."
+        k = tuned.kij_c1_plus
+        kij_say = (f" The C1-C7+ interaction coefficient is {k:+.3f}, outside the usual plus or minus "
+                   f"{engine.KIJ_USUAL:.2f}: the composition may not fit this fluid." if k is not None
+                   and abs(k) > engine.KIJ_USUAL else "")
         return {"ok": True, "fluid_handle": h, "spec": tuned.to_dict(), "psat_tuning": psat_report,
-                "bo_rs_tuning": bo_rs_tuning, "viscosity_tuning": viscosity_tuning, "checks": checks,
+                "bo_rs_tuning": bo_rs_tuning, "summary_tuning": summary_tuning,
+                "viscosity_tuning": viscosity_tuning, "checks": checks,
                 "within_tolerance": not failed,
                 "note": "Psat is tuned, Bo and Rs regressed when they miss, the oil viscosity likewise; a miss left "
                         "needs your decision.",
                 "spoken_summary": f"Tuned saturation pressure to {psat_report['psat_after']:.0f} bar."
-                                  f"{tuned_dl}{tuned_mu} {say}"}
+                                  f"{tuned_dl}{tuned_summary}{tuned_mu} {say}{kij_say}"}
+
+    @staticmethod
+    def _tune_summary(tuned, psat_report, psat_lab, gor, bo, stages, tol, recombine=True, regress=True):
+        """Psat, GOR and Bo at Pb without a DL (#231): recombination to the GOR, then a regression if one still
+        misses. Returns the fluid, its Psat report and {recombination, regression, errors}."""
+        tol_gor = tol.get("gor", tol["rs"])
+        out = {"recombination": None, "regression": None}
+        e = engine.summary_errors(tuned, psat_lab, gor, bo, stages)
+        out["before"] = e["model"]
+
+        def misses(e):
+            return ((e["gor"] is not None and abs(e["gor"]) > tol_gor)
+                    or (e["bo_fb"] is not None and abs(e["bo_fb"]) > tol["bo"]))
+        if gor and abs(e["gor"]) > tol_gor and recombine:
+            try:
+                tuned, out["recombination"] = engine.recombine_to_gor(tuned, psat_lab, float(gor), stages, tol=tol_gor)
+            except ValueError as x:
+                out["recombination"] = {"light_ends_factor": None, "reason": str(x)}
+            e = engine.summary_errors(tuned, psat_lab, gor, bo, stages)
+        if regress and misses(e):
+            regressed, out["regression"] = engine.regress_summary(tuned, psat_lab, gor, bo, stages, tolerances=tol)
+            e2 = engine.summary_errors(regressed, psat_lab, gor, bo, stages)
+            worst = lambda e: max(abs(v) for v in (e["gor"], e["bo_fb"]) if v is not None)  # noqa: E731
+            if worst(e2) < worst(e) and abs(e2["psat"]) <= tol["psat"]:
+                tuned, e = regressed, e2
+            else:
+                out["regression"]["kept"] = False
+        out["errors"] = e
+        out["after"] = e["model"]
+        psat_report = {**psat_report, "psat_after": e["model"]["psat"], "psat_error_after": e["psat"],
+                       "after": tuned.kij_c1_plus}
+        return tuned, psat_report, out
 
     def generate_black_oil(self, fluid_handle: str, p_min: float, p_max: float, n: int = 12,
                            stages: list[dict] | None = None, salinity_ppm: float = 0.0) -> dict:

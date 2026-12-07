@@ -101,6 +101,10 @@ def build_report(path: str | Path, *, model_name: str, version: int, sample: str
             rows.append(row(f"{label} (tolerance {c['tolerance']*100:.0f}%)", f"{c['error']*100:+.2f}%", c["passed"]))
         else:
             rows.append(row(label, "no lab data", None))
+    for k, label in (("gor", "Separator GOR, tuning target"), ("bo_fb", "Separator Bo at Pb, tuning target")):
+        if k in checks:      # no DL: tuned to the measured GOR and Bo (#231)
+            c = checks[k]
+            rows.append(row(f"{label} (tolerance {c['tolerance']*100:.0f}%)", f"{c['error']*100:+.2f}%", c["passed"]))
     rows += [row("Rs at bubble point (sm3/sm3)", f"{metrics['rs_at_pb']:.1f}"),
              row("Bo at bubble point (rm3/sm3)", f"{metrics['bo_at_pb']:.4f}"),
              row("Separator GOR, model / measured (sm3/sm3)",

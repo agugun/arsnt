@@ -8,6 +8,14 @@
   holding other platforms' wells load unedited: the load says, file by file, how many rows of which wells it left
   out. Tops and logs of other wells are kept, since they still shape the surfaces. A selection matching no well in
   the wells tables is refused at the data check. (#232)
+- **A fluid tuned to a summary PVT:** with no DL table, the measured separator GOR and Bo at Pb in the lab report's
+  Info sheet (a development plan's values) are tuning targets beside Psat. If the GOR misses, the light ends (N2 to
+  C6) are recombined with the same oil until it matches, as a lab recombines at a GOR, and Psat is tuned again; if
+  the GOR or Bo still misses, the EOS is regressed to Psat, GOR and Bo (kij, the plus fraction's molar mass, the
+  pseudo-components' Tc and Pc, within the DL regression's bounds). Both are in the assumptions, and a GOR out of
+  reach is said and ends in a decision. `--no-recombination` keeps the composition as given. The QC report lists
+  GOR and Bo as tuning targets, and warns when Psat needs a C1-C7+ kij beyond +-0.10 (a composition that likely
+  doesn't fit the fluid). Volve's GOR 159 and Bo 1.5 on the demo oil: GOR 81 before, now within tolerance. (#231)
 
 ## 0.8.0 (2026-12-06)
 

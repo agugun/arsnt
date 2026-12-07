@@ -24,6 +24,7 @@ TABLES = {"pvto": "pvtnum, rs, pressure", "pvdg": "pvtnum, pressure", "pvtw": "p
           "rsvd": "eqlnum, depth", "pbvd": "eqlnum, depth"}
 STATUS_ORDER = {"fail": 0, "warn": 1, "pass": 2, "n/a": 3}
 CCE_WARN, SEP_WARN = 0.02, 0.05      # informational thresholds (no configured tolerance for these)
+KIJ_USUAL = 0.10                     # as arsnt.pvt.engine.KIJ_USUAL (not imported: that starts NeqSim's JVM)
 
 
 def finding(area: str, check: str, status: str, detail: str = "") -> dict:
@@ -177,7 +178,8 @@ def match_frame(lab_rows: list[dict], model_rows: list[dict], lab_key: str, mode
 
 def match_checks(data: dict) -> list[dict]:
     out, area = [], "lab vs model"
-    names = {"psat": "Saturation pressure", "bo": "DL Bo", "rs": "DL Rs", "mu_o": "Oil viscosity"}
+    names = {"psat": "Saturation pressure", "bo": "DL Bo", "rs": "DL Rs", "mu_o": "Oil viscosity",
+             "gor": "Separator GOR (tuning target)", "bo_fb": "Separator Bo at Pb (tuning target)"}
     for k, c in data["checks"].items():
         out.append(finding(area, f"{names.get(k, k)} within tolerance", "pass" if c["passed"] else "fail",
                            f"max error {c['error']*100:+.2f}% (tolerance {c['tolerance']*100:.0f}%)"))
@@ -195,13 +197,28 @@ def match_checks(data: dict) -> list[dict]:
         out.append(finding(area, "DL oil density", "pass" if e <= CCE_WARN * 100 else "warn",
                            f"max error {e:.2f}% (informational limit {CCE_WARN*100:.0f}%)"))
     meas, sep = data["lab"].get("measured") or {}, data["model"].get("separator") or {}
-    for mk, sk, label in (("measured_gor_sm3_sm3", "gor_sm3_sm3", "Separator GOR"), ("measured_api", "api", "Stock-tank API"),
-                          ("measured_bo_fb", "bo_at_pb", "Separator Bo at Pb")):
+    for mk, sk, label, ck in (("measured_gor_sm3_sm3", "gor_sm3_sm3", "Separator GOR", "gor"),
+                              ("measured_api", "api", "Stock-tank API", None),
+                              ("measured_bo_fb", "bo_at_pb", "Separator Bo at Pb", "bo_fb")):
+        if ck in data["checks"]:      # a tuning target (#231): checked above against its tolerance
+            continue
         if meas.get(mk) and sep.get(sk) is not None:
             e = (sep[sk] - meas[mk]) / meas[mk]
             out.append(finding(area, label, "pass" if abs(e) <= SEP_WARN else "warn",
                                f"model {sep[sk]:.3g} vs measured {meas[mk]:.3g} ({e*100:+.1f}%)"))
     return out
+
+
+def kij_check(data: dict) -> list[dict]:
+    """The C1-C7+ interaction coefficient Psat was tuned with: far from zero, the composition likely doesn't fit the
+    fluid (an analogue too lean or too rich in light gas for its Psat) (#231)."""
+    k = data["spec"].get("kij_c1_plus")
+    if k is None:
+        return [finding("EOS", "C1-C7+ interaction coefficient in the usual range", "n/a", "NeqSim's default")]
+    ok = abs(k) <= KIJ_USUAL
+    return [finding("EOS", "C1-C7+ interaction coefficient in the usual range", "pass" if ok else "warn",
+                    f"{k:+.3f}" + ("" if ok else f", outside +-{KIJ_USUAL:.2f}: the composition may not fit this fluid "
+                                                 f"(too little or too much light gas for its Psat)"))]
 
 
 # ---------------------------------------------------------------- black-oil tables
@@ -267,7 +284,7 @@ def table_checks(data: dict) -> list[dict]:
 
 
 def run_all_checks(data: dict) -> list[dict]:
-    return lab_checks(data) + match_checks(data) + table_checks(data)
+    return lab_checks(data) + match_checks(data) + kij_check(data) + table_checks(data)
 
 
 def overall(findings: list[dict]) -> str:

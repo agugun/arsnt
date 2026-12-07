@@ -34,7 +34,7 @@ def test_notebook_qc_report_rerun_and_investigation(tmp_path, cfg, pvt, truth): 
     folder = cfg.file_store / "qc" / "fluid_FieldA_Oil_v1"
     summary = json.loads((folder / "qc_summary.json").read_text())
     assert summary["tables_from_db"] and summary["counts"]["fail"] == 0
-    assert {f["area"] for f in summary["findings"]} == {"lab data", "lab vs model", "tables"}
+    assert {f["area"] for f in summary["findings"]} == {"lab data", "lab vs model", "tables", "EOS"}
     html = (folder / "fluid_qc.html").read_text()
     assert "FieldA_Oil version 1" in html and "within tolerance" in html and "Undersaturated Bo" in html
     # the report the reviewer sees is the registered, hashed file
