@@ -1218,6 +1218,8 @@ def cmd_data(args):
             print(v["spoken_summary"])
             for b in v["not_ok"]:
                 print(f"  {b['status']:<8} {b['original']}  ({b['path']})")
+            for b in v.get("decks_overwritten", []):
+                print(f"  note     {b['original']}: written over by deck {b['overwritten_by']}'s build (before 1.0.0)")
             raise SystemExit(0 if not v["not_ok"] else 2)
         if args.dcmd == "show":
             m = store.inventory(con, args.name)

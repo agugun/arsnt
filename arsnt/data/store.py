@@ -210,10 +210,57 @@ def verify(con, study) -> dict:
         if state != "ok":
             bad.append({"path": r["path"], "original": r["original"], "status": state})
     n = con.execute("SELECT COUNT(*) FROM data_files WHERE study_id = ?", (sid,)).fetchone()[0]
-    return {"files": n, "not_ok": bad,
-            "spoken_summary": (f"All {n} files are as loaded." if not bad else
-                               f"{len(bad)} of {n} files changed or gone since the load: "
-                               + ", ".join(b["original"] for b in bad[:5]) + ". Load the study again.")}
+    say = (f"All {n} files are as loaded." if not bad else f"{len(bad)} of {n} files changed or gone since the load: "
+           + ", ".join(b["original"] for b in bad[:5]) + ". Load the study again.")
+    decks = verify_decks(con, study)
+    if decks["not_ok"]:
+        say += (f" {len(decks['not_ok'])} deck file(s) changed or gone since the build: "
+                + ", ".join(f"deck {d['deck_id']}" for d in decks["not_ok"][:5]) + ".")
+    elif decks["decks"]:
+        say += f" Its {decks['decks']} deck file(s) are as built."
+    if decks["overwritten"]:
+        say += (f" {len(decks['overwritten'])} earlier deck(s) had their file written over by a later build before "
+                f"1.0.0: rebuild one to get its file back.")
+    return {"files": n, "not_ok": bad + decks["not_ok"], "decks": decks["decks"],
+            "decks_overwritten": decks["overwritten"], "spoken_summary": say}
+
+
+def study_decks(con, study) -> list[int]:
+    """The study's decks: those named as its deck (its spec's `deck`), and its forecast scenarios' decks."""
+    r = con.execute("SELECT id, spec_json FROM studies WHERE name = ?", (study,)).fetchone()
+    if not r:
+        return []
+    name = (json.loads(r["spec_json"] or "{}") or {}).get("deck") or study
+    ids = {x[0] for x in con.execute("SELECT id FROM decks WHERE name = ?", (name,))}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'scenarios'").fetchone():
+        for a, b in con.execute("SELECT deck_id, base_deck_id FROM scenarios WHERE study_id = ?", (r["id"],)):
+            ids |= {x for x in (a, b) if x}
+    return sorted(ids)
+
+
+def verify_decks(con, study) -> dict:
+    """Each of the study's decks' main file against the sha256 recorded when it was built (#245). A deck whose file
+    a later deck's build wrote over at the same path (before 1.0.0 every rebuild did) is noted, not failed: its
+    bytes are gone, and a rebuild from its model versions gives them back."""
+    bad, over, n = [], [], 0
+    for did in study_decks(con, study):
+        f = con.execute("SELECT f.path, f.sha256 FROM decks d JOIN files f ON f.id = d.deck_file_id WHERE d.id = ?",
+                        (did,)).fetchone()
+        if not f:
+            continue
+        n += 1
+        p = Path(f["path"])
+        state = "missing" if not p.is_file() else "ok" if sha256_of(p) == f["sha256"] else "changed"
+        if state == "ok":
+            continue
+        later = con.execute("SELECT d.id FROM decks d JOIN files f ON f.id = d.deck_file_id WHERE d.id > ? AND "
+                            "f.path = ? ORDER BY d.id DESC LIMIT 1", (did, f["path"])).fetchone()
+        entry = {"deck_id": did, "path": f["path"], "original": f"deck {did} ({p.name})", "status": state}
+        if later and state == "changed":
+            over.append({**entry, "overwritten_by": later[0]})
+        else:
+            bad.append(entry)
+    return {"decks": n, "not_ok": bad, "overwritten": over}
 
 
 # ---------------------------------------------------------------- logs (LAS files, through the catalog)
