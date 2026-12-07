@@ -21,6 +21,7 @@
 
 - [Messages](Troubleshooting-Messages)
 - [Windows and WSL](Troubleshooting-Windows-and-WSL)
+- [AI tools](Troubleshooting-AI-tools)
 
 **[Test Cases](Test-Cases)**
 
