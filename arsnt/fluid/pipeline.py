@@ -15,6 +15,7 @@ from ..core.errors import INVALID_INPUT, ToolError
 from ..core.models import review_state
 from ..notebooks import runner
 from ..pvt.defaults import DEFAULT_STAGES
+from ..pvt.engine import KIJ_USUAL
 from ..reports.fluid_report import build_report
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
@@ -39,6 +40,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
                       inline_js: bool = True) -> dict:
     options = dict(options or {})
     regress_dl = options.pop("eos_regression", True)      # False: Bo and Rs checked, the EOS not regressed to them
+    recombine = options.pop("recombination", True)        # False: no DL, the GOR checked, the gas not recombined
     gaps = gaps or []
     required = [g for g in gaps if g["severity"] == "required" and not (allow_default_stages and g["item"] == "separator")]
     if required:
@@ -59,7 +61,10 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
         if f"composition: {g}" not in assumptions:
             assumptions.append(f"composition: {g}")
     tuned = P("tune", fluid_handle=ch["fluid_handle"], psat_lab=fi["psat_lab"],
-              lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None, regress_dl=regress_dl)
+              lab_dl=fi.get("dl") or None, lab_viscosity=fi.get("viscosity") or None, regress_dl=regress_dl,
+              measured_gor=(fi.get("measured") or {}).get("measured_gor_sm3_sm3"),
+              measured_bo=(fi.get("measured") or {}).get("measured_bo_fb"), stages=fi.get("separator_stages") or None,
+              recombine=recombine)
     h = tuned["fluid_handle"]
     if fi.get("dl"):
         assumptions.append("DL Rs: the gas liberated at each stage counted as PVT labs do, every mole as ideal gas at "
@@ -75,6 +80,30 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
                         f"{label[k]} {v['before']:.3f} -> {v['after']:.3f}" for k, v in bt["parameters"].items())
             + f"; Bo {b['bo']*100:+.1f}% -> {a['bo']*100:+.1f}%, Rs {b['rs']*100:+.1f}% -> {a['rs']*100:+.1f}%"
             + (f"; at a bound: {', '.join(label[k].rstrip(' x') for k in bt['at_bound'])}" if bt["at_bound"] else ""))
+    st = tuned.get("summary_tuning")
+    if st:
+        rc, rg = st.get("recombination"), st.get("regression")
+        targets = " and ".join(k for k, c in (("GOR", "gor"), ("Bo at Pb", "bo_fb")) if c in tuned["checks"])
+        assumptions.append(f"no DL: the EOS tuned to the measured Psat and separator {targets} (lab report Info sheet)")
+        if rc and rc.get("light_ends_factor"):
+            assumptions.append(
+                f"composition recombined to the measured GOR: the light ends (N2 to C6) x{rc['light_ends_factor']:.3f} "
+                f"against the same oil ({rc['light_ends_mol_pct_before']:.1f} -> {rc['light_ends_mol_pct_after']:.1f} "
+                f"mol %), GOR {rc['gor_before']:.1f} -> {rc['gor_after']:.1f} sm3/sm3 (measured {rc['gor_measured']:.1f})")
+        elif rc:
+            assumptions.append(f"composition not recombined: {rc['reason']}")
+        if rg and rg.get("kept", True):
+            label = {"kij_c1_plus": "C1-plus kij", "plus_mw_multiplier": "plus fraction molar mass x",
+                     "pseudo_tc_multiplier": "pseudo-component Tc x", "pseudo_pc_multiplier": "pseudo-component Pc x"}
+            assumptions.append(
+                "EOS regressed to Psat, GOR and Bo: " + ", ".join(
+                    f"{label[k]} {v['before']:.4f} -> {v['after']:.4f}" if k == "kij_c1_plus" else
+                    f"{label[k]} {v['before']:.3f} -> {v['after']:.3f}" for k, v in rg["parameters"].items())
+                + (f"; at a bound: {', '.join(label[k].rstrip(' x') for k in rg['at_bound'])}" if rg["at_bound"] else ""))
+    k = tuned["spec"].get("kij_c1_plus")
+    if k is not None and abs(k) > KIJ_USUAL:
+        assumptions.append(f"C1-C7+ interaction coefficient {k:+.3f} to reach Psat, outside the usual +-{KIJ_USUAL:.2f}: "
+                           f"the composition may not fit this fluid")
     vt = tuned.get("viscosity_tuning")
     if vt:
         assumptions.append(f"viscosity: oil viscosity by LBC, its five coefficients regressed to the {vt['points']} lab "

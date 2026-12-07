@@ -481,6 +481,132 @@ def regress_bo_rs(spec: FluidSpec, psat_lab: float, lab_dl: list[dict], toleranc
                        "max_error_before": before, "max_error_after": after, "evaluations": best["evaluations"]}
 
 
+# ---------------------------------------------------------------- summary PVT: Psat, GOR, Bo without a DL (#231)
+LIGHT_ENDS = ("nitrogen", "CO2", "H2S", "methane", "ethane", "propane", "i-butane", "n-butane", "i-pentane",
+              "n-pentane", "n-hexane")
+RECOMBINATION_BOUNDS = (0.3, 4.0)       # on the light ends' moles: from removing most gas to four times as much
+KIJ_USUAL = 0.10                        # a C1-C7+ kij beyond +-0.10 to reach Psat: the composition likely doesn't fit
+
+
+def recombined(spec: FluidSpec, factor: float) -> FluidSpec:
+    """The fluid with its light ends (N2 to C6) multiplied by factor, in their own proportions, its oil (the SCN and
+    plus fractions) unchanged: more or less gas recombined with the same oil, as a lab recombines at a GOR."""
+    comp = {k: (v * factor if k in LIGHT_ENDS else v) for k, v in spec.composition.items()}
+    return FluidSpec(**{**spec.to_dict(), "composition": comp})
+
+
+def summary_errors(spec: FluidSpec, psat_lab: float, gor: float | None, bo: float | None,
+                   stages: list[Stage] | None = None) -> dict:
+    """Relative errors of Psat, the separator GOR and Bo at Pb against the measured (None where not measured)."""
+    r = separator_test(spec, stages)
+    return {"psat": (r["psat_bar"] - psat_lab) / psat_lab,
+            "gor": (r["gor_sm3_sm3"] - gor) / gor if gor else None,
+            "bo_fb": (r["bo_at_pb"] - bo) / bo if bo else None,
+            "model": {"psat": r["psat_bar"], "gor": r["gor_sm3_sm3"], "bo_fb": r["bo_at_pb"]}}
+
+
+def recombine_to_gor(spec: FluidSpec, psat_lab: float, gor: float, stages: list[Stage] | None = None,
+                     tol: float = 0.03, max_iter: int = 25) -> tuple[FluidSpec, dict]:
+    """Match the measured separator GOR by recombination (#231): the light ends (N2 to C6) scaled against the oil
+    (recombined), Psat tuned again (kij) at each step. The GOR rises with the gas, so a bisection on the factor's
+    logarithm, within RECOMBINATION_BOUNDS, to half the GOR tolerance. A factor whose Psat is out of the kij's reach
+    narrows the range. Raises ValueError, saying the GOR reached, when the measured one is out of reach."""
+    import math
+
+    def at(f):
+        tuned, _ = tune_psat(recombined(spec, f), psat_lab)
+        return tuned, separator_test(tuned, stages)["gor_sm3_sm3"]
+
+    lo, hi = math.log(RECOMBINATION_BOUNDS[0]), math.log(RECOMBINATION_BOUNDS[1])
+    reached, best = [], None
+    for _ in range(max_iter):
+        mid = 0.5 * (lo + hi)
+        try:
+            tuned, g = at(math.exp(mid))
+        except ValueError:                  # Psat out of the kij's reach: too much gas, or too little
+            low_k = FluidSpec(**{**recombined(spec, math.exp(mid)).to_dict(), "kij_c1_plus": -0.10})
+            if saturation_pressure(low_k) > psat_lab:
+                hi = mid                    # Psat too high even at the lowest kij: too much gas
+            else:
+                lo = mid
+            continue
+        reached.append((math.exp(mid), g))
+        if best is None or abs(g - gor) < abs(best[1] - gor):
+            best = (math.exp(mid), g, tuned)
+        if abs(g - gor) / gor <= 0.5 * tol:
+            break
+        if g < gor:
+            lo = mid
+        else:
+            hi = mid
+    if best is None or abs(best[1] - gor) / gor > tol:
+        span = f"{min(g for _, g in reached):.0f} to {max(g for _, g in reached):.0f}" if reached else "none"
+        raise ValueError(f"cannot reach GOR {gor:.0f} sm3/sm3 by recombination at Psat {psat_lab:.1f} bar: the light "
+                         f"ends x{RECOMBINATION_BOUNDS[0]} to x{RECOMBINATION_BOUNDS[1]} give GOR {span}; check the "
+                         f"composition, Psat and GOR")
+    f, g, tuned = best
+    before = summary_errors(tune_psat(spec, psat_lab)[0], psat_lab, gor, None, stages)["model"]["gor"]
+    return tuned, {"light_ends_factor": f, "gor_before": before, "gor_after": g, "gor_measured": gor,
+                   "kij_after": tuned.kij_c1_plus,
+                   "light_ends_mol_pct_before": 100 * sum(v for k, v in spec.composition.items() if k in LIGHT_ENDS)
+                   / (sum(spec.composition.values()) + sum(t["mol"] for t in spec.tbp_fractions) + spec.plus_mol),
+                   "light_ends_mol_pct_after": 100 * sum(v for k, v in tuned.composition.items() if k in LIGHT_ENDS)
+                   / (sum(tuned.composition.values()) + sum(t["mol"] for t in tuned.tbp_fractions) + tuned.plus_mol)}
+
+
+def regress_summary(spec: FluidSpec, psat_lab: float, gor: float | None, bo: float | None,
+                    stages: list[Stage] | None = None, tolerances: dict | None = None,
+                    max_nfev: int = 30) -> tuple[FluidSpec, dict]:
+    """Match Psat, the separator GOR and Bo at Pb together, without a DL (#231): the least squares of regress_bo_rs on
+    the same parameters within BO_RS_BOUNDS (kij, the plus fraction's molar mass, the pseudo-components' Tc and Pc),
+    with one residual each for Psat (weighted heavily), GOR and Bo. Stops once all are well within tolerance, and
+    returns the best point seen, Psat tuned again at the end."""
+    import numpy as np
+    from scipy.optimize import least_squares
+
+    tol = {"psat": 0.02, "bo": 0.02, "rs": 0.03, **(tolerances or {})}
+    tol_gor = tol.get("gor", tol["rs"])
+    names = list(BO_RS_BOUNDS)
+    x0 = [spec.kij_c1_plus if spec.kij_c1_plus is not None else 0.0, spec.plus_mw_multiplier,
+          spec.pseudo_tc_multiplier, spec.pseudo_pc_multiplier]
+    x0 = [min(max(v, BO_RS_BOUNDS[n][0]), BO_RS_BOUNDS[n][1]) for n, v in zip(names, x0)]
+    best = {"cost": float("inf"), "x": list(x0), "evaluations": 0}
+
+    def at(x) -> FluidSpec:
+        return FluidSpec(**{**spec.to_dict(), **{n: float(v) for n, v in zip(names, x)}})
+
+    def residuals(x):
+        best["evaluations"] += 1
+        try:
+            e = summary_errors(at(x), psat_lab, gor, bo, stages)
+        except Exception:
+            return np.full(3, 10.0)
+        r = np.array([10.0 * e["psat"], e["gor"] or 0.0, e["bo_fb"] or 0.0])
+        cost = float(r @ r)
+        if cost < best["cost"]:
+            best.update(cost=cost, x=[float(v) for v in x])
+        if (abs(e["psat"]) <= 0.5 * tol["psat"] and (e["gor"] is None or abs(e["gor"]) <= 0.7 * tol_gor)
+                and (e["bo_fb"] is None or abs(e["bo_fb"]) <= 0.7 * tol["bo"])):
+            raise _Matched
+        return r
+
+    before = summary_errors(spec, psat_lab, gor, bo, stages)
+    try:
+        least_squares(residuals, x0, bounds=([BO_RS_BOUNDS[n][0] for n in names], [BO_RS_BOUNDS[n][1] for n in names]),
+                      diff_step=1e-3, x_scale="jac", ftol=1e-3, xtol=1e-3, max_nfev=max_nfev)
+    except _Matched:
+        pass
+    regressed, _ = tune_psat(at(best["x"]), psat_lab)
+    after = summary_errors(regressed, psat_lab, gor, bo, stages)
+    params = {n: {"before": float(v0), "after": float(getattr(regressed, n)), "bounds": list(BO_RS_BOUNDS[n])}
+              for n, v0 in zip(names, x0)}
+    at_bound = [n for n, p in params.items() if n != "kij_c1_plus"
+                and min(abs(p["after"] - p["bounds"][0]), abs(p["after"] - p["bounds"][1])) < 1e-3]
+    pick = lambda e: {"gor": e["gor"], "bo_fb": e["bo_fb"]}  # noqa: E731
+    return regressed, {"parameters": params, "at_bound": at_bound, "max_error_before": pick(before),
+                       "max_error_after": pick(after), "evaluations": best["evaluations"]}
+
+
 # ---------------------------------------------------------------- black-oil tables
 def pressure_grid(p_min: float, p_max: float, psat: float, n: int = 12) -> list[float]:
     """Grid from p_min to p_max that contains Psat exactly."""

@@ -40,6 +40,13 @@ the user, run the pipeline, and report the result in plain words (short enough t
    NeqSim's default misses and there are 5 or more points; listed in the assumptions), checks Bo/Rs/viscosity against tolerance,
    generates the tables, writes the draft, runs the validator, runs the standard QC notebook (its HTML is the
    QC report) and submits it.
+   With no DL but a measured separator GOR or Bo at Pb in the Info sheet (a development plan's values), those are
+   tuning targets: if the GOR misses, the light ends (N2 to C6) are recombined with the same oil until it matches,
+   then the EOS is regressed to Psat, GOR and Bo if one still misses. Both are in the assumptions. Tell the user
+   when the composition was recombined (by how much): it is no longer the lab's or the analogue's. A GOR out of
+   reach is said (`composition not recombined: ...`) and ends as `needs_decision`; don't stretch it.
+   `--no-recombination` keeps the composition as given (the GOR still checked). A C1-C7+ kij beyond +-0.10 is a
+   QC warning: the composition likely doesn't fit the fluid; say so.
 6. **Read the result** (JSON on stdout):
    - `status: qc_ready` → tell the user it's waiting for their review: bubble point, Rs and Bo at Pb,
      whether all checks passed, and the QC report path. Use `spoken_summary`.

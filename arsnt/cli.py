@@ -138,6 +138,8 @@ def cmd_fluid_build(args):
     opts = {"eos": args.eos, "volume_shift": args.volume_shift, "pseudo_components": args.pseudo_components}
     if args.no_eos_regression:
         opts["eos_regression"] = False
+    if args.no_recombination:
+        opts["recombination"] = False
     try:
         r = build_fluid_model(fi, args.name, data=DataService("fluid", cfg), pvt=PVTService(cfg), options=opts,
                               origin=args.origin, user_description=args.description, gaps=gaps,
@@ -1041,6 +1043,8 @@ def _fluid_build_flags(args) -> dict:
     flags.update({k: True for k in ("allow_default_stages", "accept_tolerance_miss") if getattr(args, k, False)})
     if getattr(args, "no_eos_regression", False):
         flags["eos_regression"] = False
+    if getattr(args, "no_recombination", False):
+        flags["recombination"] = False
     return {k: v for k, v in flags.items() if v is not None}
 
 
@@ -1076,7 +1080,8 @@ def _study_build(cfg, con, what, name, from_proposal=None, fluid_options: dict |
                                 data_source={"study": name}, source_file_ids=ids, wells=store.survey_xyz(con, name))
     fluid_options = dict(fluid_options or {})
     if fluid_options and what != "fluid":
-        flag = lambda k: "no-eos-regression" if k == "eos_regression" else k.replace("_", "-")  # noqa: E731
+        flag = lambda k: {"eos_regression": "no-eos-regression",  # noqa: E731
+                          "recombination": "no-recombination"}.get(k, k.replace("_", "-"))
         raise ToolError(INVALID_INPUT, f"--{', --'.join(flag(k) for k in fluid_options)} only "
                                        f"apply to a fluid build, not {what}")
     if from_proposal is not None:
@@ -1709,7 +1714,10 @@ def main(argv=None):
     b.add_argument("--allow-default-stages", action="store_true")
     b.add_argument("--accept-tolerance-miss", action="store_true")
     b.add_argument("--no-eos-regression", action="store_true",
-                   help="don't regress the EOS to the DL when Bo or Rs miss (they are still checked)")
+                   help="don't regress the EOS to the DL when Bo or Rs miss, nor, with no DL, to the measured GOR and "
+                        "Bo (they are still checked)")
+    b.add_argument("--no-recombination", action="store_true",
+                   help="with no DL: don't recombine the light ends to the measured GOR (it is still checked)")
     b.add_argument("--check", action="store_true", help="only read the workbook and list gaps")
     b.set_defaults(fn=cmd_fluid_build)
     x = fl.add_parser("review", help="review workbench for a fluid version (same as: arsnt review open fluid)")
@@ -1926,7 +1934,10 @@ def main(argv=None):
                    help="fluid, only with the user's OK: write the model although Bo, Rs or viscosity miss tolerance "
                         "(recorded in its assumptions)")
     x.add_argument("--no-eos-regression", action="store_true",
-                   help="fluid: don't regress the EOS to the DL when Bo or Rs miss (they are still checked)")
+                   help="fluid: don't regress the EOS to the DL when Bo or Rs miss, nor, with no DL, to the measured "
+                        "GOR and Bo (they are still checked)")
+    x.add_argument("--no-recombination", action="store_true",
+                   help="fluid, with no DL: don't recombine the light ends to the measured GOR (it is still checked)")
     x.set_defaults(fn=cmd_study)
     da = sub.add_parser("data", help="data manager: load a study's raw data into the database").add_subparsers(
         dest="dcmd", required=True)
