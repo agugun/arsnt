@@ -1,0 +1,157 @@
+{
+ "TC-01": {
+  "stored_psat_bar": {
+   "value": 257.11325,
+   "abs": 1e-06,
+   "unit": "bar",
+   "why": "exact: the report's 256.1 barg as typed, plus 1.01325 (pressure_reference = gauge)"
+  },
+  "psat_error": {
+   "value": 0.12,
+   "abs": 0.2,
+   "unit": "%",
+   "why": "NeqSim's tuning is deterministic: 0.2 points allows for floating point across platforms and NeqSim builds; the fluid modeler's own tolerance on Psat is 2 %"
+  },
+  "bo_error": {
+   "value": -1.36,
+   "abs": 0.2,
+   "unit": "%",
+   "why": "as Psat; the fluid modeler's own tolerance on DL Bo is 2 % (Test Cases TC-01: -1.4 %)"
+  },
+  "rs_error": {
+   "value": 2.37,
+   "abs": 0.2,
+   "unit": "%",
+   "why": "as Psat; the fluid modeler's own tolerance on DL Rs is 3 % (Test Cases TC-01: +2.4 %)"
+  },
+  "mu_o_error": {
+   "value": 5.48,
+   "abs": 0.3,
+   "unit": "%",
+   "why": "as Psat, with more room: the viscosity correlation after tuning amplifies small differences; the fluid modeler's own tolerance is 10 % (Test Cases TC-01: +5.5 %)"
+  }
+ },
+ "TC-08": {
+  "fluid_bo_error": {
+   "value": -2.97,
+   "abs": 0.2,
+   "unit": "%",
+   "why": "the miss the engineer accepts (Bo misses its 2 % after regression: derived C10+ density, generalized C7-C9); 0.2 points for floating point across platforms"
+  },
+  "fluid_rs_error": {
+   "value": 10.97,
+   "abs": 0.3,
+   "unit": "%",
+   "why": "as Bo (Rs misses its 3 %)"
+  },
+  "init_foip": {
+   "value": 201146720.0,
+   "rel": 0.001,
+   "unit": "Sm3",
+   "why": "Flow's initialisation is deterministic for one deck: 0.1 % allows for Flow versions; the deck's initial state is accepted on this match in verify's own workspace"
+  },
+  "init_fgip": {
+   "value": 53356122112.0,
+   "rel": 0.001,
+   "unit": "Sm3",
+   "why": "as the oil in place"
+  },
+  "init_fwip": {
+   "value": 5728534528.0,
+   "rel": 0.001,
+   "unit": "Sm3",
+   "why": "as the oil in place"
+  },
+  "init_fpr": {
+   "value": 158.27,
+   "abs": 0.1,
+   "unit": "bar",
+   "why": "as the oil in place; the datum is the GOC at the bubble point, 157.0 barg"
+  },
+  "oil_p1": {
+   "value": 0.0583,
+   "rel": 0.02,
+   "unit": "million Sm3",
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms (Test Cases TC-08: P1 0.058)"
+  },
+  "oil_p2": {
+   "value": 0.1519,
+   "rel": 0.02,
+   "unit": "million Sm3",
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms (Test Cases TC-08: P2 0.152)"
+  },
+  "fopt": {
+   "value": 0.191,
+   "rel": 0.02,
+   "unit": "million Sm3",
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms"
+  },
+  "fopr_end": {
+   "value": 39.57,
+   "rel": 0.03,
+   "unit": "Sm3/d",
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms; a rate at one time moves more than a total: 3 %"
+  },
+  "fpr_end": {
+   "value": 146.97,
+   "abs": 0.5,
+   "unit": "bar",
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms; 0.5 bar"
+  },
+  "fwct_end": {
+   "value": 0.8817,
+   "abs": 0.01,
+   "why": "OPM Flow runs the deck the same way each time; 2 % allows for Flow versions (time stepping, solver tolerances) and platforms; 0.01 in water cut"
+  }
+ },
+ "NORNE-ECL": {
+  "fopt_diff_pct": {
+   "value": -0.18,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, not a pass mark: two simulators on one deck; the tolerance says when the difference has moved enough to be worth a look"
+  },
+  "fwpt_diff_pct": {
+   "value": 0.39,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, as FOPT"
+  },
+  "fgpt_diff_pct": {
+   "value": -0.1,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, as FOPT"
+  },
+  "fwit_diff_pct": {
+   "value": 0.07,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, as FOPT"
+  },
+  "fgit_diff_pct": {
+   "value": 0.0,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, as FOPT (gas injection is under rate control in both)"
+  },
+  "fpr_max_abs_diff": {
+   "value": 1.07,
+   "abs": 1.0,
+   "unit": "bar",
+   "why": "reported, as FOPT"
+  },
+  "fpr_end_diff": {
+   "value": 1.07,
+   "abs": 1.0,
+   "unit": "bar",
+   "why": "reported, as FOPT"
+  },
+  "wopt_median_abs_diff_pct": {
+   "value": 0.31,
+   "abs": 0.5,
+   "unit": "%",
+   "why": "reported, as FOPT"
+  }
+ }
+}

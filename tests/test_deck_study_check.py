@@ -1,12 +1,7 @@
-"""testing/deck_study_check.py (#182): a deck-only compare passes when every difference left is a drop the import
-reported (items OPM Flow refuses); any other difference fails it."""
-import importlib.util
-from pathlib import Path
-
-spec = importlib.util.spec_from_file_location("deck_study_check",
-                                              Path(__file__).parent.parent / "testing" / "deck_study_check.py")
-dsc = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(dsc)
+"""TC-02's compare (arsnt/verify/tc02_decks.py, run by testing/deck_study_check.py and arsnt verify; #182): a
+deck-only compare passes when every difference left is a drop the import reported (items OPM Flow refuses); any other
+difference fails it."""
+from arsnt.verify import tc02_decks as dsc
 
 DROP = "dropped as OPM Flow doesn't support them: EQLOPTS MOBILE, EQLOPTS QUIESC, PRIORITY (in the original)"
 

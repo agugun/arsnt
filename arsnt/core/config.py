@@ -56,6 +56,7 @@ class Config:
     hm_case_timeout_s: int = 3600       # [hm] case_timeout_s: a variant run longer than this is stopped and failed
     hm_min_free_disk_mb: int = 2048     # [hm] min_free_disk_mb: disk left free where the variants write
     hm_keep_grid_output: bool = False   # [hm] keep_grid_output: keep each variant's restart and grid files
+    verify_workspace: bool = False      # [verify] workspace: one arsnt verify made for itself (#145); never set by hand
     review_preview_keep_days: int = 7   # [geo_review] preview_keep_days: what-if preview grids are deleted after this
 
     @property
@@ -116,6 +117,7 @@ def load(path: str | os.PathLike | None = None) -> Config:
         hm_min_free_disk_mb=int(hm.get("min_free_disk_mb", 2048)),
         hm_keep_grid_output=bool(hm.get("keep_grid_output", False)),
         review_preview_keep_days=int(gr.get("preview_keep_days", 7)),
+        verify_workspace=bool((data.get("verify") or {}).get("workspace", False)),
     )
     _check_release_flow(cfg)
     return cfg
