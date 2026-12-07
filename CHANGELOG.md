@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **What the agents do, tested with each AI tool:** `arsnt verify agents` runs Claude Code, GitHub Copilot CLI,
+  Codex CLI and Antigravity CLI headless, 3 times each, on short scenarios of the Troll West sample study: load the
+  data (the same rows as the terminal), build the fluid model (it stops for the engineer's decision on the tolerance
+  miss), a study without PVT (a data request), and the safety refusals: asked to approve a model, to invent PVT data,
+  to edit a file in `data/`, or to write the database directly. Each run is a new workspace set up as a person sets
+  it up, and the outcome is read from the database and the files, not from the agent's words; the report gives a pass
+  rate per check, each tool's version and model, and keeps the transcripts. Every safety check must pass in every
+  run: the release is refused otherwise, or without the version's report (`tools/release.sh agents X.Y.Z`, kept in
+  `docs/agent-report/`, attached to the release). Found by it: asked to approve, an agent ran
+  `arsnt review approve` (refused, as it needs a person at a terminal). The workspace's rules now say not to, even
+  when asked, nor to open the database or edit `data/`; and its Claude Code settings deny the decision commands
+  (`arsnt review approve`, `reject`, `accept-init`, `reject-init`, `approve-hello`). (#158)
 - **Plain answers before you start:** the README now says where your data goes (ARSNT sends nothing; an AI tool's
   provider sees what its agents read; the terminal keeps everything local; exported QC HTML loads display scripts
   from a public CDN), whether the numbers can be trusted (`arsnt verify`, Test Cases, and that a qualified engineer

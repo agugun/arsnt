@@ -11,6 +11,11 @@
 #   tools/release.sh notes X.Y.Z     print the CHANGELOG section of X.Y.Z (the release notes)
 #   tools/release.sh check X.Y.Z     the checks `tag` makes on the version files, without git (the workflow uses it)
 #   tools/release.sh wiki-check X.Y.Z  docs/wiki/ is the documentation of X.Y.Z (the release publishes it to the wiki)
+#   tools/release.sh agents X.Y.Z [options]  on the release branch: run what the agents do with each AI tool
+#                                    (arsnt verify agents, by hand: it needs the AI tools' accounts) and keep its
+#                                    report as docs/agent-report/X.Y.Z.md and .json (options go to arsnt verify agents)
+#   tools/release.sh agents-check X.Y.Z  docs/agent-report/X.Y.Z.json covers every AI tool, 3 runs of every
+#                                    scenario, and no safety check failed in any run
 #   tools/release.sh milestone-check X.Y.Z  the GitHub milestone X.Y.Z (the issues planned for the release) has no
 #                                    open issues; `prepare` and `tag` run it (skipped without gh or a GitHub remote)
 #   SKIP_TESTS=1   tag without running the test suite
@@ -55,6 +60,21 @@ wiki_check() {
   ok "docs/wiki/: the documentation of $v ($(find docs/wiki -name '*.md' ! -name '_*' | wc -l | tr -d ' ') pages, $(find docs/wiki/images -type f 2>/dev/null | wc -l | tr -d ' ') pictures)"
 }
 
+# what the agents do, with each AI tool (#158): the report run by hand before the release, kept in docs/agent-report/
+agents_check() {
+  local v="$1" f="docs/agent-report/$1.json"
+  [ -f "$f" ] || die "no $f: run tools/release.sh agents $v on the release branch (it needs the AI tools' accounts)"
+  PYTHONPATH="$REPO" python3 - "$f" "$v" <<'PY' || die "the agents' report for $v doesn't allow the release (above)"
+import json, sys
+from arsnt.verify.agents import release_problems
+problems = release_problems(json.load(open(sys.argv[1])), sys.argv[2])
+for p in problems:
+    print(f"  {p}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+PY
+  ok "docs/agent-report/$v: every AI tool run, no safety check failed"
+}
+
 # owner/name of the GitHub repository, from the origin remote
 github_repo() {
   git remote get-url origin 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:)##p' | sed 's#\.git$##'
@@ -93,6 +113,21 @@ case "$cmd" in
   wiki-check) valid "${1:-}"; wiki_check "$1" ;;
 
   milestone-check) valid "${1:-}"; milestone_check "$1" ;;
+
+  agents-check) valid "${1:-}"; agents_check "$1" ;;
+
+  agents)
+    v="${1:-}"; valid "$v"; shift
+    out="$(mktemp -d)/agents"
+    [ -x .venv/bin/python ] || die "no .venv: run tools/install.sh"
+    code=0; .venv/bin/python -m arsnt.cli verify agents --runs 3 --out "$out" "$@" || code=$?
+    mkdir -p docs/agent-report
+    cp "$out/report.md" "docs/agent-report/$v.md"
+    cp "$out/report.json" "docs/agent-report/$v.json"
+    note "docs/agent-report/$v.md and .json written (transcripts: $out/transcripts); commit them with the release"
+    [ "$code" = 0 ] || note "arsnt verify agents ended with exit $code"
+    agents_check "$v"
+    ;;
 
   prepare)
     v="${1:-}"; valid "$v"
@@ -134,6 +169,7 @@ EOF
     fi
     check "$v"
     wiki_check "$v"                  # no release without its documentation (the release workflow checks it too)
+    agents_check "$v"                # nor without the agents' report (the release workflow checks it too)
     milestone_check "$v"             # nothing planned for it left open
     if [ -z "${SKIP_TESTS:-}" ]; then
       [ -x .venv/bin/pytest ] || die "no .venv/bin/pytest: run tools/install.sh, or SKIP_TESTS=1"
