@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Plain answers before you start:** the README now says where your data goes (ARSNT sends nothing; an AI tool's
+  provider sees what its agents read; the terminal keeps everything local; exported QC HTML loads display scripts
+  from a public CDN), whether the numbers can be trusted (`arsnt verify`, Test Cases, and that a qualified engineer
+  checks the results; no warranty), what it costs (only the AI tool), and the licences and credits of the software
+  and every sample data set, with SLB's trademarks named only for compatibility. The User Guide has the same, in
+  Data and privacy, and Credits and licences. (#146)
 - **Upgrades keep your studies:** the first time a new release opens a workspace's database, it backs up the
   database and config (`arsnt backup`, to `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`) and
   says where, whichever way it was upgraded (apt, pipx, `arsnt mode upgrade`). The migrations then run in one
