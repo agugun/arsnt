@@ -243,6 +243,6 @@ def _git_commit() -> str | None:
     here = Path(__file__).resolve().parents[2]
     if not (here / ".git").exists() or not shutil.which("git"):
         return None
-    r = subprocess.run(["git", "-C", str(here), "describe", "--tags", "--always", "--dirty"], capture_output=True,
+    r = subprocess.run(["git", "-C", str(here), "describe", "--tags", "--match", "v*", "--always", "--dirty"], capture_output=True,
                        text=True)
     return r.stdout.strip() or None
