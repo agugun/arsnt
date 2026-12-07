@@ -225,7 +225,7 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
     call("run", "start_task", name=NAME)
     run1 = run(deck)
     ends_at_study_end(run1)
-    assert call("run", "complete_task", name=NAME, result={"run_id": run1})["unlocked"] == ["view", "match"]
+    assert call("run", "complete_task", name=NAME, result={"run_id": run1})["unlocked"] == ["view", "match", "forecast"]
 
     # ---------------------------------------------------------------- history match, on the study's production
     H = lambda n, **k: hwrap(HMService(cfg), n)(**k)  # noqa: E731
@@ -292,4 +292,5 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
     assert v["ok"] and v["case"].endswith(".EGRID"), v
     end = call("view", "complete_task", name=NAME, result={"opened": v["case"]})
     assert end["study"]["status"] == "complete", end
-    assert all(s_ in ("done", "skipped") for s_ in tasks().values()), tasks()
+    left = {t: s_ for t, s_ in tasks().items() if s_ not in ("done", "skipped")}
+    assert set(left) <= {"forecast"}, left          # forecast is optional: the study completes without it

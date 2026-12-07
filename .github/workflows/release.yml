@@ -120,8 +120,55 @@ jobs:
           wsl.exe -d Ubuntu-24.04 -u arsnt --cd ~ --exec bash -l "$repo/tools/windows/check_wsl.sh" "$repo/tests"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  # Upgrades never lose a study (#157): the workspace each earlier release made (a whole study each, kept as assets of
+  # the release `upgrade-fixtures`) upgraded to this one; a failure refuses the release. Then this release's own
+  # workspace is made, for the next releases to upgrade from; the release job adds it to upgrade-fixtures.
+  upgrade:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: OPM Flow (OPM's Docker image, else the OPM PPA)
+        run: |
+          .github/scripts/opm-flow-from-docker.sh || { sudo rm -rf /usr/local/bin/flow /opt/opm; .github/scripts/opm-flow-from-ppa.sh; }
+          flow --version 2>/dev/null | head -1 || command -v flow
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install ARSNT (dev)
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -e ".[dev]"
+
+      - name: Earlier releases' workspaces, upgraded to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download upgrade-fixtures -D "$RUNNER_TEMP/upgrade" -p 'arsnt-upgrade-*.tar.gz'
+          ls -la "$RUNNER_TEMP/upgrade"
+          ARSNT_UPGRADE_FIXTURES="$RUNNER_TEMP/upgrade" python -m pytest -q -n 0 -m upgrade -rs
+
+      - name: This release's workspace, for the next releases' upgrade test
+        run: PYTHON=python tools/upgrade_fixture.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/fixture"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-fixture
+          path: ${{ runner.temp }}/fixture/arsnt-upgrade-*.tar.gz
+
   release:
-    needs: [build, windows]
+    needs: [build, windows, upgrade]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -137,6 +184,16 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-fixture
+          path: fixture
+
+      - name: Keep this release's workspace for the upgrade test (#157)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload upgrade-fixtures fixture/arsnt-upgrade-*.tar.gz --clobber
 
       - name: Close the milestone
         if: needs.build.outputs.milestone != ''

@@ -117,6 +117,15 @@ jobs:
           echo "suite: $SUITE ${REAL_QC}"
           python -m pytest -q -m "$marks" $REAL_QC -rs --durations=10
 
+      # Upgrades never lose a study (#157): each earlier release's workspace (a whole study) upgraded to this code
+      - name: Earlier releases' workspaces, upgraded
+        if: steps.changes.outputs.docs_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download upgrade-fixtures -D "$RUNNER_TEMP/upgrade" -p 'arsnt-upgrade-*.tar.gz'
+          ARSNT_UPGRADE_FIXTURES="$RUNNER_TEMP/upgrade" python -m pytest -q -n 0 -m upgrade -rs
+
       # The package as a user gets it (#139): the wheel built, installed with its extras in a clean virtual
       # environment and checked from an empty folder, not from the source tree: setup, doctor, hello up to its
       # review, and the hello study's deck, initial state and Flow run tests on the installed package.

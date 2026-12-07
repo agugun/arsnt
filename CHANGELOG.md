@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Upgrades keep your studies:** the first time a new release opens a workspace's database, it backs up the
+  database and config (`arsnt backup`, to `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`) and
+  says where, whichever way it was upgraded (apt, pipx, `arsnt mode upgrade`). The migrations then run in one
+  transaction: a failed one leaves the database as it was and prints the command that restores the backup. A
+  database a newer release upgraded is refused with what to do, never opened (from this release on; the database
+  now records its schema version and the release that set it). Every release, and every pull request, upgrades the
+  workspaces made by 0.6.0, 0.7.1, 0.8.0 and 0.9.0, each with a whole study, and checks every study, model version,
+  approval, run and file reads back, `arsnt data verify` included; the release is refused if one fails. From 1.0.0,
+  semantic versioning: breaking changes only in a major version. (#157)
 - **The User Guide is written for the reservoir engineer:** the AI tool is the way in, from installing to the
   study report. Getting started is choose your AI tool, install in one step, open the workspace and finish the demo;
   the samples and every study step are what you ask, what happens and what you decide. Approving a model is one

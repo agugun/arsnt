@@ -2,16 +2,22 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
+
+from .. import __version__
+from .errors import ToolError
 
 
 def schema_sql() -> str:
     return resources.files("arsnt.core").joinpath("schema.sql").read_text()
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
+def connect(path: str | Path, *, upgrade: bool = True) -> sqlite3.Connection:
+    """Open the database; one made by an earlier release is upgraded first (backed up, then migrated in one
+    transaction: all or nothing), and one made by a later release is refused (#157)."""
     con = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)  # autocommit; callers serialize access
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
@@ -23,12 +29,30 @@ def connect(path: str | Path) -> sqlite3.Connection:
                 f"{path} was created before 0.3 (no reservoir-engineering models: SCAL, rock, contacts and regions "
                 "moved from the geo model to the res model). Create a fresh database: move this one aside and run "
                 "`arsnt init-db` (or `arsnt setup <workspace>` for a new workspace), then rebuild the studies.")
-        migrate(con)
+        try:
+            _check_not_newer(con, path)
+            if upgrade:
+                migrate(con, backup_of=Path(path))
+        except Exception:
+            con.close()
+            raise
     return con
 
 
 class OldSchemaError(RuntimeError):
     """The database predates the current schema and can't be upgraded in place."""
+
+
+class NewerSchemaError(ToolError):
+    """The database was upgraded by a later ARSNT: this one doesn't know its tables, so it never opens it."""
+    def __init__(self, message: str):
+        super().__init__("newer_database", message)
+
+
+class MigrationError(ToolError):
+    """A migration failed: the database was left as it was, and the backup made before it is named."""
+    def __init__(self, message: str):
+        super().__init__("migration_failed", message)
 
 
 files_tbl_sql = """        CREATE TABLE data_files (
@@ -468,15 +492,95 @@ MIGRATIONS = [
           SELECT s.id, 'forecast', CASE WHEN EXISTS (SELECT 1 FROM study_tasks t WHERE t.study_id = s.id
             AND t.task = 'run' AND t.status = 'done') THEN 'ready' ELSE 'waiting' END, 'run' FROM studies s;
         CREATE INDEX study_tasks_forecast ON study_tasks(study_id, status);"""),
+    # The schema's own record (#157): which ARSNT last upgraded it (PRAGMA user_version holds the schema version)
+    ("arsnt_meta", """CREATE TABLE arsnt_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"""),
 ]
 
 
-def migrate(con: sqlite3.Connection) -> list[str]:
-    applied = []
-    for name, sql in MIGRATIONS:
-        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone():
-            con.executescript(sql)
-            applied.append(name)
+def schema_version() -> int:
+    """This release's schema version: the number of migrations it knows. Migrations are only ever appended."""
+    return len(MIGRATIONS)
+
+
+def _meta(con: sqlite3.Connection, key: str) -> str | None:
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'arsnt_meta'").fetchone():
+        return None
+    r = con.execute("SELECT value FROM arsnt_meta WHERE key = ?", (key,)).fetchone()
+    return r[0] if r else None
+
+
+def _check_not_newer(con: sqlite3.Connection, path) -> None:
+    have = con.execute("PRAGMA user_version").fetchone()[0]
+    if have > schema_version():
+        by = _meta(con, "schema_by") or "a later release"
+        raise NewerSchemaError(
+            f"{path} was upgraded by ARSNT {by} (schema {have}); this is ARSNT {__version__} (schema "
+            f"{schema_version()}), which doesn't know its newer tables, so it doesn't open it. Use ARSNT {by} or "
+            "later, or restore the backup made before that upgrade (in ~/.local/share/arsnt/backups).")
+
+
+def pending(con: sqlite3.Connection) -> list[str]:
+    """The migrations this database still needs, by name (each is applied if its object is missing)."""
+    return [name for name, _ in MIGRATIONS
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone()]
+
+
+def _statements(sql: str):
+    """One migration's SQL, statement by statement (a trigger's BEGIN ... END and quoted ';' kept whole), so it runs
+    inside the caller's transaction: executescript would commit first."""
+    buf = ""
+    for part in sql.split(";"):
+        buf += part + ";"
+        if sqlite3.complete_statement(buf):
+            if buf.strip(" \t\n;"):
+                yield buf
+            buf = ""
+    if buf.strip(" \t\n;"):
+        raise ValueError(f"incomplete SQL in a migration: {buf[:80]!r}")
+
+
+def _backup_before(path: Path) -> Path:
+    """The database and the workspace's config, archived (arsnt backup) before an upgrade changes them."""
+    from types import SimpleNamespace
+
+    from ..maintenance import backup
+    ws = path.parent.parent if path.parent.name == "data" else path.parent
+    config = ws / "arsnt.toml"
+    cfg = SimpleNamespace(database=path, file_store=ws / "files")
+    return Path(backup(cfg, config_path=config if config.is_file() else None,
+                       label=f"before-{__version__}")["archive"])
+
+
+def migrate(con: sqlite3.Connection, *, backup_of: Path | None = None) -> list[str]:
+    """Apply the missing migrations, all in one transaction: if one fails, none is kept (#157). With backup_of (the
+    database's path), a database that needs any is first archived with its config, and the archive is named."""
+    if not pending(con) and con.execute("PRAGMA user_version").fetchone()[0] == schema_version():
+        return []
+    con.execute("BEGIN IMMEDIATE")      # one process upgrades; the others wait, then find nothing to do
+    archive = None
+    try:
+        todo = pending(con)
+        if todo and backup_of is not None:
+            archive = _backup_before(backup_of)
+            print(f"ARSNT {__version__} upgrades the database {backup_of} ({', '.join(todo)}); "
+                  f"backed up first: {archive}", file=sys.stderr)
+        applied = []
+        for name, sql in MIGRATIONS:      # checked one by one: an earlier migration may create a later one's object
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone():
+                for stmt in _statements(sql):
+                    con.execute(stmt)
+                applied.append(name)
+        con.execute(f"PRAGMA user_version = {schema_version()}")
+        con.execute("INSERT OR REPLACE INTO arsnt_meta(key, value) VALUES ('schema_by', ?)", (__version__,))
+        con.execute("COMMIT")
+    except Exception as e:
+        con.execute("ROLLBACK")
+        if backup_of is None:
+            raise
+        where = (f" The backup made before it: {archive}; to restore it: tar -xzf {archive} -O opm.db > {backup_of}"
+                 if archive else "")
+        raise MigrationError(f"ARSNT {__version__} couldn't upgrade the database {backup_of}: {e}. Nothing was "
+                             f"changed: the database is as it was, for the release that made it.{where}") from e
     return applied
 
 

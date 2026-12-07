@@ -42,6 +42,16 @@ for the next release.
   - a patch (`0.4.0` → `0.4.1`): fixes only, nothing to do on upgrade;
   - a minor (`0.4` → `0.5`): new features, or anything that needs an upgrade step (a fresh database, a renamed
     command), which its CHANGELOG section then says at the top.
+- From 1.0.0, semantic versioning: a breaking change to the database, a command or a file format only in a major
+  version (`1.x` → `2.0.0`), with an **Upgrade** line in its CHANGELOG section saying how to move. A database
+  migration is a new entry at the end of `MIGRATIONS` (`arsnt/core/db.py`), never an edit of an old one: it raises
+  the schema version, and older releases refuse the upgraded database.
+- **Upgrades are tested on every release** (#157): the release workflow's `upgrade` job upgrades the workspace each
+  earlier release made (a whole study each, 0.6.0 on; assets of the GitHub release `upgrade-fixtures`) and refuses
+  the release if any study, model version, approval, run or file doesn't read back. It then makes this release's
+  workspace (`tools/upgrade_fixture.sh`), and the release job adds it to `upgrade-fixtures`. Pull requests run the
+  same test. By hand: `gh release download upgrade-fixtures -D /tmp/fx`, then
+  `ARSNT_UPGRADE_FIXTURES=/tmp/fx .venv/bin/pytest -m upgrade -n 0`.
 - The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
 - Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 
