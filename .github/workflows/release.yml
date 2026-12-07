@@ -42,6 +42,7 @@ jobs:
             || { echo "::error::$GITHUB_REF_NAME isn't on main"; exit 1; }
           tools/release.sh check "$v"
           tools/release.sh wiki-check "$v"     # no release without its documentation
+          tools/release.sh agents-check "$v"   # nor without the agents' report, run by hand (#158)
           tools/release.sh milestone-check "$v"  # nothing planned for it left open
           tools/release.sh notes "$v" > notes.md
           m="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq ".[] | select(.title == \"$v\") | .number")"
@@ -242,7 +243,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* arsnt-verify-* \
+          v="${GITHUB_REF_NAME#v}"
+          cp "docs/agent-report/$v.md" "arsnt-agents-$v.md"
+          cp "docs/agent-report/$v.json" "arsnt-agents-$v.json"
+          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* arsnt-verify-* arsnt-agents-* \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
 
       - uses: actions/download-artifact@v4

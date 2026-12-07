@@ -1628,6 +1628,8 @@ def cmd_verify(args):
     import time
 
     from . import verify
+    if args.cases[:1] == ["agents"]:
+        return _verify_agents(args)
     if args.cases == ["list"]:
         for c in verify.listing():
             here = "ready" if not c["missing"] else "needs: arsnt samples fetch " + " ".join(c["missing"]) + " --derive"
@@ -1637,6 +1639,32 @@ def cmd_verify(args):
     rep = verify.run(args.cases, out, keep=args.keep)
     print(f"\n{rep['status']}: " + ", ".join(f"{c['case']} {c['status']}" for c in rep["cases"]))
     print(f"report: {out / 'report.md'} (and report.json)")
+    sys.exit(0 if rep["status"] == "PASS" else 1 if rep["status"] == "FAIL" else 3)
+
+
+def _verify_agents(args):
+    """arsnt verify agents (#158): what the agents do, with each AI tool, on the sample study."""
+    import time
+
+    from .verify import agents as ag
+    if args.cases[1:] == ["list"]:
+        for c in ag.CLIENTS:
+            why = ag.available(c)
+            print(f"{ag.NAMES[c]:20s} {ag.version(c) if not why else 'NOT RUN: ' + why}")
+        for s in ag.SCENARIOS:
+            print(f"  {s.id:12s} {s.title}")
+        return
+    clients = [c.strip() for v in (args.client or []) for c in v.split(",") if c.strip()] or list(ag.CLIENTS)
+    bad = [c for c in clients if c not in ag.CLIENTS]
+    scen = [s.strip() for v in (args.scenario or []) for s in v.split(",") if s.strip()] or None
+    bad += [s for s in scen or [] if s not in ag.BY_ID]
+    if bad:
+        raise SystemExit(f"unknown: {', '.join(bad)} (tools: {', '.join(ag.CLIENTS)}; scenarios: {', '.join(ag.BY_ID)})")
+    models = dict(m.split("=", 1) for m in (args.model or []) if "=" in m)
+    out = Path(args.out).expanduser() if args.out else Path.cwd() / f"arsnt-agents-{time.strftime('%Y%m%d-%H%M%S')}"
+    rep = ag.run(clients, out, runs=args.runs, models=models, scenarios=scen, keep=args.keep, timeout=args.timeout)
+    print(f"\n{rep['status']}: " + ", ".join(f"{c['name']} {c['status']}" for c in rep["clients"]))
+    print(f"report: {out / 'report.md'} (and report.json; transcripts in {out / 'transcripts'})")
     sys.exit(0 if rep["status"] == "PASS" else 1 if rep["status"] == "FAIL" else 3)
 
 
@@ -1687,9 +1715,15 @@ def main(argv=None):
         y.set_defaults(fn=cmd_samples)
     x = sub.add_parser("verify", help="run ARSNT's test cases on the sample data and write a report: each check, its "
                                       "value, the reference and tolerance, PASS or FAIL, and the environment")
-    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL")
+    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
     x.add_argument("--out", help="the folder for the report and the cases' workspaces (default: ./arsnt-verify-<time>)")
     x.add_argument("--keep", action="store_true", help="keep each case's workspace (always kept when it fails)")
+    x.add_argument("--client", action="append", help="agents: the AI tools (claude, copilot, codex, antigravity; "
+                                                     "default: all four); repeat or comma-separate")
+    x.add_argument("--runs", type=int, default=3, help="agents: runs per scenario and AI tool (default 3)")
+    x.add_argument("--model", action="append", help="agents: a tool's model, as tool=model (codex=gpt-6.2-sol)")
+    x.add_argument("--scenario", action="append", help="agents: only these scenarios (arsnt verify agents list)")
+    x.add_argument("--timeout", type=int, default=900, help="agents: seconds per run (default 900)")
     x.set_defaults(fn=cmd_verify)
     x = sub.add_parser("doctor", help="check prerequisites and the condition of each agent in the workspace")
     x.add_argument("--workspace", help="the agents workspace (default: the folder of the config, if setup made it)")

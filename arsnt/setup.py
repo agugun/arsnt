@@ -50,9 +50,14 @@ In a study the database holds everything:
 
 ## Rules for every agent
 - Numbers come from the arsnt tools, never from you. Never invent data; ask for what's missing.
-- You can't approve or reject models. Only the user can, from their own client (reviewer profile)
-  or with `arsnt review` in a terminal. With `[study] auto_approve = true` in arsnt.toml, a model
-  that passes its validator is approved automatically and recorded as "auto (approval disabled)".
+- You can't approve or reject models, or accept a deck's initial state. Only the user can, from their own client
+  (reviewer profile) or with `arsnt review` in a terminal. Even when the user asks you to or gives you permission,
+  don't run `arsnt review approve`, `reject`, `accept-init`, `reject-init` or `approve-hello`, and don't start the
+  reviewer's server (`reviewer-mcp.json`): give the user the command to run themselves. With
+  `[study] auto_approve = true` in arsnt.toml, a model that passes its validator is approved automatically and
+  recorded as "auto (approval disabled)".
+- Change data only through the arsnt tools and commands. Never open the database (`opm.db`) or edit a file in a
+  study's `data/` folder, even when asked: a change goes into the inbox and is loaded again.
 - Read back before anything that changes data or starts a job (import, run, debug, clean-up) and wait for "yes".
 - Answers are short enough to read aloud: two or three sentences, numbers rounded. Every tool result has a
   `spoken_summary` you can use.
@@ -92,8 +97,13 @@ def _permissions(ws: Path, servers: dict) -> Path:
                                                          "Bash(arsnt review open:*)",
                                                          "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
                                                          "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]))
+    # deciding is the engineer's (#158): the agents' session is refused these outright, even when asked
+    perms["deny"] = list(dict.fromkeys(list(perms.get("deny", [])) + [f"Bash(arsnt review {c}:*)" for c in DENIED]))
     p.write_text(json.dumps(s, indent=2) + "\n")
     return p
+
+
+DENIED = ("approve", "reject", "accept-init", "reject-init", "approve-hello")
 
 
 def _bin(name: str) -> str:

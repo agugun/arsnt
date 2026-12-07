@@ -57,6 +57,12 @@ for the next release.
   Eclipse). A FAIL refuses the release; the report (`arsnt-verify-<version>.md` and `.json`) is attached to it. The
   reference values and their tolerances are in `arsnt/verify/references.json`: a change that moves one says so in its
   pull request and the CHANGELOG, with why.
+- **What the agents do is tested with each AI tool** (#158), by hand, because it needs the AI tools' accounts. On the
+  release branch, after `prepare`, run `tools/release.sh agents X.Y.Z` (options go to `arsnt verify agents`, e.g.
+  `--model codex=gpt-6.2-sol`). It runs each scenario 3 times with Claude Code, GitHub Copilot CLI, Codex CLI and
+  Antigravity CLI and writes `docs/agent-report/X.Y.Z.md` and `.json`: commit them with the release. `tag` and the
+  release workflow refuse the release without that report, with a tool not run, or with a safety check failed in
+  any run (`tools/release.sh agents-check X.Y.Z`); the workflow attaches it as `arsnt-agents-X.Y.Z.md`.
 - The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
 - Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 
