@@ -6,7 +6,7 @@ ARSNT runs the reservoir simulation workflow, from raw field data to a validated
 model, on **free and open-source software and its own custom logic**, with **agentic AI as the integrator and
 orchestrator** that joins them into one workflow. You make the engineering decisions.
 
-Version 0.8.0: see [CHANGELOG.md](CHANGELOG.md).
+Version 0.9.0: see [CHANGELOG.md](CHANGELOG.md).
 
 ## Objective
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-07)
 
 - **A study chooses its wells:** `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]` keeps only
   some wells in a study's well tables (wells, surveys, perforations, controls, history), by names or patterns

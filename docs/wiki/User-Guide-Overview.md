@@ -34,7 +34,7 @@ Flow runs the deck, but each input in it comes from its own discipline, and each
 
 **[segyio](https://segyio.readthedocs.io/)** reads SEG-Y files. The data manager uses it to catalogue each seismic file with its number of traces, samples and sample interval; a file it can't read is still kept, and a warning says why.
 
-**[NeqSim](https://equinor.github.io/neqsim/)** is a fluid-thermodynamics library from Equinor. The fluid modeler uses it, through the PVT server, to turn a PVT lab report into black-oil tables. It splits the heavy fraction into pseudo-components, tunes an equation of state (Peng-Robinson by default, or PR78 or SRK, with a volume shift) until the saturation pressure matches the lab within tolerance and, when the default viscosity model misses the lab's oil viscosity, fits the LBC viscosity model's coefficients to it, then simulates the oil, gas and water properties over the pressure range and writes PVTO, PVDG, PVTW and DENSITY. When the lab's differential liberation shows the oil's Bo or Rs outside tolerance, it also regresses the equation of state to it: the methane / heavy-fraction interaction, the heavy fraction's molar mass and the pseudo-components' critical temperature and pressure, within bounds, each listed in the model's assumptions.
+**[NeqSim](https://equinor.github.io/neqsim/)** is a fluid-thermodynamics library from Equinor. The fluid modeler uses it, through the PVT server, to turn a PVT lab report into black-oil tables. It splits the heavy fraction into pseudo-components, tunes an equation of state (Peng-Robinson by default, or PR78 or SRK, with a volume shift) until the saturation pressure matches the lab within tolerance and, when the default viscosity model misses the lab's oil viscosity, fits the LBC viscosity model's coefficients to it, then simulates the oil, gas and water properties over the pressure range and writes PVTO, PVDG, PVTW and DENSITY. When the lab's differential liberation shows the oil's Bo or Rs outside tolerance, it also regresses the equation of state to it: the methane / heavy-fraction interaction, the heavy fraction's molar mass and the pseudo-components' critical temperature and pressure, within bounds, each listed in the model's assumptions. With no DL, a measured separator GOR and Bo at the bubble point take its place: the light ends are recombined with the oil until the GOR matches, then the equation of state is regressed the same way if the GOR or Bo still misses.
 
 **arsnt's own code** covers the steps that have no open-source tool. It builds the corner-point grid (each zone split into its layers on vertical pillars), the res model (Corey SCAL tables, contacts, regions and aquifers on the geo grid) and the well model (trajectories and perforations placed in grid cells, with the history and the controls). Like the tools, it is deterministic, and each model's QC report checks what it built.
 
@@ -113,4 +113,36 @@ Every step works from the terminal alone; Claude adds the reading, writing and j
 
 **What stays the same.** Every number comes from ARSNT's tools, never from the AI. Only you approve or reject a model: the database refuses an agent. Agents read back before changing data or starting a run, and wait for your yes. Both ways use the same database and files, so you can switch between them in the middle of a study.
 
-**What it costs.** The terminal needs no AI service and keeps everything on your machine. With Claude, what the agents read (tool results, the documents they open) goes to Anthropic, and Claude Code needs a Claude plan or an Anthropic API account.
+## AI tools
+
+The agents run in Claude Code by default. Three other AI tools run them too, each with a personal plan signed in with your own account: add `--client copilot`, `--client codex` or `--client antigravity` to `arsnt workspace create` (repeat it, or comma-separate, for several), or to `arsnt workspace update` for a workspace you already have. Setup writes that tool's files beside Claude Code's, and a later update refreshes them. ARSNT aims at personal plans; company setups (Copilot Business or Enterprise, Vertex AI) aren't tested.
+
+**Choosing a tool.** Use the one you already have a plan for: Claude (Claude Code), GitHub Copilot, ChatGPT (through Codex CLI) or Google (through Antigravity CLI). One is enough; each runs the whole workflow on its own, and you can add another later with `arsnt workspace update --client`. Copilot's model picker also offers models from several companies, depending on your Copilot plan.
+
+| AI tool | Plan | What setup writes | Each role kept to its own servers |
+| --- | --- | --- | --- |
+| Claude Code | a Claude plan, or an Anthropic API account | `.mcp.json`, `.claude/agents`, `.claude/skills`, `CLAUDE.md` | yes |
+| GitHub Copilot in VS Code (agent mode) | Copilot Free or Pro, signed in with GitHub | `.mcp.json`, `.github/agents`, `.agents/skills`, `AGENTS.md` | yes |
+| Codex CLI | a ChatGPT plan (`codex login`) | `.codex/config.toml`, `.codex/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
+| Antigravity CLI (`agy`) | a personal Google account | `.agents/mcp_config.json`, `.agents/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
+
+**Installing the tool.** Install it and sign in with your own account before the first start:
+
+- **Copilot:** VS Code with the GitHub Copilot Chat extension; sign in to GitHub in VS Code.
+- **Codex:** Node.js 20 or newer, then `npm install -g @openai/codex` and `codex login` with your ChatGPT account. If Codex refuses its default model on your plan, choose another with `/model`.
+- **Antigravity:** the installer from antigravity.google (read it before you run it), then start `agy` and sign in with your Google account.
+- **On Windows (WSL):** install the CLIs inside Ubuntu, not in Windows: a Windows copy runs outside WSL and can't start ARSNT's servers. For Copilot, use VS Code on Windows with its WSL extension, and open the workspace from the Ubuntu terminal with `code <workspace>`, so the servers run in WSL.
+
+**One set of rules.** `AGENTS.md` holds the same rules as `CLAUDE.md`, and each tool gets one agent per role, as Claude Code does. Where a tool can't keep a role to its own servers, the role's instructions name them. What matters most doesn't depend on the tool: no agent can approve or reject a model (the reviewer server is never in the workspace, and `arsnt review approve` needs a person at a terminal), numbers come only from ARSNT's tools, and agents read back before changing data.
+
+**The first start.** Each tool asks once before it uses the workspace:
+
+- **Copilot:** open the workspace folder in VS Code, trust it, and allow the MCP servers when Chat asks. The roles are in Chat's agent list.
+- **Codex:** start `codex` in the workspace and trust the folder (or `codex --trust`): Codex loads a workspace's servers only from a trusted folder. Setup lets Codex's sandbox use the network in this workspace (`.codex/config.toml`), since the QC notebooks hang without it; commands Codex runs there can then reach the internet.
+- **Antigravity:** start `agy` in the workspace and trust it. It asks the first time each server's tools are used: allow them for the project.
+
+**Not supported.** Gemini CLI no longer takes a personal Google sign-in and sends its users to Antigravity CLI: use `--client antigravity`. ChatGPT on the web or desktop and Microsoft 365 Copilot can't run local MCP servers, so the agents' data would have to be put online.
+
+**Your review session.** Approve and reject from your own session with the reviewer server (`reviewer-mcp.json`, never in the workspace), or with `arsnt review` in a terminal. Setup prints how to add the reviewer server to each tool.
+
+**What it costs.** The terminal needs no AI service and keeps everything on your machine. With an AI tool, what the agents read (tool results, the documents they open) goes to that tool's company: Anthropic for Claude, GitHub for Copilot, OpenAI for Codex, Google for Antigravity. Each tool needs its own plan (see AI tools).

@@ -19,6 +19,7 @@ Create the agents' workspace in one step: its files (as `arsnt setup`), the defa
 | `--no-default` |  | don't make it the default workspace |
 | `--no-opws` |  | don't add `$OPWS` and its folder variables to the shell's startup file |
 | `--skip-hello` |  | don't run hello (the end-to-end check) |
+| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up |
 
 **Example**
 
@@ -63,6 +64,7 @@ After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade,
 | `<workspace>` | optional | the workspace (default: the current one) |
 | `--approve-servers` |  | pre-approve the workspace's MCP servers for Claude Code |
 | `--no-opws` |  | don't add or refresh the `$OPWS` shell variables |
+| `--client TOOL` |  | also set up this AI tool (copilot, codex, antigravity); those already set up in the workspace are refreshed anyway |
 
 **Example**
 
@@ -183,12 +185,13 @@ ok   forgot ~/opm-agents-fieldb
 
 ### arsnt setup
 
-Create a local agents workspace for Claude Code (MCP servers, agents, skills). Usually run for you by `arsnt workspace create`. Safe to run again: it merges into an existing `.mcp.json` unless `--force`.
+Create a local agents workspace for Claude Code (MCP servers, agents, skills), and for the other AI tools named with `--client` (see AI tools). Usually run for you by `arsnt workspace create`. Safe to run again: it merges into an existing `.mcp.json` unless `--force`, and refreshes the AI tools already set up there.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<workspace>` | optional | folder to create (default `~/opm-agents`) |
 | `--force` |  | overwrite .mcp.json instead of merging |
+| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate; see AI tools). Claude Code is always set up |
 
 **Example**
 
@@ -235,6 +238,7 @@ Check prerequisites and the condition of each agent in the workspace.
 | `--deep` |  | also start each MCP server over stdio and list its tools |
 | `-v, --verbose` |  | every check, and each agent's tasks, requests, reviews, runs |
 | `--json` |  | the agents report as JSON |
+| `--client TOOL` |  | also check this AI tool's files (copilot, codex, antigravity), even if it isn't set up; those set up are always checked: their servers, roles, AGENTS.md and skills |
 
 **Example**
 
@@ -480,6 +484,23 @@ The study's start and end dates; with `--start` or `--end`, change them. The dec
 
 ```bash
 arsnt study period VOLVE --start 2008-02-01 --end 2011-01-01
+```
+
+#### arsnt study wells
+
+The wells the study takes; with no option, prints them. Its well tables (wells, surveys, perforations, controls, history) keep only those wells' rows, so an export holding other platforms' wells loads as exported; the load says, file by file, how many rows of which wells it left out. Tops and logs of other wells are kept: they still shape the surfaces. Load the data again afterwards; built models keep their wells until rebuilt. Ask Claude to do it and the data manager uses `set_study_wells`.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `<name>` | yes | study name |
+| `--only` |  | the wells to keep: names or patterns (`15/9-F-*`), comma-separated or the option given again |
+| `--leave-out` |  | wells to leave out, the same way; applied after `--only` |
+| `--all` |  | every well in the data again |
+
+**Example**
+
+```bash
+arsnt study wells VOLVE --only "15/9-F-*"
 ```
 
 #### arsnt study task
@@ -835,7 +856,8 @@ Build a fluid model from an Excel lab report and submit it for review. With `--c
 | `--origin` |  | `built` (a real model, default) or `demo` (kept apart from real models) |
 | `--allow-default-stages` |  | use default separator stages when the lab report has none |
 | `--accept-tolerance-miss` |  | write the model even if Bo, Rs or viscosity miss tolerance (otherwise it stops with `needs_decision`) |
-| `--no-eos-regression` |  | keep the equation of state as characterised and tuned to the saturation pressure: Bo and Rs are only checked, not regressed to the lab's differential liberation (also on `arsnt study build fluid`) |
+| `--no-eos-regression` |  | keep the equation of state as characterised and tuned to the saturation pressure: Bo and Rs are only checked, not regressed to the lab's differential liberation, nor, with no DL, to the measured GOR and Bo (also on `arsnt study build fluid`) |
+| `--no-recombination` |  | with no DL: keep the composition as given, the light ends not recombined to the measured GOR (it is still checked) (also on `arsnt study build fluid`) |
 | `--check` |  | only read the workbook and list gaps |
 
 **Example**

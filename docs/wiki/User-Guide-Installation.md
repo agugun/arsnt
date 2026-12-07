@@ -7,7 +7,7 @@ Check these before you install. You don't install OPM Flow, Java or the Python p
 | Ubuntu 24.04 or newer with `sudo` | `lsb_release -d` | Without sudo: the pipx install (below), on a machine that has Java 17 and Flow |
 | Python 3.11 or newer | `/usr/bin/python3 --version` | Only for the pipx or clone install; the apt package brings its own Python |
 | About 5 GB free disk | `df -h ~` | Norne runs and HM variants need more; see `[hm] min_free_disk_mb` |
-| A Claude account for Claude Code |  | Only for the agents; the CLI works without it |
+| A Claude account for Claude Code, or a personal plan for another AI tool (see AI tools) |  | Only for the agents; the CLI works without it |
 
 ## Step by step
 
