@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The apt package as a user gets it (#140), in a fresh Ubuntu 24.04 (as root: a container): install it
-# with tools/get.sh from a local signed repository, then `arsnt doctor`, `arsnt setup` and `arsnt hello` up to its
-# review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
+# with tools/get.sh from a local signed repository, with the workspace it makes (#239), `arsnt doctor` and
+# `arsnt hello` up to its review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
 # the next version with `apt-get upgrade`, and remove it, which leaves the workspace alone.
 #
 #   tools/deb/check_apt.sh <repo> <next-repo>
@@ -20,19 +20,19 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 
 SERVED=/srv/arsnt-apt                         # the apt source: the first repository now, the next one later
 rm -rf "$SERVED" && cp -r "$REPO" "$SERVED"
-ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"
+USERHOME="$(mktemp -d)"
+export HOME="$USERHOME"
+WS="$HOME/opm-agents"
+cd "$HOME"
+ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor and hello (#239)
 v1="$(dpkg-query -W -f '${Version}' arsnt)"
 ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), flow $(command -v flow)"
 command -v flow >/dev/null || die "no OPM Flow: the package recommends it, from the OPM PPA"
 [ "$(readlink -f /usr/bin/arsnt)" = /opt/arsnt/bin/arsnt ] || die "/usr/bin/arsnt isn't /opt/arsnt/bin/arsnt"
 
-USERHOME="$(mktemp -d)"
-export HOME="$USERHOME"
-WS="$HOME/opm-agents"
-cd "$HOME"
-arsnt setup "$WS" >/dev/null
+[ -f "$WS/arsnt.toml" ] && [ -f "$WS/.mcp.json" ] || die "get.sh made no workspace in $WS"
 arsnt --config "$WS/arsnt.toml" doctor --workspace "$WS" || die "arsnt doctor"
-ok "arsnt setup and doctor"
+ok "get.sh made the workspace; doctor"
 modes="$(arsnt mode)" || die "arsnt mode"          # captured: grep -q in a pipe would break arsnt's output
 grep -q "install    /opt/arsnt" <<<"$modes" || die "arsnt mode doesn't take /opt/arsnt as the user install: $modes"
 ok "arsnt mode takes /opt/arsnt as the user install"

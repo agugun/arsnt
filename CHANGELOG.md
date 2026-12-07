@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Ubuntu installs with the workspace:** `get.sh` now makes the agents' workspace, `~/opm-agents`, after the apt
+  package, as the Windows installer does: `arsnt workspace create`, checked by `arsnt doctor` and `arsnt hello`, or
+  `arsnt workspace update` when it's there already. It ends by saying which folder to open the AI tool in, and a
+  workspace that fails fails the install (exit 1, with the command to run again). `WORKSPACE=<folder>` picks another
+  folder; `NO_WORKSPACE=1` only installs. (#239)
+
 ## 0.9.0 (2026-12-07)
 
 - **A study chooses its wells:** `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]` keeps only
