@@ -97,7 +97,7 @@ def cmd_doctor(args):
         from .setup import SKILLS
         from .clients import parse
         try:
-            clients = parse(args.client)
+            clients = parse(getattr(args, "client", None))
         except ValueError as e:
             raise SystemExit(f"arsnt doctor: {e}") from None
         r = agents_report(ws, cfg, SKILLS, deep=args.deep, clients=clients)

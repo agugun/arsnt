@@ -355,7 +355,8 @@ def _doctor(toml: Path, ws: Path) -> None:
     from argparse import Namespace
     from .cli import cmd_doctor
     try:
-        cmd_doctor(Namespace(config=str(toml), workspace=str(ws), deep=False, verbose=False, json=False))
+        cmd_doctor(Namespace(config=str(toml), workspace=str(ws), deep=False, verbose=False, json=False,
+                             client=None))
     except SystemExit:
         pass
 

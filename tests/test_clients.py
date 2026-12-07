@@ -113,3 +113,10 @@ def test_claude_only_by_default_and_asked_clients_checked(tmp_path):
         cl.parse(["gemini"])
     with pytest.raises(SystemExit, match="unknown client"):
         main(["setup", str(w), "--client", "chatgpt"])
+
+
+def test_workspace_create_and_update_end_with_doctor(ws, capsys):
+    """The check at the end of `arsnt workspace create|update` ran doctor without a client (an AttributeError)."""
+    from arsnt import workspace as wsmod
+    wsmod._doctor(ws / "arsnt.toml", ws)
+    assert "copilot agents" in capsys.readouterr().out
