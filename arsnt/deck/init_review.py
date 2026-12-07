@@ -8,6 +8,8 @@ a copy of the view it was made on (init_view.json and its sha256).
     accept(...)    human, at an interactive terminal (arsnt review accept-init) or the reviewer server
     reject(...)    the same, with a comment, also filed as review feedback on the deck's fluid, geo, res or well model
     auto_accept    with [study] auto_approve: accepted as AUTO_REVIEWER, but only when every check passes (or is n/a)
+    reference_accept  arsnt verify's own workspace only ([verify] workspace, #145): accepted as VERIFY_REVIEWER when
+                   the fluids in place and pressure match the versioned reference within its tolerance
     carry_over     a forecast scenario's deck: accepted as on a deck with the same fluid, geo and res, when the fluids
                    in place are the same (#149)
     require(...)   the full run (run_simulation, arsnt run) and the study's deck task refuse a deck not accepted
@@ -23,6 +25,7 @@ from ..core.errors import INVALID_INPUT, ToolError
 from ..core.files import sha256_of
 
 AUTO_REVIEWER = "auto (approval disabled)"
+VERIFY_REVIEWER = "arsnt verify (reference match)"
 NOT_ACCEPTED = "INIT_NOT_ACCEPTED"
 KINDS = ("fluid", "geo", "res", "well")
 
@@ -149,6 +152,29 @@ def carry_over(cfg, con, deck_id: int, rel_tol: float = 1e-6) -> dict | None:
     return {"carried": True, "from_deck": src["deck_id"],
             "say": f"Initial state accepted: carried over from deck {src['deck_id']} (same fluid, geo and res, same "
                    f"fluids in place), accepted by {src['reviewer']}."}
+
+
+def reference_accept(cfg, con, deck_id: int, refs: dict) -> dict:
+    """arsnt verify's gate (#145): in a workspace verify made for itself, and nowhere else, the initial state is
+    accepted when each of its fluids in place and its pressure that the reference holds (refs: init_foip, init_fgip,
+    init_fwip, init_fpr, each {value, rel | abs}) is within tolerance. The reference is versioned in the repository
+    and was looked at by a person when it was set."""
+    from ..verify.core import within
+    if not getattr(cfg, "verify_workspace", False):
+        raise ToolError(INVALID_INPUT, "an initial state is accepted on a reference match only in a workspace arsnt "
+                                       "verify made for itself: accept it yourself (arsnt review accept-init)")
+    if state(con, deck_id) != "waiting":
+        return {"accepted": state(con, deck_id) == "accepted", "say": f"deck {deck_id}: {state(con, deck_id)}"}
+    view, sha = _view(cfg, con, deck_id)
+    got = view.get("in_place") or {}
+    keys = [k for k in IN_PLACE if f"init_{k.lower()}" in refs]
+    off = [k for k in keys if not within(got.get(k), refs[f"init_{k.lower()}"])]
+    if not keys or off:
+        return {"accepted": False, "say": f"not accepted: {', '.join(off) or 'no reference'} off the reference"}
+    _record(con, deck_id, "accepted", VERIFY_REVIEWER,
+            "fluids in place and pressure within the reference's tolerance: " + ", ".join(keys), view, sha)
+    con.commit()
+    return {"accepted": True, "say": f"deck {deck_id}: accepted on the reference match ({', '.join(keys)})"}
 
 
 def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:

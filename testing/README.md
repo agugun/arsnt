@@ -14,6 +14,13 @@ Each one says what to do, what you should see, and when it counts as passed.
 | [Bring your own geo model](grid-import.md) | A grid made in other software imported as the geo model: Norne's Petrel export and Volve's RMS export imported, QC'd, and built into decks that start as the decks rebuilt from their own models (Volve's own corner edits said); a RESQML model from Petrel (CompStrat, 4.5 million cells). | about 4 min scripted, CompStrat about 2 min |
 | [Data management on real data](data-management.md) | Each data type the agents use, from real open data: stored, read back by the modelers' data tools, and consumed by its modeler; then one field's whole study to a Flow run. PVT, SCAL and contacts, decks, geo, wells, history, files, the whole study, and Volve's raw data with every type together; a check script for each (`testing/*_check.py`). | the scripts: minutes each; the whole study about 5 min plus your look at its initial state |
 
+**All of them at once, with a report:** `arsnt verify all` (#145) runs TC-01 to TC-08 and Norne in Flow against
+Eclipse on the sample data, each in its own throwaway workspace, and writes a report: each check, its value, the
+reference and tolerance (`arsnt/verify/references.json`), PASS or FAIL, and the environment. `arsnt verify list` says
+which cases are ready; `arsnt verify TC-09` (Volve) and `NORNE-HM` (the history match, about 45 min) run only when
+named. The data-management scripts here (`*_check.py`) run the same code from `arsnt/verify/`, for one case at a time
+and with the steps where you accept an initial state yourself.
+
 The automated test suite (`pytest`) covers the same logic on small decks. These scenarios run it on a real deck,
 through the steps an engineer takes, and show the results you can look at (QC reports, ResInsight).
 

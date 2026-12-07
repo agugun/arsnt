@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Check it yourself: `arsnt verify`.** Anyone can rerun ARSNT's test cases on their own machine and get the numbers
+  we publish: `arsnt verify all` runs TC-01 to TC-08 and Norne rebuilt and run on the sample data (`arsnt samples
+  fetch all --derive`), each in a throwaway workspace, and writes a report (`report.md`, `report.json`): each check,
+  its value, the reference, the tolerance and why, PASS or FAIL, and the environment (ARSNT, OPM Flow, NeqSim, Python,
+  the OS, each sample file's sha256). The references are versioned in `arsnt/verify/references.json`. An independent
+  comparison: Norne in OPM Flow against the Eclipse run in opm-tests, reported with its differences (oil −0.2 %,
+  water +0.4 %, gas −0.1 %, pressure +1.1 bar at the end). TC-01, the PVT lab report, is scripted now. Each release
+  runs `arsnt verify all` and attaches the report; a FAIL refuses it. `arsnt verify list` says which cases are ready;
+  Volve (`TC-09`) and the Norne history match (`NORNE-HM`) run when named. The cases moved from `testing/` into the
+  package (the `testing/*_check.py` scripts run the same code), and in verify's own workspace only, a deck's initial
+  state is accepted when it matches the reference. Also: the typed PVT workbooks' reference digests, stale since
+  #156 changed a help text in the template, are updated (`arsnt samples verify` said CHANGED). (#145)
 - **Upgrades keep your studies:** the first time a new release opens a workspace's database, it backs up the
   database and config (`arsnt backup`, to `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`) and
   says where, whichever way it was upgraded (apt, pipx, `arsnt mode upgrade`). The migrations then run in one
