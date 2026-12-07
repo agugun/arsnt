@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A deck's file is its own:** each build writes its deck to `decks/<name>/<deck id>/<NAME>.DATA`, so building
+  a deck again no longer writes over the previous deck's file (its runs and its recorded sha256 pointed at bytes that
+  had changed). `arsnt data verify <study>` now also checks the study's decks (its deck and its forecast scenarios'
+  decks) against the sha256 recorded at the build: a changed or missing deck file fails it. Decks whose file a later
+  build wrote over before 1.0.0 are noted, not failed; building the deck again gives its file back. (#245)
 - **What the agents do, tested with each AI tool:** `arsnt verify agents` runs Claude Code, GitHub Copilot CLI,
   Codex CLI and Antigravity CLI headless, 3 times each, on short scenarios of the Troll West sample study: load the
   data (the same rows as the terminal), build the fluid model (it stops for the engineer's decision on the tolerance

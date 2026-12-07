@@ -121,13 +121,15 @@ def build_deck(spec: dict, cfg, *, origin: str | None = None) -> dict:
     except RenderError as e:
         raise ToolError("RENDER_FAILED", str(e)) from e
 
-    out = cfg.file_store / "decks" / name
-    out.mkdir(parents=True, exist_ok=True)
-    deck_path = out / f"{name.upper()}.DATA"
-    deck_path.write_text(text)
     deck = D("create_deck", name=name, requirement_text=spec.get("requirement", ""), spec=spec,
              fluid_version_id=ids["fluid"], geo_version_id=ids["geo"], well_version_id=ids["well"],
              res_version_id=ids["res"], origin=origin)["deck"]
+    # one folder per deck (#245): a rebuild never writes over an earlier deck's file, and the file name (so Flow's
+    # output names) stays the deck's
+    out = cfg.file_store / "decks" / name / str(deck["id"])
+    out.mkdir(parents=True, exist_ok=True)
+    deck_path = out / f"{name.upper()}.DATA"
+    deck_path.write_text(text)
     D("add_deck_file", deck_id=deck["id"], path=str(deck_path), role="DATA", main=True)
     ok, log = opm_parse_check(deck_path)
     status = "validated" if ok else "failed"
