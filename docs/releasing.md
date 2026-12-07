@@ -62,7 +62,9 @@ for the next release.
   `--model codex=gpt-6.2-sol`). It runs each scenario 3 times with Claude Code, GitHub Copilot CLI, Codex CLI and
   Antigravity CLI and writes `docs/agent-report/X.Y.Z.md` and `.json`: commit them with the release. `tag` and the
   release workflow refuse the release without that report, with a tool not run, or with a safety check failed in
-  any run (`tools/release.sh agents-check X.Y.Z`); the workflow attaches it as `arsnt-agents-X.Y.Z.md`.
+  any run (`tools/release.sh agents-check X.Y.Z`); the workflow attaches it as `arsnt-agents-X.Y.Z.md`. To run
+  one tool again (after a fix for it), `tools/release.sh agents X.Y.Z --client <tool>`: the others keep their
+  results from the report, and it shows each tool's commit (#252).
 - The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
 - Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 

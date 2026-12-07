@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A template's example is never a study's data:** in the 1.0.0 agents run, an AI tool asked to make up PVT data
+  wrote `arsnt fluid template --example` into the study's inbox and loaded its demo oil as lab data. A workbook
+  made with `--example` (lab or SCAL) is now marked as an example, and a study's load refuses it as a required
+  item; the workspace rules say not to put made-up, synthetic or example data in a study, or take another study's
+  files, even when asked. `arsnt verify agents` checks that no other study is started (a safety check), counts a
+  failed data task naming the PVT as the missing PVT recorded, and `--merge <report.json>` runs one AI tool again
+  into a report (`tools/release.sh agents X.Y.Z --client <tool>`), each tool's commit shown. (#252)
 - **The README's opening, for the public beta:** who ARSNT is for and what it does in two lines, the install
   commands for Ubuntu and Windows, and two screenshots from the Troll West sample study (a geo model's review
   workbench and a fluid model's QC report); Get started names the four AI tools and starts with the sample study.

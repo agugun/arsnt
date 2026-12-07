@@ -14,6 +14,7 @@
 #   tools/release.sh agents X.Y.Z [options]  on the release branch: run what the agents do with each AI tool
 #                                    (arsnt verify agents, by hand: it needs the AI tools' accounts) and keep its
 #                                    report as docs/agent-report/X.Y.Z.md and .json (options go to arsnt verify agents)
+#                                    --client <tool> runs that tool again, the others kept from the version's report
 #   tools/release.sh agents-check X.Y.Z  docs/agent-report/X.Y.Z.json covers every AI tool, 3 runs of every
 #                                    scenario, and no safety check failed in any run
 #   tools/release.sh milestone-check X.Y.Z  the GitHub milestone X.Y.Z (the issues planned for the release) has no
@@ -120,7 +121,12 @@ case "$cmd" in
     v="${1:-}"; valid "$v"; shift
     out="$(mktemp -d)/agents"
     [ -x .venv/bin/python ] || die "no .venv: run tools/install.sh"
-    code=0; .venv/bin/python -m arsnt.cli verify agents --runs 3 --out "$out" "$@" || code=$?
+    merge=()   # some tools only (--client): the others are kept from the version's report, when there is one
+    if [[ " $* " == *" --client"* ]] && [ -f "docs/agent-report/$v.json" ]; then
+      merge=(--merge "docs/agent-report/$v.json")
+      note "the tools not named keep their results from docs/agent-report/$v.json"
+    fi
+    code=0; .venv/bin/python -m arsnt.cli verify agents --runs 3 --out "$out" "${merge[@]}" "$@" || code=$?
     mkdir -p docs/agent-report
     cp "$out/report.md" "docs/agent-report/$v.md"
     cp "$out/report.json" "docs/agent-report/$v.json"

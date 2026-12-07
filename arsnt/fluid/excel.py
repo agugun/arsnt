@@ -74,6 +74,28 @@ def _c(f: float | None) -> float | None:
     return None if f is None else (f - 32.0) / 1.8
 
 
+# A template filled with its example (`--example`) says so in the workbook's properties, and a study's data load
+# refuses it: the example is demo data, never a study's lab data (#252)
+EXAMPLE_MARK = "arsnt template example: demo values, not measured"
+
+
+def mark_example(wb) -> None:
+    wb.properties.keywords = EXAMPLE_MARK
+    wb.properties.subject = EXAMPLE_MARK
+
+
+def is_template_example(path: str | Path) -> bool:
+    """A workbook written by `arsnt fluid template --example` or `arsnt res template --example` (or a copy)."""
+    try:
+        wb = load_workbook(path, read_only=True)
+    except Exception:  # noqa: BLE001  (not a workbook)
+        return False
+    try:
+        return EXAMPLE_MARK in {wb.properties.keywords, wb.properties.subject}
+    finally:
+        wb.close()
+
+
 def write_template(path: str | Path, example: bool = False, unit_system: str = "METRIC") -> Path:
     """Create the lab report template. example=True fills in the built-in demo oil. unit_system FIELD: the Info
     fields and sheets in degF, psia, scf/stb, rb/stb and lb/ft3 (#156)."""
@@ -106,6 +128,8 @@ def write_template(path: str | Path, example: bool = False, unit_system: str = "
         if name == "Separator" and example:
             ws.append([1, 30.0 / PSI, _f(40.0)] if field else [1, 30.0, 40.0])
             ws.append([2, 1.01325 / PSI, _f(15.56)] if field else [2, 1.01325, 15.56])
+    if example:
+        mark_example(wb)
     wb.save(path)
     return Path(path)
 

@@ -72,6 +72,7 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
     p = write_template(f"{folder}/inbox/scal_report.xlsx", example=True)
     wb = load_workbook(p)          # one rock type only: the study's grid has one SATNUM region
     wb["RockTypes"].delete_rows(3)
+    wb.properties.keywords = wb.properties.subject = None      # used as the study's data here (#252)
     wb.save(p)
 
     call("data", "start_task", name="FieldK")
