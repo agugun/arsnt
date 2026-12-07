@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The User Guide is written for the reservoir engineer:** the AI tool is the way in, from installing to the
+  study report. Getting started is choose your AI tool, install in one step, open the workspace and finish the demo;
+  the samples and every study step are what you ask, what happens and what you decide. Approving a model is one
+  section of its own, the one step done in a terminal. Every terminal command, the install variants, upgrades and
+  workspaces moved to the Command reference, which also covers working without an AI tool. The open-source tools
+  moved to the Developer Guide. (#237)
 - **The agents know the sample data:** the study skill lists the sample data sets (`arsnt samples list`), fetches
   them (`arsnt samples fetch … --derive`, or `--from` a copy, Volve's included) and starts the Troll West sample
   study (`arsnt study init <name> --sample troll-west`). Asked "get the sample data" or "start the Troll West sample
