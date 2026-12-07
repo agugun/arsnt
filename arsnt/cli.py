@@ -95,7 +95,12 @@ def cmd_doctor(args):
     ws = Path(args.workspace).expanduser() if args.workspace else (cp.parent if cp else None)
     if ws is not None and (ws / ".mcp.json").is_file():
         from .setup import SKILLS
-        r = agents_report(ws, cfg, SKILLS, deep=args.deep)
+        from .clients import parse
+        try:
+            clients = parse(args.client)
+        except ValueError as e:
+            raise SystemExit(f"arsnt doctor: {e}") from None
+        r = agents_report(ws, cfg, SKILLS, deep=args.deep, clients=clients)
         if args.json:
             import json
             print(json.dumps(r, indent=2, default=str))
@@ -1442,7 +1447,12 @@ def cmd_setup(args):
     from pathlib import Path
     from .core import db as dbmod
     from .setup import write_workspace
-    r = write_workspace(Path(args.workspace), config=args.config, force=args.force)
+    from .clients import NAMES, parse, reviewer_hint
+    try:
+        clients = parse(args.client)
+    except ValueError as e:
+        raise SystemExit(f"arsnt setup: {e}")
+    r = write_workspace(Path(args.workspace), config=args.config, force=args.force, clients=clients)
     cfg = cfgmod.load(r["config"])
     if not cfg.database.exists():
         dbmod.init_db(cfg.database)
@@ -1454,8 +1464,13 @@ def cmd_setup(args):
     print(f"  inbox       {cfg.inbox}")
     print(f"  MCP servers {', '.join(r['servers'])}  (.mcp.json)")
     print("  agents      .claude/agents/  skills .claude/skills/  rules CLAUDE.md")
+    from .clients import AGENT_FILE, MCP_FILE
+    for c in r["clients"][1:]:
+        print(f"  {NAMES[c]:<16} servers {MCP_FILE[c]}  agents {Path(AGENT_FILE[c]).parent}/  skills .agents/skills/"
+              "  rules AGENTS.md")
     print(f"\nReviewer (YOUR client only): add the server in {r['reviewer']}")
-    print("  Claude desktop: merge it into claude_desktop_config.json; Claude Code: `claude mcp add-json opm-reviewer '<json>'`")
+    for c in r["clients"]:
+        print(f"  {reviewer_hint(c, r['reviewer'])}")
     print("  in a session you use yourself, never in the agents workspace.")
     print(f"\nNext: cd {r['workspace']} && arsnt --config {r['config']} doctor && arsnt --config {r['config']} hello")
 
@@ -1463,14 +1478,16 @@ def cmd_setup(args):
 def cmd_workspace(args):
     """`arsnt workspace create|update`: the agents' workspace in one command (see arsnt/workspace.py)."""
     from . import workspace as wsmod
+    from .clients import parse
     from .core.errors import ToolError
     try:
         if args.wcmd == "create":
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
                          approve=args.approve_servers, default=not args.no_default, opws=not args.no_opws,
-                         hello=not args.skip_hello)
+                         hello=not args.skip_hello, clients=parse(args.client))
         elif args.wcmd == "update":
-            wsmod.update(args.workspace, opws=not args.no_opws, approve=args.approve_servers)
+            wsmod.update(args.workspace, opws=not args.no_opws, approve=args.approve_servers,
+                         clients=parse(args.client))
         elif args.wcmd == "switch":
             wsmod.switch(args.workspace)
         elif args.wcmd == "list":
@@ -1491,6 +1508,8 @@ def cmd_workspace(args):
             wsmod.show()
     except ToolError as e:
         raise SystemExit(f"FAIL {e.message}") from None
+    except ValueError as e:                          # an unknown --client
+        raise SystemExit(f"FAIL {e}") from None
 
 
 def cmd_backup(args):
@@ -1654,6 +1673,8 @@ def main(argv=None):
     x.add_argument("--deep", action="store_true", help="also start each MCP server over stdio and list its tools")
     x.add_argument("-v", "--verbose", action="store_true", help="every check, and each agent's tasks, requests, reviews, runs")
     x.add_argument("--json", action="store_true", help="the agents report as JSON")
+    x.add_argument("--client", action="append", metavar="TOOL", help="also check this AI tool's files (copilot, "
+                   "codex, antigravity), even if it isn't set up; those set up are always checked")
     x.set_defaults(fn=cmd_doctor)
     wk = sub.add_parser("workspace", help="create or update the agents' workspace (setup, options, shell variables, "
                                           "checks)").add_subparsers(dest="wcmd", required=True)
@@ -1670,6 +1691,8 @@ def main(argv=None):
     x.add_argument("--no-opws", action="store_true", help="don't add $OPWS and its folder variables to the shell's "
                                                           "startup file")
     x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
+    x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
+                   "codex, antigravity (repeat or comma-separate); Claude Code is always set up")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
                                      "arsnt.toml, the database and the data")
@@ -1678,6 +1701,8 @@ def main(argv=None):
     x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
                                                                   "Claude Code")
     x.add_argument("--no-opws", action="store_true", help="don't add or refresh the $OPWS shell variables")
+    x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool (copilot, "
+                   "codex, antigravity); those already set up in the workspace are refreshed anyway")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $OPWS "
                                      "point to it")
@@ -1695,6 +1720,7 @@ def main(argv=None):
     x = sub.add_parser("setup", help="create a local agents workspace for Claude Code (MCP servers, agents, skills)")
     x.add_argument("workspace", nargs="?", default="~/opm-agents")
     x.add_argument("--force", action="store_true", help="overwrite .mcp.json instead of merging")
+    x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot (GitHub Copilot), codex (Codex CLI), antigravity (Antigravity CLI); repeat or comma-separate. Claude Code is always set up")
     x.set_defaults(fn=cmd_setup)
     fl = sub.add_parser("fluid", help="fluid modeler").add_subparsers(dest="fcmd", required=True)
     t = fl.add_parser("template", help="write the Excel lab report template")
