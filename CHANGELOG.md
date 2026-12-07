@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Plain answers before you start:** the README now says where your data goes (ARSNT sends nothing; an AI tool's
+  provider sees what its agents read; the terminal keeps everything local; exported QC HTML loads display scripts
+  from a public CDN), whether the numbers can be trusted (`arsnt verify`, Test Cases, and that a qualified engineer
+  checks the results; no warranty), what it costs (only the AI tool), and the licences and credits of the software
+  and every sample data set, with SLB's trademarks named only for compatibility. The User Guide has the same, in
+  Data and privacy, and Credits and licences. (#146)
 - **Check it yourself: `arsnt verify`.** Anyone can rerun ARSNT's test cases on their own machine and get the numbers
   we publish: `arsnt verify all` runs TC-01 to TC-08 and Norne rebuilt and run on the sample data (`arsnt samples
   fetch all --derive`), each in a throwaway workspace, and writes a report (`report.md`, `report.json`): each check,

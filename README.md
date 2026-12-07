@@ -67,11 +67,48 @@ Every step runs from the terminal alone. Claude adds the reading, writing and ju
 | **QC and review** | You read the QC reports; your comments wait until you act on them. | The modelers investigate their QC findings, answer your comments, preview a change and propose it. |
 | **History matching** | You choose the parameters, ranges and cases. | The history matcher runs the sensitivities, reads them and proposes a match. |
 | **The study** | You hand each task to the next step (`arsnt study task`). | The agents work through the tasks and ask each other for missing data. |
-| **Needs** | Nothing beyond ARSNT: everything stays on your machine. | Claude Code and a Claude plan or API account; what the agents read goes to Anthropic. |
+| **Needs** | Nothing beyond ARSNT: everything stays on your machine. | An AI tool: Claude Code (a Claude plan or API account), or GitHub Copilot, Codex CLI or Antigravity CLI. What the agents read goes to that tool's provider. |
 
 Either way, every number comes from the engines and ARSNT's code, only you approve a model, and both work on the
 same database, so you can switch between them in the middle of a study. The
 [User Guide](https://github.com/agugun/arsnt/wiki/User-Guide) shows each step both ways.
+
+## Your data
+
+- **ARSNT sends nothing anywhere.** Its database, file store, MCP servers and review workbench are on your
+  machine; the workbench listens on `127.0.0.1` only. ARSNT connects out only when you ask it to: to download the
+  sample data from its sources (`arsnt samples fetch`) and to upgrade itself.
+- **An AI tool sees what its agents read.** With Claude Code, GitHub Copilot, Codex CLI or Antigravity CLI, the
+  tool results and documents an agent reads go to that tool's provider (Anthropic, GitHub/Microsoft, OpenAI or
+  Google), under your plan's terms. Check your company's AI policy before you give an agent confidential data.
+- **For confidential data, work in the terminal.** Every step has an `arsnt` command, and the terminal needs no AI
+  tool: nothing leaves your machine.
+- QC reports exported as HTML load display scripts (MathJax, require.js) from a public CDN when you open them. No
+  data is sent, but offline they don't display fully.
+
+## Can you trust the numbers?
+
+Every number comes from OPM Flow, NeqSim or ARSNT's tested Python, never from the AI. To check ARSNT on your own
+machine, run its test cases on the public sample data:
+
+```bash
+arsnt samples fetch all --derive
+arsnt verify all
+```
+
+It compares each result with a reference, within a stated tolerance and the reason for it, and writes a report
+naming your versions of ARSNT, OPM Flow, NeqSim, Python and the OS. Each release's own report is attached to the
+release. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
+references, including Norne run in OPM Flow against the commercial simulator's results.
+
+**ARSNT supports engineering work; it doesn't replace engineering judgement.** A qualified engineer should check its
+results before they are used for a decision. It comes with no warranty (sections 15 and 16 of the GPL).
+
+## What it costs
+
+ARSNT and the engines it runs (OPM Flow, NeqSim, ResInsight) are free and open source. The only cost is the AI tool,
+if you use one: a Claude plan or API account, or your company's Copilot, ChatGPT or Google plan. The terminal needs
+none.
 
 ## Get started
 
@@ -113,10 +150,31 @@ In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release. [docs/releasing.md](docs/releasing.md): making a
   release.
 
-## License
+## License and credits
 
 ARSNT is free software under the [GNU General Public License v3.0 or later](LICENSE), the same terms as OPM. You
 may use, change and share it; what you distribute that builds on it must be under the same license, with its source.
+
+It is built on open-source software only: [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
+[NeqSim](https://equinor.github.io/neqsim/) (Apache-2.0), [ResInsight](https://resinsight.org) (GPL-3.0), lasio
+(MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
+Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
+
+The sample data is downloaded from its sources, never redistributed by ARSNT, and each set keeps its own terms
+(`arsnt samples list -v` shows each one's licence and credit):
+
+| Data | Licence | Credit |
+| --- | --- | --- |
+| SPE1, SPE9 and Norne decks ([opm-tests](https://github.com/OPM/opm-tests)) | ODbL | OPM, the Open Porous Media initiative |
+| PVT and SCAL reports, core photos | NLOD | Norwegian Offshore Directorate (Sodir), FactPages |
+| FORCE 2020 well logs and tops | NLOD 2.0; CC BY 4.0 | FORCE 2020 machine learning competition, Bormann et al., doi:10.5281/zenodo.4351156 |
+| USGS seismic line | Public domain | U.S. Geological Survey, Open-File Report 99-449 |
+| Volve (you download it) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
+
+Sodir's reports are open government data, but they may carry third parties' rights: ARSNT uses them for testing.
+
+Eclipse and Petrel are trademarks of SLB, named only to say which files ARSNT reads and writes. ARSNT is not
+affiliated with SLB, Equinor, Sodir or the OPM initiative.
 
 ## Help, contributing and the roadmap
 
