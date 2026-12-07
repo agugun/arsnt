@@ -1,0 +1,64 @@
+"""#240: the study skill knows the sample data: listing, fetching (with --derive) and starting the Troll West sample
+study, with commands that exist as written."""
+import argparse
+from pathlib import Path
+
+import pytest
+
+from arsnt import cli
+from arsnt.samples.catalog import BY_NAME
+from arsnt.samples.studies import SAMPLE_STUDIES
+
+SKILL = Path(cli.__file__).parent / "skills" / "study" / "SKILL.md"
+
+
+def section(text, title):
+    return text.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+
+SAMPLES = " ".join(section(SKILL.read_text(), "Learn with the samples").split())      # unwrapped
+
+
+class Parsed(Exception):
+    pass
+
+
+def parse(argv, monkeypatch):
+    """What arsnt's own parser makes of argv (SystemExit 2 if it doesn't know it); nothing runs."""
+    real = argparse.ArgumentParser.parse_args
+
+    def stop(self, args=None, namespace=None):
+        raise Parsed(real(self, args, namespace))
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", stop)
+    with pytest.raises(Parsed) as e:
+        cli.main(argv)
+    return e.value.args[0]
+
+
+def test_the_skill_names_the_sample_commands():
+    for cmd in ("arsnt samples list", "arsnt samples list -v", "arsnt samples fetch <names> --derive",
+                "arsnt samples verify", "--from", "arsnt study init <name> --sample troll-west"):
+        assert cmd in SAMPLES, cmd
+    assert "tolerance miss" in SAMPLES and "Never decide for them" in SAMPLES      # it stops at the decisions
+    assert "approve" in SAMPLES and "initial state" in SAMPLES
+    assert "sample" in SKILL.read_text().split("---")[1]                          # and its description says so
+
+
+def test_the_data_sets_it_names_are_the_troll_west_study_s():
+    needs = " ".join(SAMPLE_STUDIES["troll-west"]["needs"])
+    assert needs in SAMPLES, needs
+    assert all(n in BY_NAME for n in needs.split())
+    assert "volve" in BY_NAME
+
+
+@pytest.mark.parametrize("argv", [
+    ["samples", "list"], ["samples", "list", "-v"], ["samples", "verify"],
+    ["samples", "fetch", "pvt-31-2-14", "scal-31-2-5", "force-2020", "troll-west-plan", "--derive"],
+    ["samples", "fetch", "volve", "--from", "/media/usb/volve.zip"],
+    ["study", "init", "TW1", "--sample", "troll-west"],
+], ids=lambda a: " ".join(a[:2]) + (" " + a[-1] if a[-1].startswith("-") else ""))
+def test_the_commands_exist(argv, monkeypatch):
+    args = parse(argv, monkeypatch)
+    assert args.fn is not None
+    if "--sample" in argv:
+        assert args.sample in SAMPLE_STUDIES

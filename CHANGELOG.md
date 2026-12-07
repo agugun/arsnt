@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The agents know the sample data:** the study skill lists the sample data sets (`arsnt samples list`), fetches
+  them (`arsnt samples fetch … --derive`, or `--from` a copy, Volve's included) and starts the Troll West sample
+  study (`arsnt study init <name> --sample troll-west`). Asked "get the sample data" or "start the Troll West sample
+  study", the agent does it, says at each step what you should see, and stops where you decide: the fluid's
+  tolerance miss, each model's approval, the deck's initial state. (#240)
+
 ## 0.9.0 (2026-12-07)
 
 - **A study chooses its wells:** `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]` keeps only
