@@ -182,7 +182,7 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
 
 # ------------------------------------------------------------------ 3. ARSNT, Java 17 and OPM Flow
 Step 'ARSNT in Ubuntu (the apt package, Java 17, OPM Flow)'
-$envs = @('export DEBIAN_FRONTEND=noninteractive')
+$envs = @('export DEBIAN_FRONTEND=noninteractive', 'export NO_WORKSPACE=1')     # step 6 makes the workspace
 if ($Version) { $envs += "export VERSION=$(Q $Version)" }
 if ($AptRepo) {
     if (-not (Test-Path (Join-Path $AptRepo 'InRelease'))) { Fail "$AptRepo isn't an apt repository (no InRelease)" }
