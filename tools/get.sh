@@ -15,6 +15,12 @@
 #   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
 #   ARSNT_APT_PREFIX=   where the package installs (default: /opt/arsnt; for the tests)
 #
+# Then it makes the agents' workspace, ~/opm-agents (#239): `arsnt workspace create`, checked by `arsnt doctor` and
+# `arsnt hello`; or `arsnt workspace update` when it's there already (after an upgrade, say).
+#
+#   WORKSPACE=<folder>  the workspace (default: ~/opm-agents)
+#   NO_WORKSPACE=1      only install; no workspace
+#
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
 # by tools/install.sh.
 #
@@ -77,12 +83,34 @@ install_apt() {
   local prefix="${ARSNT_APT_PREFIX:-/opt/arsnt}"
   ok "$("$prefix/bin/arsnt" --version) in $prefix"
   refresh_launcher "$prefix"
-  cat <<'EOF'
+  if [ -n "${NO_WORKSPACE:-}" ]; then
+    cat <<'EOF'
 
 Installed. Next:
   arsnt workspace create ~/opm-agents        # the agents' workspace (a new one)
   arsnt workspace update                     # or: refresh the current one after an upgrade
 Upgrade later with: sudo apt update && sudo apt upgrade
+EOF
+    return
+  fi
+  make_workspace "$prefix/bin/arsnt" "${WORKSPACE:-$HOME/opm-agents}"
+}
+
+# The agents' workspace (#239), as the Windows installer makes it: created, or updated when it's there, either way
+# checked by `arsnt doctor` (and a new one by `arsnt hello`). A failure says so, with the command to run again.
+make_workspace() {
+  local arsnt="$1" ws="${2/#\~/$HOME}" verb=create
+  [ -f "$ws/arsnt.toml" ] && verb=update
+  printf '\nThe agents'"'"' workspace: arsnt workspace %s %s\n' "$verb" "$ws"
+  "$arsnt" workspace "$verb" "$ws" </dev/null \
+    || die "ARSNT is installed, but the workspace wasn't ${verb}d (see above). Again: arsnt workspace $verb $ws"
+  cat <<EOF
+
+Installed, with the agents' workspace: $ws
+Open your AI tool in that folder: the agents, their tools and the skills are there.
+  cd $ws && claude                           # Claude Code
+  arsnt workspace update $ws --client copilot   # or: copilot (VS Code), codex, antigravity; then open the folder in it
+Upgrade later with: sudo apt update && sudo apt upgrade, then: arsnt workspace update
 EOF
 }
 

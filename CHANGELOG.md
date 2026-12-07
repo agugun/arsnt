@@ -7,6 +7,11 @@
   study (`arsnt study init <name> --sample troll-west`). Asked "get the sample data" or "start the Troll West sample
   study", the agent does it, says at each step what you should see, and stops where you decide: the fluid's
   tolerance miss, each model's approval, the deck's initial state. (#240)
+- **Ubuntu installs with the workspace:** `get.sh` now makes the agents' workspace, `~/opm-agents`, after the apt
+  package, as the Windows installer does: `arsnt workspace create`, checked by `arsnt doctor` and `arsnt hello`, or
+  `arsnt workspace update` when it's there already. It ends by saying which folder to open the AI tool in, and a
+  workspace that fails fails the install (exit 1, with the command to run again). `WORKSPACE=<folder>` picks another
+  folder; `NO_WORKSPACE=1` only installs. (#239)
 
 ## 0.9.0 (2026-12-07)
 
