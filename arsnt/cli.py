@@ -1623,6 +1623,23 @@ def cmd_samples(args):
         sys.exit(f"arsnt samples: {e}")
 
 
+def cmd_verify(args):
+    """ARSNT's test cases on the sample data, with a report (#145)."""
+    import time
+
+    from . import verify
+    if args.cases == ["list"]:
+        for c in verify.listing():
+            here = "ready" if not c["missing"] else "needs: arsnt samples fetch " + " ".join(c["missing"]) + " --derive"
+            print(f"{c['case']:10s} {c['title']}\n{'':10s} {here}{'' if c['in_all'] else '   (not in all)'}")
+        return
+    out = Path(args.out).expanduser() if args.out else Path.cwd() / f"arsnt-verify-{time.strftime('%Y%m%d-%H%M%S')}"
+    rep = verify.run(args.cases, out, keep=args.keep)
+    print(f"\n{rep['status']}: " + ", ".join(f"{c['case']} {c['status']}" for c in rep["cases"]))
+    print(f"report: {out / 'report.md'} (and report.json)")
+    sys.exit(0 if rep["status"] == "PASS" else 1 if rep["status"] == "FAIL" else 3)
+
+
 def legacy_main(argv=None):
     """`opmagent`: the 0.3 name of `arsnt`."""
     print("note: `opmagent` is now `arsnt`; the old name goes in a later release", file=sys.stderr)
@@ -1668,6 +1685,12 @@ def main(argv=None):
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)
+    x = sub.add_parser("verify", help="run ARSNT's test cases on the sample data and write a report: each check, its "
+                                      "value, the reference and tolerance, PASS or FAIL, and the environment")
+    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL")
+    x.add_argument("--out", help="the folder for the report and the cases' workspaces (default: ./arsnt-verify-<time>)")
+    x.add_argument("--keep", action="store_true", help="keep each case's workspace (always kept when it fails)")
+    x.set_defaults(fn=cmd_verify)
     x = sub.add_parser("doctor", help="check prerequisites and the condition of each agent in the workspace")
     x.add_argument("--workspace", help="the agents workspace (default: the folder of the config, if setup made it)")
     x.add_argument("--deep", action="store_true", help="also start each MCP server over stdio and list its tools")

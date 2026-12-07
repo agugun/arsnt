@@ -167,8 +167,63 @@ jobs:
           name: upgrade-fixture
           path: ${{ runner.temp }}/fixture/arsnt-upgrade-*.tar.gz
 
+  # Anyone can reproduce ARSNT's results (#145): the test cases on the sample data, downloaded from their sources as a
+  # user's `arsnt samples fetch` does, with the release's code as built. A FAIL refuses the release; the report
+  # (each check, its value, the reference and tolerance, and the environment) is attached to it.
+  verify:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: OPM Flow (OPM's Docker image, else the OPM PPA)
+        run: |
+          .github/scripts/opm-flow-from-docker.sh || { sudo rm -rf /usr/local/bin/flow /opt/opm; .github/scripts/opm-flow-from-ppa.sh; }
+          flow --version 2>/dev/null | head -1 || command -v flow
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: .
+
+      - name: Install the release's wheel
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q "$(ls dist/arsnt-*.whl)[geo,opm]"
+
+      - name: The sample data, from its sources
+        run: arsnt samples fetch all --derive && arsnt samples verify
+
+      - name: arsnt verify all
+        run: |
+          cd "$RUNNER_TEMP"
+          arsnt verify all --out "$RUNNER_TEMP/verify"
+
+      - name: The report, named for the release
+        if: always()
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          cp "$RUNNER_TEMP/verify/report.md" "arsnt-verify-$v.md"
+          cp "$RUNNER_TEMP/verify/report.json" "arsnt-verify-$v.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-report
+          path: arsnt-verify-*
+
   release:
-    needs: [build, windows, upgrade]
+    needs: [build, windows, upgrade, verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -178,11 +233,16 @@ jobs:
           name: dist
           path: .
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-report
+          path: .
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* \
+          gh release create "$GITHUB_REF_NAME" dist/* tools/get.sh tools/windows/install-arsnt.ps1 apt/* arsnt-verify-* \
             --title "ARSNT ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag --latest
 
       - uses: actions/download-artifact@v4

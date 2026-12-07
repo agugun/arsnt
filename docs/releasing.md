@@ -52,6 +52,11 @@ for the next release.
   workspace (`tools/upgrade_fixture.sh`), and the release job adds it to `upgrade-fixtures`. Pull requests run the
   same test. By hand: `gh release download upgrade-fixtures -D /tmp/fx`, then
   `ARSNT_UPGRADE_FIXTURES=/tmp/fx .venv/bin/pytest -m upgrade -n 0`.
+- **Anyone can reproduce the results** (#145): the release workflow's `verify` job installs the release's wheel,
+  fetches the sample data from its sources, and runs `arsnt verify all` (TC-01 to TC-08, and Norne in Flow against
+  Eclipse). A FAIL refuses the release; the report (`arsnt-verify-<version>.md` and `.json`) is attached to it. The
+  reference values and their tolerances are in `arsnt/verify/references.json`: a change that moves one says so in its
+  pull request and the CHANGELOG, with why.
 - The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
 - Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 
