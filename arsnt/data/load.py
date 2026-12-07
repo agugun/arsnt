@@ -213,7 +213,11 @@ def survey_inbox(inbox: Path) -> dict:
             found["decks"].append(p)
         elif suf in (".xlsx", ".xlsm", ".xls", ".csv"):
             if suf != ".csv":
+                from ..fluid.excel import is_template_example
                 from ..res.scal_excel import is_scal_workbook
+                if is_template_example(p):              # demo values, never a study's data (#252)
+                    found.setdefault("examples", []).append((p, "res" if is_scal_workbook(p) else "fluid"))
+                    continue
                 if is_scal_workbook(p):
                     found["scal"].append(p)
                     continue
@@ -520,6 +524,11 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
                                                  f"arsnt data from-deck {name} {L.rel(p)} (it replaces this data)")
         for u in f.get("unreadable", []):
             L.issue("data", "warning", "unreadable", u)
+        for p, modeler in f.get("examples", []):
+            kind = "SCAL" if modeler == "res" else "PVT lab"
+            L.issue(modeler, "required", L.rel(p),
+                    f"{L.rel(p)} is the template's example (made with --example): demo values, not measured, so it "
+                    f"isn't loaded. Put the study's own {kind} report in the template, or ask the engineer for it.")
         for modeler, item, u in f.get("read_notes", []):     # what a reader left out of a file (#192)
             L.issue(modeler, "warning", item, u)
         for u in f.get("unmatched", []):

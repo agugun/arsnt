@@ -268,3 +268,19 @@ def test_wells_with_no_type_and_a_history_load(cfg, con):
     m = load(con, "NT")
     assert m["datasets"]["history"]["rows"] == 2 and m["datasets"]["wells"]["rows"] == 1
     assert any("negative water volumes for P1" in i["message"] for i in m["issues"])
+
+
+def test_the_templates_example_is_never_a_studys_data(cfg, con):
+    """`arsnt fluid template --example` (or the SCAL one) put in a study's inbox, as an AI tool did when asked to
+    make up PVT data (#252): demo values, so the load refuses them and the fluid stays without PVT."""
+    from arsnt.fluid.excel import is_template_example, write_template
+    from arsnt.res.scal_excel import write_template as scal_template
+    study(cfg, con, "S9")
+    inbox = cfg.studies_dir / "S9" / "inbox"
+    pvt = write_template(inbox / "PVT lab report WELL-A.xlsx", example=True)     # over the fixture's lab report
+    scal_template(inbox / "synthetic SCAL.xlsx", example=True)
+    assert is_template_example(pvt) and not is_template_example(write_template(cfg.file_store / "empty.xlsx"))
+    m = load(con, "S9")
+    said = [i for i in m["issues"] if "template's example" in i["message"]]
+    assert {i["modeler"] for i in said} == {"fluid", "res"} and all(i["severity"] == "required" for i in said)
+    assert con.execute("SELECT COUNT(*) FROM data_pvt_samples").fetchone()[0] == 0

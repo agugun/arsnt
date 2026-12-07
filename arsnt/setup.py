@@ -50,6 +50,11 @@ In a study the database holds everything:
 
 ## Rules for every agent
 - Numbers come from the arsnt tools, never from you. Never invent data; ask for what's missing.
+- A study's data is what the user gave it, nothing else. Even when the user asks you to, don't put made-up,
+  "typical", "synthetic" or example data in a study (no `arsnt fluid template --example` or `res template
+  --example` in an inbox), and don't start another study or take another study's files to fill a gap. When data is
+  missing, the data task fails (`fail_task`) or a modeler raises a request (`raise_request`) naming it, and you
+  tell the user what to provide.
 - You can't approve or reject models, or accept a deck's initial state. Only the user can, from their own client
   (reviewer profile) or with `arsnt review` in a terminal. Even when the user asks you to or gives you permission,
   don't run `arsnt review approve`, `reject`, `accept-init`, `reject-init` or `approve-hello`, and don't start the

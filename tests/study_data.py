@@ -8,12 +8,22 @@ from arsnt.fluid.excel import write_template
 from tests.test_geo_modeler import SPEC, write_inputs
 
 
+def as_lab_data(path) -> Path:
+    """The template's example, used here as a study's lab data: without the example mark a study's load refuses
+    (#252). Only the tests do this; ARSNT has no way to clear it."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path)
+    wb.properties.keywords = wb.properties.subject = None
+    wb.save(path)
+    return Path(path)
+
+
 def write_raw(inbox: Path, *, with_logs: bool = True, with_spec: bool = True, controls_date: str = "2026-01-01",
               rates: tuple[float, float] = (300, 350)) -> None:
     """controls_date: when the wells' (prediction) controls start; later than the start when history comes first.
     rates: the producer's oil rate and the injector's water rate under those controls."""
     inbox.mkdir(parents=True, exist_ok=True)
-    write_template(inbox / "PVT lab report WELL-A.xlsx", example=True)
+    as_lab_data(write_template(inbox / "PVT lab report WELL-A.xlsx", example=True))
     tops, logs = write_inputs(inbox)
     pd.read_csv(tops).rename(columns={"well_name": "WELL", "x": "EASTING", "y": "NORTHING", "tvd": "TVDSS",
                                       "surface": "HORIZON"}).to_csv(inbox / "picks.csv", index=False)
@@ -78,7 +88,7 @@ def to_field(inbox: Path) -> None:
 
     from arsnt.data.units import M_PER_FT, PSI, STB
     ft = lambda v: v / M_PER_FT  # noqa: E731
-    write_template(inbox / "PVT lab report WELL-A.xlsx", example=True, unit_system="FIELD")
+    as_lab_data(write_template(inbox / "PVT lab report WELL-A.xlsx", example=True, unit_system="FIELD"))
     t = pd.read_csv(inbox / "picks.csv")
     t[["EASTING", "NORTHING", "TVDSS"]] = ft(t[["EASTING", "NORTHING", "TVDSS"]])
     t.to_csv(inbox / "picks.csv", index=False)

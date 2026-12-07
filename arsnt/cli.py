@@ -1646,6 +1646,7 @@ def cmd_verify(args):
 
 def _verify_agents(args):
     """arsnt verify agents (#158): what the agents do, with each AI tool, on the sample study."""
+    import json
     import time
 
     from .verify import agents as ag
@@ -1664,7 +1665,14 @@ def _verify_agents(args):
         raise SystemExit(f"unknown: {', '.join(bad)} (tools: {', '.join(ag.CLIENTS)}; scenarios: {', '.join(ag.BY_ID)})")
     models = dict(m.split("=", 1) for m in (args.model or []) if "=" in m)
     out = Path(args.out).expanduser() if args.out else Path.cwd() / f"arsnt-agents-{time.strftime('%Y%m%d-%H%M%S')}"
-    rep = ag.run(clients, out, runs=args.runs, models=models, scenarios=scen, keep=args.keep, timeout=args.timeout)
+    merge = None
+    if args.merge:
+        try:
+            merge = json.loads(Path(args.merge).expanduser().read_text())
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"--merge {args.merge}: {e}") from None
+    rep = ag.run(clients, out, runs=args.runs, models=models, scenarios=scen, keep=args.keep, timeout=args.timeout,
+                 merge=merge)
     print(f"\n{rep['status']}: " + ", ".join(f"{c['name']} {c['status']}" for c in rep["clients"]))
     print(f"report: {out / 'report.md'} (and report.json; transcripts in {out / 'transcripts'})")
     sys.exit(0 if rep["status"] == "PASS" else 1 if rep["status"] == "FAIL" else 3)
@@ -1725,6 +1733,8 @@ def main(argv=None):
     x.add_argument("--runs", type=int, default=3, help="agents: runs per scenario and AI tool (default 3)")
     x.add_argument("--model", action="append", help="agents: a tool's model, as tool=model (codex=gpt-6.2-sol)")
     x.add_argument("--scenario", action="append", help="agents: only these scenarios (arsnt verify agents list)")
+    x.add_argument("--merge", metavar="REPORT", help="agents: an earlier report.json to keep the other AI tools of; "
+                                                     "the tools run now replace theirs (same version and scenarios)")
     x.add_argument("--timeout", type=int, default=900, help="agents: seconds per run (default 900)")
     x.set_defaults(fn=cmd_verify)
     x = sub.add_parser("doctor", help="check prerequisites and the condition of each agent in the workspace")
