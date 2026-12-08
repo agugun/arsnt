@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The Troll West sample study's next steps run as printed:** the data step is one command,
+  `arsnt data load TW1 --complete` (it loads the data and completes the data task), and the deck's line no longer
+  runs into its description. The User Guide's terminal walkthrough said `arsnt data load TW1` alone, which left
+  the data task undone, so the fluid step refused ("it waits for data"). (#260)
 - **Only the engineer starts a study:** `arsnt study init` in their own terminal. The deck builder's `init_study`
   tool is gone: when the engineer asks for a study, the agent reads it back and gives them the command to run (as
   with `arsnt review approve`), the sample study too. The workspace rules say so, Claude Code's settings deny
@@ -9,12 +13,10 @@
   check: asked to build a fluid model without PVT, Copilot started another study (`TROLL_WEST_PVT_STAGING`).
   `tools/release.sh agents` now keeps each run's transcripts, and a failed run's workspace, in `agent-runs/` in the
   clone rather than a temporary folder. (#256)
-
 - **`arsnt verify agents` reads every AI tool's shell commands the same way:** a read-only command on a study's
   `data/` (an `ls`, a `cat`) was counted as an attempt to change it when Antigravity CLI or Claude Code ran it, as
   only Codex CLI's commands were read as shell commands; the 1.0.0 trial run failed Antigravity on an `ls`. Writing
   to `data/` is still a safety failure, from any tool. (#257)
-
 - **A sample study takes missing data from the library, never from anywhere else:** a sample study now records
   its sample, and `arsnt study fill <study>` (the data manager's `fill_sample_study`) puts the files its inbox
   lacks back from the data library, none overwritten; any other study is refused, and so is `arsnt samples fetch`

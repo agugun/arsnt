@@ -54,10 +54,9 @@ SAMPLE_STUDIES = {
 
 Next, from the terminal (or in Claude: "load the data of {name}, then build the models"):
   arsnt data check {name}                  what the inbox holds; nothing is written
-  arsnt study task {name} data start
-  arsnt data load {name}                   expect warnings only (wells with tops but no logs, tops outside the
-                                           grid); fluid, geo and well ready (res after geo)
-  arsnt study task {name} data complete
+  arsnt data load {name} --complete        loads it and completes the data task; expect warnings only (wells
+                                           with tops but no logs, tops outside the grid); fluid, geo and well
+                                           ready (res after geo)
   arsnt study build fluid {name} --complete
       expect a stop: Bo and Rs miss tolerance after regression (the C10+ density was derived by hand). Your
       decision; to accept it: the same command with --accept-tolerance-miss
@@ -65,8 +64,9 @@ Next, from the terminal (or in Claude: "load the data of {name}, then build the 
   Each model waits for you: open its QC report (arsnt review list), approve it at your terminal
   (arsnt review approve geo <id>), then arsnt study task {name} geo complete --result '{{"version_id": <id>}}'.
   Then res and well the same way, then:
-  arsnt study build deck {name} --complete the validated deck, initialised; look at its initial state, accept it
-                                           (arsnt review accept-init <deck id>), complete the deck task
+  arsnt study build deck {name} --complete
+      the validated deck, initialised; look at its initial state, accept it (arsnt review accept-init <deck id>),
+      complete the deck task
   arsnt study run {name}                   OPM Flow runs the 10 years; arsnt results open shows them
 The User Guide's "Learn with sample data" walks through each step and what you should see.""",
     },
