@@ -150,6 +150,7 @@ def run(ws: Path) -> None:
 
 
 def main() -> int:
+    global NAME
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="src", type=Path, required=True)
     ap.add_argument("--study", default=NAME)
@@ -157,7 +158,6 @@ def main() -> int:
                     default=Path.home() / "arsnt-testing" / f"forecast-{time.strftime('%Y%m%d-%H%M%S')}")
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
-    global NAME
     NAME = a.study
     src, ws = a.src.expanduser().resolve(), a.ws.expanduser().resolve()
     if ws.exists():

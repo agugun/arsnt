@@ -192,6 +192,18 @@ def test_acceptance_carries_over_from_a_decision_not_a_carry_over(cfg, hello_stu
     assert "accepted by tester" in two and "carried over from deck" in two
 
 
+def test_carried_over_before_auto_approve(cfg, hello_study):
+    """With [study] auto_approve, a scenario's initial state is still carried over from its base deck (#269): the
+    decision says where it came from, not a second automatic acceptance."""
+    from dataclasses import replace
+
+    from arsnt.deck import init_review as ir
+    con = hello_study
+    r = sc.create(replace(cfg, auto_approve=True), con, "Hello", "auto", end_date="2032-01-01")
+    assert r["status"] == "ready" and "carried over from deck" in r["spoken_summary"], r["spoken_summary"]
+    assert ir.latest(con, r["deck_id"])["reviewer"].startswith(ir.CARRIED)
+
+
 def test_a_scenario_after_a_verbatim_schedule(cfg, hello_study, tmp_path):
     """A deck read from a source deck may carry its schedule verbatim: the scenario's schedule follows it, from the
     base deck's end (2031-01-01), with the new well's WELSPECS."""
