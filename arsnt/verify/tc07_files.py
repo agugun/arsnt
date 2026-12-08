@@ -1,20 +1,19 @@
-"""File-native data on real files: stored unchanged, catalogued, found by a modeler, opened (#62;
+"""File-native data on real files: stored unchanged, catalogued, found by a modeler, opened (#62, #267;
 testing/data-management.md).
 
-The files (arsnt samples list -v):
-  seismic    USGS Open-File Report 99-449 line 4 (Gulf of Mexico, 1997): line4pro.sgy, public domain
-  surfaces   Troll West's Sognefjord and Fensfjord surfaces as IRAP and ZMAP ASCII, DERIVED from arsnt's geo model of
-             Sodir's tops (#59; scripts/troll_surfaces.py): no real open non-Volve surface was found
+The files, all with clear terms (arsnt samples list -v):
+  seismic    a VSP of well 15/9-F-15 A, SEG-Y as recorded (Volve data village, Equinor Open Data Licence)
+  surfaces   Volve's Hugin top and the Seabed, OpenWorks depth horizons (the Seabed export holds two horizons,
+             depth and time)
   grids      Norne's NORNE_ATW2013.EGRID and IRAP_1005.GRDECL (OPM's opm-tests, ODbL)
-  documents  Sodir's 31/2-5 SCAL report and 15/12-4 PVT report (PDF, NLOD). No real open Word document was found
-  images     three Sodir core photos of 31/2-5 (NLOD), in an inbox folder named after the well (31_2-5/), with
-             31/2-5's wellhead from Sodir FactMaps as a one-row wells.csv, so the study knows the well (#128)
+  documents  Volve's plan for development and operation, the PUD (PDF)
+  No open image with clear terms is in the library: the image path stays on the unit tests (#267).
 
-  stored:    each file in data/<category>/ byte for byte, in data_files with its sha256 (and the photos' well)
+  stored:    each file in data/<category>/ byte for byte, in data_files with its sha256
   read back: study_files by category lists each; the SEG-Y inspect output matches segyio
   consumed:  the geo modeler finds the grids and surfaces through study_files, and the stored files open: SEG-Y in
-             segyio, EGRID and GRDECL in opm.io, the surfaces' headers as written, JPEG and PDF signatures (ResInsight
-             and xtgeo aren't installed here)
+             segyio, EGRID and GRDECL in opm.io, the horizons in ARSNT's horizon reader, the PDF's signature
+             (ResInsight and xtgeo aren't installed here)
 
   testing/file_data_check.py [--ws DIR] [--keep]
 
@@ -28,23 +27,23 @@ import shutil
 from pathlib import Path
 
 from .. import samples   # where the sample data is (arsnt samples where); the env variables override
-from .core import call, check, workspace
+from .core import call, check, init_study, workspace
 
-S = Path(os.environ.get("SAMPLES") or samples.env()["SAMPLES"])
 NORNE = Path(os.environ.get("NORNE") or samples.env()["NORNE"])
-SURF = S / "files/troll-surfaces"
-PHOTOS = S / "files/core-photos-31-2-5"
+RAW = Path(os.environ.get("VOLVE_RAW") or samples.env()["VOLVE_RAW"]).expanduser()
+HZ = "Geophysical_Interpretations/Horizons/Horizons_DEPTH"
+VSP = "Seismic/VSP/15_9_F_15A_VSP/VSPNI_RAW_2009-01-05/VSPNI_RAW_1.SEGY"
 # inbox path -> (source, the category it should be filed in)
 FILES = {
-    "seismic/line4pro.sgy": (S / "files/usgs-of99-449/line4pro.sgy", "seismic"),
-    **{f"surfaces/{p.name}": (p, "surfaces") for p in sorted(SURF.glob("troll_*"))},
+    "seismic/VSPNI_RAW_1.SEGY": (RAW / VSP, "seismic"),
+    "surfaces/Hugin_Fm_Top.dat": (RAW / HZ / "Official_Horizons/Hugin_Fm_Top+ST10010ZC11_Near_190314_adj2_2760_EasyDC+"
+                                  "STAT+DEPTH.dat", "surfaces"),
+    "surfaces/Seabed.dat": (RAW / HZ / "Other_Horizons/Seabed+VelBuild_04_08+PUB+DEPTH.dat", "surfaces"),
     "grids/NORNE_ATW2013.EGRID": (NORNE / "ECL.2014.2/NORNE_ATW2013.EGRID", "grids"),
     "grids/IRAP_1005.GRDECL": (NORNE / "INCLUDE/GRID/IRAP_1005.GRDECL", "grids"),
-    "reports/210_15_Special_core_analysis_by_CORELAB.pdf":
-        (S / "scal/sodir-31-2-5/210_15_Special_core_analysis_by_CORELAB.pdf", "documents"),
-    "reports/438_04_15_12_4_PVT_Analysis.pdf": (S / "pvt/sodir-15-12-4/438_04_15_12_4_PVT_Analysis.pdf", "documents"),
-    **{f"31_2-5/{p.name}": (p, "images") for p in sorted(PHOTOS.glob("*.jpg"))},
+    "reports/Volve PUD.pdf": (RAW / "Reports/Volve PUD .pdf", "documents"),
 }
+CATEGORIES = ("seismic", "surfaces", "grids", "documents")
 
 
 def sha(p: Path) -> str:
@@ -67,13 +66,10 @@ def opens(path: Path, category: str) -> tuple[bool, str]:
             from opm.io.parser import Parser
             d = Parser().parse_string(p.read_text(errors="replace"))
             return "COORD" in d and "ZCORN" in d, "opm.io parser: COORD, ZCORN"
-        if p.suffix == ".irap":
-            head = p.read_text().split()[:8]
-            return head[0] == "-996" and int(head[1]) > 0, f"IRAP header ny {head[1]}"
-        if p.suffix == ".zmap":
-            return "GRID" in p.read_text().splitlines()[1], "ZMAP header"
-        if category == "images":
-            return p.read_bytes()[:3] == b"\xff\xd8\xff", "JPEG signature"
+        if category == "surfaces":
+            from arsnt.data.horizons import read_horizons
+            hz = read_horizons(p)
+            return bool(hz) and all(len(h) for h in hz), f"horizons: {len(hz)}, {sum(len(h) for h in hz):,} points"
         if category == "documents":
             return p.read_bytes()[:5] == b"%PDF-", "PDF signature"
     except Exception as e:  # noqa: BLE001
@@ -83,14 +79,12 @@ def opens(path: Path, category: str) -> tuple[bool, str]:
 
 def _run(cfg, con) -> None:
     name = "FILES_REAL"
-    print(f"\n== {name}: SEG-Y, surfaces, grids, documents and core photos as they came")
-    folder = Path(call(cfg, "deck", "init_study", name=name, requirement="#62: file-native data on real files")
-                  ["study"]["folder"])
+    print(f"\n== {name}: SEG-Y, surfaces, grids and a document as they came")
+    folder = init_study(cfg, name, "#62: file-native data on real files")
     for dst, (src, _) in FILES.items():
         p = folder / "inbox" / dst
         p.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src, p)
-    shutil.copy(PHOTOS / "wells.csv", folder / "inbox" / "wells.csv")
     call(cfg, "data", "start_task", name=name)
     m = call(cfg, "data", "load_study_data", name=name)
     if m.get("unrecognised"):
@@ -99,29 +93,21 @@ def _run(cfg, con) -> None:
 
     bad = [f"{dst}: {(cat.get(dst) or {}).get('category')}" for dst, (src, c) in FILES.items()
            if dst not in cat or cat[dst]["category"] != c or f"/data/{c}/" not in cat[dst]["path"]]
-    check(f"{name}: stored: each file catalogued in its folder (seismic, surfaces, grids, documents, images)", not bad,
+    check(f"{name}: stored: each file catalogued in its folder (seismic, surfaces, grids, documents)", not bad,
           "; ".join(bad)[:200])
     bad = [dst for dst, (src, _) in FILES.items() if dst in cat and (
         sha(cat[dst]["path"]) != sha(src) or Path(cat[dst]["path"]).read_bytes() != Path(src).read_bytes())]
     sums = {r["path"]: r["sha256"] for r in con.execute("SELECT path, sha256 FROM data_files")}
     bad += [dst for dst, (src, _) in FILES.items() if dst in cat and sums.get(cat[dst]["path"]) != sha(src)]
     check(f"{name}: stored: byte for byte, with its sha256 in data_files ({len(FILES)} files)", not bad, ", ".join(bad))
-    photos = [d for d in FILES if d.startswith("31_2-5/")]
-    wells = {(cat.get(d) or {}).get("well_name") for d in photos}
-    check(f"{name}: stored: the core photos tied to their well, 31/2-5 (their inbox folder)", wells == {"31/2-5"},
-          f"well {sorted(map(str, wells))}")
-    by_well = {f["original"] for f in call(cfg, "geo", "study_files", name=name, well="31/2-5")["files"]}
-    check(f"{name}: read back: study_files(well='31/2-5') finds the core photos", set(photos) <= by_well,
-          f"{len(set(photos) & by_well)} of {len(photos)}")
-
-    for c in ("seismic", "surfaces", "grids", "documents", "images"):
+    for c in CATEGORIES:
         listed = {f["original"] for f in call(cfg, "geo", "study_files", name=name, category=c)["files"]}
         want = {d for d, (_, cc) in FILES.items() if cc == c}
         check(f"{name}: read back: study_files('{c}') lists its files", listed == want,
               f"{len(listed)} of {len(want)}")
-    sg = cat.get("seismic/line4pro.sgy") or {}
+    sg = cat.get("seismic/VSPNI_RAW_1.SEGY") or {}
     import segyio
-    with segyio.open(str(FILES["seismic/line4pro.sgy"][0]), ignore_geometry=True) as f:
+    with segyio.open(str(FILES["seismic/VSPNI_RAW_1.SEGY"][0]), ignore_geometry=True) as f:
         want = {"traces": f.tracecount, "samples": len(f.samples), "sample_interval_ms": segyio.tools.dt(f) / 1000}
     check(f"{name}: read back: the SEG-Y inspect output matches segyio", sg.get("meta") == want,
           f"{sg.get('meta')} vs {want}")
@@ -139,8 +125,8 @@ def _run(cfg, con) -> None:
 
 
 CASE = "TC-07"
-TITLE = "File data: SEG-Y, surfaces, grids, documents, images"
-SAMPLES = ['core-photos-31-2-5', 'usgs-seismic', 'force-2020', 'troll-surfaces', 'opm-tests']
+TITLE = "File data: SEG-Y, surfaces, grids, documents"
+SAMPLES = ['volve-raw', 'opm-tests']
 
 
 def run(ws: Path) -> None:

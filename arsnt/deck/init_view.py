@@ -52,7 +52,7 @@ def init_deck_text(text: str) -> str:
     return "\n".join(head + tail) + "\n"
 
 
-def _run(deck_path: Path, out: Path, flow_bin: str, timeout: int) -> Path:
+def _run(deck_path: Path, out: Path, flow_bin: str, timeout: int, options=()) -> Path:
     exe = shutil.which(flow_bin)
     if not exe:
         raise ToolError(INVALID_INPUT, f"the initialisation view needs the OPM Flow binary ([paths] flow_bin = "
@@ -66,7 +66,7 @@ def _run(deck_path: Path, out: Path, flow_bin: str, timeout: int) -> Path:
     copy.unlink()
     log = out / "run.log"
     with open(log, "w") as fh:
-        r = subprocess.run([exe, str(deck), f"--output-dir={out}"], stdout=fh, stderr=subprocess.STDOUT, cwd=out,
+        r = subprocess.run([exe, str(deck), f"--output-dir={out}", *options], stdout=fh, stderr=subprocess.STDOUT, cwd=out,
                            timeout=timeout)
     if r.returncode != 0 or not (out / f"{name}.UNRST").is_file():
         tail = log.read_text(errors="replace").strip().splitlines()[-8:]
@@ -191,7 +191,8 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
         from ..sim.memory import check_flow_memory
         check_flow_memory(int(g["nx"]) * int(g["ny"]) * int(g["nz"]), "The initialisation view",
                           f"Make it where there is more memory (arsnt deck init {deck_id}).")
-    deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout)
+    from ..core.studies import deck_flow_options
+    deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, deck_flow_options(con, deck_id))
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
                                              (d["res_version_id"],))] if d.get("res_version_id") else []

@@ -592,7 +592,8 @@ def cmd_run(args):
     out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
-    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer())
+    from .core.studies import deck_flow_options
+    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(), options=deck_flow_options(rv.con, d["id"]))
     if r["ok"]:
         r["summary"] = {k: v["last"] for k, v in summary_values(r["smspec"], ["FOPR", "FPR", "FWCT", "FOPT"]).items()
                         if isinstance(v, dict)}
@@ -792,7 +793,9 @@ def cmd_study(args):
             sample = None
             if args.sample:
                 from . import samples
-                from .samples.studies import SAMPLE_STUDIES
+                from .samples.studies import REMOVED, SAMPLE_STUDIES
+                if args.sample in REMOVED:
+                    raise SystemExit(REMOVED[args.sample])
                 if args.sample not in SAMPLE_STUDIES:
                     raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)}")
                 sample = SAMPLE_STUDIES[args.sample]
@@ -838,6 +841,23 @@ def cmd_study(args):
             print(f"{args.name}: {spec['start_date']} to {studies.end_date(spec)}. Load the data again "
                   f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
                   "until rebuilt.")
+            return
+        if args.scmd == "flow-options":     # OPM Flow options for every run of the study's decks (#267)
+            st = studies._study(con, args.name)
+            clear = args.options == ["--clear"]
+            if not args.options:
+                opts = studies.flow_options(st["spec"])
+                print(f"{args.name}: " + (" ".join(opts) if opts else "no Flow options of its own"))
+                return
+            try:
+                spec = studies.set_flow_options(con, st["id"], [] if clear else
+                                                studies.flow_options(st["spec"]) + list(args.options),
+                                                getpass.getuser(), "arsnt study flow-options")
+            except ToolError as e:
+                raise SystemExit(e.message) from None
+            opts = studies.flow_options(spec)
+            print(f"{args.name}: every Flow run of its decks gets " + (" ".join(opts) if opts else "no options of "
+                  "its own") + " (the initialisation, the runs, history matching and the source deck's run).")
             return
         if args.scmd == "fill":         # a sample study's missing files back from the data library (#254)
             try:
@@ -1654,6 +1674,24 @@ def cmd_samples(args):
                     print(f"    CHANGED  {c}")
                 bad += bool(st["changed"]) + bool(st["missing"])
             sys.exit(1 if bad else 0)
+        elif args.scmd == "cases":
+            from .samples import cases as C
+            if args.action == "list":
+                for c in C.CASES:
+                    gone = [n for n in c.needs if S.missing(n, base)]
+                    print(f"{c.key:12s} {'ready' if not gone else 'needs ' + ' '.join(gone):24s} "
+                          f"{' '.join(c.verify):26s} {c.title}")
+                print("\narsnt samples cases build --to <folder> [cases]: one folder per case, with its README "
+                      "and MANIFEST.csv")
+                return
+            if not args.to:
+                raise SystemExit("arsnt samples cases build: --to <folder> is needed")
+            keys = args.names or [c.key for c in C.CASES if not any(S.missing(n, base) for n in c.needs)]
+            for k in keys:
+                r = C.build(k, Path(args.to), base)
+                prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
+                print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
+            print(f"index: {C.index(Path(args.to))}")
     except S.SamplesError as e:
         sys.exit(f"arsnt samples: {e}")
 
@@ -1753,12 +1791,17 @@ def main(argv=None):
     x.add_argument("--env", action="store_true")
     x = sm.add_parser("verify", help="check every file against its sha256 (derived files against the reference)")
     x.add_argument("names", nargs="*", default=["all"])
+    x = sm.add_parser("cases", help="the test cases' input, one folder per case, ready to copy into a study's inbox "
+                                    "(#267): list them, or build them")
+    x.add_argument("action", nargs="?", choices=["list", "build"], default="list")
+    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here)")
+    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case)")
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)
     x = sub.add_parser("verify", help="run ARSNT's test cases on the sample data and write a report: each check, its "
                                       "value, the reference and tolerance, PASS or FAIL, and the environment")
-    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
+    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, volve (the cases on Volve's data, which all leaves out), or cases: TC-02 ... TC-09, NORNE-ECL, SPE3-ECL, SPE10; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
     x.add_argument("--out", help="the folder for the report and the cases' workspaces (default: ./arsnt-verify-<time>)")
     x.add_argument("--keep", action="store_true", help="keep each case's workspace (always kept when it fails)")
     x.add_argument("--client", action="append", help="agents: the AI tools (claude, copilot, codex, antigravity; "
@@ -1981,8 +2024,7 @@ def main(argv=None):
     x.add_argument("name")
     x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
     x.add_argument("--sample", help="a guided study on sample data, its inbox filled: norne (from its deck, "
-                                    "with history) or troll-west (from raw data); needs arsnt samples fetch, see "
-                                    "arsnt samples list")
+                                    "with history); needs arsnt samples fetch opm-tests, see arsnt samples list")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")
@@ -1991,6 +2033,12 @@ def main(argv=None):
                    help="the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia); "
                         "converted to METRIC on loading, the units of the study's models")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("flow-options", help="OPM Flow options every run of the study's decks gets, such as "
+                                           "--check-satfunc-consistency=false; with no option, says which")
+    x.add_argument("name")
+    x.add_argument("options", nargs=argparse.REMAINDER, metavar="--NAME=VALUE",
+                   help="options to add (the same name again replaces its value), or --clear to remove them all")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("fill", help="a sample study: put the files it lacks back in its inbox from the data library "
                                    "(never overwrites; refused for other studies)")

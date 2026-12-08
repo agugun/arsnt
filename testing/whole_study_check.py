@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""A whole study's raw data, loaded together, taken to a deck that OPM Flow runs (TC-08, #64;
-testing/data-management.md): the case's code is arsnt/verify/tc08_troll.py, where its docstring says what it checks.
+"""A whole study from raw data, Volve's, taken to a deck that OPM Flow runs (TC-08, #64, #267;
+testing/data-management.md): the case's code is arsnt/verify/tc08_whole.py, where its docstring says what it checks.
+Needs Volve's raw data and deck (arsnt samples fetch volve-raw volve --from ...).
 
 Here the deck's initial state waits for you, as it does for an engineer: phase 1 stops there and says what to look at
 and accept; `--after-accept` in the same --ws completes the deck task and runs Flow to the end. (`arsnt verify TC-08`
@@ -22,7 +23,7 @@ def main() -> int:
     ap.add_argument("--after-accept", action="store_true",
                     help="phase 2, in the --ws of phase 1, once you've accepted the deck's initial state")
     a = ap.parse_args()
-    from arsnt.verify import core, tc08_troll as T
+    from arsnt.verify import core, tc08_whole as T
     ws = a.ws.expanduser()
     toml = ws / "arsnt.toml"
     start("TC-08")
@@ -33,9 +34,9 @@ def main() -> int:
         from arsnt.core import config
         T.after_accept(config.load())
         return finish("whole study", ws, keep=True)     # phase 2 keeps the workspace: the run is there to look at
+    T.volve.need_raw()
     cfg, con = core.workspace(ws)
     T._run(cfg, con)
-    T.broken(cfg)
     waiting = ""
     if T.WAITING:
         d = T.WAITING["deck_id"]

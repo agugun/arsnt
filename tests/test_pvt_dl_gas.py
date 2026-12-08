@@ -1,5 +1,5 @@
 """Differential liberation counts the liberated gas as PVT labs do (#82): every mole of it, as ideal gas at standard
-conditions, including what would condense there. Two lab reports (Sodir 15/12-4, 31/2-14) give their Rs this way
+conditions, including what would condense there. Two North Sea lab reports give their Rs this way
 from their own Bo, oil density and liberated gas molecular weights, to 0.3-0.4%; the model's DL now satisfies the
 same mass balance, stage by stage."""
 import pytest

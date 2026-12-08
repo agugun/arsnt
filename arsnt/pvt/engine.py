@@ -263,7 +263,7 @@ def simulate_dl(spec: FluidSpec, pressures: list[float]) -> list[dict]:
     The gas liberated at each stage is counted as PVT labs count it (#82): every mole of it, as ideal gas at standard
     conditions, including what would condense at standard conditions (labs measure the gas and the liquid dropping
     out of it, and report them together: "liquid dropout included"). Two lab reports' own Bo, density and liberated
-    gas molecular weights give their Rs this way to 0.3-0.4% (Sodir 15/12-4, 31/2-14). Counting only what is still
+    gas molecular weights give their Rs this way to 0.3-0.4% (two North Sea lab reports, #58). Counting only what is still
     gas at standard conditions undercounts the rich gas of the last stages. The black-oil Rs (PVTO) is a different
     quantity: the gas a separator train gives, counted as gas."""
     psat = saturation_pressure(spec)

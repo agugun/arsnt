@@ -66,3 +66,18 @@ def test_the_rebuilt_deck_runs_and_the_compare_names_it(cfg, tmp_path):
     assert "PRIORITY" not in built.read_text()
     sched = next(s for s in compare_decks(deck, built)["sections"] if s["section"] == "schedule")
     assert any("doesn't support them: PRIORITY (in the original)" in d for d in sched["differences"]), sched
+
+
+def test_oldtran_is_dropped(cfg, tmp_path):
+    """#267: SPE10 Model 2 has OLDTRAN in its GRID section; Flow refuses it, and on its cartesian grid it changes
+    nothing: dropped with a warning, so the rebuilt deck initialises."""
+    from tests.test_importer import hello_deck
+    t = Path(hello_deck(cfg)).read_text()
+    t = t.replace("\nGRID\n", "\nGRID\n\nOLDTRAN\n\n", 1)
+    deck = tmp_path / "OLD.DATA"
+    deck.write_text(t)
+    imp = import_deck(deck, tmp_path / "imp")
+    [d] = imp["coverage"]["dropped"]
+    assert d["keyword"] == "OLDTRAN" and "doesn't support it" in d["handling"]
+    texts = [x["raw_text"] for xs in imp["spec"]["passthrough"].values() for x in xs]
+    assert not any("OLDTRAN" in x for x in texts)

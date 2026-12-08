@@ -460,7 +460,8 @@ def compare_with_source(cfg, con, study: str, on_progress=None, deck_only: bool 
         ref = Path(info["folder"]) / "run_source"
         if not (ref / f"{src.stem}.SMSPEC").exists():
             cb = on_progress or (lambda _label: None)
-            ran = run_deck(src, ref, cfg.flow_bin, on_progress=cb("source"))
+            ran = run_deck(src, ref, cfg.flow_bin, on_progress=cb("source"),
+                           options=studies.flow_options(studies._study(con, study)["spec"]))
             if not ran["ok"]:
                 return {"ok": False, "stage": "run source", "run": ran, **out,
                         "spoken_summary": "The source deck failed to run; see its log."}

@@ -20,11 +20,12 @@ approved it in your own terminal.
 
 **Try it** on Windows 10 or 11, or Ubuntu 24.04 or newer, with one command ([Get
 started](https://github.com/agugun/arsnt#get-started)). The [User Guide](https://github.com/agugun/arsnt/wiki)
-walks you through the Troll West sample study: public North Sea data, from the raw files to a Flow run.
+walks you through the Norne sample study: a real North Sea field from its open deck, rebuilt, run in Flow
+and matched against its history.
 `arsnt verify` runs the test cases on your own machine and tells you whether to trust the numbers there.
 
 **Why a beta.** 1.0.0 is stable: from now on your studies survive every upgrade, and a breaking change comes only in
-a major version. But it has been tried on public sample fields so far (Troll West, Norne, Volve). Before calling it
+a major version. But it has been tried on public sample fields so far (Norne, Volve, the SPE decks). Before calling it
 more than a beta, it needs engineers trying it on fields we haven't seen.
 
 **We're looking for testers**, especially:

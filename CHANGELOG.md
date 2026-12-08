@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **A clean data library: only open data with clear terms, and each test case's input in a folder you can copy:**
+  the sample data is OPM's opm-tests (SPE1, SPE3, SPE9, SPE10 Model 2 and Norne, ODbL), Norne's history, and
+  Equinor's Volve, its deck and its raw data (`volve-raw`, from your download with `--from`). The Sodir reports, FORCE
+  2020, the USGS line, the Troll surfaces and plan, and the Troll West sample study are removed: their terms aren't
+  clear enough to share (`--sample troll-west` says so and points to Norne). `arsnt samples cases build --to
+  <folder>` writes one folder per test case: its inbox, a README (the commands, the result to expect with verify's
+  reference numbers, source, licence, credit) and a MANIFEST.csv (each file's provenance, source, licence, sha256);
+  input made from a deck rather than measured is marked **reverse-engineered** (Volve's whole study). The Norne
+  sample study fills its inbox from the same definition. Test cases: TC-02 adds SPE3 and SPE10; SPE3-ECL runs SPE3
+  against Eclipse, and SPE10 (Model 2, run only when named) reports its run; NORNE-ECL, SPE3-ECL and SPE10 run from
+  their case folders; TC-04, TC-05, TC-07 and TC-08 run on Volve's raw data; TC-01 and TC-03 are removed (no PVT or
+  SCAL report with clear terms). The Volve cases aren't in `arsnt verify all` (Volve can't be downloaded): `arsnt
+  verify volve` runs them. The deck importer drops `OLDTRAN` with a warning (OPM Flow refuses it). `arsnt study
+  flow-options <study> --name=value …` gives every OPM Flow run of a study's decks options of its own (the
+  initialisation, the runs, history matching, the source deck's run; `--clear` removes them): SPE10's study turns
+  off Flow's saturation consistency check, which its published end-points fail by a rounding; `arsnt samples
+  fetch opm-tests` adds the folders a checkout lacks; TC-06, TC-07 and the Volve cases start their studies with
+  `arsnt study init`, as the engineer does (they used the agents' tool #256 removed). The agent checks run on the
+  Norne sample study. (#267)
 - **A Norne sample study, the User Guide's guided study:** `arsnt study init NORNE --sample norne` (needs
   `opm-tests`) starts a study whose inbox holds Norne's deck and its include files, on the deck's period
   (1997-11-06 to 2006-12-01), and prints each next step: read the deck into the study, rebuild and approve the four

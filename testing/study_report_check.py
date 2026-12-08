@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""The study report on a whole study (#150): Troll West after TC-08 (and the forecast scenarios, if made).
+"""The study report on a whole study (#150, #267): the Norne sample study after its run (and its history match
+and forecast scenarios, if made).
 
   - the report is made from the database: HTML, Word and trace.json in <study folder>/report/
   - every number in trace.json reads back from the database as it is shown
   - each section is there; the narrative is left as placeholders (the terminal alone)
   - the Word file opens, with the same sections and tables
 
-  testing/study_report_check.py [--ws DIR] [--study NAME]
+  testing/study_report_check.py --ws DIR [--study NORNE]
 
---ws: a workspace with the study (default ~/arsnt-testing/whole-troll; a copy made by forecast_check.py --keep also
-has the scenarios). Writes the report into the study's folder and an event; changes nothing else. Prints PASS or FAIL
+--ws: a workspace with the study (a copy made by forecast_check.py --keep also has the scenarios). Writes the report into the study's folder and an event; changes nothing else. Prints PASS or FAIL
 per check; ends with "PASS study report" or exits 1.
 """
 from __future__ import annotations
@@ -34,8 +34,8 @@ def check(name: str, ok, detail: str = "") -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--ws", type=Path, default=Path.home() / "arsnt-testing" / "whole-troll")
-    ap.add_argument("--study", default="TROLL_WEST")
+    ap.add_argument("--ws", type=Path, required=True)
+    ap.add_argument("--study", default="NORNE")
     a = ap.parse_args()
     toml = a.ws.expanduser() / "arsnt.toml"
     if not toml.is_file():

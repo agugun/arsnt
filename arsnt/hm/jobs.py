@@ -22,6 +22,7 @@ from pathlib import Path
 
 from ..core import db
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
+from ..core.studies import deck_flow_options
 from . import misfit as mf
 from . import params as pm
 from . import series, service
@@ -363,7 +364,8 @@ class Runner:
                 cdir = folder / f"case_{c['case_no']}"
                 try:
                     deck = build_variant(con, h, json.loads(c["values_json"]), cdir)
-                    p, _engine, _log = runner.start(deck, cdir / "run", cfg.flow_bin, threads=cfg.hm_threads)
+                    p, _engine, _log = runner.start(deck, cdir / "run", cfg.flow_bin, threads=cfg.hm_threads,
+                                                    options=deck_flow_options(con, h["deck_id"]))
                 except Exception as e:  # noqa: BLE001  (a variant that can't be built fails, the job goes on)
                     con.execute("UPDATE hm_cases SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
                                 (f"{type(e).__name__}: {e}", _now(), c["id"]))

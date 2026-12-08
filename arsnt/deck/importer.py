@@ -52,6 +52,10 @@ RES_PROPS = {"SATNUM", "EQLNUM", "FIPNUM", "ROCKNUM", "SWATINIT"}   # the res mo
 # equilibration, so the initial state may differ slightly from Eclipse's.
 EQLOPTS_DROPPED = {"QUIESC": "quiescence", "MOBILE": "mobile fluid correction", "IRREVERS": "irreversible THPRES",
                    "IRREVER": "irreversible THPRES"}
+# keywords OPM Flow refuses that change nothing it computes: dropped with a warning (#267)
+FLOW_REFUSES = {"OLDTRAN": "dropped: OPM Flow doesn't support it (Eclipse's older transmissibility calculation); Flow "
+                           "computes transmissibility its own way, the same on a regular cartesian grid, close "
+                           "elsewhere"}
 UNSUPPORTED = {"TEMP", "THERMAL", "SOLVENT", "POLYMER", "FOAM", "BRINE", "COMPS", "CO2STORE", "H2STORE", "BIOFILM"}
 # end-point scaling arrays: a cell the deck never assigns takes its value from the saturation table, so it must stay
 # unset in the rebuilt deck (written as N*); OPM's field props fill such cells with placeholders
@@ -489,6 +493,11 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             dropped.append({"keyword": "PRIORITY", "items": [], "file": f, "line": line,
                             "handling": "dropped: OPM Flow doesn't support it, and no GCONPRI or WELPRI uses its "
                                         "priority formula, so it changes nothing"})
+            coverage.append({"keyword": name, "section": section, "handling": "dropped"})
+            continue
+        if name in FLOW_REFUSES:
+            f, line = locate(deck_path, name)
+            dropped.append({"keyword": name, "items": [], "file": f, "line": line, "handling": FLOW_REFUSES[name]})
             coverage.append({"keyword": name, "section": section, "handling": "dropped"})
             continue
         if section == "SCHEDULE":
