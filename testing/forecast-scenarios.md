@@ -12,7 +12,7 @@ User Guide's guided study does). The script works on a copy of that workspace, s
 are.
 
 ```bash
-testing/forecast_check.py --from ~/arsnt-testing/norne-sample    # PASS or FAIL per check; about an hour
+testing/forecast_check.py --from ~/arsnt-testing/norne-sample    # PASS or FAIL per check; about 15 minutes
 ```
 
 | Scenario | What it is |
@@ -26,7 +26,11 @@ oil of each reported, not a pass mark (whether the infill pays is the comparison
 made and the forecast task completed. The workspace has `auto_approve` on, so infill's well version is approved
 without a person; in a real workspace you approve it (`arsnt review approve well <id>`), then `arsnt scenario build`.
 
-**Not yet run on the Norne sample study** (#267).
+**10 of 10 on 8 December 2026** (#269), on the Norne sample study taken to its run with the terminal
+(`auto_approve` on): base and infill both reach 2015-01-01, their initial states recorded as "carried over from
+deck 1" (the same 160.8 million sm³ of oil in place); D-5H produces 0.83 million sm³ of oil; the field's oil by 2015
+is 75.70 million sm³ for base and 76.18 million for infill (+0.6 %); the comparison report is made and the forecast
+task can complete. About 15 minutes.
 
 ## Norne, by hand
 
@@ -71,4 +75,9 @@ and changes nothing else.
 testing/study_report_check.py --ws ~/arsnt-testing/norne-sample    # PASS or FAIL per check; seconds
 ```
 
-**Not yet run on the Norne sample study** (#267).
+Its numbers must come from each part of the database the study has: its data and its runs' results always, an
+accepted initial state's fluids in place, a history match's misfits when it has one. A study read from a deck has no
+QC numbers of its models.
+
+**6 of 6 on 8 December 2026** (#269), on the copy the forecast check kept: 23 numbers, each read back from the
+database (data sources, initial-state reviews, results), the 10 sections, the Word file with the same 12 tables.

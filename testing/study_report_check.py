@@ -3,7 +3,8 @@
 and forecast scenarios, if made).
 
   - the report is made from the database: HTML, Word and trace.json in <study folder>/report/
-  - every number in trace.json reads back from the database as it is shown
+  - every number in trace.json reads back from the database as it is shown, and the numbers come from each part
+    of the database the study has: its data, its runs, its accepted initial state, its history match
   - each section is there; the narrative is left as placeholders (the terminal alone)
   - the Word file opens, with the same sections and tables
 
@@ -32,6 +33,19 @@ def check(name: str, ok, detail: str = "") -> bool:
     return bool(ok)
 
 
+def expected_tables(con, study: str) -> set[str]:
+    """The tables the report's numbers must come from, by what the study has (#269): its loaded data and its runs'
+    results always; an accepted initial state's fluids in place; a history match's misfits. A study read from a deck
+    has no QC numbers of its models, so these, not a count, say the report reached across the database."""
+    want = {"data_sources", "results"}
+    if con.execute("SELECT 1 FROM init_reviews WHERE decision = 'accepted' LIMIT 1").fetchone():
+        want.add("init_reviews")
+    if con.execute("SELECT 1 FROM hm_cases c JOIN hm_studies h ON h.id = c.hm_id WHERE h.study = ? "
+                   "AND c.misfit IS NOT NULL LIMIT 1", (study,)).fetchone():
+        want.add("hm_cases")
+    return want
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--ws", type=Path, required=True)
@@ -55,8 +69,10 @@ def main() -> int:
     off = [x for x in trace if not _same(R.read_source(con, x["src"]), x["value"])]
     check("every number reads back from the database", not off and len(trace) == r["numbers"],
           f"{len(trace) - len(off)} of {len(trace)}" + (f"; first off: #{off[0]['n']} {off[0]['source']}" if off else ""))
-    tables = sorted({x["src"].get("table") or ("file" if "file" in x["src"] else "query") for x in trace})
-    check("the numbers come from across the database", len(tables) >= 5, ", ".join(tables))
+    tables = {x["src"].get("table") or ("file" if "file" in x["src"] else "query") for x in trace}
+    want = expected_tables(con, a.study)
+    check("the numbers come from each part of the database the study has", want <= tables,
+          ", ".join(sorted(tables)) + (f"; none from {', '.join(sorted(want - tables))}" if want - tables else ""))
     page = open(r["html"]).read()
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<style.*?</style>", "", page, flags=re.S)))
     missing = [s for s in SECTIONS if s not in text]

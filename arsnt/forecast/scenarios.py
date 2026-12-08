@@ -328,7 +328,7 @@ def _report_dates(spec: dict, end: str) -> list[str] | None:
 def build(cfg, con, study: str, name: str) -> dict:
     """The scenario's deck: the base deck's spec with its well version and end date."""
     from ..deck.build import build_deck
-    from ..deck.init_review import carry_over, state
+    from ..deck.init_review import state
     sc = _scenario(con, study, name)
     w = _well_label(con, sc["well_version_id"])
     if w["status"] != "approved":
@@ -351,13 +351,8 @@ def build(cfg, con, study: str, name: str) -> dict:
         rd = _report_dates(spec, sc["end_date"])
         if rd:
             spec["report_dates"] = rd
-    r = build_deck(spec, cfg)
+    r = build_deck(spec, cfg, carry=True)      # carried over from the base deck before auto_approve (#269)
     say = r["spoken_summary"]
-    if r["ok"] and r.get("init_review") == "waiting":
-        c = carry_over(cfg, con, r["deck_id"])
-        if c and c.get("carried"):
-            r["init_review"] = "accepted"
-            say = f"Deck {spec['name']} is built and passed the OPM parser. " + c["say"]
     status = "failed" if not r["ok"] else ("ready" if state(con, r["deck_id"]) == "accepted" else "draft")
     _set(con, sc["id"], deck_id=r["deck_id"], status=status, note=None if r["ok"] else "deck failed its OPM check")
     return {**r, "status": status, "spoken_summary": say}

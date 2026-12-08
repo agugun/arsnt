@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A forecast scenario's initial state is carried over from its base deck with `auto_approve` on too:** its
+  decision says "carried over from deck N" (same fluid, geo and res, same fluids in place), as without
+  `auto_approve`, rather than a second automatic acceptance; it is accepted automatically only when the carry-over
+  doesn't apply. `testing/forecast_check.py` starts again (a SyntaxError since #267), and the study-report check asks
+  for the numbers from each part of the database the study has, not from five tables: both run on the Norne sample
+  study. (#269)
 - **A clean data library: only open data with clear terms, and each test case's input in a folder you can copy:**
   the sample data is OPM's opm-tests (SPE1, SPE3, SPE9, SPE10 Model 2 and Norne, ODbL), Norne's history, and
   Equinor's Volve, its deck and its raw data (`volve-raw`, from your download with `--from`). The Sodir reports, FORCE

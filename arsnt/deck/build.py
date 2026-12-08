@@ -81,9 +81,10 @@ def opm_parse_check(deck_path: Path) -> tuple[bool, str]:
     return r.returncode == 0, log[-4000:]
 
 
-def build_deck(spec: dict, cfg, *, origin: str | None = None) -> dict:
+def build_deck(spec: dict, cfg, *, origin: str | None = None, carry: bool = False) -> dict:
     """spec: name, requirement, fluid, geo, res, well (version id or model name), start_date, end_date|years,
-    report, summary."""
+    report, summary. carry: a forecast scenario's deck (#269): its initial state is carried over from a deck with the
+    same fluid, geo and res where the fluids in place agree, before [study] auto_approve is tried."""
     svc = DataService("deck", cfg)
     D = lambda n, **k: _ok(dwrap(svc, n)(**k))  # noqa: E731
     name = spec.get("name")
@@ -141,11 +142,19 @@ def build_deck(spec: dict, cfg, *, origin: str | None = None) -> dict:
         from .init_view import after_build
         iv = after_build(cfg, svc.con, deck["id"])
         say += iv.pop("init_view_say")
-        from .init_review import auto_accept, state
-        auto = auto_accept(cfg, svc.con, deck["id"], iv.get("init_view")) if "init_view" in iv else None
+        from .init_review import auto_accept, carry_over, state
+        auto = carried = None
+        if "init_view" in iv:
+            carried = carry_over(cfg, svc.con, deck["id"]) if carry else None
+            if not (carried and carried["carried"]):
+                auto = auto_accept(cfg, svc.con, deck["id"], iv.get("init_view"))
         iv["init_review"] = state(svc.con, deck["id"])
-        if iv["init_review"] == "accepted":
+        if carried and carried["carried"]:
+            say += " " + carried["say"]
+        elif iv["init_review"] == "accepted":
             say += " Initial state accepted automatically (every check passes): it can run."
+        elif carried:
+            say += " " + carried["say"]
         elif "init_view" in iv:
             say += (f" Before the full run, a person accepts the initial state: arsnt review accept-init "
                     f"{deck['id']}" + (f" (not automatic: {auto['reason']})" if auto and not auto["auto"] else "")
