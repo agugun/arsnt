@@ -29,6 +29,7 @@ until the request is resolved, and a finished data task is reopened to work on i
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -199,6 +200,71 @@ def set_wells(con, study_id: int, only=None, leave_out=None, actor: str | None =
     path.write_text(json.dumps(on_disk, indent=2))
     _event(con, study_id, "data", "wells", {"from": old.get("wells") or "all", "to": sel or "all", "why": why}, actor)
     return spec
+
+
+_FLOW_OPTION = re.compile(r"^--[a-z0-9][a-z0-9-]*=\S+$")
+_FLOW_OWN = ("--output-dir", "--threads-per-process")      # ARSNT sets these itself
+
+
+def check_flow_option(opt: str) -> str:
+    """One OPM Flow command-line option as `--name=value` (#267), not one ARSNT sets itself."""
+    opt = str(opt).strip()
+    if not _FLOW_OPTION.match(opt):
+        raise ToolError(INVALID_INPUT, f"{opt!r} isn't an OPM Flow option of the form --name=value "
+                                       "(flow --help lists them)")
+    if opt.split("=", 1)[0] in _FLOW_OWN:
+        raise ToolError(INVALID_INPUT, f"{opt.split('=', 1)[0]} is set by ARSNT for each run")
+    return opt
+
+
+def set_flow_options(con, study_id: int, options, actor: str | None = None, why: str = "") -> dict:
+    """Set the OPM Flow options every run of the study's decks gets (#267), in the studies table and study.json; an
+    option given again with another value replaces it. Empty options clear them. Returns the spec."""
+    row = con.execute("SELECT spec_json, folder FROM studies WHERE id = ?", (study_id,)).fetchone()
+    old = json.loads(row[0])
+    opts: dict[str, str] = {}
+    for o in options or []:
+        o = check_flow_option(o)
+        opts[o.split("=", 1)[0]] = o
+    new = list(opts.values())
+    spec = {k: v for k, v in old.items() if k != "flow_options"}
+    if new:
+        spec["flow_options"] = new
+    if spec == old:
+        return spec
+    con.execute("UPDATE studies SET spec_json = ?, updated_at = datetime('now') WHERE id = ?",
+                (json.dumps(spec), study_id))
+    path = Path(row[1]) / "study.json"
+    on_disk = json.loads(path.read_text()) if path.is_file() else {}
+    on_disk.pop("flow_options", None)
+    if new:
+        on_disk["flow_options"] = new
+    path.write_text(json.dumps(on_disk, indent=2))
+    _event(con, study_id, "deck", "flow options", {"from": old.get("flow_options") or [], "to": new, "why": why},
+           actor)
+    return spec
+
+
+def flow_options(spec: dict | None) -> list[str]:
+    return list((spec or {}).get("flow_options") or [])
+
+
+def deck_flow_options(con, deck_id: int) -> list[str]:
+    """The Flow options of the study a deck is of (#267): the study whose deck it is (by name), or whose forecast
+    scenario it is. A deck of no study runs with none."""
+    d = con.execute("SELECT name FROM decks WHERE id = ?", (deck_id,)).fetchone()
+    if not d:
+        return []
+    for sid, spec_json, name in con.execute("SELECT id, spec_json, name FROM studies"):
+        spec = json.loads(spec_json or "{}") or {}
+        if (spec.get("deck") or name) == d[0]:
+            return flow_options(spec)
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'scenarios'").fetchone():
+        r = con.execute("SELECT s.spec_json FROM scenarios c JOIN studies s ON s.id = c.study_id "
+                        "WHERE c.deck_id = ? OR c.base_deck_id = ? LIMIT 1", (deck_id, deck_id)).fetchone()
+        if r:
+            return flow_options(json.loads(r[0] or "{}"))
+    return []
 
 
 def describe_wells(spec: dict) -> str:

@@ -48,14 +48,18 @@ def case_folder(key: str) -> Path:
 
 
 def rebuild_and_run(cfg, con, NAME: str, deck: Path | str, requirement: str, timeout_s: int = 7200,
-                    inbox: Path | None = None) -> str | None:
+                    inbox: Path | None = None, flow_options=()) -> str | None:
     """A deck read into a study, its four models and the deck rebuilt from it, the initial state accepted (on the
     reference match where a check warns), and OPM Flow run to its end: the run's SMSPEC, or None (SPE3-ECL, SPE10
-    use it too). inbox: a case folder's inbox, copied into the study's inbox; the deck is then its file there."""
+    use it too). inbox: a case folder's inbox, copied into the study's inbox; the deck is then its file there.
+    flow_options: the study's own OPM Flow options (arsnt study flow-options), for every run of its decks."""
     from ..core import studies
     say(f"\n== {NAME}: {deck}" + (f" (from {inbox})" if inbox else ""))
     t0 = time.time()
     arsnt("study", "init", NAME, "--requirement", requirement)
+    if flow_options:
+        r = arsnt("study", "flow-options", NAME, *flow_options)
+        check(f"{NAME}: the study's Flow options set: {' '.join(flow_options)}", r.returncode == 0, last(r))
     if inbox:
         shutil.copytree(inbox, Path(studies.status(con, NAME)["study"]["folder"]) / "inbox", dirs_exist_ok=True)
     arsnt("study", "task", NAME, "data", "start")

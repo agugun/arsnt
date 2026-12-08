@@ -221,10 +221,10 @@ RAW_STEPS = """arsnt data load {name} --complete
     every file read, filed in the study's data/ and checked; what is missing said per modeler"""
 
 
-def _deck_case(key, title, verify, folder, deck, result, refs=(), notes=()):
+def _deck_case(key, title, verify, folder, deck, result, refs=(), notes=(), first=""):
     return Case(key, title, verify, ["opm-tests"],
                 [Study(key.upper(), f'--requirement "{title} (case folder {key})"',
-                       DECK_STEPS.replace("{deck}", deck))],
+                       first + DECK_STEPS.replace("{deck}", deck))],
                 result, lambda b, c: _deck_entries(b, folder, deck, refs=refs), notes=list(notes))
 
 
@@ -245,7 +245,11 @@ CASES = [
                notes=["SPE10 Model 2's properties are in the public domain (Christie and Blunt, SPE 72469); the deck "
                       "is OPM's (ODbL).",
                       "OPM Flow 2026.04 refuses to start the deck as published: its saturation end-points fail "
-                      "Flow's consistency check by a rounding (SOGCR -5.6e-17)."]),
+                      "Flow's consistency check by a rounding (SOGCR -5.6e-17). The study turns that check off "
+                      "(arsnt study flow-options, the first step), for every Flow run of its decks."],
+               first="arsnt study flow-options {name} --check-satfunc-consistency=false\n"
+                     "    Flow's saturation consistency check off for this study: the published end-points fail "
+                     "it by a rounding\n"),
     Case("norne", "Norne: a real field from its deck, 1997-2006", ["TC-02", "NORNE-ECL", "NORNE-HM"], ["opm-tests"],
          [Study("NORNE", "--sample norne (fills the inbox itself) or --requirement \"Norne from its deck\" "
                 "--start-date 1997-11-06 --end-date 2006-12-01 --report monthly",

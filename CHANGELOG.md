@@ -14,7 +14,10 @@
   against Eclipse, and SPE10 (Model 2, run only when named) reports its run; NORNE-ECL, SPE3-ECL and SPE10 run from
   their case folders; TC-04, TC-05, TC-07 and TC-08 run on Volve's raw data; TC-01 and TC-03 are removed (no PVT or
   SCAL report with clear terms). The Volve cases aren't in `arsnt verify all` (Volve can't be downloaded): `arsnt
-  verify volve` runs them. The deck importer drops `OLDTRAN` with a warning (OPM Flow refuses it); `arsnt samples
+  verify volve` runs them. The deck importer drops `OLDTRAN` with a warning (OPM Flow refuses it). `arsnt study
+  flow-options <study> --name=value …` gives every OPM Flow run of a study's decks options of its own (the
+  initialisation, the runs, history matching, the source deck's run; `--clear` removes them): SPE10's study turns
+  off Flow's saturation consistency check, which its published end-points fail by a rounding; `arsnt samples
   fetch opm-tests` adds the folders a checkout lacks; TC-06, TC-07 and the Volve cases start their studies with
   `arsnt study init`, as the engineer does (they used the agents' tool #256 removed). The agent checks run on the
   Norne sample study. (#267)

@@ -592,7 +592,8 @@ def cmd_run(args):
     out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
-    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer())
+    from .core.studies import deck_flow_options
+    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(), options=deck_flow_options(rv.con, d["id"]))
     if r["ok"]:
         r["summary"] = {k: v["last"] for k, v in summary_values(r["smspec"], ["FOPR", "FPR", "FWCT", "FOPT"]).items()
                         if isinstance(v, dict)}
@@ -840,6 +841,23 @@ def cmd_study(args):
             print(f"{args.name}: {spec['start_date']} to {studies.end_date(spec)}. Load the data again "
                   f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
                   "until rebuilt.")
+            return
+        if args.scmd == "flow-options":     # OPM Flow options for every run of the study's decks (#267)
+            st = studies._study(con, args.name)
+            clear = args.options == ["--clear"]
+            if not args.options:
+                opts = studies.flow_options(st["spec"])
+                print(f"{args.name}: " + (" ".join(opts) if opts else "no Flow options of its own"))
+                return
+            try:
+                spec = studies.set_flow_options(con, st["id"], [] if clear else
+                                                studies.flow_options(st["spec"]) + list(args.options),
+                                                getpass.getuser(), "arsnt study flow-options")
+            except ToolError as e:
+                raise SystemExit(e.message) from None
+            opts = studies.flow_options(spec)
+            print(f"{args.name}: every Flow run of its decks gets " + (" ".join(opts) if opts else "no options of "
+                  "its own") + " (the initialisation, the runs, history matching and the source deck's run).")
             return
         if args.scmd == "fill":         # a sample study's missing files back from the data library (#254)
             try:
@@ -2015,6 +2033,12 @@ def main(argv=None):
                    help="the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia); "
                         "converted to METRIC on loading, the units of the study's models")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("flow-options", help="OPM Flow options every run of the study's decks gets, such as "
+                                           "--check-satfunc-consistency=false; with no option, says which")
+    x.add_argument("name")
+    x.add_argument("options", nargs=argparse.REMAINDER, metavar="--NAME=VALUE",
+                   help="options to add (the same name again replaces its value), or --clear to remove them all")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("fill", help="a sample study: put the files it lacks back in its inbox from the data library "
                                    "(never overwrites; refused for other studies)")
