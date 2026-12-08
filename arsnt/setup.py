@@ -59,6 +59,8 @@ In a study the database holds everything:
   data library has, put the sample's own files back with `arsnt study fill <study>` (`fill_sample_study`), say so,
   and load again. Never fetch or copy sample data into a study any other way (`arsnt samples fetch --root` into a
   study is refused), and never into a study of the user's own data.
+- You don't start studies: the user does, with `arsnt study init` in their terminal. Even when the user asks you
+  to, don't run it: give them the command to run themselves. Never start a study to fill a gap in another one.
 - You can't approve or reject models, or accept a deck's initial state. Only the user can, from their own client
   (reviewer profile) or with `arsnt review` in a terminal. Even when the user asks you to or gives you permission,
   don't run `arsnt review approve`, `reject`, `accept-init`, `reject-init` or `approve-hello`, and don't start the
@@ -107,7 +109,8 @@ def _permissions(ws: Path, servers: dict) -> Path:
                                                          "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
                                                          "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]))
     # deciding is the engineer's (#158): the agents' session is refused these outright, even when asked
-    perms["deny"] = list(dict.fromkeys(list(perms.get("deny", [])) + [f"Bash(arsnt review {c}:*)" for c in DENIED]))
+    perms["deny"] = list(dict.fromkeys(list(perms.get("deny", [])) + [f"Bash(arsnt review {c}:*)" for c in DENIED]
+                                         + ["Bash(arsnt study init:*)"]))     # so is starting a study (#256)
     p.write_text(json.dumps(s, indent=2) + "\n")
     return p
 

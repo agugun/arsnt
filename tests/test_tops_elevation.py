@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from arsnt.core import db
+from tests.study_start import start_study
 
 
 def _load(cfg, tmp_path, name, edit):
@@ -14,7 +15,7 @@ def _load(cfg, tmp_path, name, edit):
     from arsnt.servers.data_server import DataService, wrap
     from tests.study_data import write_raw
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name=name, requirement="Sodir tops")["study"]["folder"]
+    folder = start_study(cfg, name=name, requirement="Sodir tops")["study"]["folder"]
     raw = tmp_path / name
     write_raw(raw)
     picks = pd.read_csv(raw / "picks.csv")

@@ -1,6 +1,7 @@
 """Studies: the shared board the agents coordinate through.
 
-A study is started by the deck builder (or `arsnt study init`) for one simulation question. It gets a folder
+A study is started by the engineer (`arsnt study init`, never an agent: #256) for one simulation question.
+It gets a folder
 
     <file_store>/studies/<name>/
       study.json        requirement, period, report frequency, model and deck names

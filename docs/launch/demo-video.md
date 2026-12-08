@@ -6,8 +6,12 @@ run, and the engineer decides each step.** Recorded on the Troll West sample stu
 
 ## Before recording
 
+- The version being released, not the last one: before the release, the clone (`arsnt mode dev`, after
+  `git pull` and `arsnt mode sync`); `arsnt --version` says which.
 - A fresh workspace (`arsnt workspace create ~/demo-ws`) with the sample data already fetched ("get the sample
   data"), so no download is on screen.
+- The AI tool set up in it and trusted (Antigravity: `agy` in the workspace, trust it). In the rehearsal, allow
+  each tool for the project the first time it asks, so no permission prompt is on screen while recording.
 - The AI tool in a terminal on the left, about 100 columns, a large font (18 pt or more); a second terminal for your
   decisions; the browser and ResInsight open behind.
 - Do the whole study once before recording: the runs then take the time you expect. Record each scene on its own
@@ -20,7 +24,7 @@ run, and the engineer decides each step.** Recorded on the Troll West sample stu
 | # | Time | Caption | On screen |
 | --- | --- | --- | --- |
 | 1 | 0:00–0:10 | **ARSNT: a reservoir study, from raw data to a simulation run, with an AI agent** | The README's top, then the AI tool starting in the workspace. |
-| 2 | 0:10–0:30 | **You ask; the agent sets up the study** | Type *"start the Troll West sample study"*. The agent reads the study back (TW1: thin oil leg, two horizontal producers, 10 years); you say yes. Show the inbox filling: PVT report, SCAL, tops, logs, surveys, the plan. |
+| 2 | 0:10–0:30 | **You ask; the agent reads it back; you start it** | Type *"start the Troll West sample study"*. The agent reads the study back (TW1: thin oil leg, two horizontal producers, 10 years) and, on your yes, gives you the command. In the second terminal: `arsnt study init TW1 --sample troll-west` (no agent starts a study, #256). Show the inbox filling: PVT report, SCAL, tops, logs, surveys, the plan. Back to the agent: *"started"*. |
 | 3 | 0:30–0:50 | **The data is loaded and checked, with what's missing said plainly** | The data step: the warnings (wells with tops but no logs, tops outside the grid), then "fluid, geo and well ready". |
 | 4 | 0:50–1:15 | **The fluid model misses tolerance: the agent stops and asks you** | The fluid step stops on Bo and Rs. Open its QC report (the summary table, the two lines *OUTSIDE tolerance*). Say *"accept the tolerance miss"*. |
 | 5 | 1:15–1:40 | **You review each model in the workbench** | The geo model's review workbench: the QC strip (0 fail, 3 warn), the Section tab through 31/2-1 with the contacts, pin a comment on a cell. |

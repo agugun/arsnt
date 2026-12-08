@@ -9,6 +9,7 @@ import pytest
 
 from arsnt.geo.build import build_grid, read_logs
 from tests.test_geo_modeler import SPEC, write_inputs
+from tests.study_start import start_study
 
 FAR = [{"well_name": "FAR-1", "surface": s, "x": 60000.0, "y": 90000.0, "tvd": z}
        for s, z in zip(SPEC["surfaces"], (3200.0, 3300.0, 3400.0))]
@@ -38,7 +39,7 @@ def test_the_data_manager_names_the_wells_outside(cfg, tmp_path):
     from arsnt.servers.data_server import DataService, wrap
     from tests.study_data import write_raw
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name="FarTops", requirement="tops outside the grid")["study"]["folder"]
+    folder = start_study(cfg, name="FarTops", requirement="tops outside the grid")["study"]["folder"]
     write_raw(tmp_path / "raw")
     picks = pd.read_csv(tmp_path / "raw" / "picks.csv")
     far = pd.DataFrame(FAR).rename(columns={"well_name": "WELL", "x": "EASTING", "y": "NORTHING", "tvd": "TVDSS",

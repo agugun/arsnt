@@ -119,7 +119,7 @@ case "$cmd" in
 
   agents)
     v="${1:-}"; valid "$v"; shift
-    out="$(mktemp -d)/agents"
+    out="$REPO/agent-runs/$v-$(date +%Y%m%d-%H%M%S)"   # kept: a failed run's transcript and workspace (#256)
     [ -x .venv/bin/python ] || die "no .venv: run tools/install.sh"
     merge=()   # some tools only (--client): the others are kept from the version's report, when there is one
     if [[ " $* " == *" --client"* ]] && [ -f "docs/agent-report/$v.json" ]; then
@@ -130,7 +130,7 @@ case "$cmd" in
     mkdir -p docs/agent-report
     cp "$out/report.md" "docs/agent-report/$v.md"
     cp "$out/report.json" "docs/agent-report/$v.json"
-    note "docs/agent-report/$v.md and .json written (transcripts: $out/transcripts); commit them with the release"
+    note "docs/agent-report/$v.md and .json written (transcripts, and failed runs' workspaces: $out); commit the report with the release"
     [ "$code" = 0 ] || note "arsnt verify agents ended with exit $code"
     agents_check "$v"
     ;;

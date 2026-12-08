@@ -190,20 +190,6 @@ class DataService:
             raise ToolError(FORBIDDEN, f"profile '{self.profile}' has no study task")
         return t
 
-    def init_study(self, name: str, requirement: str, years: int | None = None, end_date: str | None = None,
-                   start_date: str | None = None, report: str = "monthly", unit_system: str = "METRIC",
-                   summary: list[str] | None = None) -> dict:
-        """Start a study (deck builder): creates its folder (inbox/, deck/, runs/), study.json and the
-        task chain data -> fluid, geo -> res, well -> deck -> run -> view. The data manager's task is ready first."""
-        if self.profile != "deck":
-            raise ToolError(FORBIDDEN, "only the deck builder starts studies")
-        st = studies.init_study(self.con, self.cfg.studies_dir, name, requirement, actor=self.profile, years=years,
-                                end_date=end_date, start_date=start_date, report=report, unit_system=unit_system,
-                                summary=summary)
-        st["spoken_summary"] = (f"Study {name} created in {st['study']['folder']}. Put its raw data in the inbox "
-                                f"folder there; the data manager is next.")
-        return {"ok": True, **st}
-
     def study_status(self, name: str) -> dict:
         """A study's tasks (waiting, ready, in_progress, blocked, done, failed), open requests, and what is next."""
         return {"ok": True, **studies.status(self.con, name)}
@@ -875,7 +861,7 @@ TOOLS = {
     "well": COMMON + WRITER + STUDY + DATA_READ + FEEDBACK + QC_NOTEBOOKS + REVIEW_MODELER,
     "res": COMMON + WRITER + STUDY + DATA_READ + FEEDBACK + QC_NOTEBOOKS + REVIEW_MODELER + REVIEW_RES,
     "import": COMMON + WRITER,
-    "deck": COMMON + ["create_deck", "add_deck_file", "set_deck_status", "list_decks", "get_deck", "init_study",
+    "deck": COMMON + ["create_deck", "add_deck_file", "set_deck_status", "list_decks", "get_deck",
                       "init_view"] + STUDY,
     "run": COMMON + ["list_decks", "get_deck", "init_view"] + STUDY,
     "data": COMMON + ["register_file", "load_study_data", "fill_sample_study", "set_study_wells", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
@@ -889,7 +875,7 @@ TOOLS = {
                           "get_review_feedback", "list_decks", "get_deck", "study_status", "list_studies",
                           "study_data", "study_data_rows", "log_stats", "static_view", "init_view"] + REVIEW_REVIEWER,
 }
-WRITE_TOOLS = (set(WRITER) | {"create_deck", "add_deck_file", "set_deck_status", "approve", "reject", "init_study",
+WRITE_TOOLS = (set(WRITER) | {"create_deck", "add_deck_file", "set_deck_status", "approve", "reject",
                                "accept_init_view", "reject_init_view",
                                "load_study_data", "set_study_wells", "load_deck_data", "load_study_input", "answer_review_feedback", "add_review_comment",
                                "reply_review", "propose_geo_change", "decide_geo_proposal",

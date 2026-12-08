@@ -48,6 +48,7 @@ from arsnt.servers.sim_server import SimService  # noqa: E402
 from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from arsnt.viewer import open_in_resinsight  # noqa: E402
 from tests.study_data import write_raw  # noqa: E402
+from tests.study_start import start_study
 
 pytestmark = [pytest.mark.e2e, pytest.mark.qc]      # the whole study: its QC notebooks for real (#88)
 
@@ -78,7 +79,7 @@ def _history(cfg, tmp_path) -> pd.DataFrame:
         (t.file_store / sub).mkdir(parents=True, exist_ok=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, t), tool)(**k)  # noqa: E731
     con = db.connect(t.database)
-    st = call("deck", "init_study", name="TRUTH", requirement="the field as it is", years=1, report="monthly",
+    st = start_study(t, name="TRUTH", requirement="the field as it is", years=1, report="monthly",
               start_date="2026-01-01")
     _raw(root / "raw", TRUTH_KRW, "2026-01-01")
     shutil.copytree(root / "raw", f"{st['study']['folder']}/inbox", dirs_exist_ok=True)
@@ -129,7 +130,7 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
         return r
 
     # ---------------------------------------------------------------- study and data
-    st = call("deck", "init_study", name=NAME, requirement="Waterflood, 2 years", years=2, report="quarterly",
+    st = start_study(cfg, name=NAME, requirement="Waterflood, 2 years", years=2, report="quarterly",
               start_date="2026-01-01")
     assert st["ok"], st
     _raw(tmp_path / "raw", SCAL["krw_max"], HISTORY_END, FORECAST_RATES)   # the analogue's krw max 0.4

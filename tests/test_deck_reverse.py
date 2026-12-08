@@ -16,6 +16,7 @@ from arsnt.servers.data_server import DataService, wrap  # noqa: E402
 from arsnt.servers.sim_server import SimService  # noqa: E402
 from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from tests.test_importer import OPM_TESTS, hello_deck  # noqa: E402
+from tests.study_start import start_study
 
 
 def reverse_study(cfg, deck: str, name: str) -> dict:
@@ -24,7 +25,7 @@ def reverse_study(cfg, deck: str, name: str) -> dict:
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
-    assert call("deck", "init_study", name=name, requirement=f"rebuild {Path(deck).name}")["ok"]
+    assert start_study(cfg, name=name, requirement=f"rebuild {Path(deck).name}")["ok"]
     call("data", "start_task", name=name)
     chk = call("data", "load_deck_data", name=name, deck_path=deck, check_only=True)
     assert chk["ok"] and not chk["loaded"] and not deck_source.has_deck(con, name)          # check: nothing kept
@@ -141,7 +142,7 @@ def test_two_scenarios_input_reused_and_deck_the_same(cfg):
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
     # scenario 1
-    call("deck", "init_study", name="S1", requirement="reverse")
+    start_study(cfg, name="S1", requirement="reverse")
     call("data", "start_task", name="S1")
     assert call("data", "load_deck_data", name="S1", deck_path=deck)["all_ready"]
     call("data", "complete_task", name="S1", result={})
@@ -152,7 +153,7 @@ def test_two_scenarios_input_reused_and_deck_the_same(cfg):
         page = Path(v["qc_report"]).read_text()
         assert "plotly" in page.lower() and "(from deck)" in page
     # scenario 2: the input, not the deck
-    call("deck", "init_study", name="S2", requirement="rebuild from S1")
+    start_study(cfg, name="S2", requirement="rebuild from S1")
     call("data", "start_task", name="S2")
     assert not call("geo", "load_study_input", name="S2", source_study="S1")["ok"]    # only the data manager
     m = call("data", "load_study_input", name="S2", source_study="S1")
