@@ -23,8 +23,7 @@ Then [get started](#get-started) with the sample study.
 
 Version 0.9.0: see [CHANGELOG.md](CHANGELOG.md).
 
-<!-- The demo video (#148, docs/launch/demo-video.md): drag the .mp4 into this line in GitHub's editor, which
-     uploads it and writes its link here. -->
+https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 
 | You review each model in a workbench… | …with its QC report… | …and see the results in ResInsight |
 | --- | --- | --- |

@@ -16,7 +16,7 @@ joining them into a deck, running it and matching history. Free and open-source 
 OPM Flow, NeqSim, ResInsight and others. And you decide: no model reaches a deck until you've read its QC report and
 approved it in your own terminal.
 
-<!-- the demo video, as in the README -->
+https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 
 **Try it** on Windows 10 or 11, or Ubuntu 24.04 or newer, with one command ([Get
 started](https://github.com/agugun/arsnt#get-started)). The [User Guide](https://github.com/agugun/arsnt/wiki)
