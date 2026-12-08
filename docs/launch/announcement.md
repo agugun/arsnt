@@ -1,6 +1,6 @@
 # The 1.0.0 announcement (draft)
 
-Posted in Discussions › Announcements when 1.0.0 is released, on the maintainer's go-ahead (#148). Pin it. Check the
+Posted in Discussions › Announcements when 1.0.0 is released, on the maintainer's go-ahead: step 5 of `docs/releasing.md` (#250). Pin it. Check the
 links and the numbers against the release first.
 
 ---
