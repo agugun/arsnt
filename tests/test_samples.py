@@ -219,3 +219,37 @@ def test_study_fill_puts_back_only_a_sample_studys_own_files(cfg, tmp_path, monk
         main(["samples", "fetch", "pvt-31-2-14", "--derive", "--root", str(box)])
     with pytest.raises(SystemExit, match="inside the study MINE"):
         main(["samples", "derive", "pvt-31-2-14", "--root", str(cfg.studies_dir / "MINE" / "inbox" / "pvt")])
+
+
+def test_each_printed_next_step_is_a_command_that_parses(monkeypatch):
+    """The sample study's next steps are commands as they stand: each `arsnt ...` line parses, its options exist
+    (#260: `arsnt data load` without --complete left the data task undone, and the next step refused)."""
+    import argparse
+    import re
+    import shlex
+
+    from arsnt.cli import main
+    from arsnt.samples.studies import SAMPLE_STUDIES
+
+    class Grabbed(Exception):
+        pass
+
+    grabbed = {}
+
+    def grab(self, *a, **k):
+        grabbed["parser"] = self
+        raise Grabbed
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", grab)
+    with pytest.raises(Grabbed):
+        main([])
+    monkeypatch.undo()
+    parser = grabbed["parser"]
+    for key, sample in SAMPLE_STUDIES.items():
+        lines = [ln.strip() for ln in sample["next"].format(name="TW1").splitlines()]
+        cmds = [re.split(r"\s{2,}", ln)[0] for ln in lines if ln.startswith("arsnt ")]
+        assert cmds, key
+        for cmd in cmds:
+            argv = [a.replace("<deck id>", "1") for a in shlex.split(cmd)[1:]]
+            parser.parse_args(argv)          # SystemExit(2) on an unknown command or option
+        assert f"arsnt data load TW1 --complete" in cmds, key
