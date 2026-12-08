@@ -800,9 +800,9 @@ def cmd_study(args):
                 if missing:
                     raise SystemExit(f"the {args.sample} study needs the sample data {', '.join(missing)}: "
                                      f"arsnt samples fetch {' '.join(missing)} --derive")
-                for k in ("requirement", "years", "start_date", "report"):
-                    if getattr(args, k) is None:
-                        setattr(args, k, sample[k])
+                for k in ("requirement", "years", "end_date", "start_date", "report"):
+                    if getattr(args, k) is None and not (k == "end_date" and args.years is not None):
+                        setattr(args, k, sample.get(k))
             if not args.requirement:
                 raise SystemExit("arsnt study init: --requirement is needed (what the simulation should answer)")
             r = studies.init_study(con, cfg.studies_dir, args.name, args.requirement, actor=getpass.getuser(),
@@ -1214,6 +1214,8 @@ def cmd_data(args):
             print(f"  coverage: {m['deck']['coverage']}  period {m['deck']['start_date']} to {m['deck']['end_date']}")
             for i in m["issues"]:
                 print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
+            if args.complete and not args.check:
+                _complete_data_task(con, args.name, m)
             raise SystemExit(0 if m["all_ready"] else 2)
         if args.dcmd == "from-study":
             from .data.deck_source import copy_input
@@ -1265,18 +1267,28 @@ def cmd_data(args):
         print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
     if m.get("unrecognised"):
         print(f"  not recognised (left in the inbox): {', '.join(m['unrecognised'])}")
-    if getattr(args, "complete", False) and m["all_ready"]:     # the terminal's way to finish the data task (#156)
-        from .core import studies
-        t = studies._task(con, studies._study(con, args.name)["id"], "data")
-        if t["status"] == "done":
-            print(f"  the data task was already done: a model built before this load keeps the data it was built "
-                  f"from until it is rebuilt (arsnt study task {args.name} <model> reopen, then arsnt study build "
-                  f"<model> {args.name} --complete)")
-        else:
-            studies.start_task(con, args.name, "data", actor=getpass.getuser())
-            studies.complete_task(con, args.name, "data", {}, actor=getpass.getuser())
-            print("  data task done: the modelers can start")
+    if getattr(args, "complete", False):
+        _complete_data_task(con, args.name, m)
     raise SystemExit(0 if m["all_ready"] else 2)
+
+
+def _complete_data_task(con, name: str, m: dict) -> None:
+    """`data load` or `data from-deck` with --complete: the terminal's way to finish the data task once every
+    modeler is ready (#156, #265)."""
+    import getpass
+    from .core import studies
+    if not m["all_ready"]:
+        print("  the data task is not completed: not every modeler is ready (see above)")
+        return
+    t = studies._task(con, studies._study(con, name)["id"], "data")
+    if t["status"] == "done":
+        print(f"  the data task was already done: a model built before this load keeps the data it was built "
+              f"from until it is rebuilt (arsnt study task {name} <model> reopen, then arsnt study build "
+              f"<model> {name} --complete)")
+    else:
+        studies.start_task(con, name, "data", actor=getpass.getuser())
+        studies.complete_task(con, name, "data", {}, actor=getpass.getuser())
+        print("  data task done: the modelers can start")
 
 
 def cmd_results(args):
@@ -1293,6 +1305,14 @@ def cmd_results(args):
     raise SystemExit(0 if r["ok"] else 2)
 
 
+def _json_arg(value: str):
+    """A JSON option as written on the command line, or the file holding it (#265: the help said JSON, and only a
+    file was read)."""
+    import json as _json
+    text = value if value.lstrip().startswith(("{", "[")) else Path(value).expanduser().read_text()
+    return _json.loads(text)
+
+
 def cmd_hm(args):
     """History matching: observations, misfit and the HM report on finished runs; setups, variants, sensitivities."""
     import json as _json
@@ -1307,7 +1327,7 @@ def cmd_hm(args):
         except ToolError as e:
             raise SystemExit(f"{e.code}: {e.message}") from None
         return
-    obj = _json.loads(Path(args.objective).read_text()) if getattr(args, "objective", None) else None
+    obj = _json_arg(args.objective) if getattr(args, "objective", None) else None
     kw = dict(study=args.study, source=args.source, truth_run_id=args.truth_run)
     try:
         if args.hcmd == "observations":
@@ -1375,7 +1395,7 @@ def _cmd_hm2(args, cfg, con):
         print("kinds: " + ", ".join(t["kinds"]))
         return
     if c == "setup":
-        spec = _json.loads(Path(args.params).read_text())
+        spec = _json_arg(args.params)
         ps = spec["parameters"] if isinstance(spec, dict) else spec
         obj = spec.get("objective") if isinstance(spec, dict) else None
         r = jobs.setup(con, args.name, args.deck, ps, study=args.study, source=args.source,
@@ -1960,8 +1980,9 @@ def main(argv=None):
     x = sd.add_parser("init", help="start a study: folder, study.json, task chain (deck builder)")
     x.add_argument("name")
     x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
-    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: troll-west (needs "
-                                    "arsnt samples fetch; see arsnt samples list)")
+    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: norne (from its deck, "
+                                    "with history) or troll-west (from raw data); needs arsnt samples fetch, see "
+                                    "arsnt samples list")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")
@@ -2063,7 +2084,7 @@ def main(argv=None):
                    ("from-study", "take the input another study read from a deck (no new read of the deck)")):
         x = da.add_parser(n_, help=h_)
         x.add_argument("name")
-        if n_ == "load":
+        if n_ in ("load", "from-deck"):
             x.add_argument("--complete", action="store_true",
                            help="once all four modelers are ready, start the study's data task and complete it")
         if n_ == "from-deck":
@@ -2219,7 +2240,8 @@ def main(argv=None):
             x.add_argument("--run", type=int, help="a run: its deck's history and controls")
         else:
             x.add_argument("run", type=int)
-            x.add_argument("--objective", help="JSON: weights, sigma, period, exclude_wells, include_honoured")
+            x.add_argument("--objective", help="JSON, or a file holding it: weights, sigma, period, "
+                                                       "exclude_wells, include_honoured")
         x.add_argument("--study", help="the study whose measured production history is the observation")
         x.add_argument("--source", default="auto", choices=("auto", "data_production", "deck_history", "run"))
         x.add_argument("--truth-run", dest="truth_run", type=int, help="with --source run: the run taken as truth")
@@ -2234,7 +2256,8 @@ def main(argv=None):
     x = hm.add_parser("setup", help="check and store a history-match setup (prints the read-back)")
     x.add_argument("name")
     x.add_argument("--deck", type=int, required=True)
-    x.add_argument("--params", required=True, help='JSON: [parameters] or {"parameters": [...], "objective": {...}}')
+    x.add_argument("--params", required=True, help='JSON, or a file holding it: [parameters] or '
+                                                     '{"parameters": [...], "objective": {...}}')
     x.add_argument("--study")
     x.add_argument("--source", default="auto", choices=("auto", "data_production", "deck_history", "run"))
     x.add_argument("--truth-run", dest="truth_run", type=int)

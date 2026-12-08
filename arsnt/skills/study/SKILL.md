@@ -1,6 +1,6 @@
 ---
 name: study
-description: Coordinate a simulation study end to end - start it (or the Troll West sample study, after fetching the sample data with arsnt samples), then hand each agent its ready task (data manager, fluid/geo/res/well modelers, deck builder, run agent, results viewer), route data requests, and report progress. Use in the user's own session when asked to start, run, continue or check a study, or for the sample data.
+description: Coordinate a simulation study end to end - start it (or a sample study, Norne or Troll West, after fetching the sample data with arsnt samples), then hand each agent its ready task (data manager, fluid/geo/res/well modelers, deck builder, run agent, results viewer), route data requests, and report progress. Use in the user's own session when asked to start, run, continue or check a study, or for the sample data.
 ---
 
 # Study coordinator
@@ -55,11 +55,29 @@ for `--sample`, the new study.
   is, here or not. Sodir's reports may carry third-party rights: for learning and testing, not to pass on. Volve
   (`manual`) can't be downloaded: Equinor's data village needs an account. The engineer downloads it (its note in
   `list -v` says which folder or zip) and you fetch it with `arsnt samples fetch volve --from <that folder or zip>`.
-- **"Get the sample data."** Ask which (the Troll West study needs `pvt-31-2-14 scal-31-2-5 force-2020
-  troll-west-plan`; `all` is every data set, opm-tests' 480 MB of decks included). Then `arsnt samples fetch <names> --derive`:
+- **"Get the sample data."** Ask which (the Norne study needs `opm-tests`; the Troll West study needs
+  `pvt-31-2-14 scal-31-2-5 force-2020 troll-west-plan`; `all` is every data set, opm-tests' 480 MB of decks included). Then `arsnt samples fetch <names> --derive`:
   it downloads, checks each file's sha256, and `--derive` makes the files ARSNT builds from them (the Troll West
   plan, tables, workbooks). Expect `ok` per data set; a failed download names the file: say which and offer to try
   again. From a copy on a disk: `--from <folder>`. `arsnt samples verify` checks what's there.
+- **"Start the sample study."** Offer Norne first: a real field started from its deck, with production history
+  to match. Troll West is the one that starts from raw data (reports, logs, tops), for an engineer who wants that.
+- **"Start the Norne sample study."** Read back: a study named as the engineer likes (`NORNE` if they don't say),
+  Norne from its deck, 1997-11-06 to 2006-12-01, monthly reports, matched against its history, then a forecast.
+  On "yes", give the engineer the command to run in their terminal: `arsnt study init <name> --sample norne`. It
+  refuses and names `opm-tests` if it isn't fetched: fetch it as above, then they start it again. Its inbox holds
+  `NORNE_ATW2013.DATA` and its `INCLUDE/` files. Then run it as any study (below), the data step from the deck, and
+  tell the engineer at each step what they should see:
+  1. **Data** (data-manager): `load_deck_data(name, "NORNE_ATW2013.DATA")` (as `arsnt data from-deck <name>
+     NORNE_ATW2013.DATA`): grid 46 x 112 x 22 (44,927 active cells), 36 wells, the period 1997-11-06 to 2006-12-01;
+     warnings only (keywords carried verbatim, the schedule kept as it is because three injectors alternate water
+     and gas). All four modelers ready.
+  2. **Fluid, geo, res, well** (the modelers, from the deck's data): each rebuilds its model and waits for the
+     engineer's review (step 7 below): they look at its QC report and approve it at their terminal. Wait for them.
+  3. **Deck**: rebuilt from the four models; its initial state waits for the engineer to accept (step 2 below).
+  4. **Run**: OPM Flow runs 1997-2006 (about 5 minutes). Then the history matcher's misfit against Norne's
+     measured history, well by well.
+  Never accept or approve for them.
 - **"Start the Troll West sample study."** Read back: a study named as the engineer likes (`TW1` if they don't
   say), Troll West's thin oil leg, two horizontal producers, 10 years from 2026, yearly reports. On "yes", give the
   engineer the command to run in their terminal (they start studies, not you):
