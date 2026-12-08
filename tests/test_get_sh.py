@@ -128,14 +128,14 @@ def workspace_calls(tmp_path):
 
 
 def test_the_workspace_is_created(tmp_path):
-    """#239: as the Windows installer does, get.sh makes ~/opm-agents and says to open the AI tool there."""
+    """#239: as the Windows installer does, get.sh makes ~/ars-agents and says to open the AI tool there."""
     r, _ = run_get_sh(tmp_path, NOBLE)
-    ws = tmp_path / "opm-agents"
+    ws = tmp_path / "ars-agents"
     assert r.returncode == 0, r.stdout + r.stderr
     assert workspace_calls(tmp_path) == [f"workspace create {ws}"]
     assert f"Installed, with the agents' workspace: {ws}" in r.stdout
     assert f"cd {ws} && claude" in r.stdout and "--client copilot" in r.stdout
-    assert "arsnt workspace create ~/opm-agents" not in r.stdout          # nothing left to do by hand
+    assert "arsnt workspace create ~/ars-agents" not in r.stdout          # nothing left to do by hand
 
 
 def test_an_existing_workspace_is_updated(tmp_path):
@@ -151,12 +151,12 @@ def test_no_workspace(tmp_path):
     r, _ = run_get_sh(tmp_path, NOBLE, NO_WORKSPACE="1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert workspace_calls(tmp_path) == []
-    assert "arsnt workspace create ~/opm-agents" in r.stdout               # the next step, by hand
+    assert "arsnt workspace create ~/ars-agents" in r.stdout               # the next step, by hand
 
 
 def test_a_workspace_that_fails_fails_the_install(tmp_path):
     """A failed workspace doesn't look like success: get.sh exits 1, with the command to run again."""
     r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_FAIL="1")
     assert r.returncode == 1
-    assert f"the workspace wasn't created (see above). Again: arsnt workspace create {tmp_path / 'opm-agents'}" \
+    assert f"the workspace wasn't created (see above). Again: arsnt workspace create {tmp_path / 'ars-agents'}" \
         in r.stdout

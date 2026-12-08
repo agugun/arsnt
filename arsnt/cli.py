@@ -1492,10 +1492,10 @@ def cmd_workspace(args):
     try:
         if args.wcmd == "create":
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
-                         approve=args.approve_servers, default=not args.no_default, opws=not args.no_opws,
+                         approve=args.approve_servers, default=not args.no_default, arsws=not args.no_arsws,
                          hello=not args.skip_hello, clients=parse(args.client))
         elif args.wcmd == "update":
-            wsmod.update(args.workspace, opws=not args.no_opws, approve=args.approve_servers,
+            wsmod.update(args.workspace, arsws=not args.no_arsws, approve=args.approve_servers,
                          clients=parse(args.client))
         elif args.wcmd == "switch":
             wsmod.switch(args.workspace)
@@ -1760,8 +1760,8 @@ def main(argv=None):
     x.set_defaults(fn=cmd_doctor)
     wk = sub.add_parser("workspace", help="create or update the agents' workspace (setup, options, shell variables, "
                                           "checks)").add_subparsers(dest="wcmd", required=True)
-    x = wk.add_parser("create", help="a new workspace: files, default workspace, $OPWS shell variables, doctor, hello")
-    x.add_argument("workspace", nargs="?", default="~/opm-agents", help="the folder (default: ~/opm-agents; must be "
+    x = wk.add_parser("create", help="a new workspace: files, default workspace, $ARSWS shell variables, doctor, hello")
+    x.add_argument("workspace", nargs="?", default="~/ars-agents", help="the folder (default: ~/ars-agents; must be "
                                                                          "new or empty)")
     x.add_argument("--auto-approve", action="store_true", help="approve models that pass their validator "
                                                                "([study] auto_approve = true); default: you approve")
@@ -1770,27 +1770,29 @@ def main(argv=None):
     x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
                                                                   "Claude Code (.claude/settings.local.json)")
     x.add_argument("--no-default", action="store_true", help="don't make it the default workspace")
-    x.add_argument("--no-opws", action="store_true", help="don't add $OPWS and its folder variables to the shell's "
-                                                          "startup file")
+    # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
+    x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
+                   help="don't add $ARSWS and its folder variables to the shell's startup file")
     x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
                    "codex, antigravity (repeat or comma-separate); Claude Code is always set up")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
                                      "arsnt.toml, the database and the data")
-    x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $OPWS, else "
+    x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $ARSWS, else "
                                                                 "the default workspace)")
     x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
                                                                   "Claude Code")
-    x.add_argument("--no-opws", action="store_true", help="don't add or refresh the $OPWS shell variables")
+    x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
+                   help="don't add or refresh the $ARSWS shell variables")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool (copilot, "
                    "codex, antigravity); those already set up in the workspace are refreshed anyway")
     x.set_defaults(fn=cmd_workspace)
-    x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $OPWS "
+    x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $ARSWS "
                                      "point to it")
     x.add_argument("workspace")
     x.set_defaults(fn=cmd_workspace)
-    wk.add_parser("show", help="the current workspace, and where $OPWS, the startup file and the default link "
+    wk.add_parser("show", help="the current workspace, and where $ARSWS, the startup file and the default link "
                                "point").set_defaults(fn=cmd_workspace)
     wk.add_parser("list", help="every workspace this machine knows: which is current, which are missing, their "
                                "studies").set_defaults(fn=cmd_workspace)
@@ -1800,7 +1802,7 @@ def main(argv=None):
                                                          "name to confirm; can't be undone)")
     x.set_defaults(fn=cmd_workspace)
     x = sub.add_parser("setup", help="create a local agents workspace for Claude Code (MCP servers, agents, skills)")
-    x.add_argument("workspace", nargs="?", default="~/opm-agents")
+    x.add_argument("workspace", nargs="?", default="~/ars-agents")
     x.add_argument("--force", action="store_true", help="overwrite .mcp.json instead of merging")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot (GitHub Copilot), codex (Codex CLI), antigravity (Antigravity CLI); repeat or comma-separate. Claude Code is always set up")
     x.set_defaults(fn=cmd_setup)

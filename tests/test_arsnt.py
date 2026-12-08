@@ -66,6 +66,7 @@ def sandbox(tmp_path):
     user = make_install(home / "arsnt", legacy=True, git=False)        # the v0.3.0 release
     env = dict(os.environ, HOME=str(home), ARSNT_APT_PREFIX=str(home / "no-apt-install"))   # not this machine's /opt/arsnt
     env.pop("OPWS", None)
+    env.pop("ARSWS", None)
     # the state 0.3 setup left: the dev clone behind `opmagent` on PATH, its workspace ~/opm-agents (0.3 names)
     (home / ".local/bin").mkdir(parents=True)
     (home / ".local/bin/opmagent").symlink_to(dev / ".venv/bin/opmagent")
@@ -105,7 +106,7 @@ def test_first_run_guesses_from_what_is_there(sandbox):
     out = arsnt("mode").stdout
     assert "mode: dev" in out and "guessed" in out
     assert f"{home / 'opm-agents'}  runs this install" in out          # the 0.3 workspace stays dev's
-    assert f"{home / 'opm-agents-user'}  (not created)" in out
+    assert f"{home / 'ars-agents'}  (not created)" in out
     assert not (home / ".config/arsnt/modes.json").exists()            # status writes nothing
 
 
@@ -122,9 +123,9 @@ def test_switch_user_then_dev_and_back(sandbox):
     arsnt("mode", "user")
     assert os.readlink(link) == str(user / ".venv/bin/opmagent")
     # the 0.3 release runs as `opmagent`, with its opmagent.toml and its own default link
-    assert (home / "opm-agents-user/opmagent.toml").exists()
-    assert (home / ".config/opmagent/opmagent.toml").resolve().parent == home / "opm-agents-user"
-    assert bound(home / "opm-agents-user").startswith(str(user))
+    assert (home / "ars-agents/opmagent.toml").exists()
+    assert (home / ".config/opmagent/opmagent.toml").resolve().parent == home / "ars-agents"
+    assert bound(home / "ars-agents").startswith(str(user))
     assert bound(home / "opm-agents").startswith(str(dev))             # the dev workspace untouched
     assert json.loads((home / ".config/arsnt/modes.json").read_text())["mode"] == "user"
     assert "--skip-hello" in calls(home)
@@ -133,7 +134,7 @@ def test_switch_user_then_dev_and_back(sandbox):
     arsnt("mode", "dev")
     assert os.readlink(link) == str(dev / ".venv/bin/opmagent")
     assert (home / ".config/arsnt/arsnt.toml").resolve().parent == home / "opm-agents"
-    assert bound(home / "opm-agents-user").startswith(str(user))
+    assert bound(home / "ars-agents").startswith(str(user))
     assert arsnt("study", "x").stdout.strip() == "study via dev"
 
     calls(home, reset=True)
@@ -147,7 +148,7 @@ def test_inside_a_workspace_its_own_install_runs(sandbox):
     home, dev, user, arsnt = sandbox
     arsnt("mode", "user")
     assert arsnt("study", "list", cwd=home / "opm-agents").stdout.strip() == "study via dev"
-    sub = home / "opm-agents-user" / "data"
+    sub = home / "ars-agents" / "data"
     sub.mkdir()
     calls(home, reset=True)
     assert arsnt("study", "list", cwd=sub).stdout.strip() == "study via release"
@@ -158,11 +159,11 @@ def test_inside_a_workspace_its_own_install_runs(sandbox):
 def test_a_workspace_moved_to_the_other_install_is_moved_back(sandbox):
     home, dev, user, arsnt = sandbox
     arsnt("mode", "user")
-    subprocess.run([str(dev / ".venv/bin/arsnt"), "workspace", "update", str(home / "opm-agents-user")],
+    subprocess.run([str(dev / ".venv/bin/arsnt"), "workspace", "update", str(home / "ars-agents")],
                    env=dict(os.environ, HOME=str(home)), check=True)
     assert "`arsnt mode user` fixes it" in arsnt("mode").stdout
     arsnt("mode", "user")
-    assert bound(home / "opm-agents-user").startswith(str(user))
+    assert bound(home / "ars-agents").startswith(str(user))
 
 
 def test_set_link_owner_and_the_old_modes_file(sandbox):
@@ -209,6 +210,7 @@ def test_a_package_install_is_the_user_install(sandbox, tmp_path):
     env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", VERSION="v0.7.1",
                ARSNT_APT_PREFIX=str(home / "no-apt-install"))           # not this machine's /opt/arsnt
     env.pop("OPWS", None)
+    env.pop("ARSWS", None)
     env.pop("XDG_DATA_HOME", None)
     env.pop("PIPX_HOME", None)
     run = lambda *a, cwd=home: subprocess.run([sys.executable, str(ARSNT), *a], env=env, capture_output=True,
@@ -217,7 +219,7 @@ def test_a_package_install_is_the_user_install(sandbox, tmp_path):
     assert f"install    {venv}  arsnt (package)" in run("mode").stdout
     r = run("mode", "user")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert bound(home / "opm-agents-user").startswith(str(venv))
+    assert bound(home / "ars-agents").startswith(str(venv))
     assert os.readlink(home / ".local/bin/opmagent") == str(venv / "bin/opmagent")
     assert run("study", "x").stdout.strip() == "study via package"
 
@@ -226,7 +228,7 @@ def test_a_package_install_is_the_user_install(sandbox, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     c = calls(home)
     assert "pipx install --force arsnt[geo,opm]==0.7.1" in c            # VERSION, with or without the v
-    assert f"package:arsnt workspace update {home / 'opm-agents-user'}" in c
+    assert f"package:arsnt workspace update {home / 'ars-agents'}" in c
     assert "upgrade.sh" not in r.stdout + c
 
 
@@ -247,17 +249,17 @@ def test_the_apt_package_is_the_user_install(sandbox, tmp_path):
     (tools / "sudo").write_text(f"#!/bin/sh\necho \"sudo $*\" >> {home}/calls.log\n")
     (tools / "sudo").chmod(0o755)
     env = dict(os.environ, HOME=str(home), PATH=f"{tools}:{os.environ['PATH']}", ARSNT_APT_PREFIX=str(opt))
-    for v in ("OPWS", "XDG_DATA_HOME", "PIPX_HOME", "VERSION"):
+    for v in ("ARSWS", "OPWS", "XDG_DATA_HOME", "PIPX_HOME", "VERSION"):
         env.pop(v, None)
     run = lambda *a: subprocess.run([sys.executable, str(ARSNT), *a], env=env, capture_output=True, text=True,
                                     cwd=home)
     assert f"install    {opt}  arsnt (package)" in run("mode").stdout
     r = run("mode", "user")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert bound(home / "opm-agents-user").startswith(str(opt))
+    assert bound(home / "ars-agents").startswith(str(opt))
     calls(home, reset=True)
     r = run("mode", "upgrade")
     assert r.returncode == 0, r.stdout + r.stderr
     c = calls(home)
     assert "sudo apt-get update -q" in c and "sudo apt-get install -y --only-upgrade arsnt" in c
-    assert f"package:arsnt workspace update {home / 'opm-agents-user'}" in c
+    assert f"package:arsnt workspace update {home / 'ars-agents'}" in c

@@ -22,7 +22,7 @@ SERVED=/srv/arsnt-apt                         # the apt source: the first reposi
 rm -rf "$SERVED" && cp -r "$REPO" "$SERVED"
 USERHOME="$(mktemp -d)"
 export HOME="$USERHOME"
-WS="$HOME/opm-agents"
+WS="$HOME/ars-agents"
 cd "$HOME"
 ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor and hello (#239)
 v1="$(dpkg-query -W -f '${Version}' arsnt)"

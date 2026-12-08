@@ -1,12 +1,12 @@
 """`arsnt workspace create|update`: the agents' workspace in one command.
 
 create  a new workspace: the files Claude Code needs (arsnt setup), the options below, the default workspace
-        link, the shell variables ($OPWS and its folders), then the doctor check and hello (the end-to-end check)
+        link, the shell variables ($ARSWS and its folders), then the doctor check and hello (the end-to-end check)
 update  after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md, keep arsnt.toml, the database
         and the data; the shell variables are added or refreshed; then the doctor check. With no folder, the
-        current workspace: $OPWS, else the default workspace
-switch  make another workspace current: the default workspace link and $OPWS point to it
-show    the current workspace, and where $OPWS, the startup file and the default link point
+        current workspace: $ARSWS, else the default workspace
+switch  make another workspace current: the default workspace link and $ARSWS point to it
+show    the current workspace, and where $ARSWS, the startup file and the default link point
 list    every workspace this machine knows (made or updated here, or pointed to): current, missing, studies
 remove  forget a workspace; --delete also deletes its folder (typed confirmation); never the current one
 
@@ -25,17 +25,24 @@ from pathlib import Path
 
 from .core.errors import INVALID_INPUT, ToolError
 
-DEFAULT_WS = "~/opm-agents"
+DEFAULT_WS = "~/ars-agents"
 USER_CONFIG = Path("~/.config/arsnt/arsnt.toml")
 LEGACY_CONFIG = Path("~/.config/opmagent/opmagent.toml")    # 0.3 (opmagent): its default link and workspaces.json
-# the marker lines keep their 0.3 (opmagent) text: a 0.3 install (arsnt mode user) rewrites $OPWS only between them
-OPWS_BEGIN = "# >>> opmagent workspace (tools/create_workspace.sh) >>>"
-OPWS_END = "# <<< opmagent workspace <<<"
-OPWS_FOLDERS = (("OPWS_INBOX", "inbox", "files for the data manager"),
-                ("OPWS_STUDIES", "studies", "one folder per study, its inbox inside"),
-                ("OPWS_QC", "qc", "QC reports"),
-                ("OPWS_RUNS", "runs", "simulation runs"),
-                ("OPWS_DECKS", "decks", "built decks"))
+# The shell variables were $OPWS... before 1.0 (#263). The marker lines keep their 0.3 (opmagent) text, and the block
+# keeps an `export OPWS=` line: an older install (arsnt mode user) rewrites the block only between these lines, and
+# only when it finds that export (without it, it would add a second block).
+WS_BEGIN = "# >>> opmagent workspace (tools/create_workspace.sh) >>>"
+WS_END = "# <<< opmagent workspace <<<"
+WS_FOLDERS = (("ARSWS_INBOX", "inbox", "files for the data manager"),
+              ("ARSWS_STUDIES", "studies", "one folder per study, its inbox inside"),
+              ("ARSWS_QC", "qc", "QC reports"),
+              ("ARSWS_RUNS", "runs", "simulation runs"),
+              ("ARSWS_DECKS", "decks", "built decks"))
+
+
+def env_ws() -> str | None:
+    """$ARSWS in this shell, else $OPWS (its name before 1.0, in a shell not reopened since)."""
+    return os.environ.get("ARSWS") or os.environ.get("OPWS")
 
 
 def ok(msg: str, out=print) -> None:
@@ -94,74 +101,78 @@ def make_default(toml: Path, out=print) -> None:
         note(f"(to make this one the default: ln -sf {toml} {link})", out)
 
 
-# ---------------------------------------------------------------- $OPWS and its folders in the shell
+# ---------------------------------------------------------------- $ARSWS and its folders in the shell
 def startup_file() -> Path:
-    if os.environ.get("OPWS_RC"):
-        return Path(os.environ["OPWS_RC"]).expanduser()
+    rc = os.environ.get("ARSWS_RC") or os.environ.get("OPWS_RC")
+    if rc:
+        return Path(rc).expanduser()
     shell = Path(os.environ.get("SHELL", "bash")).name
     return Path.home() / (".zshrc" if shell == "zsh" else ".bashrc")
 
 
-def opws_block(ws: Path, files: Path) -> str:
+def ws_block(ws: Path, files: Path) -> str:
     f = str(files)
     if f.startswith(str(ws) + os.sep):
-        f = "$OPWS" + f[len(str(ws)):]
-    lines = [OPWS_BEGIN, f'export OPWS="{ws}"', f'export OPWS_FILES="{f}"']
-    for var, sub, what in OPWS_FOLDERS:
-        export = 'export %s="$OPWS_FILES/%s"' % (var, sub)
-        lines.append(f"{export:<44}# {what}")
-    return "\n".join(lines + [OPWS_END]) + "\n"
+        f = "$ARSWS" + f[len(str(ws)):]
+    lines = [WS_BEGIN, f'export ARSWS="{ws}"', f'export ARSWS_FILES="{f}"']
+    for var, sub, what in WS_FOLDERS:
+        export = 'export %s="$ARSWS_FILES/%s"' % (var, sub)
+        lines.append(f"{export:<46}# {what}")
+    lines += ["# the name before 1.0, for older installs and habits", f'export OPWS="{ws}"']
+    return "\n".join(lines + [WS_END]) + "\n"
 
 
-def _rc_opws(rc: Path) -> tuple[str, str | None]:
-    """The startup file's text and the OPWS it sets (the last `export OPWS=`), if any."""
+def _rc_ws(rc: Path) -> tuple[str, str | None]:
+    """The startup file's text and the workspace it sets: the last `export ARSWS=`, else the last `export OPWS=`
+    (a startup file written before 1.0)."""
     text = rc.read_text() if rc.is_file() else ""
-    current = None
+    found = {}
     for line in text.splitlines():
-        m = re.match(r'^export OPWS="?([^"]*)"?\s*$', line.strip())
+        m = re.match(r'^export (ARSWS|OPWS)="?([^"]*)"?\s*$', line.strip())
         if m:
-            current = m.group(1)
-    return text, current
+            found[m.group(1)] = m.group(2)
+    return text, found.get("ARSWS") or found.get("OPWS")
 
 
-def register_opws(ws: Path, files: Path, out=print, switch: bool = False) -> str:
-    """Write the OPWS block to the shell's startup file. Returns what happened: added, refreshed, switched,
-    elsewhere, by_hand. The block between the marker lines is ours and is rewritten; an OPWS set by hand outside the
-    markers is left as it is, and so is one pointing to another workspace unless `switch`."""
+def register_ws(ws: Path, files: Path, out=print, switch: bool = False) -> str:
+    """Write the ARSWS block to the shell's startup file. Returns what happened: added, refreshed, switched,
+    elsewhere, by_hand. The block between the marker lines is ours and is rewritten (a block from before 1.0, with
+    $OPWS, becomes the new one); an ARSWS (or OPWS) set by hand outside the markers is left as it is, and so is one
+    pointing to another workspace unless `switch`."""
     rc = startup_file()
-    text, current = _rc_opws(rc)
-    names = ", ".join(v for v, _, _ in OPWS_FOLDERS)
-    ours = OPWS_BEGIN in text.splitlines()
+    text, current = _rc_ws(rc)
+    names = ", ".join(v for v, _, _ in WS_FOLDERS)
+    ours = WS_BEGIN in text.splitlines()
     if current and current != str(ws) and not (switch and ours):
         if switch:
-            note(f"OPWS unchanged: {rc} sets it by hand to {current}; edit that line to {ws}", out)
+            note(f"ARSWS unchanged: {rc} sets it by hand to {current}; edit that line to {ws}", out)
         else:
-            note(f"OPWS unchanged: {rc} sets it to {current} (to make this one current: arsnt workspace switch "
+            note(f"ARSWS unchanged: {rc} sets it to {current} (to make this one current: arsnt workspace switch "
                  f"{ws})", out)
         return "elsewhere"
     if current and not ours:
-        ok(f"OPWS={ws} (set in {rc} by hand; the folder variables are not added)", out)
+        ok(f"ARSWS={ws} (set in {rc} by hand; the folder variables are not added)", out)
         return "by_hand"
-    block = opws_block(ws, files)
+    block = ws_block(ws, files)
     if current:
         kept, skip = [], False
         for line in text.splitlines(keepends=True):
-            if line.rstrip("\n") == OPWS_BEGIN:
+            if line.rstrip("\n") == WS_BEGIN:
                 skip = True
             if not skip:
                 kept.append(line)
-            if line.rstrip("\n") == OPWS_END:
+            if line.rstrip("\n") == WS_END:
                 skip = False
         rc.write_text("".join(kept) + block)
         if current != str(ws):
-            ok(f"OPWS={ws} (was {current}) and its folders in {rc}: open a new terminal (or: source {rc})", out)
+            ok(f"ARSWS={ws} (was {current}) and its folders in {rc}: open a new terminal (or: source {rc})", out)
             return "switched"
-        ok(f"OPWS={ws} and its folders ({names}) in {rc}", out)
+        ok(f"ARSWS={ws} and its folders ({names}) in {rc}", out)
         return "refreshed"
     rc.parent.mkdir(parents=True, exist_ok=True)
     rc.write_text(text + ("\n" if text and not text.endswith("\n\n") else "") + block)
-    ok(f"OPWS={ws} and its folders ({names}) added to {rc}:", out)
-    note(f"open a new terminal (or: source {rc}), then e.g. cd $OPWS, ls $OPWS_RUNS", out)
+    ok(f"ARSWS={ws} and its folders ({names}) added to {rc}:", out)
+    note(f"open a new terminal (or: source {rc}), then e.g. cd $ARSWS, ls $ARSWS_RUNS", out)
     return "added"
 
 
@@ -178,18 +189,18 @@ def ws_config(ws: Path) -> Path:
 
 
 def current_workspace() -> tuple[Path | None, str]:
-    """The current workspace and where it comes from: $OPWS (this shell), else the default workspace
-    (~/.config/arsnt/arsnt.toml), else the OPWS the shell's startup file sets, else none."""
-    env = os.environ.get("OPWS")
+    """The current workspace and where it comes from: $ARSWS (this shell; or $OPWS, its name before 1.0), else the
+    default workspace (~/.config/arsnt/arsnt.toml), else the ARSWS the shell's startup file sets, else none."""
+    env = env_ws()
     if env and ws_config(Path(env).expanduser()).is_file():
-        return Path(env).expanduser().resolve(), "$OPWS"
+        return Path(env).expanduser().resolve(), "$ARSWS" if os.environ.get("ARSWS") else "$OPWS"
     for link in (default_link(), LEGACY_CONFIG.expanduser()):
         if link.is_file():
             return link.resolve().parent, f"the default workspace ({link})"
     rc = startup_file()
-    _, rc_opws = _rc_opws(rc)        # a shell that didn't read the startup file (a script, an agent's command)
-    if rc_opws and ws_config(Path(rc_opws).expanduser()).is_file():
-        return Path(rc_opws).expanduser().resolve(), f"OPWS in {rc}"
+    _, rc_ws = _rc_ws(rc)            # a shell that didn't read the startup file (a script, an agent's command)
+    if rc_ws and ws_config(Path(rc_ws).expanduser()).is_file():
+        return Path(rc_ws).expanduser().resolve(), f"ARSWS in {rc}"
     return None, "none"
 
 
@@ -198,14 +209,14 @@ def _resolve(ws: str | Path | None) -> Path:
         return Path(ws).expanduser().resolve()
     cur, _ = current_workspace()
     if cur is None:
-        raise ToolError(INVALID_INPUT, "no current workspace: $OPWS isn't set and there is no default workspace; name "
+        raise ToolError(INVALID_INPUT, "no current workspace: $ARSWS isn't set and there is no default workspace; name "
                                        "the folder, or create one (arsnt workspace create)")
     return cur
 
 
 def switch(ws: str | Path, *, out=print) -> dict:
-    """Make another workspace the current one: the default workspace link and $OPWS (in the startup file) point to
-    it. The open shell keeps its old $OPWS until it reads the startup file again."""
+    """Make another workspace the current one: the default workspace link and $ARSWS (in the startup file) point to
+    it. The open shell keeps its old $ARSWS until it reads the startup file again."""
     ws = Path(ws).expanduser().resolve()
     toml = ws_config(ws)
     if not toml.is_file():
@@ -220,30 +231,30 @@ def switch(ws: str | Path, *, out=print) -> dict:
     link.symlink_to(toml)
     ok(f"default workspace: {link} -> {toml}" + (f" (was {was})" if was and was != ws else ""), out)
     from .core import config as cfgmod
-    shell = register_opws(ws, cfgmod.load(toml).file_store, out, switch=True)
-    here = os.environ.get("OPWS")
+    shell = register_ws(ws, cfgmod.load(toml).file_store, out, switch=True)
+    here = env_ws()
     if shell in ("added", "switched") and here and Path(here).expanduser().resolve() != ws:
-        note(f"this terminal still has the old $OPWS ({here}): run `source {startup_file()}` or open a new one", out)
+        note(f"this terminal still has the old $ARSWS ({here}): run `source {startup_file()}` or open a new one", out)
     remember(ws)
     return {"ok": True, "workspace": str(ws), "was": str(was) if was else None, "shell": shell}
 
 
 def show(*, out=print) -> dict:
-    """The current workspace, and what each source says: $OPWS in this shell, the startup file, the default link."""
+    """The current workspace, and what each source says: $ARSWS in this shell, the startup file, the default link."""
     cur, src = current_workspace()
     rc = startup_file()
-    _, rc_opws = _rc_opws(rc)
+    _, rc_ws = _rc_ws(rc)
     link = default_link()
     linked = str(link.resolve().parent) if link.is_file() else None
     out(f"Current workspace: {cur or 'none'}" + (f"  (from {src})" if cur else ""))
-    out(f"  $OPWS here      {os.environ.get('OPWS') or '(not set)'}")
-    out(f"  {rc}  {rc_opws or '(no OPWS)'}")
+    out(f"  $ARSWS here     {env_ws() or '(not set)'}")
+    out(f"  {rc}  {rc_ws or '(no ARSWS)'}")
     out(f"  default link    {linked or '(none)'}  ({link})")
-    agree = {str(x) for x in (os.environ.get("OPWS") and str(Path(os.environ["OPWS"]).resolve()), rc_opws, linked) if x}
+    agree = {str(x) for x in (env_ws() and str(Path(env_ws()).resolve()), rc_ws, linked) if x}
     if len(agree) > 1:
         out("  They differ: arsnt uses the default link (or ARSNT_CONFIG); `arsnt workspace switch <folder>` "
             "sets both, then open a new terminal.")
-    return {"workspace": str(cur) if cur else None, "source": src, "opws": os.environ.get("OPWS"), "rc": rc_opws,
+    return {"workspace": str(cur) if cur else None, "source": src, "arsws": env_ws(), "rc": rc_ws,
             "default": linked}
 
 
@@ -277,12 +288,12 @@ def remember(ws: Path) -> None:
 
 
 def known() -> list[Path]:
-    """The known workspaces, plus any the default link, $OPWS or the startup file point to."""
+    """The known workspaces, plus any the default link, $ARSWS or the startup file point to."""
     paths = _registered()
     link = default_link()
     if link.is_symlink():
         paths.append(str(Path(os.readlink(link)).parent))
-    for p in (os.environ.get("OPWS"), _rc_opws(startup_file())[1]):
+    for p in (env_ws(), _rc_ws(startup_file())[1]):
         if p:
             paths.append(str(Path(p).expanduser().resolve()))
     return [Path(p) for p in dict.fromkeys(paths)]
@@ -367,7 +378,7 @@ def _step(title: str, out=print) -> None:
 
 # ---------------------------------------------------------------- create / update
 def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsight: str | None = None,
-           approve: bool = False, default: bool = True, opws: bool = True, hello: bool = True,
+           approve: bool = False, default: bool = True, arsws: bool = True, hello: bool = True,
            doctor: bool = True, clients: list[str] | None = None, out=print) -> dict:
     ws = Path(ws).expanduser().resolve()
     if ws.exists() and any(ws.iterdir()):
@@ -389,7 +400,7 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
         make_default(toml, out)
     from .core import config as cfgmod
     cfg = cfgmod.load(toml)
-    shell = register_opws(ws, cfg.file_store, out) if opws else "skipped"
+    shell = register_ws(ws, cfg.file_store, out) if arsws else "skipped"
     os.environ["ARSNT_CONFIG"] = str(toml)
     if doctor:
         _step("Check (arsnt doctor)", out)
@@ -442,9 +453,9 @@ def servers_install(ws: Path) -> Path | None:
     return None
 
 
-def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = False, doctor: bool = True,
+def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = False, doctor: bool = True,
            clients: list[str] | None = None, out=print) -> dict:
-    """Refresh a workspace; with no folder, the current one ($OPWS, else the default workspace)."""
+    """Refresh a workspace; with no folder, the current one ($ARSWS, else the default workspace)."""
     ws = _resolve(ws)
     toml = ws_config(ws)
     if not toml.is_file():
@@ -461,7 +472,7 @@ def update(ws: str | Path | None = None, *, opws: bool = True, approve: bool = F
              "without moving workspaces between installs", out)
     from .core import config as cfgmod
     cfg = cfgmod.load(toml)
-    shell = register_opws(ws, cfg.file_store, out) if opws else "skipped"
+    shell = register_ws(ws, cfg.file_store, out) if arsws else "skipped"
     if approve:
         ok(f"MCP servers pre-approved for Claude Code: {', '.join(approve_servers(ws))}", out)
     os.environ["ARSNT_CONFIG"] = str(toml)
