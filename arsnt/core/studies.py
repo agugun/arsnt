@@ -102,6 +102,8 @@ def default_spec(name: str, requirement: str, **kw) -> dict:
         spec["years"] = kw.get("years") or 10
     if kw.get("summary"):
         spec["summary"] = kw["summary"]
+    if kw.get("sample"):                # started from a sample study: `study fill` may restore its data (#254)
+        spec["sample"] = kw["sample"]
     if spec["report"] not in REPORTS:
         raise ToolError(INVALID_INPUT, f"report must be one of {REPORTS}")
     if spec["unit_system"] not in ("METRIC", "FIELD"):
@@ -470,3 +472,22 @@ def events(con, name: str, limit: int = 50) -> list[dict]:
     s = _study(con, name)
     return [dict(r) for r in con.execute("SELECT * FROM study_events WHERE study_id = ? ORDER BY id DESC LIMIT ?",
                                          (s["id"], limit))][::-1]
+
+
+def fill_from_sample(con, name: str, base: Path | None = None) -> dict:
+    """A sample study's missing raw files back in its inbox from the data library (#254). Refused for a study not
+    started from a sample: its data is only what the user gives it."""
+    from ..samples import SamplesError
+    from ..samples.studies import fill_missing, sample_of
+    st = _study(con, name)
+    sample = sample_of(st["spec"], st.get("requirement", ""))
+    if not sample:
+        raise ToolError(FORBIDDEN, f"{name} wasn't started from a sample study, so its data is only what you give "
+                                   "it: put the missing files in its inbox")
+    try:
+        r = fill_missing(sample, Path(st["folder"]), base)
+    except SamplesError as e:
+        raise ToolError(INVALID_INPUT, str(e)) from None
+    say = (f"Put back {len(r['added'])} file(s) of the {sample} sample in {name}'s inbox: {', '.join(r['added'])}. "
+           "Load the data again." if r["added"] else f"{name}'s inbox already has every file of the {sample} sample.")
+    return {"sample": sample, **r, "spoken_summary": say}
