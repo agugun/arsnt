@@ -4,6 +4,7 @@ reported with the columns it lacked."""
 import pandas as pd
 
 from arsnt.data.load import _role, _well_table, canonical
+from tests.study_start import start_study
 
 NORNE = ["Wellbore", "Month", "Oil (Sm3)", "Water (Sm3)", "Gas (Sm3)", "Water injected (Sm3)", "Gas injected (Sm3)",
          "Days on"]
@@ -27,7 +28,7 @@ def test_a_study_loads_the_table_and_says_what_another_lacks(cfg, tmp_path):
     from arsnt.core import db
     from arsnt.servers.data_server import DataService, wrap
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name="Units", requirement="units in column names")["study"]["folder"]
+    folder = start_study(cfg, name="Units", requirement="units in column names")["study"]["folder"]
     pd.DataFrame([["B-1H", "PRODUCER", "OIL", 1, 1], ["C-1H", "INJECTOR", "WATER", 2, 2]],
                  columns=["Well", "Type", "Phase", "I", "J"]).to_csv(f"{folder}/inbox/wells.csv", index=False)
     pd.DataFrame([["B-1H", "2006-01-01", 100.0, 5.0, 9000.0, 0, 0, 31], ["C-1H", "2006-01-01", 0, 0, 0, 800.0, 0, 30]],

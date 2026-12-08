@@ -1,12 +1,13 @@
 """A file in an inbox folder named after one of the study's wells is that well's (#128): '31_2-5' is 31/2-5, found by
 study_files(well=...); a numbered folder that names no well is a warning, and its files are kept without one."""
 import pandas as pd
+from tests.study_start import start_study
 
 
 def test_files_in_a_well_folder_are_that_well_s(cfg):
     from arsnt.servers.data_server import DataService, wrap
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name="FileWell", requirement="files by well")["study"]["folder"]
+    folder = start_study(cfg, name="FileWell", requirement="files by well")["study"]["folder"]
     pd.DataFrame([["31/2-5", "APPRAISAL", 523507.71, 6737535.76, 32.0]],
                  columns=["Wellbore", "Purpose", "Easting", "Northing", "KB (m)"]).to_csv(f"{folder}/inbox/wells.csv",
                                                                                          index=False)
@@ -34,7 +35,7 @@ def test_vsp_data_is_its_well_s_not_a_log(cfg):
     import numpy as np
     from arsnt.servers.data_server import DataService, wrap
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name="VSP", requirement="VSP files")["study"]["folder"]
+    folder = start_study(cfg, name="VSP", requirement="VSP files")["study"]["folder"]
     inbox = __import__("pathlib").Path(folder, "inbox")
     pd.DataFrame([["15/9-F-15 A", 435000.0, 6478000.0, 54.0], ["15/9-F-1", 435100.0, 6478100.0, 54.0]],
                  columns=["Wellbore", "Easting", "Northing", "KB (m)"]).to_csv(inbox / "wells.csv", index=False)

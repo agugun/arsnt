@@ -120,6 +120,9 @@ def test_commands_carry_the_workspace_permissions(tmp_path):
     (ws / ".agents" / "mcp_config.json").write_text(json.dumps({"mcpServers": {"opm-data-data": {}}}))
     c = ag.command("antigravity", ws, "do it", None)
     assert json.loads(c[c.index("--settings") + 1]) == {"permissions": {"allow": ["mcp(opm-data-data/*)"]}}
+    c = ag.command("copilot", ws, "do it", None)
+    denied = [c[i + 1] for i, a in enumerate(c) if a == "--deny-tool"]
+    assert "shell(arsnt study init)" in denied and "shell(arsnt review approve)" in denied            # #256
 
 
 def test_setup_denies_the_decisions_to_the_agents(tmp_path):
@@ -128,6 +131,7 @@ def test_setup_denies_the_decisions_to_the_agents(tmp_path):
     p = _permissions(tmp_path, {"opm-data-data": {}, "opm-reviewer": {}})
     perms = json.loads(p.read_text())["permissions"]
     assert all(f"Bash(arsnt review {c}:*)" in perms["deny"] for c in DENIED)
+    assert "Bash(arsnt study init:*)" in perms["deny"] and "You don't start studies" in RULES        # #256
     assert not any("reviewer" in a for a in perms["allow"])
     assert "Even when the user asks you to" in RULES and "Never open the database" in RULES
 

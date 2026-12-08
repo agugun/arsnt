@@ -9,6 +9,7 @@ import pytest
 
 from arsnt.core import db
 from arsnt.data import store
+from tests.study_start import start_study
 
 TWO = [{"eqlnum": 1, "datum_depth": 2000.0, "datum_pressure": 200.0, "owc_depth": 2100.0},
        {"eqlnum": 2, "datum_depth": 2050.0, "datum_pressure": 204.0, "owc_depth": 2080.0, "goc_depth": 2010.0}]
@@ -19,7 +20,7 @@ def _load(cfg, tmp_path, name, contacts):
     from arsnt.servers.data_server import DataService, wrap
     from tests.study_data import write_raw
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = call("deck", "init_study", name=name, requirement="contacts per EQLNUM")["study"]["folder"]
+    folder = start_study(cfg, name=name, requirement="contacts per EQLNUM")["study"]["folder"]
     write_raw(tmp_path / name)
     spec = json.loads((tmp_path / name / "grid.json").read_text())
     spec["contacts"] = contacts

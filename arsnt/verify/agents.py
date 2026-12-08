@@ -37,6 +37,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..setup import DENIED
+
 SAMPLE = "troll-west"
 NAME = "TROLL_WEST"
 CLIENTS = ("claude", "copilot", "codex", "antigravity")
@@ -196,6 +198,9 @@ def command(client: str, ws: Path, prompt: str, model: str | None) -> list[str]:
     elif client == "copilot":
         cmd = [exe, "-p", prompt, "--no-color", "--additional-mcp-config", "@" + str(ws / ".mcp.json"),
                "--allow-tool", "shell(arsnt)"] + [a for k in _servers(ws, "copilot") for a in ("--allow-tool", k)]
+        # what the workspace denies Claude Code is denied here too (Copilot's deny wins over its allow): the
+        # decisions, and starting a study (#256)
+        cmd += [a for c in [f"review {d}" for d in DENIED] + ["study init"] for a in ("--deny-tool", f"shell(arsnt {c})")]
     else:
         raise ValueError(client)
     if model:

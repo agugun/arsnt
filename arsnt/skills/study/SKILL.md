@@ -18,15 +18,21 @@ models.
 
 ## Start a study
 The engineer says what the simulation should answer. Read back: name (letters, digits, _ -), requirement,
-period (years or end date), start date, report frequency; ask for what's missing. On "yes", give the
-**deck-builder** agent the task to start the study with those values (its `init_study` tool). Then tell the
-engineer the study's `inbox/` folder and what to put there (lab report workbook, LAS logs, tops, well tables,
-production history, the grid spec and contacts), and that the data manager is next.
+period (years or end date), start date, report frequency; ask for what's missing. On "yes", give the engineer
+the command to start it in their terminal: starting a study is the engineer's call, and no agent runs it (#256).
+
+```bash
+arsnt study init <name> --requirement "<requirement>" --years <n> --start-date <YYYY-MM-DD> --report <monthly|quarterly|yearly>
+```
+
+(`--end-date` instead of `--years`; `--summary` for summary vectors.) When they say it's done, tell them the study's
+`inbox/` folder and what to put there (lab report workbook, LAS logs, tops, well tables, production history, the
+grid spec and contacts), and that the data manager is next.
 
 ### A study from an existing deck (the reverse process)
 If the engineer wants to rebuild a deck as a study ("make a study from SPE9.DATA"):
 1. Read back the name, the requirement and the deck's path. The period comes from the deck.
-2. On "yes", start the study as above, then hand the data task to the **data-manager**: "load the deck `<path>` (`load_deck_data`)".
+2. On "yes", have the engineer start the study as above, then hand the data task to the **data-manager**: "load the deck `<path>` (`load_deck_data`)".
 3. From there the study runs as usual: the modelers rebuild from the deck's data, the res and well modelers after geo.
 4. When the models are done, the engineer can look at each before any simulation: `arsnt study view <name> --open`
    (each model's QC report: PVT curves, layer maps, SCAL and contacts, well map and schedule).
@@ -35,7 +41,7 @@ If the engineer wants to rebuild a deck as a study ("make a study from SPE9.DATA
    reproduces the deck: decks, then runs.
 
 ### A study from another study's input
-"Rebuild study B from study A's input": start study B, then hand its data task to the **data-manager**: "take study
+"Rebuild study B from study A's input": the engineer starts study B (as above), then hand its data task to the **data-manager**: "take study
 A's input (`load_study_input`)". The rest is as above. This is scenario 2 of `testing/spe9-reverse-loop.md`.
 
 ## Learn with the samples
@@ -55,9 +61,10 @@ for `--sample`, the new study.
   plan, tables, workbooks). Expect `ok` per data set; a failed download names the file: say which and offer to try
   again. From a copy on a disk: `--from <folder>`. `arsnt samples verify` checks what's there.
 - **"Start the Troll West sample study."** Read back: a study named as the engineer likes (`TW1` if they don't
-  say), Troll West's thin oil leg, two horizontal producers, 10 years from 2026, yearly reports. On "yes":
+  say), Troll West's thin oil leg, two horizontal producers, 10 years from 2026, yearly reports. On "yes", give the
+  engineer the command to run in their terminal (they start studies, not you):
   `arsnt study init <name> --sample troll-west`. It refuses and names the missing data sets if they aren't fetched:
-  fetch them as above, then start it again. It fills the study's inbox (the PVT and SCAL workbooks, tops, six
+  fetch them as above, then they start it again. It fills the study's inbox (the PVT and SCAL workbooks, tops, six
   wells' logs and surveys, the plan's wells, perforations and controls, the grid spec in `geo.json`) and prints
   what's there: tell the engineer in a few lines. Then run it as any study (below), and tell the engineer at each
   step what they should see:

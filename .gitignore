@@ -8,3 +8,4 @@ arsnt.toml
 *.db
 *.db-wal
 *.db-shm
+agent-runs/

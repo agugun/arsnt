@@ -6,6 +6,7 @@ from openpyxl import load_workbook
 
 from arsnt.res.pipeline import scal_tables
 from arsnt.res.scal_excel import read_scal, write_template
+from tests.study_start import start_study
 
 
 def test_template_example_reads_back(tmp_path):
@@ -66,7 +67,7 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
-    folder = call("deck", "init_study", name="FieldK", requirement="SCAL from a workbook")["study"]["folder"]
+    folder = start_study(cfg, name="FieldK", requirement="SCAL from a workbook")["study"]["folder"]
     write_raw(tmp_path / "raw")
     shutil.copytree(tmp_path / "raw", f"{folder}/inbox", dirs_exist_ok=True)
     p = write_template(f"{folder}/inbox/scal_report.xlsx", example=True)
