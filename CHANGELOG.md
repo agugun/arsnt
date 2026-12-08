@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A Norne sample study, the User Guide's guided study:** `arsnt study init NORNE --sample norne` (needs
+  `opm-tests`) starts a study whose inbox holds Norne's deck and its include files, on the deck's period
+  (1997-11-06 to 2006-12-01), and prints each next step: read the deck into the study, rebuild and approve the four
+  models, rebuild the deck, run it, and measure its misfit against Norne's history. `arsnt data from-deck` takes
+  `--complete`, as `arsnt data load` does, so the data task is done in the same command. The study skill offers
+  Norne first; Troll West stays as the study that starts from raw data. `arsnt hm misfit|report --objective` and
+  `arsnt hm setup --params` take the JSON itself, as their help said, or a file holding it (only a file worked).
+  (#265)
 - **The workspace's names are ARSNT's own:** the shell variables are `$ARSWS`, `$ARSWS_FILES`, `$ARSWS_INBOX`,
   `$ARSWS_STUDIES`, `$ARSWS_QC`, `$ARSWS_RUNS` and `$ARSWS_DECKS` (were `$OPWS...`), `ARSWS_RC` picks the startup
   file, and `--no-arsws` / `NO_ARSWS=1` skip them. A new workspace's default folder is `~/ars-agents` (was

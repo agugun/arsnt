@@ -250,6 +250,54 @@ def test_each_printed_next_step_is_a_command_that_parses(monkeypatch):
         cmds = [re.split(r"\s{2,}", ln)[0] for ln in lines if ln.startswith("arsnt ")]
         assert cmds, key
         for cmd in cmds:
-            argv = [a.replace("<deck id>", "1") for a in shlex.split(cmd)[1:]]
+            argv = shlex.split(cmd.replace("<deck id>", "1").replace("<run id>", "1"))[1:]
             parser.parse_args(argv)          # SystemExit(2) on an unknown command or option
-        assert f"arsnt data load TW1 --complete" in cmds, key
+        # the data step completes the data task, so the next step isn't refused (#260)
+        assert [c for c in cmds if c.startswith("arsnt data ") and c.endswith(" --complete")], key
+
+
+def test_norne_sample_study_inbox(tmp_path, monkeypatch):
+    """#265: the norne inbox is the deck and everything under its INCLUDE folder, laid out as the deck reads it."""
+    from arsnt.samples import studies
+    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])     # SPE1 and SPE9 aren't laid out
+    base = tmp_path / "s"
+    norne = base / "opm-tests/norne"
+    for rel in ("NORNE_ATW2013.DATA", "INCLUDE/GRID/IRAP_1005.GRID", "INCLUDE/PVT/PVT-WET-GAS.INC",
+                "INCLUDE/BC0407_HIST01122006.SCH", "ECL.2014.2/NORNE_ATW2013.SMSPEC", "NORNE_ATW2013_1A_MSW.DATA"):
+        (norne / rel).parent.mkdir(parents=True, exist_ok=True)
+        (norne / rel).write_text(rel)
+    files = studies.fill_inbox("norne", tmp_path / "study", base)
+    box = tmp_path / "study/inbox"
+    assert files == ["NORNE_ATW2013.DATA", "INCLUDE/BC0407_HIST01122006.SCH", "INCLUDE/GRID/IRAP_1005.GRID",
+                     "INCLUDE/PVT/PVT-WET-GAS.INC"]                       # not the Eclipse results, not other decks
+    assert (box / "INCLUDE/GRID/IRAP_1005.GRID").read_text() == "INCLUDE/GRID/IRAP_1005.GRID"
+    sample = studies.SAMPLE_STUDIES["norne"]
+    assert sample["needs"] == ["opm-tests"] and (sample["start_date"], sample["end_date"]) == ("1997-11-06",
+                                                                                                "2006-12-01")
+    assert "arsnt data from-deck {name} NORNE_ATW2013.DATA --complete" in sample["next"]
+
+
+def test_study_init_sample_norne_takes_the_decks_period(cfg, tmp_path, monkeypatch, capsys):
+    """#265: `study init --sample norne` starts the study on Norne's period (no warning when the deck is read), and
+    `study fill` puts a lost include file back."""
+    from arsnt.cli import main
+    from arsnt.core import db, studies as core
+    from arsnt.samples import studies
+    lib = tmp_path / "lib"
+    monkeypatch.setenv("ARSNT_SAMPLES", str(lib))
+    monkeypatch.setattr("arsnt.samples.missing", lambda name, base=None: [])
+    for rel in ("NORNE_ATW2013.DATA", "INCLUDE/PVT/PVT-WET-GAS.INC"):
+        (lib / "opm-tests/norne" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (lib / "opm-tests/norne" / rel).write_text(rel)
+    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    main(["--config", str(toml), "study", "init", "N1", "--sample", "norne"])
+    out = capsys.readouterr().out
+    assert "created from the sample norne" in out and "2 files in its inbox" in out
+    con = db.connect(cfg.database)
+    spec = core._study(con, "N1")["spec"]
+    assert spec["sample"] == "norne" and spec["start_date"] == "1997-11-06" and core.end_date(spec) == "2006-12-01"
+    box = Path(core._study(con, "N1")["folder"]) / "inbox"
+    (box / "INCLUDE/PVT/PVT-WET-GAS.INC").unlink()
+    assert core.fill_from_sample(con, "N1", lib)["added"] == ["INCLUDE/PVT/PVT-WET-GAS.INC"]

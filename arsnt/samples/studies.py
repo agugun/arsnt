@@ -1,6 +1,12 @@
-"""Guided sample studies (#144): `arsnt study init <name> --sample troll-west` starts a study whose inbox holds a
-whole set of raw data from the sample data sets, so a new user learns the workflow on data whose answers are known
-before using their own. testing/whole_study_check.py runs the same study end to end."""
+"""Guided sample studies (#144): `arsnt study init <name> --sample <sample>` starts a study whose inbox holds a whole
+set of data from the sample data sets, so a new user learns the workflow on data whose answers are known before using
+their own.
+
+norne       (#265) a real field from its deck: OPM's Norne deck and its include files, read into the study's data
+            (arsnt data from-deck), rebuilt into four models, run, matched against its 1997-2006 history and
+            forecast. The User Guide's guided study.
+troll-west  a study from raw data (PVT and SCAL reports, logs, tops, a plan); testing/whole_study_check.py runs it
+            end to end."""
 from __future__ import annotations
 
 import json
@@ -37,7 +43,50 @@ def _troll_west_inbox(base: Path, box: Path) -> list[str]:
     return copied
 
 
+def _norne_inbox(base: Path, box: Path) -> list[str]:
+    """The Norne deck and every file under its INCLUDE folder (the deck's includes, and the prediction schedules
+    a forecast can start from)."""
+    src = base / "opm-tests/norne"
+    shutil.copy(src / NORNE_DECK, box / NORNE_DECK)
+    copied = [NORNE_DECK]
+    for f in sorted(p for p in (src / "INCLUDE").rglob("*") if p.is_file()):
+        rel = f.relative_to(src)
+        (box / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, box / rel)
+        copied.append(rel.as_posix())
+    return copied
+
+
+NORNE_DECK = "NORNE_ATW2013.DATA"
+
 SAMPLE_STUDIES = {
+    "norne": {
+        "title": "Norne: a real field from its deck, 1997-2006 history, then a forecast",
+        "requirement": "Learn ARSNT on sample data: Norne from its deck, matched against its 1997-2006 history, "
+                       "then a forecast (arsnt study init --sample norne)",
+        "start_date": "1997-11-06", "end_date": "2006-12-01", "report": "monthly",
+        "needs": ["opm-tests"],
+        "inbox": _norne_inbox,
+        "next": """What is in the inbox (OPM's opm-tests, arsnt samples list -v):
+  NORNE_ATW2013.DATA    Norne's deck (Equinor's North Sea field, 2013 version): 46 x 112 x 22 cells, 36 wells
+  INCLUDE/              the files it includes (grid, PVT, SCAL, faults, the 1997-2006 history schedule) and
+                        prediction schedules (PRED_*.SCH)
+
+Next, from the terminal (or in Claude: "read the Norne deck into {name}, then build the models"):
+  arsnt data from-deck {name} NORNE_ATW2013.DATA --check      what the deck holds; nothing is written
+  arsnt data from-deck {name} NORNE_ATW2013.DATA --complete   reads it into the study's data and completes the
+                                                              data task; the period is the deck's
+  arsnt study build fluid {name} --complete                   then geo, res and well the same way
+  Each model waits for you: open its QC report (arsnt review list), approve it at your terminal
+  (arsnt review approve <kind> <id>), then arsnt study task {name} <kind> complete --result '{{"version_id": <id>}}'.
+  arsnt study build deck {name} --complete
+      the deck rebuilt from the four models, initialised; look at its initial state, accept it
+      (arsnt review accept-init <deck id>), complete the deck task
+  arsnt study run {name}                     OPM Flow runs 1997-2006 (about 5 min); arsnt results open shows it
+  arsnt hm misfit <run id> --study {name}    how far the run is from Norne's measured history, well by well
+The User Guide's "Learn with sample data" walks through each step, then a history-match sensitivity and a
+forecast.""",
+    },
     "troll-west": {
         "title": "Troll West: two horizontal producers in the oil leg, 10 years",
         "requirement": "Learn ARSNT on sample data: Troll West's thin oil leg, two horizontal producers, 10 years "

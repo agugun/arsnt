@@ -37,16 +37,19 @@ def parse(argv, monkeypatch):
 
 def test_the_skill_names_the_sample_commands():
     for cmd in ("arsnt samples list", "arsnt samples list -v", "arsnt samples fetch <names> --derive",
-                "arsnt samples verify", "--from", "arsnt study init <name> --sample troll-west"):
+                "arsnt samples verify", "--from", "arsnt study init <name> --sample troll-west",
+                "arsnt study init <name> --sample norne", "arsnt data from-deck <name> NORNE_ATW2013.DATA"):
         assert cmd in SAMPLES, cmd
     assert "tolerance miss" in SAMPLES and "Never decide for them" in SAMPLES      # it stops at the decisions
     assert "approve" in SAMPLES and "initial state" in SAMPLES
     assert "sample" in SKILL.read_text().split("---")[1]                          # and its description says so
 
 
-def test_the_data_sets_it_names_are_the_troll_west_study_s():
-    needs = " ".join(SAMPLE_STUDIES["troll-west"]["needs"])
-    assert needs in SAMPLES, needs
+def test_the_data_sets_it_names_are_the_sample_studies():
+    for key in ("norne", "troll-west"):
+        needs = " ".join(SAMPLE_STUDIES[key]["needs"])
+        assert needs in SAMPLES, (key, needs)
+    assert SAMPLES.index("Offer Norne first") < SAMPLES.index('"Start the Troll West sample study."')
     assert all(n in BY_NAME for n in needs.split())
     assert "volve" in BY_NAME
 
@@ -56,6 +59,8 @@ def test_the_data_sets_it_names_are_the_troll_west_study_s():
     ["samples", "fetch", "pvt-31-2-14", "scal-31-2-5", "force-2020", "troll-west-plan", "--derive"],
     ["samples", "fetch", "volve", "--from", "/media/usb/volve.zip"],
     ["study", "init", "TW1", "--sample", "troll-west"],
+    ["study", "init", "NORNE", "--sample", "norne"],
+    ["data", "from-deck", "NORNE", "NORNE_ATW2013.DATA", "--complete"],
 ], ids=lambda a: " ".join(a[:2]) + (" " + a[-1] if a[-1].startswith("-") else ""))
 def test_the_commands_exist(argv, monkeypatch):
     args = parse(argv, monkeypatch)
