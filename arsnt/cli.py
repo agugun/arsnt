@@ -808,7 +808,7 @@ def cmd_study(args):
             r = studies.init_study(con, cfg.studies_dir, args.name, args.requirement, actor=getpass.getuser(),
                                    years=args.years, end_date=args.end_date, start_date=args.start_date,
                                    report=args.report or "monthly", unit_system=args.unit_system,
-                                   summary=args.summary.split(",") if args.summary else None)
+                                   summary=args.summary.split(",") if args.summary else None, sample=args.sample)
             folder = r['study']['folder']
             if sample:
                 from .samples.studies import fill_inbox
@@ -838,6 +838,13 @@ def cmd_study(args):
             print(f"{args.name}: {spec['start_date']} to {studies.end_date(spec)}. Load the data again "
                   f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
                   "until rebuilt.")
+            return
+        if args.scmd == "fill":         # a sample study's missing files back from the data library (#254)
+            try:
+                r = studies.fill_from_sample(con, args.name)
+            except ToolError as e:
+                raise SystemExit(e.message) from None
+            print(r["spoken_summary"])
             return
         if args.scmd == "wells":        # the study's well selection (#232)
             st = studies._study(con, args.name)
@@ -1573,6 +1580,12 @@ def cmd_samples(args):
     from . import samples as S
     from .samples.catalog import DATASETS
     base = Path(args.root).expanduser() if getattr(args, "root", None) else S.root()
+    study = next((d for d in (base.resolve(), *base.resolve().parents) if (d / "study.json").is_file()), None)
+    if study is not None and args.scmd in ("fetch", "derive"):
+        # sample data reaches a study only when it's started from a sample, or by `study fill` (#254)
+        raise SystemExit(f"{base} is inside the study {study.name}: sample data goes into a study only through "
+                         f"arsnt study init --sample, or arsnt study fill {study.name} for a study started from a "
+                         "sample")
     names = lambda: S.order(S.all_names() if args.names == ["all"] else args.names)
     try:
         if args.scmd == "list":
@@ -1955,6 +1968,10 @@ def main(argv=None):
                    help="the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia); "
                         "converted to METRIC on loading, the units of the study's models")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("fill", help="a sample study: put the files it lacks back in its inbox from the data library "
+                                   "(never overwrites; refused for other studies)")
+    x.add_argument("name")
     x.set_defaults(fn=cmd_study)
     sd.add_parser("list", help="all studies").set_defaults(fn=cmd_study)
     x = sd.add_parser("period", help="the study's start and end dates; with --start or --end, change them")

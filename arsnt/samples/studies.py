@@ -86,3 +86,31 @@ def fill_inbox(sample: str, folder: Path, base: Path | None = None) -> list[str]
     box = folder / "inbox"
     box.mkdir(parents=True, exist_ok=True)
     return s["inbox"](base, box)
+
+
+def sample_of(spec: dict, requirement: str = "") -> str | None:
+    """The sample study a study was started from: its spec's `sample` (#254), or for a study made before that was
+    recorded, the sample's own requirement text."""
+    if spec.get("sample") in SAMPLE_STUDIES:
+        return spec["sample"]
+    return next((k for k, v in SAMPLE_STUDIES.items() if (requirement or spec.get("requirement")) == v["requirement"]),
+                None)
+
+
+def fill_missing(sample: str, folder: Path, base: Path | None = None) -> dict:
+    """Put back in <folder>/inbox the sample study's raw files it lacks, from the data library: the files
+    `study init --sample` copies, none overwritten (#254)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        files = fill_inbox(sample, Path(tmp), base)
+        box = Path(folder) / "inbox"
+        added, kept = [], []
+        for rel in files:
+            dst = box / rel
+            if dst.exists():
+                kept.append(rel)
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(Path(tmp) / "inbox" / rel, dst)
+            added.append(rel)
+    return {"added": added, "kept": kept}

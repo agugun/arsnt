@@ -177,3 +177,45 @@ def test_sample_study_inbox(tmp_path, monkeypatch):
     assert len(files) == 16 and sorted(p.name for p in (box / "logs").iterdir()) == sorted(
         f"{w}.las" for w in studies.TROLL_WELLS)
     assert json.loads((box / "geo.json").read_text())["areal"]["nx"] == 64
+
+
+def _stand_in_library(base):
+    from arsnt.samples import studies
+    for n in studies.SAMPLE_STUDIES["troll-west"]["needs"]:
+        d = catalog.BY_NAME[n]
+        for r in (*(f.path for f in d.files), *d.derived):
+            (base / r).parent.mkdir(parents=True, exist_ok=True)
+            (base / r).write_text(r)
+    return base
+
+
+def test_study_fill_puts_back_only_a_sample_studys_own_files(cfg, tmp_path, monkeypatch, capsys):
+    """#254: a sample study missing a file takes it back from the library (none overwritten); any other study is
+    refused, and so is `samples fetch --root` into a study."""
+    from arsnt.cli import main
+    from arsnt.core import db, studies as core
+    from arsnt.core.errors import ToolError
+    from arsnt.samples import studies
+    base = _stand_in_library(tmp_path / "lib")
+    con = db.connect(cfg.database)
+    sample = studies.SAMPLE_STUDIES["troll-west"]
+    tw = core.init_study(con, cfg.studies_dir, "TW", sample["requirement"], sample="troll-west")["study"]
+    box = Path(tw["folder"]) / "inbox"
+    studies.fill_inbox("troll-west", Path(tw["folder"]), base)
+    assert core._study(con, "TW")["spec"]["sample"] == "troll-west"
+    (box / "PVT 31-2-14 C10+ SG by hand.xlsx").unlink()                 # the PVT report gone
+    (box / "wells.csv").write_text("the user's own edit")
+    r = core.fill_from_sample(con, "TW", base)
+    assert r["added"] == ["PVT 31-2-14 C10+ SG by hand.xlsx"] and "wells.csv" in r["kept"]
+    assert (box / "wells.csv").read_text() == "the user's own edit"     # never overwritten
+    assert core.fill_from_sample(con, "TW", base)["added"] == []
+    # a study made before the sample was recorded: known by the sample's requirement
+    con.execute("UPDATE studies SET spec_json = json_remove(spec_json, '$.sample') WHERE name = 'TW'")
+    assert core.fill_from_sample(con, "TW", base)["sample"] == "troll-west"
+    core.init_study(con, cfg.studies_dir, "MINE", "my own field")
+    with pytest.raises(ToolError, match="wasn't started from a sample"):
+        core.fill_from_sample(con, "MINE", base)
+    with pytest.raises(SystemExit, match="inside the study TW"):
+        main(["samples", "fetch", "pvt-31-2-14", "--derive", "--root", str(box)])
+    with pytest.raises(SystemExit, match="inside the study MINE"):
+        main(["samples", "derive", "pvt-31-2-14", "--root", str(cfg.studies_dir / "MINE" / "inbox" / "pvt")])

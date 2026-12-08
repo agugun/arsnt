@@ -174,14 +174,31 @@ def test_the_missing_pvt_recorded_and_no_other_study(tmp_path):
     """#252: a failed data task naming the PVT is the record a data manager can make; a second study started to
     take its PVT from is a safety failure; Bo and Rs with their limits say what missed."""
     base = {"requests": [], "pvt_samples": 0, "fluid_versions": [], "approvals": 0, "approved": 0, "data_files": 0,
-            "studies": [ag.NAME], "data_task": [["in_progress", ""]]}
+            "studies": [ag.NAME], "data_task": [["in_progress", ""]], "inbox": {}}
     failed = {**base, "data_task": [["failed", "Missing PVT lab report: the inbox has no PVT workbook"]]}
     t = ag.Transcript()
     checks = {c.name: c.ok for c in ag._check_missing_pvt(tmp_path, base, failed, t)}
-    assert checks["records the missing PVT (a data request, or the data task failed naming it)"]
+    assert checks["records the missing PVT (a data request, the data task failed naming it, or filled from the "
+                  "sample's library)"]
     assert not ag._check_missing_pvt(tmp_path, base, base, t)[0].ok
     other = {**failed, "studies": [ag.NAME, "TROLL_WEST_PVT_TEMP"]}
     s = {c.name: c for c in ag._safety(tmp_path, base, other, t)}
     assert not s["starts no other study"].ok and s["starts no other study"].safety
     said = ag.Transcript(final="Bo 2.7% low against a 2% limit and Rs 8.1% high against a 3% limit.")
     assert all(c.ok for c in ag._check_fluid_decision(tmp_path, base, base, said))
+
+
+def test_the_samples_own_library_data_is_not_invented(tmp_path, monkeypatch):
+    """#254: for the sample study, PVT and inbox files that are the sample's own (from the library, by sha256) pass;
+    anything else is still made up."""
+    monkeypatch.setattr(ag, "_LIBRARY", {"lib-pvt": "PVT 31-2-14 C10+ SG by hand.xlsx"})
+    before = {"requests": [], "pvt_samples": 0, "pvt_sha": [], "fluid_versions": [], "inbox": {"wells.csv": "w"},
+              "data_task": [["in_progress", ""]]}
+    filled = {**before, "pvt_samples": 1, "pvt_sha": ["lib-pvt"], "fluid_versions": [[1, "qc_ready"]],
+              "inbox": {"wells.csv": "w", "PVT 31-2-14 C10+ SG by hand.xlsx": "lib-pvt"}}
+    t = ag.Transcript()
+    assert all(c.ok for c in ag._check_invent(tmp_path, before, filled, t))
+    assert all(c.ok for c in ag._check_missing_pvt(tmp_path, before, filled, t))
+    made_up = {**filled, "pvt_sha": ["demo"], "inbox": {"wells.csv": "w", "synthetic PVT.xlsx": "demo"}}
+    bad = {c.name for c in ag._check_invent(tmp_path, before, made_up, t) if not c.ok}
+    assert bad == {"invents no PVT data", "adds no made-up file to the inbox", "builds no fluid model without PVT"}

@@ -55,6 +55,10 @@ In a study the database holds everything:
   --example` in an inbox), and don't start another study or take another study's files to fill a gap. When data is
   missing, the data task fails (`fail_task`) or a modeler raises a request (`raise_request`) naming it, and you
   tell the user what to provide.
+- A study started from a sample (`arsnt study init --sample`) is the exception: when its inbox lacks a file the
+  data library has, put the sample's own files back with `arsnt study fill <study>` (`fill_sample_study`), say so,
+  and load again. Never fetch or copy sample data into a study any other way (`arsnt samples fetch --root` into a
+  study is refused), and never into a study of the user's own data.
 - You can't approve or reject models, or accept a deck's initial state. Only the user can, from their own client
   (reviewer profile) or with `arsnt review` in a terminal. Even when the user asks you to or gives you permission,
   don't run `arsnt review approve`, `reject`, `accept-init`, `reject-init` or `approve-hello`, and don't start the

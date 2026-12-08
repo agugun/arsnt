@@ -263,6 +263,14 @@ class DataService:
         from ..data.load import load
         return {"ok": True, **load(self.con, name, write=not check_only)}
 
+    def fill_sample_study(self, name: str) -> dict:
+        """Data manager, a study started from a sample (arsnt study init --sample): put the raw files its inbox lacks
+        back from the data library, the sample's own files, none overwritten; then load again. Refused for any other
+        study: its data is only what the user gives it (#254)."""
+        if self.profile != "data":
+            raise ToolError(FORBIDDEN, "only the data manager fills a study's inbox")
+        return {"ok": True, **studies.fill_from_sample(self.con, name)}
+
     def set_study_wells(self, name: str, only: list[str] | None = None, leave_out: list[str] | None = None) -> dict:
         """Data manager: the study's wells (#232). The well tables (wells, surveys, perforations, controls, history)
         keep only the wells matching `only` (names or patterns with * and ?; all wells when empty), less those
@@ -870,7 +878,7 @@ TOOLS = {
     "deck": COMMON + ["create_deck", "add_deck_file", "set_deck_status", "list_decks", "get_deck", "init_study",
                       "init_view"] + STUDY,
     "run": COMMON + ["list_decks", "get_deck", "init_view"] + STUDY,
-    "data": COMMON + ["register_file", "load_study_data", "set_study_wells", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
+    "data": COMMON + ["register_file", "load_study_data", "fill_sample_study", "set_study_wells", "load_deck_data", "load_study_input"] + DATA_READ + STUDY,
     "view": COMMON + ["list_decks", "get_deck", "static_view", "init_view", "study_report",
                       "study_report_narrative"] + STUDY,
     # history matcher: reads every model, the decks and the study data, and runs the study's match task; its own

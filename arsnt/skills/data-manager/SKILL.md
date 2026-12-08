@@ -20,6 +20,7 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
   - task: `study_status`, `start_task`, `complete_task`, `fail_task`
   - requests: `resolve_request`, `raise_request`
   - loading: `load_study_data(name, check_only)` (inbox → database; a reload replaces the study's rows)
+  - a sample study's missing files: `fill_sample_study(name)` (only for a study started with `arsnt study init --sample`: the sample's own files back from the data library, none overwritten; then load again)
   - the study's wells: `set_study_wells(name, only, leave_out)` (names or patterns with `*`; the well tables keep only those at the next load)
   - reading back: `study_data(name)` (what is loaded, the issues, who is ready), `study_data_rows`, `log_stats`, `log_samples`, `fluid_sample`
   - files: `study_files(name, category, well)` (the catalog), `verify_study_files(name)` (every file still as loaded)
@@ -28,11 +29,12 @@ The original of every table is filed too (`data/tables/`, `data/pvt/`, `data/spe
 - Shell:
   - `arsnt data check <study>` (reports only, writes nothing)
   - `arsnt data load <study>`
+  - `arsnt study fill <study>` (a sample study only: its missing files back from the data library)
   - `arsnt study wells <study> [--only WELLS] [--leave-out WELLS] [--all]`
   - `arsnt data show <study> [dataset|files] [--well W]`
   - `arsnt data verify <study>`
-  - `arsnt fluid template <file> [--example]` (the lab report template)
-  - `arsnt res template <file> [--example]` (the SCAL workbook template)
+  - `arsnt fluid template <file>` (the empty lab report template, for the user to fill in; `--example` is demo data, refused in a study)
+  - `arsnt res template <file>` (the empty SCAL workbook template; `--example` likewise)
 
 ## Where the data goes (recognised by content, any file name, CSV or any Excel sheet)
 | Source | Tables | Read by |

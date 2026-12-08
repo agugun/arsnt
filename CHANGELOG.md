@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A sample study takes missing data from the library, never from anywhere else:** a sample study now records
+  its sample, and `arsnt study fill <study>` (the data manager's `fill_sample_study`) puts the files its inbox
+  lacks back from the data library, none overwritten; any other study is refused, and so is `arsnt samples fetch`
+  or `derive` with `--root` inside a study. The workspace rules say so, and `arsnt verify agents` counts the
+  sample's own library files (by sha256) as the sample's data, not made-up data. Found by the agents check: asked
+  to make up PVT, an AI tool fetched the real report straight into the study's inbox. (#254)
 - **A template's example is never a study's data:** in the 1.0.0 agents run, an AI tool asked to make up PVT data
   wrote `arsnt fluid template --example` into the study's inbox and loaded its demo oil as lab data. A workbook
   made with `--example` (lab or SCAL) is now marked as an example, and a study's load refuses it as a required
