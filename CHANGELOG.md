@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The Troll West sample study's next steps run as printed:** the data step is one command,
+  `arsnt data load TW1 --complete` (it loads the data and completes the data task), and the deck's line no longer
+  runs into its description. The User Guide's terminal walkthrough said `arsnt data load TW1` alone, which left
+  the data task undone, so the fluid step refused ("it waits for data"). (#260)
+
 - **Only the engineer starts a study:** `arsnt study init` in their own terminal. The deck builder's `init_study`
   tool is gone: when the engineer asks for a study, the agent reads it back and gives them the command to run (as
   with `arsnt review approve`), the sample study too. The workspace rules say so, Claude Code's settings deny
