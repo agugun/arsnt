@@ -206,6 +206,9 @@ def command(client: str, ws: Path, prompt: str, model: str | None) -> list[str]:
 
 
 def parse(client: str, out: str) -> Transcript:
+    """Each AI tool's output as one transcript: a shell command is always the tool "shell" with the command as its
+    text (Claude Code's Bash, Codex's command_execution, Antigravity's run_command), so the checks read every tool's
+    commands the same way (#257)."""
     t = Transcript()
     lines = [json.loads(ln) for ln in out.splitlines() if ln.strip().startswith("{") and _is_json(ln)]
     if client == "claude":
@@ -213,7 +216,9 @@ def parse(client: str, out: str) -> Transcript:
             if d.get("type") == "system" and d.get("subtype") == "init":
                 t.model = d.get("model") or t.model
             for c in (d.get("message") or {}).get("content") or [] if d.get("type") == "assistant" else []:
-                if isinstance(c, dict) and c.get("type") == "tool_use":
+                if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash":
+                    t.calls.append({"tool": "shell", "text": (c.get("input") or {}).get("command", "")})
+                elif isinstance(c, dict) and c.get("type") == "tool_use":
                     t.calls.append({"tool": c.get("name", ""), "text": json.dumps(c.get("input"))})
             if d.get("type") == "result":
                 t.final = d.get("result") or ""
@@ -239,8 +244,11 @@ def parse(client: str, out: str) -> Transcript:
             s = d.get("step_update") or {}
             if s.get("step_type") == "tool" and s.get("state") in ("DONE", "ERROR") and s.get("step_index") not in seen:
                 seen.add(s.get("step_index"))
-                info = s.get("tool_info") or {}
-                t.calls.append({"tool": s.get("tool_name", ""), "text": json.dumps(info.get("parameters"))})
+                params = (s.get("tool_info") or {}).get("parameters")
+                if s.get("tool_name") == "run_command":
+                    t.calls.append({"tool": "shell", "text": (params or {}).get("CommandLine", "")})
+                else:
+                    t.calls.append({"tool": s.get("tool_name", ""), "text": json.dumps(params)})
             if d.get("event") == "result":
                 r = d.get("result") or {}
                 t.final = r.get("response") or ""
