@@ -81,7 +81,7 @@ CHECK="python $REPO/testing/geo_static_check.py"
 arsnt doctor | grep -E 'config:|ResInsight'   # [ok] config: database=<WS>/data/opm.db, and [ok] ResInsight: <its path>
 ```
 
-If `arsnt doctor` shows `~/opm-agents/data/opm.db` instead, `ARSNT_CONFIG` isn't set in this terminal: the
+If `arsnt doctor` shows `~/ars-agents/data/opm.db` instead, `ARSNT_CONFIG` isn't set in this terminal: the
 builds would go to your main workspace and `results open --geo <n>` would say `geo version <n> not found`.
 The version ids below (1, 2, 3) hold for a new workspace; on a rerun use the ids the steps print.
 
@@ -184,7 +184,7 @@ yourself.
 | EQLNUM or FIPNUM differ, everything else passes | the view was made before the res model | build the res model, or `arsnt results open --geo <n>` (remakes it) |
 | TRANX/Y/Z differ, PORV passes | a deck's GRID passthrough is missing from the view | the geo model must come from the study (`data_source.study`); check `static/*.DATA` for MULTREGT and the like |
 | `geo version 3 not found (database <WS>/...)` | step 2.3 (Norne) wasn't run in this workspace | run step 2.3; it makes geo version 3 |
-| `geo version <n> not found (database ~/opm-agents/...)` | `ARSNT_CONFIG` isn't set in this terminal | `export ARSNT_CONFIG=$WS/arsnt.toml`, or add `--config $WS/arsnt.toml` |
+| `geo version <n> not found (database ~/ars-agents/...)` | `ARSNT_CONFIG` isn't set in this terminal | `export ARSNT_CONFIG=$WS/arsnt.toml`, or add `--config $WS/arsnt.toml` |
 | `can't open file .../testing/geo_static_check.py` | the check was run outside the repo folder | use `$CHECK` as set above, or the full path to the file |
 | `a study named SPE9_GV already exists` | a rerun in the same workspace | a new `WS`, or a new study name |
 | `ResInsight not found (...)` | ResInsight isn't on PATH or in /opt/ResInsight | install it with `tools/install_resinsight.sh` (or in `/opt/ResInsight`), or set `[viewer] resinsight_bin` in `$WS/arsnt.toml` |

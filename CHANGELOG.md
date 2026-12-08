@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The workspace's names are ARSNT's own:** the shell variables are `$ARSWS`, `$ARSWS_FILES`, `$ARSWS_INBOX`,
+  `$ARSWS_STUDIES`, `$ARSWS_QC`, `$ARSWS_RUNS` and `$ARSWS_DECKS` (were `$OPWS...`), `ARSWS_RC` picks the startup
+  file, and `--no-arsws` / `NO_ARSWS=1` skip them. A new workspace's default folder is `~/ars-agents` (was
+  `~/opm-agents`; `arsnt mode` makes `~/ars-agents` and `~/ars-agents-dev`). Nothing moves: an existing workspace
+  stays where it is, `arsnt workspace update` or `switch` rewrites the startup file's block with the new names, and
+  `$OPWS`, `OPWS_RC`, `--no-opws` and `NO_OPWS` still work. The block keeps an `export OPWS=` line, for older
+  installs in `arsnt mode user`. (#263)
 - **The Troll West sample study's next steps run as printed:** the data step is one command,
   `arsnt data load TW1 --complete` (it loads the data and completes the data task), and the deck's line no longer
   runs into its description. The User Guide's terminal walkthrough said `arsnt data load TW1` alone, which left

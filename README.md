@@ -143,7 +143,7 @@ On **Ubuntu 24.04 or newer**: the apt package, with Java 17 and OPM Flow.
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
-arsnt workspace create ~/opm-agents      # the agents' workspace, checked end to end with a short demo
+arsnt workspace create ~/ars-agents      # the agents' workspace, checked end to end with a short demo
 ```
 
 On **Windows 10 or 11**: ARSNT runs in Ubuntu under WSL2, set up by one script, with ResInsight for Windows and an

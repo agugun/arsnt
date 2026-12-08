@@ -15,10 +15,10 @@
 #   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
 #   ARSNT_APT_PREFIX=   where the package installs (default: /opt/arsnt; for the tests)
 #
-# Then it makes the agents' workspace, ~/opm-agents (#239): `arsnt workspace create`, checked by `arsnt doctor` and
+# Then it makes the agents' workspace, ~/ars-agents (#239): `arsnt workspace create`, checked by `arsnt doctor` and
 # `arsnt hello`; or `arsnt workspace update` when it's there already (after an upgrade, say).
 #
-#   WORKSPACE=<folder>  the workspace (default: ~/opm-agents)
+#   WORKSPACE=<folder>  the workspace (default: ~/ars-agents)
 #   NO_WORKSPACE=1      only install; no workspace
 #
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
@@ -87,13 +87,13 @@ install_apt() {
     cat <<'EOF'
 
 Installed. Next:
-  arsnt workspace create ~/opm-agents        # the agents' workspace (a new one)
+  arsnt workspace create ~/ars-agents        # the agents' workspace (a new one)
   arsnt workspace update                     # or: refresh the current one after an upgrade
 Upgrade later with: sudo apt update && sudo apt upgrade
 EOF
     return
   fi
-  make_workspace "$prefix/bin/arsnt" "${WORKSPACE:-$HOME/opm-agents}"
+  make_workspace "$prefix/bin/arsnt" "${WORKSPACE:-$HOME/ars-agents}"
 }
 
 # The agents' workspace (#239), as the Windows installer makes it: created, or updated when it's there, either way

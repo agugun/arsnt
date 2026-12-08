@@ -4,10 +4,10 @@
 # A wrapper around `arsnt workspace create|update` (same steps; its flags match the variables below) that uses
 # this repo's environment, so the workspace's MCP servers run this repo's code.
 #
-# Usage: tools/create_workspace.sh [workspace]          (default: ~/opm-agents; must not exist yet)
+# Usage: tools/create_workspace.sh [workspace]          (default: ~/ars-agents; must not exist yet)
 #        tools/create_workspace.sh --update [workspace]  after an upgrade: refresh the agents, skills, MCP servers
 #                                                         and CLAUDE.md; keeps arsnt.toml, the database and the data
-#                                                         (no folder: the current workspace, $OPWS or the default)
+#                                                         (no folder: the current workspace, $ARSWS or the default)
 #   AUTO_APPROVE=1     approve models that pass their validator ([study] auto_approve = true); default: you approve
 #   RESINSIGHT=<path>  the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or ~/.local/opt/ResInsight
 #   SKIP_HELLO=1       don't run hello (the end-to-end check)
@@ -15,9 +15,9 @@
 #                      otherwise Claude Code asks once per server at its first start
 #   NO_DEFAULT=1       don't make it the default workspace (~/.config/arsnt/arsnt.toml links to its config, so
 #                      arsnt works on it from any folder; set only when no default exists yet)
-#   NO_OPWS=1          don't add the workspace variables to your shell's startup file (~/.bashrc, or ~/.zshrc for
-#                      zsh): OPWS (the workspace) and OPWS_FILES, OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS,
-#                      OPWS_DECKS, for clean commands (cd $OPWS_RUNS). An OPWS pointing elsewhere is left as it is.
+#   NO_ARSWS=1         don't add the workspace variables to your shell's startup file (~/.bashrc, or ~/.zshrc for
+#                      zsh): ARSWS (the workspace) and ARSWS_FILES, ARSWS_INBOX, ARSWS_STUDIES, ARSWS_QC, ARSWS_RUNS,
+#                      ARSWS_DECKS, for clean commands (cd $ARSWS_RUNS). An ARSWS pointing elsewhere is left as it is.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,16 +31,16 @@ source "$REPO/.venv/bin/activate"
 if [ "${1:-}" = "--update" ]; then
   shift
   args=(update)
-  [ -z "${1:-}" ] || args+=("$1")             # no folder: the current workspace ($OPWS, else the default)
+  [ -z "${1:-}" ] || args+=("$1")             # no folder: the current workspace ($ARSWS, else the default)
   [ -z "${APPROVE_SERVERS:-}" ] || args+=(--approve-servers)
-  [ -z "${NO_OPWS:-}" ] || args+=(--no-opws)
+  [ -z "${NO_ARSWS:-${NO_OPWS:-}}" ] || args+=(--no-arsws)
 else
-  args=(create "${1:-$HOME/opm-agents}")
+  args=(create "${1:-$HOME/ars-agents}")
   [ -z "${AUTO_APPROVE:-}" ] || args+=(--auto-approve)
   [ -z "${RESINSIGHT:-}" ] || args+=(--resinsight "$RESINSIGHT")
   [ -z "${APPROVE_SERVERS:-}" ] || args+=(--approve-servers)
   [ -z "${NO_DEFAULT:-}" ] || args+=(--no-default)
-  [ -z "${NO_OPWS:-}" ] || args+=(--no-opws)
+  [ -z "${NO_ARSWS:-${NO_OPWS:-}}" ] || args+=(--no-arsws)
   [ -z "${SKIP_HELLO:-}" ] || args+=(--skip-hello)
 fi
 exec arsnt workspace "${args[@]}"

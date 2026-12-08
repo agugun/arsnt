@@ -126,7 +126,7 @@ fi
 cat <<EOF
 
 Installed. Next:
-  arsnt workspace create ~/opm-agents        # the agents' workspace (a new one)
+  arsnt workspace create ~/ars-agents        # the agents' workspace (a new one)
   arsnt workspace update                     # or: refresh the current one after an upgrade
-  (or $REPO/tools/create_workspace.sh [--update] ~/opm-agents, the same with this repo's environment)
+  (or $REPO/tools/create_workspace.sh [--update] ~/ars-agents, the same with this repo's environment)
 EOF
