@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The README opens with a demo video:** three minutes on the Troll West sample study, from the raw data to a
+  Flow run, with the engineer deciding each step. (#250)
 - **A sample study takes missing data from the library, never from anywhere else:** a sample study now records
   its sample, and `arsnt study fill <study>` (the data manager's `fill_sample_study`) puts the files its inbox
   lacks back from the data library, none overwritten; any other study is refused, and so is `arsnt samples fetch`
