@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Forecast scenarios on a whole study (#149): the Troll West study of TC-08, run on and with a water injector added.
+"""Forecast scenarios on a whole study (#149, #267): the Norne sample study after its run, run on to 2015 and with
+an infill producer added.
 
-Works on a copy of TC-08's workspace (phase 2 done: its run stored), so TC-08's own results stay as they are:
-  - scenario base: the study's wells run on to 2040; its deck is built and its initial state carried over from the
-    study's accepted deck (same fluid, geo and res, same fluids in place)
+Works on a copy of a workspace whose Norne study has run (`arsnt study init NORNE --sample norne` taken to its run, as
+the User Guide's guided study does), so the study's own results stay as they are:
+  - scenario base: the 36 wells run on under their last controls to 2015; its deck is built and its initial state
+    carried over from the study's accepted deck (same fluid, geo and res, same fluids in place)
   - a scenario that adds a well the base already has is refused
-  - scenario injw: water injector I1 down-dip, completed by grid cells (15, 60, k 1-2), on RATE 3000 sm3/d (BHP 200
-    bar) from 2027; its well version is built and approved (the workspace has auto_approve), its deck carried over
-  - both run to 2040; I1 injects; injw produces more oil than base
+  - scenario infill: producer D-5H, an ENGINEER's choice (not data): completed by grid cells (29, 22, k 10-14), on
+    ORAT 1500 sm3/d (BHP 150 bar) from 2007 (where infill pays isn't this check's question: the comparison says); its well version
+    is built and approved (the workspace has auto_approve), its deck carried over
+  - both run to 2015; D-5H produces oil; the field's oil of each reported (whether the infill pays is the
+    comparison's question, not a pass mark)
   - the comparison report is made, and completes the study's forecast task
 
-  testing/forecast_check.py [--from DIR] [--ws DIR] [--keep]
+  testing/forecast_check.py --from DIR [--study NORNE] [--ws DIR] [--keep]
 
---from: TC-08's workspace after phase 2 (default ~/arsnt-testing/whole-troll). Prints PASS or FAIL per check; ends
-with "PASS forecast scenarios" or exits 1.
+--from: the workspace with the study's run stored (its arsnt.toml). Prints PASS or FAIL per check; ends with "PASS
+forecast scenarios" or exits 1.
 """
 from __future__ import annotations
 
@@ -29,7 +33,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 ARSNT = str(REPO / ".venv" / "bin" / "arsnt")
-NAME, END = "TROLL_WEST", "2040-01-01"
+NAME, END = "NORNE", "2015-01-01"
+INFILL = "D-5H"
 
 results: list[tuple[str, bool, str]] = []
 
@@ -50,10 +55,10 @@ def arsnt(*args) -> tuple[int, dict]:
 
 
 def copy_workspace(src: Path, ws: Path) -> Path:
-    """TC-08's workspace into ws, with the config's paths and the studies' folders pointing at the copy."""
+    """The study's workspace into ws, with the config's paths and the studies' folders pointing at the copy."""
     toml = src / "arsnt.toml"
     if not toml.is_file():
-        sys.exit(f"{toml} is missing: give TC-08's workspace (--from), after its phase 2")
+        sys.exit(f"{toml} is missing: give the workspace whose {NAME} study has run (--from)")
     shutil.copytree(src, ws, symlinks=True)
     t = ws / "arsnt.toml"
     t.write_text(t.read_text().replace(str(src), str(ws)))
@@ -66,11 +71,11 @@ def copy_workspace(src: Path, ws: Path) -> Path:
     return t
 
 
-def injector_tables(folder: Path) -> Path:
+def infill_tables(folder: Path, well: str = INFILL) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "wells.csv").write_text("Well,Type,Phase,I,J\nI1,INJECTOR,WATER,15,60\n")
-    (folder / "perforations.csv").write_text("Well,Date,I,J,K1,K2\nI1,2027-01-01,15,60,1,2\n")
-    (folder / "controls.csv").write_text("Well,Date,Control,Rate,BHP\nI1,2027-01-01,RATE,3000,200\n")
+    (folder / "wells.csv").write_text(f"Well,Type,Phase,Group,I,J\n{well},PRODUCER,OIL,MANI-D1,29,22\n")
+    (folder / "perforations.csv").write_text(f"Well,Date,I,J,K1,K2\n{well},2007-01-01,29,22,10,14\n")
+    (folder / "controls.csv").write_text(f"Well,Date,Control,Rate,BHP\n{well},2007-01-01,ORAT,1500,150\n")
     return folder
 
 
@@ -85,32 +90,31 @@ def run(ws: Path) -> None:
     from arsnt.forecast import scenarios
     cfg = config.load()
     con = db.connect(cfg.database)
-    if not check("TC-08's study has a finished run", con.execute(
+    if not check(f"{NAME} has a finished run", con.execute(
             "SELECT 1 FROM runs r JOIN decks d ON d.id = r.deck_id WHERE d.name = ? AND r.status = 'stored'",
             (NAME,)).fetchone(), NAME):
         return
 
-    code, r = arsnt("scenario", "create", NAME, "base", "--end", END, "--description", "the study's wells, run on")
+    code, r = arsnt("scenario", "create", NAME, "base", "--end", END, "--description",
+                    "the wells on their last controls")
     say = r.get("spoken_summary", "")
     check("base: created, its deck built, its initial state carried over",
           code == 0 and r.get("status") == "ready" and "carried over" in say, say[:300])
 
-    bad = injector_tables(ws / "scenario-bad")
-    (bad / "wells.csv").write_text("Well,Type,Phase,I,J\nP1,PRODUCER,OIL,15,60\n")
-    (bad / "perforations.csv").write_text("Well,Date,I,J,K1,K2\nP1,2027-01-01,15,60,1,2\n")
-    (bad / "controls.csv").write_text("Well,Date,Control,Rate,BHP\nP1,2027-01-01,ORAT,500,100\n")
+    bad = infill_tables(ws / "scenario-bad", "B-2H")          # B-2H: one of Norne's own producers
     code, r = arsnt("scenario", "create", NAME, "bad", "--end", END, "--data", str(bad))
-    check("a scenario adding a well the base has is refused", code != 0 and "P1" in r.get("message", ""),
+    check("a scenario adding a well the base has is refused", code != 0 and "B-2H" in r.get("message", ""),
           r.get("message", r.get("spoken_summary", ""))[:200])
 
-    code, r = arsnt("scenario", "create", NAME, "injw", "--end", END, "--data", str(injector_tables(ws / "injector")),
-                    "--description", "P1 and P2 with water injector I1 down-dip from 2027")
+    code, r = arsnt("scenario", "create", NAME, "infill", "--end", END, "--data", str(infill_tables(ws / "infill")),
+                    "--description", f"infill producer {INFILL} from 2007 in the unswept Ile/Tofte strip at (29, 22)")
     say = r.get("spoken_summary", "")
-    check("injw: its well version approved, its deck built and carried over",
-          code == 0 and r.get("status") == "ready" and "new wells I1" in say and "carried over" in say, say[:300])
+    check("infill: its well version approved, its deck built and carried over",
+          code == 0 and r.get("status") == "ready" and f"new wells {INFILL}" in say and "carried over" in say,
+          say[:300])
 
     runs = {}
-    for name in ("base", "injw"):
+    for name in ("base", "infill"):
         code, r = arsnt("scenario", "run", NAME, name, "--timeout", "3600")
         runs[name] = r.get("run_id")
         check(f"{name}: runs, its results stored", code == 0 and "results are stored" in r.get("spoken_summary", ""),
@@ -125,13 +129,15 @@ def run(ws: Path) -> None:
     goal = time.mktime(time.strptime(END, "%Y-%m-%d")) - 86400
     check("both reach the end date", all(v >= goal for v in reach.values()),
           ", ".join(f"{n} {time.strftime('%Y-%m-%d', time.localtime(v))}" for n, v in reach.items()))
-    wit = last_value(con, runs["injw"], "FWIT") or 0
-    check("injw: I1 injects water", wit > 1e6, f"FWIT {wit:,.0f} sm3")
+    wopt = last_value(con, runs["infill"], f"WOPT:{INFILL}") or 0
+    check(f"infill: {INFILL} produces oil", wopt > 0, f"WOPT {wopt:,.0f} sm3")
     oil = {n: last_value(con, rid, "FOPT") or 0 for n, rid in runs.items()}
-    check("injw produces more oil than base", oil["injw"] > oil["base"],
-          f"FOPT base {oil['base']:,.0f}, injw {oil['injw']:,.0f} sm3 ({oil['injw'] / max(oil['base'], 1) - 1:+.0%})")
+    # reported, not a pass mark: whether the infill pays is what the comparison is for (an infill in watered-out rock
+    # takes pressure from its neighbours, and the field makes less)
+    print(f"  NOTE  field oil by {END}: base {oil['base']:,.0f}, infill {oil['infill']:,.0f} sm3 "
+          f"({oil['infill'] / max(oil['base'], 1) - 1:+.1%})", flush=True)
 
-    code, r = arsnt("scenario", "compare", NAME, "base", "injw")
+    code, r = arsnt("scenario", "compare", NAME, "base", "infill")
     rep = Path(r.get("report") or "")
     check("the comparison report is made", code == 0 and rep.is_file(),
           f"{rep.name}, {rep.stat().st_size / 1e6:.1f} MB" if rep.is_file() else r.get("spoken_summary", "")[:200])
@@ -145,11 +151,14 @@ def run(ws: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--from", dest="src", type=Path, default=Path.home() / "arsnt-testing" / "whole-troll")
+    ap.add_argument("--from", dest="src", type=Path, required=True)
+    ap.add_argument("--study", default=NAME)
     ap.add_argument("--ws", type=Path,
                     default=Path.home() / "arsnt-testing" / f"forecast-{time.strftime('%Y%m%d-%H%M%S')}")
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
+    global NAME
+    NAME = a.study
     src, ws = a.src.expanduser().resolve(), a.ws.expanduser().resolve()
     if ws.exists():
         sys.exit(f"{ws} exists: pick a new --ws")

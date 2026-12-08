@@ -1,8 +1,8 @@
 """arsnt verify (#145): ARSNT's test cases, run on the sample data on your own machine, with a report.
 
     arsnt verify list                 the cases, what each needs, and whether its data is here
-    arsnt verify all                  every case in `all` (TC-01 to TC-08, Norne against Eclipse)
-    arsnt verify TC-01 TC-08          some cases
+    arsnt verify all                  every case in `all` (TC-02, TC-04 to TC-07, Norne and SPE3 against Eclipse)
+    arsnt verify TC-02 TC-08          some cases
 
 Each case runs in its own throwaway workspace under the output folder (kept when it fails, or with --keep) and
 records each check: PASS or FAIL, and for a number its value, the reference, the tolerance and why that tolerance
@@ -37,22 +37,35 @@ class Case:
         return importlib.import_module(f"{__name__}.{self.module}")
 
 
-CASES = [Case("TC-01", "tc01_pvt"), Case("TC-02", "tc02_decks"), Case("TC-03", "tc03_scal"),
-         Case("TC-04", "tc04_geo"), Case("TC-05", "tc05_wells"), Case("TC-06", "tc06_history"),
-         Case("TC-07", "tc07_files"), Case("TC-08", "tc08_troll"), Case("NORNE-ECL", "norne_eclipse"),
+# TC-01 (a PVT lab report) and TC-03 (a SCAL report) were removed in 1.0 (#267): no open report with
+# clear terms is in the library; their paths stay on the unit tests. The Volve cases aren't in `all`: Volve can't be
+# downloaded (Equinor's data village needs an account), so the release's verify job can't fetch it; `arsnt verify
+# volve` runs them where it is.
+CASES = [Case("TC-02", "tc02_decks"), Case("TC-04", "tc04_geo", in_all=False), Case("TC-05", "tc05_wells", in_all=False),
+         Case("TC-06", "tc06_history"), Case("TC-07", "tc07_files", in_all=False),
+         Case("TC-08", "tc08_whole", in_all=False),
+         Case("NORNE-ECL", "norne_eclipse"), Case("SPE3-ECL", "spe3_eclipse"), Case("SPE10", "spe10", in_all=False),
          Case("TC-09", "tc09_volve", in_all=False), Case("NORNE-HM", "norne_hm", in_all=False)]
+REMOVED = {"TC-01": "a PVT lab report", "TC-03": "a SCAL report"}
+GROUPS = {"VOLVE": ["TC-04", "TC-05", "TC-07", "TC-08", "TC-09"]}     # the cases on Volve's data
 BY_ID = {c.id.upper(): c for c in CASES}
 
 
 def resolve(names: list[str]) -> list[Case]:
-    """The cases named: all, TC-01, tc1, 1, NORNE-ECL (or norne)."""
+    """The cases named: all, volve (the cases on Volve's data), TC-02, tc2, 2, NORNE-ECL (or norne)."""
     if not names or [n.lower() for n in names] == ["all"]:
         return [c for c in CASES if c.in_all]
     out = []
     for n in names:
         u = n.upper().replace("_", "-")
+        if u in GROUPS:
+            out += [BY_ID[k] for k in GROUPS[u] if BY_ID[k] not in out]
+            continue
         m = re.fullmatch(r"(?:TC-?)?(\d+)", u)
         key = f"TC-{int(m.group(1)):02d}" if m else next((k for k in BY_ID if k.startswith(u)), u)
+        if key in REMOVED:
+            raise SystemExit(f"{key} ({REMOVED[key]}) was removed in 1.0 (#267): the library holds no open report "
+                             "with clear terms for it")
         if key not in BY_ID:
             raise SystemExit(f"no case '{n}': {', '.join(BY_ID)} or all")
         out.append(BY_ID[key])
@@ -62,6 +75,17 @@ def resolve(names: list[str]) -> list[Case]:
 def missing_samples(case: Case) -> list[str]:
     from .. import samples
     return [n for n in case.mod.SAMPLES if samples.missing(n)]
+
+
+def fetch_hint(miss: list[str]) -> str:
+    """What to run for the missing data sets: a download, or, for Volve, a copy made by hand (--from)."""
+    from .. import samples
+    manual = [n for n in miss if samples.dataset(n).kind == "manual"]
+    auto = [n for n in miss if n not in manual]
+    out = [f"arsnt samples fetch {' '.join(auto)} --derive"] if auto else []
+    out += [f"arsnt samples fetch {n} --from <folder> (it can't be downloaded: arsnt samples list -v says from where)"
+            for n in manual]
+    return "sample data missing: " + "; ".join(out)
 
 
 def listing() -> list[dict]:
@@ -85,7 +109,7 @@ def run(names: list[str], out: Path, *, keep: bool = False, quiet: bool = False)
         entry = {"case": c.id, "title": c.mod.TITLE, "samples": c.mod.SAMPLES}
         miss = missing_samples(c)
         if miss:
-            entry.update(status="NOT RUN", why=f"sample data missing: arsnt samples fetch {' '.join(miss)} --derive")
+            entry.update(status="NOT RUN", why=fetch_hint(miss))
             core.say(f"\n#### {c.id} {c.mod.TITLE}: NOT RUN ({entry['why']})")
             report["cases"].append(entry)
             continue

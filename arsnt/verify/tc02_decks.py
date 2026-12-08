@@ -1,6 +1,7 @@
 """Study input from a deck and from another study, on real decks (#63; testing/data-management.md).
 
-For each deck (SPE9, Norne, and Volve when its files are there):
+For each deck (SPE1, SPE3, SPE9, Norne, and Volve when its files are there; SPE10 Model 2's 1.1 million cells are
+the SPE10 case's, #267):
   1. from-deck: check, load, verify. Stored: the tables in data_deck_rows, the grid and arrays filed in
      data/deck/load-NNN/ with their sha256 (a new folder for each load), the deck's spec. Read back: study_data's deck
      dataset and the study's period equal the check-only report. Consumed: fluid, geo, res and well rebuilt from it,
@@ -13,7 +14,7 @@ PRIORITY, ...), named with the check (#182). A deck whose initial state has warn
 script stops, says what to look at and accept, and `--after-accept` in the same --ws completes the deck tasks and
 runs the compare checks.
 
-  testing/deck_study_check.py [--ws DIR] [--decks spe9,norne,volve] [--keep]      (VOLVE_DECK=.../VOLVE_2016.DATA)
+  testing/deck_study_check.py [--ws DIR] [--decks spe1,spe3,spe9,norne,volve,spe10] [--keep]      (VOLVE_DECK=.../VOLVE_2016.DATA)
   testing/deck_study_check.py --ws DIR --decks volve --after-accept
 
 The workspace (default a new folder under ~/arsnt-testing) gets auto_approve = true. Prints PASS or FAIL per check,
@@ -33,8 +34,9 @@ OPM_TESTS = Path(os.environ.get("OPM_TESTS_DIR") or samples.env()["OPM_TESTS_DIR
 # Volve: Equinor's open field data (Volve data village, Equinor Open Data Licence), the reservoir model's
 # VOLVE_2016.DATA and the 32 files it includes (about 190 MB of the model folder's 1.7 GB; the rest is run output).
 VOLVE = Path(os.environ.get("VOLVE_DECK") or samples.env()["VOLVE_DECK"])
-DECKS = {"spe1": OPM_TESTS / "spe1" / "SPE1CASE1.DATA", "spe9": OPM_TESTS / "spe9" / "SPE9.DATA", "norne": OPM_TESTS / "norne" / "NORNE_ATW2013.DATA",
-         "volve": VOLVE}
+DECKS = {"spe1": OPM_TESTS / "spe1" / "SPE1CASE1.DATA", "spe3": OPM_TESTS / "spe3" / "SPE3CASE1.DATA",
+         "spe9": OPM_TESTS / "spe9" / "SPE9.DATA", "norne": OPM_TESTS / "norne" / "NORNE_ATW2013.DATA",
+         "spe10": OPM_TESTS / "spe10" / "SPE10-MOD02-01.DATA", "volve": VOLVE}
 KINDS = ("fluid", "geo", "res", "well")
 
 WAITING: list[tuple[str, int]] = []      # (study, deck id): decks whose initial state waits for a person
@@ -213,13 +215,13 @@ def one_deck(con, key: str, path: Path, ws: Path) -> None:
 
 
 CASE = "TC-02"
-TITLE = "Study input from a deck, or from another study (SPE1, SPE9, Norne)"
+TITLE = "Study input from a deck, or from another study (SPE1, SPE3, SPE9, Norne)"
 SAMPLES = ['opm-tests']
 
 
-def run(ws: Path, decks=("spe1", "spe9", "norne")) -> None:
+def run(ws: Path, decks=("spe1", "spe3", "spe9", "norne")) -> None:
     """Each deck read into a study, rebuilt, and compared with its source; then into another study from the first.
-    SPE1, SPE9 and Norne initialise with every check passing, so nothing waits for a person."""
+    SPE1, SPE3, SPE9 and Norne initialise with every check passing, so nothing waits for a person."""
     cfg, con = workspace(ws)
     for key in decks:
         one_deck(con, key, DECKS[key], ws)

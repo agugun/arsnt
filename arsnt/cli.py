@@ -792,7 +792,9 @@ def cmd_study(args):
             sample = None
             if args.sample:
                 from . import samples
-                from .samples.studies import SAMPLE_STUDIES
+                from .samples.studies import REMOVED, SAMPLE_STUDIES
+                if args.sample in REMOVED:
+                    raise SystemExit(REMOVED[args.sample])
                 if args.sample not in SAMPLE_STUDIES:
                     raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)}")
                 sample = SAMPLE_STUDIES[args.sample]
@@ -1654,6 +1656,24 @@ def cmd_samples(args):
                     print(f"    CHANGED  {c}")
                 bad += bool(st["changed"]) + bool(st["missing"])
             sys.exit(1 if bad else 0)
+        elif args.scmd == "cases":
+            from .samples import cases as C
+            if args.action == "list":
+                for c in C.CASES:
+                    gone = [n for n in c.needs if S.missing(n, base)]
+                    print(f"{c.key:12s} {'ready' if not gone else 'needs ' + ' '.join(gone):24s} "
+                          f"{' '.join(c.verify):26s} {c.title}")
+                print("\narsnt samples cases build --to <folder> [cases]: one folder per case, with its README "
+                      "and MANIFEST.csv")
+                return
+            if not args.to:
+                raise SystemExit("arsnt samples cases build: --to <folder> is needed")
+            keys = args.names or [c.key for c in C.CASES if not any(S.missing(n, base) for n in c.needs)]
+            for k in keys:
+                r = C.build(k, Path(args.to), base)
+                prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
+                print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
+            print(f"index: {C.index(Path(args.to))}")
     except S.SamplesError as e:
         sys.exit(f"arsnt samples: {e}")
 
@@ -1753,12 +1773,17 @@ def main(argv=None):
     x.add_argument("--env", action="store_true")
     x = sm.add_parser("verify", help="check every file against its sha256 (derived files against the reference)")
     x.add_argument("names", nargs="*", default=["all"])
+    x = sm.add_parser("cases", help="the test cases' input, one folder per case, ready to copy into a study's inbox "
+                                    "(#267): list them, or build them")
+    x.add_argument("action", nargs="?", choices=["list", "build"], default="list")
+    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here)")
+    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case)")
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)
     x = sub.add_parser("verify", help="run ARSNT's test cases on the sample data and write a report: each check, its "
                                       "value, the reference and tolerance, PASS or FAIL, and the environment")
-    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
+    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, volve (the cases on Volve's data, which all leaves out), or cases: TC-02 ... TC-09, NORNE-ECL, SPE3-ECL, SPE10; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
     x.add_argument("--out", help="the folder for the report and the cases' workspaces (default: ./arsnt-verify-<time>)")
     x.add_argument("--keep", action="store_true", help="keep each case's workspace (always kept when it fails)")
     x.add_argument("--client", action="append", help="agents: the AI tools (claude, copilot, codex, antigravity; "
@@ -1981,8 +2006,7 @@ def main(argv=None):
     x.add_argument("name")
     x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
     x.add_argument("--sample", help="a guided study on sample data, its inbox filled: norne (from its deck, "
-                                    "with history) or troll-west (from raw data); needs arsnt samples fetch, see "
-                                    "arsnt samples list")
+                                    "with history); needs arsnt samples fetch opm-tests, see arsnt samples list")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")

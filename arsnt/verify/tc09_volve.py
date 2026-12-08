@@ -2,7 +2,7 @@
 consumed (#95; testing/data-management.md).
 
 The data (Equinor's Volve data village, catalog equinor_asa_volve_data_village, volume volve; Equinor's licence based
-on CC BY 4.0), an extract of 102 files, 845 MB, in $VOLVE_RAW:
+on CC BY 4.0), an extract of 102 files, 845 MB (arsnt samples fetch volve-raw --from <folder>; $VOLVE_RAW overrides):
   Production_data/           the daily production workbook
   Geophysical_Interpretations/
     Wells/                   OpenWorks well picks and perforations
@@ -12,14 +12,15 @@ on CC BY 4.0), an extract of 102 files, 845 MB, in $VOLVE_RAW:
   Seismic/VSP/               the 15/9-F-15 A VSP and the checkshots
   Reports/                   the PUD (PDF)
 
-Three studies:
-  VOLVE_RAW  the whole extract, as it came. Stored: production, tops, perforations, wells and surveys, logs and files,
+This module is TC-09, and the Volve parts the other cases run (#267): TC-04 the geo study (geo), TC-05 the wells
+(wells), TC-07 the files, TC-08 the whole study (whole, after_accept). The studies:
+  VOLVE_RAW  (TC-09) the whole extract, as it came. Stored: production, tops, perforations, wells and surveys, logs and files,
              each as its source gives it; read back the way the modelers read them; the gaps the data has said. The
              well modeler reads its inputs (consumed).
-  VOLVE_GEO  what a geo model of the Hugin reservoir needs: the picks, EDM (the surveys place the logs in TVD), the
+  VOLVE_GEO  (TC-04) what a geo model of the Hugin reservoir needs: the picks, EDM (the surveys place the logs in TVD), the
              LAS of the two wells whose extract holds an interpretation (F-1 C, F-12), the Hugin horizons, and a
              geo.json (the engineer's: Hugin top to base, the top from its depth horizon). The geo modeler builds it.
-  VOLVE_WHOLE the whole study to a run (the raw data, and its deck where the raw data stops). From the raw
+  VOLVE_WHOLE (TC-08) the whole study to a run (the raw data, and its deck where the raw data stops). From the raw
              data: wells, surveys, tops, logs, the BCU and Hugin horizons, perforations and history. EDM's surveys are
              tied to the picks in depth (tied_surveys: EDM sits up to 45 m above OpenWorks, whose grid it is). From the Volve deck as
              ARSNT reads it ($VOLVE_DECK, study VOLVE_DECK), filled in by hand as an engineer would: the fluid (the
@@ -56,9 +57,9 @@ import numpy as np
 import pandas as pd
 
 from .. import samples
-from .core import arsnt, call, check, workspace
+from .core import arsnt, call, check, init_study, workspace
 
-RAW = Path(os.environ.get("VOLVE_RAW", "")).expanduser()
+RAW = Path(os.environ.get("VOLVE_RAW") or samples.env()["VOLVE_RAW"]).expanduser()
 GI = "Geophysical_Interpretations"
 PRODUCTION = "Production_data/Volve production data.xlsx"
 PICKS = f"{GI}/Wells/Well_picks_Volve_v1.dat"
@@ -71,11 +72,20 @@ LOGS_WITH_PHI = ["Well_logs_pr_WELL/15_9-F-1 C/05.PETROPHYSICAL INTERPRETATION/W
                  "Well_logs_pr_WELL/15_9-F-12/05.PETROPHYSICAL INTERPRETATION/WLC_PETRO_COMPUTED_OUTPUT_1.LAS",
                  "Well_logs_pr_WELL/15_9-F-12/05.PETROPHYSICAL INTERPRETATION/geomod09/NO_15_9-F-12_KLOGH_NEW.las"]
 TOP, BASE = "Hugin Fm. VOLVE Top", "Hugin Fm. VOLVE Base"
+GEO_FILES = [PICKS, EDM, HUGIN_TOP, HUGIN_BASE, *LOGS_WITH_PHI]     # VOLVE_GEO's inbox (TC-04), with its geo.json
 BCU = f"{GI}/Horizons/Horizons_DEPTH/Official_Horizons/BCU+ST10010ZC11_NoF10_160913_adjVolve_EasyDC+STAT+DEPTH.dat"
 DRAUPNE = "Draupne Fm. Top"                      # the BCU, the top of the Draupne
 DECK = Path(os.environ.get("VOLVE_DECK") or samples.env()["VOLVE_DECK"]).expanduser()
 WHOLE = "VOLVE_WHOLE"
 WAITING: dict = {}
+
+
+def need_raw() -> None:
+    """Stop, naming what's missing, when the raw extract isn't there."""
+    missing = [r for r in (PRODUCTION, PICKS, PERFS, EDM, HUGIN_TOP, SEABED, *LOGS_WITH_PHI) if not (RAW / r).is_file()]
+    if missing:
+        raise SystemExit(f"VOLVE_RAW={RAW}: missing {', '.join(missing[:3])} (Volve's data village extract: "
+                         "arsnt samples fetch volve-raw --from <folder>)")
 
 
 def sha(p: Path) -> str:
@@ -87,7 +97,7 @@ def sha(p: Path) -> str:
 
 
 def new_study(cfg, name: str, requirement: str, files: list[str] | None) -> Path:
-    folder = Path(call(cfg, "deck", "init_study", name=name, requirement=requirement)["study"]["folder"])
+    folder = init_study(cfg, name, requirement)
     inbox = folder / "inbox"
     if files is None:
         shutil.copytree(RAW, inbox, dirs_exist_ok=True)
@@ -293,7 +303,7 @@ def geo(cfg, con) -> None:
     from arsnt.data import store
     name = "VOLVE_GEO"
     print(f"\n== {name}: the Hugin reservoir's geo model from the picks, EDM, two wells' logs and its depth horizons")
-    inbox = new_study(cfg, name, "#95: Volve's geo model from raw data", [PICKS, EDM, HUGIN_TOP, HUGIN_BASE, *LOGS_WITH_PHI])
+    inbox = new_study(cfg, name, "#95: Volve's geo model from raw data", GEO_FILES)
     spec = hugin_spec()
     (inbox / "geo.json").write_text(json.dumps(spec, indent=1))
     call(cfg, "data", "start_task", name=name)
@@ -422,30 +432,23 @@ def deck_fluid(cfg, con, info: dict, tables: dict, pvtnum: int, eqlnum: int) -> 
     return v["version_id"] if sub["header"]["status"] == "approved" else -1
 
 
-def whole(cfg, con) -> None:
-    from arsnt.cli import _study_build
-    from arsnt.core import studies
+def whole_inbox(cfg, con, inbox: Path) -> dict:
+    """VOLVE_WHOLE's inbox (TC-08, and its case folder: arsnt samples cases build): the raw extract less what is left
+    out, two files corrected, and what the raw data lacks REVERSE-ENGINEERED from Volve's deck (read into a study
+    VOLVE_DECK). Returns the deck's tables and regions (the fluid is built from them: no inbox file carries it), and
+    `made`: each inbox file that isn't a raw file as it came, {path: (provenance, how)}."""
     from arsnt.data import deck_source, edm, store
-    from arsnt.deck.build import build_deck
-    from arsnt.res.pipeline import build_res_model
     from arsnt.well.names import deck_names
-    from arsnt.well.pipeline import build_well_model
-    print(f"\n== {WHOLE}: Volve's raw data to a run, the gaps from its deck ({DECK.name})")
-    call(cfg, "deck", "init_study", name="VOLVE_DECK", requirement="#95: what Volve's raw data lacks, from its deck")
+    init_study(cfg, "VOLVE_DECK", "#95: what Volve's raw data lacks, from its deck")
     m = deck_source.load_deck(con, "VOLVE_DECK", DECK)
-    check("VOLVE_DECK: the deck read (fluid, SCAL, contacts, wells)", m.get("deck"), m.get("spoken_summary", "")[:150])
+    if not m.get("deck"):
+        raise RuntimeError(f"VOLVE_DECK: the deck wasn't read: {m.get('spoken_summary', '')[:200]}")
     info = deck_source.deck_info(con, "VOLVE_DECK")
     T = deck_source.deck_tables(con, "VOLVE_DECK")
     folder = Path(store.verified_path(con, next(x["data_file_id"] for x in info["props"] if x["keyword"] == "PORO"))).parent
     R, S, P = (_pore_volume_region(folder, k) for k in ("EQLNUM", "SATNUM", "PVTNUM"))
-    print(f"     the deck's regions with the most pore volume: EQLNUM {R}, SATNUM {S}, PVTNUM {P}")
-    try:
-        fluid = deck_fluid(cfg, con, info, T, P, R)
-    except RuntimeError as e:
-        fluid = -1
-        print(f"     {e}")
-    if not check(f"{WHOLE}: fluid: the deck's PVT of PVTNUM {P}, validated and approved", fluid > 0):
-        return
+    rev = f"reverse-engineered from Volve's deck {DECK.name}"
+    made: dict[str, tuple[str, str]] = {}
 
     # SCAL: the deck's family II tables as SWOF and SGOF rows; the contacts and rock of EQLNUM R
     sw, sg, so = (pd.DataFrame([r for r in T["res"][k] if r["satnum"] == S]).sort_values(c)
@@ -471,20 +474,23 @@ def whole(cfg, con) -> None:
             "scal": [{"satnum": 1, "swof": swof, "sgof": sgof,
                       "source": f"{DECK.name} SATNUM {S} (SWFN, SGFN, SOF3 as SWOF, SGOF)"}]}
 
-    arsnt("study", "init", WHOLE, "--requirement", "#95: Volve, the whole study from raw data",
-          "--start-date", "2007-09-01", "--end-date", "2016-10-01", "--report", "yearly")
-    st = studies.status(con, WHOLE)["study"]
-    inbox = Path(st["folder"]) / "inbox"
     shutil.copytree(RAW, inbox, dirs_exist_ok=True)
     for rel in ("Well_logs_pr_WELL/15_9-F-11", "Well_logs_pr_WELL/15_9-F-14"):   # no porosity in the extract
         shutil.rmtree(inbox / rel)
     perf = inbox / PERFS                                  # the F wells' only: the others are of other platforms
     lines = perf.read_text(encoding="latin-1").splitlines(True)
     perf.write_text("".join([lines[0]] + [x for x in lines[1:] if "15/9-F-" in x]), encoding="latin-1")
+    made[PERFS] = ("derived", "the raw file's lines of the F wells only (the others are of other platforms, with no "
+                              "survey in the extract)")
     wb = pd.read_excel(RAW / PRODUCTION, sheet_name=0)     # the workbook's F-11 is F-11 B
     wb["NPD_WELL_BORE_NAME"] = wb["NPD_WELL_BORE_NAME"].replace({"15/9-F-11": "15/9-F-11 B"})
     wb.to_excel(inbox / PRODUCTION, index=False)
+    made[PRODUCTION] = ("derived", "the raw workbook's first sheet, its well 15/9-F-11 named 15/9-F-11 B (its "
+                                   "perforations and the deck's P-F-11B agree)")
     (inbox / "geo.json").write_text(json.dumps(spec, indent=1))
+    made["geo.json"] = ("reverse-engineered", f"the grid is the engineer's (BCU to Hugin base, 3 + 10 layers, 50 m "
+                        f"cells); the contacts, rock and SCAL are {rev} (EQLNUM {R}, SATNUM {S}: the regions with "
+                        f"the most pore volume)")
     # from the deck: the types of the perforated wells with no production, and the perforations of the producers
     # with none in the export (its connections as MD along EDM's survey); in files named so
     ew = edm.read_edm(RAW / EDM)
@@ -494,6 +500,8 @@ def whole(cfg, con) -> None:
              "type": dwell[n]["well_type"], "phase": "WATER" if dwell[n]["well_type"] == "INJECTOR" else "OIL"}
             for w in ("15/9-F-1 B", "15/9-F-11 B") for n in [deck_names([w]).get(w, w)]]
     pd.DataFrame(rows).to_csv(inbox / "wells from the deck.csv", index=False)
+    made["wells from the deck.csv"] = ("reverse-engineered", f"the type and phase of F-1 B and F-11 B (perforated, "
+                                       f"with no production in the raw data), {rev}; their wellheads from EDM")
     comp = pd.DataFrame(T["well"]["well_completions"])
     grd = folder / "GRID.GRDECL"
     axes = _mapaxes(DECK)
@@ -507,12 +515,48 @@ def whole(cfg, con) -> None:
         perfs.append({"well_name": w, "date": str(g["event_date"].min())[:10], "top_md": top, "bottom_md": bot})
         far.append(f"{w} {top:.0f}-{bot:.0f} m MD ({dn}, its cells {d:.0f} m from the tied survey)")
     pd.DataFrame(perfs).to_csv(inbox / "perforations from the deck.csv", index=False)
+    made["perforations from the deck.csv"] = ("reverse-engineered", f"the perforations of F-1 C and F-15 D (they "
+                                              f"produce, with none in the raw data): {rev}, its connections as MD "
+                                              f"along EDM's survey tied to the picks")
     print("     from the deck: " + "; ".join(far) + "; " + ", ".join(f"{r['well_name']} {r['type']}" for r in rows))
     # EDM's wellbores and its surveys tied to the picks, in place of the EDM export: the grid comes from OpenWorks
     shutil.rmtree(inbox / Path(EDM).parent)
     ew["wells"].to_csv(inbox / "wells from EDM.csv", index=False)
     sv.to_csv(inbox / "surveys from EDM tied to the picks.csv", index=False)
+    made["wells from EDM.csv"] = ("derived", f"the wellbores of the raw {Path(EDM).name}, as a table")
+    made["surveys from EDM tied to the picks.csv"] = ("derived", f"the definitive surveys of the raw {Path(EDM).name},"
+                                                      f" shifted in depth to the OpenWorks picks (EDM sits up to 45 m "
+                                                      f"above them)")
     print(f"     EDM's surveys tied to the picks, TVDSS shift: {', '.join(said)}")
+    return {"loaded": m, "info": info, "T": T, "R": R, "S": S, "P": P, "made": made}
+
+
+def whole(cfg, con) -> None:
+    from arsnt.cli import _study_build
+    from arsnt.core import studies
+    from arsnt.data import store
+    from arsnt.deck.build import build_deck
+    from arsnt.res.pipeline import build_res_model
+    from arsnt.well.pipeline import build_well_model
+    print(f"\n== {WHOLE}: Volve's raw data to a run, the gaps from its deck ({DECK.name})")
+    arsnt("study", "init", WHOLE, "--requirement", "#95: Volve, the whole study from raw data",
+          "--start-date", "2007-09-01", "--end-date", "2016-10-01", "--report", "yearly")
+    st = studies.status(con, WHOLE)["study"]
+    try:
+        w = whole_inbox(cfg, con, Path(st["folder"]) / "inbox")
+    except RuntimeError as e:
+        check("VOLVE_DECK: the deck read (fluid, SCAL, contacts, wells)", False, str(e)[:150])
+        return
+    check("VOLVE_DECK: the deck read (fluid, SCAL, contacts, wells)", True,
+          w["loaded"].get("spoken_summary", "")[:150])
+    print(f"     the deck's regions with the most pore volume: EQLNUM {w['R']}, SATNUM {w['S']}, PVTNUM {w['P']}")
+    try:
+        fluid = deck_fluid(cfg, con, w["info"], w["T"], w["P"], w["R"])
+    except RuntimeError as e:
+        fluid = -1
+        print(f"     {e}")
+    if not check(f"{WHOLE}: fluid: the deck's PVT of PVTNUM {w['P']}, validated and approved", fluid > 0):
+        return
 
     arsnt("study", "task", WHOLE, "data", "start")
     m = call(cfg, "data", "load_study_data", name=WHOLE)
@@ -624,28 +668,17 @@ def _run(cfg, con) -> None:
         print(f"\n     {x} gaps left ({len(left)}), the data's own:")
         for i in left:
             print(f"       {i['modeler']}: {i['message'][:150]}")
-    geo(cfg, con)
-    if DECK.is_file():
-        whole(cfg, con)
-    else:
-        print(f"\n     VOLVE_DECK={DECK}: no deck, the whole study is left out")
 
 
 CASE = "TC-09"
 TITLE = "Volve's raw data: every type together"
-SAMPLES = ['volve']
+SAMPLES = ['volve-raw']
 
 
 def run(ws: Path) -> None:
-    """Phase 1; the whole study's initial state accepted on the reference match (verify's own workspace); phase 2.
-    Needs Volve's deck (arsnt samples fetch volve --from ...) and its raw data extract ($VOLVE_RAW)."""
-    from .core import reference_accept
-    missing = [r for r in (PRODUCTION, PICKS, PERFS, EDM, HUGIN_TOP, SEABED, *LOGS_WITH_PHI) if not (RAW / r).is_file()]
-    if not str(RAW) or str(RAW) == "." or missing:
-        raise SystemExit(f"VOLVE_RAW={RAW}: missing {', '.join(missing[:3]) or 'the folder'} (the Volve data village "
-                         "extract; testing/data-management.md says which files)")
+    """The whole extract in one study. Its parts are the cases of their own: TC-04 the geo model (geo), TC-05 the
+    wells, TC-07 the files, TC-08 the whole study to a run (whole, after_accept)."""
+    need_raw()
     cfg, con = workspace(ws)
     _run(cfg, con)
-    if WAITING and reference_accept(cfg, con, WAITING["deck_id"]):
-        after_accept(cfg)
 

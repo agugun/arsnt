@@ -147,7 +147,7 @@ def test_what_the_res_validator_refuses_is_a_required_gap(tmp_path, sheet, row, 
 
 
 def test_a_gas_oil_table_completed_with_its_end_point_builds(cfg, tmp_path):
-    """The lab stopped at kro 0.008 (Sodir 31/2-5, plug 5B): required gap; with the end point added, no required gap
+    """A lab that stopped at kro 0.008 (#58): required gap; with the end point added, no required gap
     and the res validator accepts the tables."""
     from arsnt.core import models
     from arsnt.core.db import connect

@@ -2,8 +2,9 @@
 from them, rebuilt locally. `arsnt samples list | fetch | derive | where | verify`.
 
 The samples folder is $ARSNT_SAMPLES, else ~/.local/share/arsnt/samples (under $XDG_DATA_HOME when set). Its layout:
-  opm-tests/                 SPE1, SPE9, Norne (a sparse git checkout)
-  pvt/ scal/ geo/ production/ files/ volve/   the data sets, as catalog.py lists them
+  opm-tests/                 SPE1, SPE3, SPE9, SPE10, Norne (a sparse git checkout)
+  production/norne/          Norne's monthly history (derived)
+  volve/eclipse/ volve/raw/  Volve's deck and its data village extract (copied in by hand)
 """
 from __future__ import annotations
 
@@ -50,11 +51,8 @@ def env(base: Path | None = None) -> dict[str, str]:
     b = base or root()
     return {"ARSNT_SAMPLES": str(b), "OPM_TESTS": str(b / "opm-tests"), "OPM_TESTS_DIR": str(b / "opm-tests"),
             "NORNE": str(b / "opm-tests/norne"), "SAMPLES": str(b),
-            "SCAL_MEASURED": str(b / "scal/sodir-31-2-5/SCAL 31-2-5 measured.xlsx"),
-            "SCAL_COREY": str(b / "scal/sodir-31-2-5/SCAL 31-2-5 Corey.xlsx"),
-            "FORCE_2020": str(b / "geo/force-2020"), "TROLL_WELLS": str(b / "geo/force-2020/troll-31-2-wells"),
             "NORNE_HISTORY": str(b / "production/norne"),
-            "VOLVE_DECK": str(b / "volve/eclipse/VOLVE_2016.DATA")}
+            "VOLVE_DECK": str(b / "volve/eclipse/VOLVE_2016.DATA"), "VOLVE_RAW": str(b / "volve/raw")}
 
 
 # ------------------------------------------------------------------ digests
@@ -156,8 +154,8 @@ def _git_fetch(d: Dataset, base: Path, src: Path | None) -> str:
         old.symlink_to(dst)
     if (dst / ".git").is_dir():
         head = subprocess.run(["git", "-C", str(dst), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        if head == g["commit"]:
-            return "present"
+        if head == g["commit"] and all((dst / s).is_dir() for s in g["sparse"]):
+            return "present"                    # else a folder was added to the checkout (spe3, spe10: #267)
     else:
         dst.mkdir(parents=True, exist_ok=True)
         run = lambda *a: subprocess.run(["git", "-C", str(dst), *a], check=True, capture_output=True, text=True)

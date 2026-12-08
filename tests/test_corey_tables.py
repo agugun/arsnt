@@ -28,7 +28,7 @@ def test_shared_end_points_keep_the_corey_values():
 
 
 def test_a_rock_type_with_sgc_0_is_written_and_validates(cfg):
-    """The Corey parameters fitted to Sodir 31/2-5's plug 5B (testing/data-management.md, #58): Sgc 0."""
+    """A plug's Corey fit with Sgc 0 (#58): its gas-oil table starts at Sg 0 twice unless written once."""
     con = connect(cfg.database)
     geo = models.create_version(con, "geo", "BOX", dict(unit_system="METRIC", grid_type="cartesian", nx=2, ny=2,
                                                         nz=2, dx=100, dy=100, dz=10, tops=2600))["version_id"]

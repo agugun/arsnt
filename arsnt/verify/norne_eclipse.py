@@ -14,10 +14,11 @@ deck is rebuilt, initialises with every check passing, and Flow runs it to the e
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import time
 from pathlib import Path
 
-from .. import samples
 from .core import RUN, arsnt, check, json_out, last, measure, reference_accept, say, workspace
 
 CASE = "NORNE-ECL"
@@ -32,20 +33,41 @@ TOTALS = (("FOPT", "oil produced"), ("FWPT", "water produced"), ("FGPT", "gas pr
 
 def run(ws: Path) -> None:
     cfg, con = workspace(ws)
-    deck = samples.root() / DECK
-    say(f"\n== {NAME}: {deck}")
+    folder = case_folder("norne")
+    smspec = rebuild_and_run(cfg, con, NAME, Path(DECK).name, "#145: Norne rebuilt and run, against Eclipse",
+                             inbox=folder / "inbox")
+    if smspec:
+        compare(smspec, folder / "reference" / Path(ECLIPSE).name)
+
+
+def case_folder(key: str) -> Path:
+    """The case folder <key>, built in this case's workspace from the sample data (arsnt samples cases build): the
+    case runs from it as a person who copied its inbox would (#267), and compares with its reference/."""
+    from ..samples import cases
+    return Path(cases.build(key, Path(os.environ["ARSNT_CONFIG"]).parent / "cases")["folder"])
+
+
+def rebuild_and_run(cfg, con, NAME: str, deck: Path | str, requirement: str, timeout_s: int = 7200,
+                    inbox: Path | None = None) -> str | None:
+    """A deck read into a study, its four models and the deck rebuilt from it, the initial state accepted (on the
+    reference match where a check warns), and OPM Flow run to its end: the run's SMSPEC, or None (SPE3-ECL, SPE10
+    use it too). inbox: a case folder's inbox, copied into the study's inbox; the deck is then its file there."""
+    from ..core import studies
+    say(f"\n== {NAME}: {deck}" + (f" (from {inbox})" if inbox else ""))
     t0 = time.time()
-    arsnt("study", "init", NAME, "--requirement", "#145: Norne rebuilt and run, against Eclipse")
+    arsnt("study", "init", NAME, "--requirement", requirement)
+    if inbox:
+        shutil.copytree(inbox, Path(studies.status(con, NAME)["study"]["folder"]) / "inbox", dirs_exist_ok=True)
     arsnt("study", "task", NAME, "data", "start")
     r = arsnt("data", "from-deck", NAME, deck)
     if not check(f"{NAME}: the deck is read into the study", r.returncode == 0, last(r)):
-        return
+        return None
     arsnt("study", "task", NAME, "data", "complete")
     out = {}
     for kind in ("fluid", "geo", "res", "well", "deck"):
         r = arsnt("study", "build", kind, NAME, "--complete", ok_codes=(0, 1, 2))
         if not check(f"{NAME}: {kind} rebuilt from the deck", r.returncode == 0, last(r)):
-            return
+            return None
     try:
         out = json_out(r)
     except ValueError:
@@ -53,13 +75,11 @@ def run(ws: Path) -> None:
     deck_id = int(out.get("deck_id") or con.execute("SELECT MAX(id) FROM decks").fetchone()[0])
     if out.get("init_review") == "waiting":                  # Norne's checks all pass: auto-accepted, unless a
         if not reference_accept(cfg, con, deck_id):          # check warns; then the reference decides
-            return
+            return None
         arsnt("study", "task", NAME, "deck", "complete", "--result", json.dumps({"deck_id": deck_id}),
               ok_codes=(0, 1, 2))
     say(f"  (rebuilt in {time.time() - t0:.0f} s)")
-    smspec = run_to_end(con, NAME)
-    if smspec:
-        compare(smspec, samples.root() / ECLIPSE)
+    return run_to_end(con, NAME, timeout_s)
 
 
 def run_to_end(con, name: str, timeout_s: int = 7200) -> str | None:
@@ -82,7 +102,7 @@ def run_to_end(con, name: str, timeout_s: int = 7200) -> str | None:
     return st[1] if ok else None
 
 
-def compare(flow_smspec: str, eclipse_smspec: Path) -> None:
+def compare(flow_smspec: str, eclipse_smspec: Path, NAME: str = NAME, CASE: str = CASE) -> None:
     import numpy as np
     from opm.io.ecl import ESmry
     f, e = ESmry(str(flow_smspec)), ESmry(str(eclipse_smspec))

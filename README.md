@@ -157,8 +157,8 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
 
 Then start your AI tool (Claude Code, GitHub Copilot CLI, Codex CLI or Antigravity CLI) in the workspace and ask
-*"start the Troll West sample study"*: public North Sea data, downloaded from its sources, taken from the raw files
-to a Flow run with you deciding each step. For your own field, ask for example *"start a study FieldA_WF:
+*"start the Norne sample study"*: a real North Sea field from its open deck, downloaded from its source, rebuilt,
+run in Flow and matched against its history, with you deciding each step. For your own field, ask for example *"start a study FieldA_WF:
 waterflood with 2 injectors, 20 years"* and put its data in the study's inbox. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
 
 **Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
@@ -189,21 +189,19 @@ It is built on open-source software only: [OPM](https://opm-project.org) Flow an
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
 Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
-The sample data is downloaded from its sources, never redistributed by ARSNT, and each set keeps its own terms
-(`arsnt samples list -v` shows each one's licence and credit):
+The sample data is open data with clear terms, downloaded from its sources (Volve: copied from your download),
+never redistributed by ARSNT, and each set keeps its own terms (`arsnt samples list -v` shows each one's licence and
+credit). `arsnt samples cases build` makes each test case's input into a folder you can copy into a study's inbox to
+get the same result; its README and MANIFEST.csv say where each file comes from, and which are reverse-engineered
+from a deck rather than measured.
 
 | Data | Licence | Credit |
 | --- | --- | --- |
-| SPE1, SPE9 and Norne decks ([opm-tests](https://github.com/OPM/opm-tests)) | ODbL | OPM, the Open Porous Media initiative |
-| PVT and SCAL reports, core photos | NLOD | Norwegian Offshore Directorate (Sodir), FactPages |
-| FORCE 2020 well logs and tops | NLOD 2.0; CC BY 4.0 | FORCE 2020 machine learning competition, Bormann et al., doi:10.5281/zenodo.4351156 |
-| USGS seismic line | Public domain | U.S. Geological Survey, Open-File Report 99-449 |
-| Volve (you download it) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
-
-Sodir's reports are open government data, but they may carry third parties' rights: ARSNT uses them for testing.
+| SPE1, SPE3, SPE9, SPE10 Model 2 and Norne decks ([opm-tests](https://github.com/OPM/opm-tests)) | ODbL (SPE10's properties: public domain) | OPM, the Open Porous Media initiative; SPE10: Christie and Blunt, SPE 72469 |
+| Volve's deck and raw data (you download them) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
 
 Eclipse and Petrel are trademarks of SLB, named only to say which files ARSNT reads and writes. ARSNT is not
-affiliated with SLB, Equinor, Sodir or the OPM initiative.
+affiliated with SLB, Equinor or the OPM initiative.
 
 ## Help, contributing and the roadmap
 

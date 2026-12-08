@@ -25,7 +25,7 @@ Note the time at the start and end of each step.
    of ARSNT from the Start menu, your AI tool in the workspace.
 2. **The demo** (Getting started, step 4): the short demo the workspace runs; approve its models and
    accept its initial state as the guide says.
-3. **The sample study** (Learn with the sample data): get the sample data, then *"start the Troll West sample
+3. **The sample study** (Learn with the sample data): get the sample data, then *"start the Norne sample
    study"* and take it to a Flow run. Check each "You should see" against what you see.
 4. **Check the installation** (Learn with the sample data › Check it yourself): `arsnt verify`, and keep its report.
 5. **Look around**: open a model's review workbench and its QC report, and the results in ResInsight.

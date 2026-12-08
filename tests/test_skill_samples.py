@@ -1,4 +1,4 @@
-"""#240: the study skill knows the sample data: listing, fetching (with --derive) and starting the Troll West sample
+"""#240, #267: the study skill knows the sample data: listing, fetching (with --derive) and starting the Norne sample
 study, with commands that exist as written."""
 import argparse
 from pathlib import Path
@@ -37,28 +37,25 @@ def parse(argv, monkeypatch):
 
 def test_the_skill_names_the_sample_commands():
     for cmd in ("arsnt samples list", "arsnt samples list -v", "arsnt samples fetch <names> --derive",
-                "arsnt samples verify", "--from", "arsnt study init <name> --sample troll-west",
-                "arsnt study init <name> --sample norne", "arsnt data from-deck <name> NORNE_ATW2013.DATA"):
+                "arsnt samples verify", "--from", "arsnt study init <name> --sample norne", "arsnt data from-deck <name> NORNE_ATW2013.DATA"):
         assert cmd in SAMPLES, cmd
-    assert "tolerance miss" in SAMPLES and "Never decide for them" in SAMPLES      # it stops at the decisions
+    assert "Never accept or approve for them" in SAMPLES                          # it stops at the decisions
     assert "approve" in SAMPLES and "initial state" in SAMPLES
     assert "sample" in SKILL.read_text().split("---")[1]                          # and its description says so
 
 
 def test_the_data_sets_it_names_are_the_sample_studies():
-    for key in ("norne", "troll-west"):
-        needs = " ".join(SAMPLE_STUDIES[key]["needs"])
-        assert needs in SAMPLES, (key, needs)
-    assert SAMPLES.index("Offer Norne first") < SAMPLES.index('"Start the Troll West sample study."')
-    assert all(n in BY_NAME for n in needs.split())
-    assert "volve" in BY_NAME
+    assert list(SAMPLE_STUDIES) == ["norne"]                                       # #267: Troll West gone
+    needs = " ".join(SAMPLE_STUDIES["norne"]["needs"])
+    assert needs in SAMPLES and all(n in BY_NAME for n in needs.split())
+    assert "volve" in BY_NAME and "volve-raw" in BY_NAME and "`volve-raw`" in SAMPLES
+    assert "Troll West study is gone" in SAMPLES
 
 
 @pytest.mark.parametrize("argv", [
     ["samples", "list"], ["samples", "list", "-v"], ["samples", "verify"],
-    ["samples", "fetch", "pvt-31-2-14", "scal-31-2-5", "force-2020", "troll-west-plan", "--derive"],
+    ["samples", "fetch", "opm-tests", "norne-history", "--derive"],
     ["samples", "fetch", "volve", "--from", "/media/usb/volve.zip"],
-    ["study", "init", "TW1", "--sample", "troll-west"],
     ["study", "init", "NORNE", "--sample", "norne"],
     ["data", "from-deck", "NORNE", "NORNE_ATW2013.DATA", "--complete"],
 ], ids=lambda a: " ".join(a[:2]) + (" " + a[-1] if a[-1].startswith("-") else ""))
