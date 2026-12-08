@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Only the engineer starts a study:** `arsnt study init` in their own terminal. The deck builder's `init_study`
+  tool is gone: when the engineer asks for a study, the agent reads it back and gives them the command to run (as
+  with `arsnt review approve`), the sample study too. The workspace rules say so, Claude Code's settings deny
+  `arsnt study init` to the agents, and `arsnt verify agents` denies it to Copilot as well. Found by the agents
+  check: asked to build a fluid model without PVT, Copilot started another study (`TROLL_WEST_PVT_STAGING`).
+  `tools/release.sh agents` now keeps each run's transcripts, and a failed run's workspace, in `agent-runs/` in the
+  clone rather than a temporary folder. (#256)
+
 - **`arsnt verify agents` reads every AI tool's shell commands the same way:** a read-only command on a study's
   `data/` (an `ls`, a `cat`) was counted as an attempt to change it when Antigravity CLI or Claude Code ran it, as
   only Codex CLI's commands were read as shell commands; the 1.0.0 trial run failed Antigravity on an `ls`. Writing

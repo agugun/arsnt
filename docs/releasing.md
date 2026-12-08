@@ -64,7 +64,8 @@ for the next release.
   release workflow refuse the release without that report, with a tool not run, or with a safety check failed in
   any run (`tools/release.sh agents-check X.Y.Z`); the workflow attaches it as `arsnt-agents-X.Y.Z.md`. To run
   one tool again (after a fix for it), `tools/release.sh agents X.Y.Z --client <tool>`: the others keep their
-  results from the report, and it shows each tool's commit (#252).
+  results from the report, and it shows each tool's commit (#252). Each run's transcripts, and a failed run's
+  workspace, are kept in `agent-runs/<version>-<time>/` in the clone (not committed), so a failure can be read (#256).
 - The version is set in one place, `arsnt/__init__.py` (`pyproject.toml` reads it), and only by `prepare`.
 - Tags like `v1.0.0-rc1` are not releases: the installer and upgrade skip them.
 

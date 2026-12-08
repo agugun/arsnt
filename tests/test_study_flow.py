@@ -13,6 +13,7 @@ from arsnt.servers.sim_server import SimService  # noqa: E402
 from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from arsnt.viewer import open_in_resinsight  # noqa: E402
 from tests.study_data import write_raw  # noqa: E402
+from tests.study_start import start_study
 
 
 def test_study_end_to_end(cfg, tmp_path, monkeypatch):
@@ -23,7 +24,7 @@ def test_study_end_to_end(cfg, tmp_path, monkeypatch):
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
 
-    st = call("deck", "init_study", name="FieldS", requirement="Waterflood, 2 years", years=2, report="quarterly",
+    st = start_study(cfg, name="FieldS", requirement="Waterflood, 2 years", years=2, report="quarterly",
               start_date="2026-01-01")
     folder = st["study"]["folder"]
     write_raw(tmp_path / "raw")

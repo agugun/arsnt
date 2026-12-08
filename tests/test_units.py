@@ -11,6 +11,7 @@ import pytest
 from arsnt.data.load import canonical
 from arsnt.data.units import M_PER_FT, PSI, SCF, STB, las_to_metric, scal_to_metric, spec_to_metric, to_metric
 from arsnt.fluid.excel import read_lab_report, write_template
+from tests.study_start import start_study
 
 
 def test_columns_convert_by_their_unit_or_the_study_s():
@@ -130,7 +131,7 @@ def _study(cfg, root: Path, unit_system: str, writer) -> tuple[Path, list[dict]]
         (t.file_store / sub).mkdir(parents=True, exist_ok=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, t), tool)(**k)  # noqa: E731
     con = db.connect(t.database)
-    st = call("deck", "init_study", name="UNITS", requirement="FIELD and METRIC give one model", years=1,
+    st = start_study(t, name="UNITS", requirement="FIELD and METRIC give one model", years=1,
               report="monthly", start_date="2026-01-01", unit_system=unit_system)
     writer(Path(st["study"]["folder"]) / "inbox")
     call("data", "start_task", name="UNITS")

@@ -53,9 +53,8 @@ spec plus approved models into an OPM deck. You never write deck keywords yourse
 - Spoken answers: two or three sentences.
 
 ## Studies
-**Start a study** when the engineer describes a new simulation question and the coordinator asks you to:
-`init_study(name, requirement, years | end_date, start_date, report, summary)`. It creates the study folder
-(`inbox/`, `deck/`, `runs/`), `study.json` and the task chain; tell the engineer the inbox path.
+You don't start studies: the engineer does, with `arsnt study init` in a terminal (the coordinator gives them the
+command). Never run it yourself, even when asked.
 
 **Build the study's deck** when its deck task is ready (all four models done):
 1. `study_status(name)`, then `start_task(name)`.

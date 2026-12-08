@@ -8,6 +8,7 @@ from arsnt.core.errors import ToolError
 
 pytest.importorskip("lasio")
 from tests.study_data import load_raw, write_raw  # noqa: E402
+from tests.study_start import start_study
 
 
 @pytest.fixture
@@ -93,8 +94,9 @@ def test_auto_approve_and_profiles_act_on_their_own_task(cfg):
     from arsnt.servers.data_server import AUTO_REVIEWER, DataService, wrap
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    assert call("fluid", "init_study", name="S4", requirement="x")["code"] == "FORBIDDEN"   # deck builder only
-    assert call("deck", "init_study", name="S4", requirement="base case", years=5)["ok"]
+    from arsnt.servers.data_server import TOOLS
+    assert not [p for p, tools in TOOLS.items() if "init_study" in tools]     # only the engineer starts a study (#256)
+    assert start_study(cfg, name="S4", requirement="base case", years=5)["ok"]
     assert call("data", "start_task", name="S4")["task"]["task"] == "data"
     con = DataService("reviewer", cfg).con
     write_raw(cfg.studies_dir / "S4" / "inbox")
