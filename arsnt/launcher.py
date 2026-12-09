@@ -3,14 +3,14 @@
 
 Two installs side by side, each with its own workspace:
 
-  user  the latest release, workspace ~/opm-agents: the apt package (/opt/arsnt), or the package from PyPI in a
+  user  the latest release, workspace ~/ars-agents: the apt package (/opt/arsnt), or the package from PyPI in a
         virtual environment (default ~/arsnt/.venv; or the one `pipx install arsnt` or `uv tool install arsnt`
         made), or, as before 0.7, a checkout of a vX.Y.Z tag at ~/arsnt
-  dev   your development clone (main or a feature branch), workspace ~/opm-agents-dev
+  dev   your development clone (main or a feature branch), workspace ~/ars-agents-dev
 
 `arsnt <command>` runs <command> with the install of the workspace you are in (the one its MCP servers run), else
 with the active mode's install. A switch moves the active mode, the current workspace (the default workspace link
-and $OPWS) and `opmagent` on PATH (the 0.3 name) together. Each mode keeps its own database, so a development schema
+and $ARSWS) and `opmagent` on PATH (the 0.3 name) together. Each mode keeps its own database, so a development schema
 never touches the release's data.
 
   arsnt mode                  which mode is on, and both installs and workspaces
@@ -281,9 +281,9 @@ def guess() -> dict:
                 s[m]["workspace"] = str(ws)
     taken = {s[m]["workspace"] for m in MODES}
     if s["user"]["workspace"] is None:
-        s["user"]["workspace"] = str(h / ("opm-agents" if str(h / "opm-agents") not in taken else "opm-agents-user"))
+        s["user"]["workspace"] = str(h / ("ars-agents" if str(h / "ars-agents") not in taken else "ars-agents-user"))
     if s["dev"]["workspace"] is None:
-        s["dev"]["workspace"] = str(h / "opm-agents-dev")
+        s["dev"]["workspace"] = str(h / "ars-agents-dev")
     cur = current_workspace()
     for m in MODES:
         if cur and str(cur) == s[m]["workspace"]:
@@ -383,7 +383,7 @@ def ensure_workspace(s: dict, mode: str, install: Path) -> Path:
         why = "refresh from the working tree" if mode == "dev" and b and b.resolve() == install.resolve() else \
               f"its MCP servers ran {b or 'nothing'}: now {install}"
         step(f"{mode.capitalize()} workspace: {ws} ({why})")
-        run([exe, "workspace", "update", ws, "--no-opws"])
+        run([exe, "workspace", "update", ws, "--no-opws"])   # --no-opws: every version knows it (1.0 calls it --no-arsws)
     return ws
 
 
@@ -412,7 +412,7 @@ def use(mode: str) -> None:
     save(s)
     ok(f"arsnt runs {install}")
     say(f"\n{mode} mode: {version_of(install)}, workspace {ws}.")
-    say("Open a new terminal (or `source ~/.bashrc`) for $OPWS, and restart Claude Code in the workspace.")
+    say("Open a new terminal (or `source ~/.bashrc`) for $ARSWS, and restart Claude Code in the workspace.")
 
 
 def upgrade() -> None:

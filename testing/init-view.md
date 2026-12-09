@@ -159,7 +159,7 @@ and FPR as flat lines over that step.
 | `init_view_error: the initialisation view needs the OPM Flow binary` | `flow` not on PATH | install OPM Flow, or set `[paths] flow_bin` |
 | `OPM Flow could not initialise the deck: ...` | the deck doesn't initialise (e.g. a pressure outside the PVT tables) | read `init_views/<deck>_deck<id>/run.log`; the same deck would fail its first run |
 | a check warns `... the deepest X below the contact` | cells below a contact keep oil or gas | near the contact: a capillary transition or end-point scaling; far below it: look at the contacts and SCAL of the res model |
-| `deck <n> not found (database ~/opm-agents/...)` | `ARSNT_CONFIG` isn't set in this terminal | `export ARSNT_CONFIG=$WS/arsnt.toml`, or `--config $WS/arsnt.toml` |
+| `deck <n> not found (database ~/ars-agents/...)` | `ARSNT_CONFIG` isn't set in this terminal | `export ARSNT_CONFIG=$WS/arsnt.toml`, or `--config $WS/arsnt.toml` |
 | `ResInsight not found (...)` | ResInsight isn't on PATH or in /opt/ResInsight | install it in `/opt/ResInsight` (README), or set `[viewer] resinsight_bin` in `$WS/arsnt.toml` |
 
 ## What the scenario covers

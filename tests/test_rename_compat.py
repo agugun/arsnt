@@ -1,6 +1,7 @@
 """0.3 was `opmagent`: what a 0.4 (`arsnt`) install still reads, and how it moves a 0.3 workspace to the new names
 (in a scratch HOME, never the real one)."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -15,7 +16,7 @@ def home(tmp_path, monkeypatch):
     h.mkdir()
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("SHELL", "/bin/bash")
-    for v in ("OPWS_RC", "ARSNT_CONFIG", "OPMAGENT_CONFIG", "OPWS"):
+    for v in ("ARSWS_RC", "OPWS_RC", "ARSNT_CONFIG", "OPMAGENT_CONFIG", "ARSWS", "OPWS"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setattr(cfgmod, "USER_CONFIG", h / ".config/arsnt/arsnt.toml")
     monkeypatch.setattr(cfgmod, "LEGACY_USER_CONFIG", h / ".config/opmagent/opmagent.toml")
@@ -30,7 +31,7 @@ def quiet(*_):
 def old_workspace(tmp_path, home):
     """What 0.3 left: opmagent.toml, the opmagent rules in .claude/settings.json, the old default link and registry."""
     ws = tmp_path / "ws"
-    wsmod.create(ws, hello=False, doctor=False, opws=False, out=quiet)
+    wsmod.create(ws, hello=False, doctor=False, arsws=False, out=quiet)
     (ws / "arsnt.toml").rename(ws / "opmagent.toml")
     s = json.loads((ws / ".claude/settings.json").read_text())
     s["permissions"]["allow"] = ["Bash(opmagent:*)", "Bash(git status)"]
@@ -63,7 +64,7 @@ def test_update_moves_a_03_workspace_to_the_new_names(home, tmp_path):
     ws = old_workspace(tmp_path, home)
     assert wsmod.current_workspace()[0] == ws                          # found through the old link
     assert str(ws) in wsmod._registered()                              # and the old registry
-    wsmod.update(ws, doctor=False, opws=False, out=quiet)
+    wsmod.update(ws, doctor=False, arsws=False, out=quiet)
     assert (ws / "arsnt.toml").is_file() and not (ws / "arsnt.toml").is_symlink()
     assert (ws / "opmagent.toml").is_symlink() and (home / ".config/opmagent/opmagent.toml").is_file()
     servers = json.loads((ws / ".mcp.json").read_text())["mcpServers"]
@@ -76,9 +77,12 @@ def test_update_moves_a_03_workspace_to_the_new_names(home, tmp_path):
 
 
 def test_shell_markers_keep_their_03_text():
-    # a 0.3 install (arsnt mode user) rewrites $OPWS only between these exact lines
-    assert wsmod.OPWS_BEGIN == "# >>> opmagent workspace (tools/create_workspace.sh) >>>"
-    assert wsmod.OPWS_END == "# <<< opmagent workspace <<<"
+    # an older install (arsnt mode user) rewrites the block only between these exact lines, and only when it finds
+    # `export OPWS=` there (#263: the block keeps that line)
+    assert wsmod.WS_BEGIN == "# >>> opmagent workspace (tools/create_workspace.sh) >>>"
+    assert wsmod.WS_END == "# <<< opmagent workspace <<<"
+    block = wsmod.ws_block(Path("/w"), Path("/w/data/files")).splitlines()
+    assert 'export ARSWS="/w"' in block and 'export OPWS="/w"' in block
 
 
 def test_opmagent_alias_and_mode_handoff(capsys, monkeypatch, tmp_path):

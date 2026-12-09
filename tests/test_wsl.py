@@ -14,7 +14,7 @@ from arsnt.core import db, files
     ("C:/Users/me/Exports/A1.las", "/mnt/c/Users/me/Exports/A1.las"),
     (r'"D:\Field data\tops.csv"', "/mnt/d/Field data/tops.csv"),   # as Explorer's "Copy as path" quotes it
     ("C:\\", "/mnt/c"),
-    (r"\\wsl.localhost\Ubuntu-24.04\home\me\opm-agents", "/home/me/opm-agents"),
+    (r"\\wsl.localhost\Ubuntu-24.04\home\me\ars-agents", "/home/me/ars-agents"),
     (r"\\wsl$\Ubuntu-24.04\home\me", "/home/me"),
     ("/mnt/c/Users/me/A1.las", "/mnt/c/Users/me/A1.las"),           # already a WSL path
     ("~/data/A1.las", "~/data/A1.las"),
@@ -28,8 +28,8 @@ def test_windows_path(monkeypatch):
     monkeypatch.setattr(wsl, "is_wsl", lambda: False)     # no wslpath: ARSNT's own translation
     monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu-24.04")
     assert wsl.windows_path("/mnt/c/Users/me/run/CASE.EGRID") == r"C:\Users\me\run\CASE.EGRID"
-    assert wsl.windows_path("/home/me/opm-agents/runs/1/CASE.EGRID") == \
-        r"\\wsl.localhost\Ubuntu-24.04\home\me\opm-agents\runs\1\CASE.EGRID"
+    assert wsl.windows_path("/home/me/ars-agents/runs/1/CASE.EGRID") == \
+        r"\\wsl.localhost\Ubuntu-24.04\home\me\ars-agents\runs\1\CASE.EGRID"
 
 
 def _windows_resinsight(tmp_path, monkeypatch) -> Path:
@@ -65,7 +65,7 @@ def test_the_viewer_hands_ResInsight_for_Windows_a_windows_path(tmp_path, monkey
     monkeypatch.setattr(wsl, "windows_resinsight", lambda: str(exe))   # ... and the Windows ResInsight found
     monkeypatch.delenv("DISPLAY", raising=False)          # Windows draws it: no X display needed
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    run = tmp_path / "home" / "opm-agents" / "runs" / "1"
+    run = tmp_path / "home" / "ars-agents" / "runs" / "1"
     run.mkdir(parents=True)
     (run / "CASE.EGRID").write_text("")
     cfg = type("Cfg", (), {"resinsight_bin": None, "database": tmp_path / "opm.db"})()

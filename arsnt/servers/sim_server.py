@@ -131,7 +131,9 @@ class SimService:
         rid = cur.lastrowid
         out = self.cfg.file_store / "runs" / f"run{rid}_{d['name']}"
         try:
-            proc, engine, log = runner.start(d["data_path"], out, self.cfg.flow_bin)
+            from ..core.studies import deck_flow_options
+            proc, engine, log = runner.start(d["data_path"], out, self.cfg.flow_bin,
+                                             options=deck_flow_options(self.con, deck_id))
         except RuntimeError as e:
             self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (str(e), rid))
             raise ToolError(INVALID_INPUT, str(e)) from e

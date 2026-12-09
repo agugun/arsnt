@@ -127,6 +127,19 @@ def arsnt(*args, ok_codes=(0,), input: str | None = None, timeout: float | None 
     return r
 
 
+def init_study(cfg, name: str, requirement: str, *opts: str) -> Path:
+    """A study started as the engineer starts it, `arsnt study init` (the agents' tools can't: #256); its folder."""
+    r = arsnt("study", "init", name, "--requirement", requirement, *opts)
+    if r.returncode != 0:
+        raise RuntimeError(f"arsnt study init {name} failed: {(r.stdout + r.stderr).strip()[-300:]}")
+    from ..core import db, studies
+    con = db.connect(cfg.database)
+    try:
+        return Path(studies.status(con, name)["study"]["folder"])
+    finally:
+        con.close()
+
+
 def last(r: subprocess.CompletedProcess) -> str:
     t = (r.stdout + r.stderr).strip().splitlines()
     return t[-1][:200] if t else ""

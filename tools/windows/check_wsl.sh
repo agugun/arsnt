@@ -4,11 +4,11 @@
 # run tests on the installed package, `arsnt results open` handing ResInsight for Windows the run by its Windows
 # path, and a file on the Windows side (C:\Users\...) catalogued from its Windows path and through a linked inbox.
 #
-#   tools/windows/check_wsl.sh <tests folder> [workspace]      (default workspace: ~/opm-agents)
+#   tools/windows/check_wsl.sh <tests folder> [workspace]      (default workspace: ~/ars-agents)
 set -euo pipefail
 
 TESTS="$(cd "${1:?usage: check_wsl.sh <tests folder> [workspace]}" && pwd)"
-WS="${2:-$HOME/opm-agents}"
+WS="${2:-$HOME/ars-agents}"
 ok()  { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die() { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 PY=/opt/arsnt/bin/python

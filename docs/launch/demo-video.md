@@ -1,7 +1,7 @@
 # The demo video: shot list
 
-About 2½ minutes, for the top of the README (#148). It shows one thing: **a study goes from raw field data to a Flow
-run, and the engineer decides each step.** Recorded on the Troll West sample study, so anyone can repeat it
+About 2½ minutes, for the top of the README (#148). It shows one thing: **a real field's study goes to a Flow run and
+a history match, and the engineer decides each step.** Recorded on the Norne sample study, so anyone can repeat it
 (User Guide › Learn with the sample data).
 
 ## Before recording
@@ -24,13 +24,13 @@ run, and the engineer decides each step.** Recorded on the Troll West sample stu
 | # | Time | Caption | On screen |
 | --- | --- | --- | --- |
 | 1 | 0:00–0:10 | **ARSNT: a reservoir study, from raw data to a simulation run, with an AI agent** | The README's top, then the AI tool starting in the workspace. |
-| 2 | 0:10–0:30 | **You ask; the agent reads it back; you start it** | Type *"start the Troll West sample study"*. The agent reads the study back (TW1: thin oil leg, two horizontal producers, 10 years) and, on your yes, gives you the command. In the second terminal: `arsnt study init TW1 --sample troll-west` (no agent starts a study, #256). Show the inbox filling: PVT report, SCAL, tops, logs, surveys, the plan. Back to the agent: *"started"*. |
-| 3 | 0:30–0:50 | **The data is loaded and checked, with what's missing said plainly** | The data step: the warnings (wells with tops but no logs, tops outside the grid), then "fluid, geo and well ready". |
-| 4 | 0:50–1:15 | **The fluid model misses tolerance: the agent stops and asks you** | The fluid step stops on Bo and Rs. Open its QC report (the summary table, the two lines *OUTSIDE tolerance*). Say *"accept the tolerance miss"*. |
-| 5 | 1:15–1:40 | **You review each model in the workbench** | The geo model's review workbench: the QC strip (0 fail, 3 warn), the Section tab through 31/2-1 with the contacts, pin a comment on a cell. |
+| 2 | 0:10–0:30 | **You ask; the agent reads it back; you start it** | Type *"start the Norne sample study"*. The agent reads the study back (NORNE: from its deck, 1997–2006, matched against its history) and, on your yes, gives you the command. In the second terminal: `arsnt study init NORNE --sample norne` (no agent starts a study, #256). Show the inbox: the deck and its INCLUDE files. Back to the agent: *"started"*. |
+| 3 | 0:30–0:50 | **The deck is read and checked, with what it holds said plainly** | The data step: 46 × 112 × 22 cells, 36 wells, the period; the warnings (keywords carried verbatim), then "all four modelers ready". |
+| 4 | 0:50–1:15 | **Each model is rebuilt and waits for you** | The fluid model built from the deck's tables; open its QC report. The agent stops: the approval is yours. |
+| 5 | 1:15–1:40 | **You review each model in the workbench** | The geo model's review workbench: the QC strip, the Section tab through a well with the contacts, pin a comment on a cell. |
 | 6 | 1:40–1:55 | **Only you can approve: in your terminal, not the agent's** | In the second terminal: `arsnt review approve geo 1`, its prompt, your yes. Back to the agent: *"approved"*. Cut through res and well the same way. |
-| 7 | 1:55–2:15 | **The deck is built and initialised; you accept its initial state** | The deck's summary (about 201 million Sm3 in place, 158 bar), *"show the initial state in ResInsight"*: the oil saturation in 3D. Accept it in your terminal. |
-| 8 | 2:15–2:35 | **OPM Flow runs the 10 years** | The run finishing; the agent's summary (about 40 Sm3/day of oil, 147 bar, water cut 0.88), then the results in ResInsight. |
+| 7 | 1:55–2:15 | **The deck is built and initialised; you accept its initial state** | The deck's summary (oil in place, the average pressure), *"show the initial state in ResInsight"*: the oil saturation in 3D. Accept it in your terminal. |
+| 8 | 2:15–2:35 | **OPM Flow runs 1997–2006, against Norne's history** | The run finishing (about 5 minutes, cut); the history matcher's misfit well by well, then the results in ResInsight. |
 | 9 | 2:35–2:45 | **Free and open source. Install with one command.** | The README's install commands and the link: github.com/agugun/arsnt. |
 
 ## After recording

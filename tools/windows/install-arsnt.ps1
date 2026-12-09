@@ -10,7 +10,7 @@ OPM Flow has no Windows build, so ARSNT runs in Ubuntu 24.04 under WSL2, which i
   3. installs ARSNT there as on Ubuntu: the apt package, Java 17 and OPM Flow (get.sh);
   4. installs Claude Code in Ubuntu (the agents run there);
   5. installs ResInsight for Windows (the results viewer) in %LOCALAPPDATA%\Programs\ResInsight;
-  6. creates the agents' workspace (~/opm-agents in Ubuntu), checked by arsnt doctor and hello;
+  6. creates the agents' workspace (~/ars-agents in Ubuntu), checked by arsnt doctor and hello;
   7. adds "ARSNT" to the Start menu: a terminal in the workspace, where you start Claude Code with `claude`.
 
 Download it from the latest release and run it in PowerShell:
@@ -19,14 +19,14 @@ Download it from the latest release and run it in PowerShell:
   powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 
 Your Windows files are in Ubuntu under /mnt/c (C:\Users\me\Exports is /mnt/c/Users/me/Exports), and the
-workspace is in Explorer under \\wsl.localhost\Ubuntu-24.04\home\<user>\opm-agents.
+workspace is in Explorer under \\wsl.localhost\Ubuntu-24.04\home\<user>\ars-agents.
 
 .PARAMETER Distro
 The WSL distribution (default Ubuntu-24.04; ARSNT needs Ubuntu 24.04 or newer).
 .PARAMETER User
 The Linux user to create in a new distribution (default: your Windows user name, in lower case).
 .PARAMETER Workspace
-The agents' workspace in Ubuntu (default ~/opm-agents).
+The agents' workspace in Ubuntu (default ~/ars-agents).
 .PARAMETER Version
 A release (vX.Y.Z) instead of the latest.
 .PARAMETER AptRepo
@@ -46,7 +46,7 @@ Don't add ARSNT to the Start menu.
 param(
     [string]$Distro = 'Ubuntu-24.04',
     [string]$User,
-    [string]$Workspace = '~/opm-agents',
+    [string]$Workspace = '~/ars-agents',
     [string]$Version,
     [string]$AptRepo,
     [string]$GetSh,

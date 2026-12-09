@@ -19,10 +19,11 @@ sim.run()
 """
 
 
-def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow") -> tuple[list[str], str]:
+def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow", options=()) -> tuple[list[str], str]:
+    """options: the study's own Flow options (#267, arsnt study flow-options); the Python bindings take none."""
     exe = shutil.which(flow_bin)
     if exe:
-        return [exe, str(deck_path), f"--output-dir={out_dir}"], "flow"
+        return [exe, str(deck_path), f"--output-dir={out_dir}", *options], "flow"
     try:
         import opm.simulators  # noqa: F401
     except ImportError as e:
@@ -49,12 +50,12 @@ def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
 
 
 def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
-          threads: int | None = None) -> tuple[subprocess.Popen, str, Path]:
+          threads: int | None = None, options=()) -> tuple[subprocess.Popen, str, Path]:
     """Start a run in the background (threads: OpenMP threads, default Flow's own). Returns (process, engine, log
     path)."""
     out_dir = Path(out_dir)
     deck = prepare(deck_path, out_dir)
-    cmd, engine = command(deck, out_dir, flow_bin)
+    cmd, engine = command(deck, out_dir, flow_bin, options)
     log = out_dir / "run.log"
     fh = open(log, "w")
     env = None
@@ -141,12 +142,12 @@ def progress_line(p: dict) -> str:
 
 
 def run_deck(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow", timeout: int = 3600,
-             on_progress=None, poll_s: float = 2.0) -> dict:
+             on_progress=None, poll_s: float = 2.0, options=()) -> dict:
     """Run to completion (blocking). on_progress(progress_dict) is called whenever the log moves on."""
     out_dir = Path(out_dir)
     t0 = time.time()
     try:
-        proc, engine, log = start(deck_path, out_dir, flow_bin)
+        proc, engine, log = start(deck_path, out_dir, flow_bin, options=options)
     except RuntimeError as e:
         return {"ok": False, "engine": None, "message": str(e)}
     if on_progress is None:

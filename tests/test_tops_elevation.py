@@ -1,4 +1,4 @@
-"""Sodir's formation tops as published (#109): the well column is 'Well identifier' and Z is TVDSS as an elevation
+"""Formation tops as the Norwegian Offshore Directorate's FactPages publish them (#109): the well column is 'Well identifier' and Z is TVDSS as an elevation
 (negative). They load as tops with tvd = -Z, and a warning says so; a Z with both signs is a required gap; a TVDSS
 column that is negative (an onshore top above sea level) is taken as given."""
 import shutil
@@ -15,7 +15,7 @@ def _load(cfg, tmp_path, name, edit):
     from arsnt.servers.data_server import DataService, wrap
     from tests.study_data import write_raw
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
-    folder = start_study(cfg, name=name, requirement="Sodir tops")["study"]["folder"]
+    folder = start_study(cfg, name=name, requirement="FactPages tops")["study"]["folder"]
     raw = tmp_path / name
     write_raw(raw)
     picks = pd.read_csv(raw / "picks.csv")
@@ -30,13 +30,13 @@ def _load(cfg, tmp_path, name, edit):
     return picks, m, [tuple(r) for r in rows]
 
 
-def sodir(p: pd.DataFrame) -> pd.DataFrame:
+def factpages(p: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({"Well identifier": p["WELL"], "Surface": p["HORIZON"], "X": p["EASTING"],
                          "Y": p["NORTHING"], "Z": -p["TVDSS"], "MD": p["TVDSS"] + 25, "Interpreter": "NPD"})
 
 
-def test_sodir_tops_load_with_tvd_from_the_elevation(cfg, tmp_path):
-    picks, m, rows = _load(cfg, tmp_path, "SodirTops", sodir)
+def test_factpages_tops_load_with_tvd_from_the_elevation(cfg, tmp_path):
+    picks, m, rows = _load(cfg, tmp_path, "FactPagesTops", factpages)
     want = sorted((r.WELL, r.HORIZON, float(r.TVDSS)) for r in picks.itertuples())
     assert rows == want
     assert any("Z is negative throughout" in i["message"] and i["severity"] == "warning" for i in m["issues"])
@@ -45,7 +45,7 @@ def test_sodir_tops_load_with_tvd_from_the_elevation(cfg, tmp_path):
 
 def test_a_z_with_both_signs_is_a_required_gap(cfg, tmp_path):
     def mixed(p):
-        s = sodir(p)
+        s = factpages(p)
         s.loc[0, "Z"] = -s.loc[0, "Z"]
         return s
     _, m, rows = _load(cfg, tmp_path, "MixedZ", mixed)

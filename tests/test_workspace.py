@@ -1,5 +1,5 @@
 """`arsnt workspace create|update`: the workspace's files and options, the default workspace link, and the
-$OPWS shell variables (in a scratch HOME, never the real one)."""
+$ARSWS shell variables (and $OPWS, their name before 1.0) (in a scratch HOME, never the real one)."""
 import json
 import subprocess
 
@@ -16,9 +16,8 @@ def home(tmp_path, monkeypatch):
     h.mkdir()
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("SHELL", "/bin/bash")
-    monkeypatch.delenv("OPWS_RC", raising=False)
-    monkeypatch.delenv("ARSNT_CONFIG", raising=False)
-    monkeypatch.delenv("OPWS", raising=False)
+    for v in ("ARSWS_RC", "OPWS_RC", "ARSNT_CONFIG", "ARSWS", "OPWS"):
+        monkeypatch.delenv(v, raising=False)
     return h
 
 
@@ -27,7 +26,7 @@ def quiet(*_):
 
 
 def shell_vars(h, rc=".bashrc"):
-    out = subprocess.run(["bash", "-c", f'source "{h / rc}"; echo "$OPWS|$OPWS_RUNS|$OPWS_QC|$OPWS_STUDIES"'],
+    out = subprocess.run(["bash", "-c", f'source "{h / rc}"; echo "$ARSWS|$ARSWS_RUNS|$ARSWS_QC|$ARSWS_STUDIES|$OPWS"'],
                          capture_output=True, text=True, env={"HOME": str(h)}).stdout.strip()
     return out.split("|")
 
@@ -45,37 +44,40 @@ def test_create_and_update(home, tmp_path):
     link = home / ".config/arsnt/arsnt.toml"
     assert link.is_symlink() and link.resolve() == (ws / "arsnt.toml").resolve()
     bashrc = (home / ".bashrc").read_text()
-    assert bashrc.startswith('alias ll="ls -l"\n') and bashrc.count(wsmod.OPWS_BEGIN) == 1
-    assert shell_vars(home) == [str(ws), f"{ws}/data/files/runs", f"{ws}/data/files/qc", f"{ws}/data/files/studies"]
+    assert bashrc.startswith('alias ll="ls -l"\n') and bashrc.count(wsmod.WS_BEGIN) == 1
+    assert shell_vars(home) == [str(ws), f"{ws}/data/files/runs", f"{ws}/data/files/qc", f"{ws}/data/files/studies",
+                                str(ws)]                                 # $OPWS too, for older installs
 
     # a second create refuses a folder that isn't empty
     with pytest.raises(ToolError, match="isn't empty"):
         wsmod.create(ws, hello=False, doctor=False, out=quiet)
     # update keeps the config, rewrites the block (no duplicate), refreshes an older one
-    (home / ".bashrc").write_text(f'alias ll="ls -l"\n\n{wsmod.OPWS_BEGIN}\nexport OPWS="{ws}"\n{wsmod.OPWS_END}\n'
+    (home / ".bashrc").write_text(f'alias ll="ls -l"\n\n{wsmod.WS_BEGIN}\nexport OPWS="{ws}"\n{wsmod.WS_END}\n'
                                   'export EDITOR=vim\n')
     u = wsmod.update(ws, doctor=False, out=quiet)
     assert u["shell"] == "refreshed" and "auto_approve = true" in (ws / "arsnt.toml").read_text()
     bashrc = (home / ".bashrc").read_text()
-    assert bashrc.count(wsmod.OPWS_BEGIN) == 1 and "export EDITOR=vim" in bashrc and "OPWS_RUNS" in bashrc
+    assert bashrc.count(wsmod.WS_BEGIN) == 1 and "export EDITOR=vim" in bashrc and "ARSWS_RUNS" in bashrc
     assert wsmod.update(ws, doctor=False, out=quiet)["shell"] == "refreshed"
-    assert (home / ".bashrc").read_text().count(wsmod.OPWS_BEGIN) == 1
+    assert (home / ".bashrc").read_text().count(wsmod.WS_BEGIN) == 1
     with pytest.raises(ToolError, match="not a workspace"):
         wsmod.update(tmp_path / "nowhere", doctor=False, out=quiet)
 
 
-def test_opws_left_alone_and_zsh(home, tmp_path, monkeypatch):
+def test_arsws_left_alone_and_zsh(home, tmp_path, monkeypatch):
     a, b = tmp_path / "a", tmp_path / "b"
     wsmod.create(a, default=False, hello=False, doctor=False, out=quiet)
-    # another workspace: OPWS stays on the first, and the default link isn't made
+    # another workspace: ARSWS stays on the first, and the default link isn't made
     assert wsmod.create(b, default=False, hello=False, doctor=False, out=quiet)["shell"] == "elsewhere"
     assert shell_vars(home)[0] == str(a) and not (home / ".config/arsnt/arsnt.toml").exists()
     # OPWS set by hand: respected, no folder variables
     (home / ".bashrc").write_text(f"export OPWS={b}\n")
     assert wsmod.update(b, doctor=False, out=quiet)["shell"] == "by_hand"
     assert (home / ".bashrc").read_text() == f"export OPWS={b}\n"
-    # no_opws: nothing written; zsh: ~/.zshrc, made when missing
-    assert wsmod.update(b, opws=False, doctor=False, out=quiet)["shell"] == "skipped"
+    (home / ".bashrc").write_text(f"export ARSWS={b}\n")                 # the same with the new name
+    assert wsmod.update(b, doctor=False, out=quiet)["shell"] == "by_hand"
+    # no arsws: nothing written; zsh: ~/.zshrc, made when missing
+    assert wsmod.update(b, arsws=False, doctor=False, out=quiet)["shell"] == "skipped"
     monkeypatch.setenv("SHELL", "/usr/bin/zsh")
     (home / ".bashrc").unlink()
     assert wsmod.update(b, doctor=False, out=quiet)["shell"] == "added"
@@ -86,13 +88,13 @@ def test_cli(monkeypatch):
     seen = []
     monkeypatch.setattr(wsmod, "create", lambda ws, **k: seen.append(("create", ws, k)))
     monkeypatch.setattr(wsmod, "update", lambda ws, **k: seen.append(("update", ws, k)))
-    cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-opws", "--skip-hello"])
+    cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-arsws", "--skip-hello"])
     cli.main(["workspace", "update"])
     monkeypatch.setattr(wsmod, "switch", lambda ws, **k: seen.append(("switch", ws, k)))
     cli.main(["workspace", "switch", "/tmp/y"])
     assert seen[0] == ("create", "/tmp/x", {"auto_approve": True, "resinsight": None, "approve": True,
-                                             "default": True, "opws": False, "hello": False, "clients": []})
-    assert seen[1] == ("update", None, {"opws": True, "approve": False, "clients": []})     # no folder: the current workspace
+                                             "default": True, "arsws": False, "hello": False, "clients": []})
+    assert seen[1] == ("update", None, {"arsws": True, "approve": False, "clients": []})     # no folder: the current workspace
     assert seen[2] == ("switch", "/tmp/y", {})
 
 
@@ -101,18 +103,21 @@ def test_current_workspace_switch_and_show(home, tmp_path, monkeypatch):
     assert wsmod.current_workspace() == (None, "none")
     with pytest.raises(ToolError, match="no current workspace"):
         wsmod.update(doctor=False, out=quiet)
-    wsmod.create(a, hello=False, doctor=False, out=quiet)                 # current: a (default link, OPWS)
+    wsmod.create(a, hello=False, doctor=False, out=quiet)                 # current: a (default link, ARSWS)
     wsmod.create(b, hello=False, doctor=False, out=quiet)                 # a stays current
     assert wsmod.current_workspace()[0] == a
-    # update with no folder: the current workspace; $OPWS in this shell wins over the default link
+    # update with no folder: the current workspace; $ARSWS in this shell wins over the default link
     assert wsmod.update(doctor=False, out=quiet)["workspace"] == str(a)
-    monkeypatch.setenv("OPWS", str(b))
-    assert wsmod.current_workspace() == (b, "$OPWS")
+    monkeypatch.setenv("ARSWS", str(b))
+    assert wsmod.current_workspace() == (b, "$ARSWS")
     assert wsmod.update(doctor=False, out=quiet)["workspace"] == str(b)
+    monkeypatch.delenv("ARSWS")
+    monkeypatch.setenv("OPWS", str(b))                                    # a shell from before 1.0
+    assert wsmod.current_workspace() == (b, "$OPWS")
     monkeypatch.delenv("OPWS")
-    # a shell that didn't read the startup file and no default link: the startup file's OPWS
+    # a shell that didn't read the startup file and no default link: the startup file's ARSWS
     (home / ".config/arsnt/arsnt.toml").unlink()
-    assert wsmod.current_workspace() == (a, f"OPWS in {home / '.bashrc'}")
+    assert wsmod.current_workspace() == (a, f"ARSWS in {home / '.bashrc'}")
 
     # switch to b: the default link and the startup file's block point to b, the other lines stay
     (home / ".bashrc").write_text('alias ll="ls -l"\n' + (home / ".bashrc").read_text())
@@ -121,12 +126,12 @@ def test_current_workspace_switch_and_show(home, tmp_path, monkeypatch):
     link = home / ".config/arsnt/arsnt.toml"
     assert link.resolve() == (b / "arsnt.toml").resolve()
     assert shell_vars(home)[:2] == [str(b), f"{b}/data/files/runs"] and "alias ll" in (home / ".bashrc").read_text()
-    assert (home / ".bashrc").read_text().count(wsmod.OPWS_BEGIN) == 1
+    assert (home / ".bashrc").read_text().count(wsmod.WS_BEGIN) == 1
     assert wsmod.switch(a, out=quiet)["was"] == str(b) and wsmod.current_workspace()[0] == a
     lines = []
     s = wsmod.show(out=lines.append)
     assert s["workspace"] == str(a) and s["rc"] == str(a) and s["default"] == str(a) and "differ" not in "\n".join(lines)
-    monkeypatch.setenv("OPWS", str(b))                                    # this shell still has the old one
+    monkeypatch.setenv("ARSWS", str(b))                                   # this shell still has the old one
     lines = []
     wsmod.show(out=lines.append)
     assert any("differ" in x for x in lines)
@@ -137,7 +142,7 @@ def test_current_workspace_switch_and_show(home, tmp_path, monkeypatch):
     link.write_text("[paths]\n")
     with pytest.raises(ToolError, match="is a file"):
         wsmod.switch(b, out=quiet)
-    # OPWS set by hand: switch moves the default link only... refused above; by hand in the startup file is kept
+    # ARSWS set by hand: switch moves the default link only... refused above; by hand in the startup file is kept
     link.unlink()
     (home / ".bashrc").write_text(f"export OPWS={a}\n")
     assert wsmod.switch(b, out=quiet)["shell"] == "elsewhere" and (home / ".bashrc").read_text() == f"export OPWS={a}\n"
@@ -198,3 +203,11 @@ def test_cli_remove_delete_needs_a_terminal(home, tmp_path, monkeypatch, capsys)
     monkeypatch.setattr("builtins.input", lambda prompt: "b")
     cli.main(["workspace", "remove", str(b), "--delete"])
     assert not b.exists()
+
+
+def test_startup_file_variable(home, monkeypatch):
+    assert wsmod.startup_file() == home / ".bashrc"
+    monkeypatch.setenv("OPWS_RC", str(home / "old.rc"))                  # its name before 1.0
+    assert wsmod.startup_file() == home / "old.rc"
+    monkeypatch.setenv("ARSWS_RC", str(home / "new.rc"))                 # the new name wins
+    assert wsmod.startup_file() == home / "new.rc"

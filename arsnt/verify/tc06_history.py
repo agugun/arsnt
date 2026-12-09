@@ -23,7 +23,7 @@ import shutil
 from pathlib import Path
 
 from .. import samples   # where the sample data is (arsnt samples where); the env variables override
-from .core import call, check, workspace
+from .core import call, check, init_study, workspace
 
 ROOT = Path(os.environ.get("NORNE_HISTORY") or samples.env()["NORNE_HISTORY"])
 TABLE, WELLS, TOTALS = "Norne monthly production.csv", "wells.csv", "totals.csv"
@@ -32,8 +32,7 @@ PHASES = {"oil": "Oil (Sm3)", "water": "Water (Sm3)", "gas": "Gas (Sm3)", "water
 
 
 def load(cfg, name, files: dict) -> dict:
-    folder = Path(call(cfg, "deck", "init_study", name=name, requirement="#61: production history on real data")
-                  ["study"]["folder"])
+    folder = init_study(cfg, name, "#61: production history on real data")
     for dst, src in files.items():
         p = folder / "inbox" / dst
         if isinstance(src, Path):

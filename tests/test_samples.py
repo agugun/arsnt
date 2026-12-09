@@ -1,7 +1,6 @@
 """arsnt samples (#144): the catalog, fetching from a local copy with sha256 checks, digests, verify, and the guided
 sample study. No network: the downloads themselves are checked by hand (arsnt samples fetch all --derive)."""
 import hashlib
-import json
 import zipfile
 from pathlib import Path
 
@@ -56,8 +55,8 @@ def test_root_and_env(monkeypatch, tmp_path):
     monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "x"))
     e = S.env()
     assert e["OPM_TESTS_DIR"] == str(tmp_path / "x/opm-tests")
-    assert e["FORCE_2020"] == str(tmp_path / "x/geo/force-2020")
-    assert S.path("scal-31-2-5") == tmp_path / "x/scal/sodir-31-2-5"
+    assert e["VOLVE_RAW"] == str(tmp_path / "x/volve/raw") and "FORCE_2020" not in e
+    assert S.path("volve-raw") == tmp_path / "x/volve/raw"
 
 
 def test_fetch_from_a_local_copy(toy):
@@ -131,9 +130,19 @@ def test_xlsx_digest_is_its_cells(tmp_path):
 
 
 def test_order_puts_needs_first():
-    o = S.order(["troll-surfaces", "norne-history"])
-    assert o.index("force-2020") < o.index("troll-surfaces")
-    assert o.index("opm-tests") < o.index("norne-history")
+    o = S.order(["norne-history", "volve"])
+    assert o.index("opm-tests") < o.index("norne-history") and "volve" in o
+
+
+def test_only_data_with_clear_terms():
+    """#267: the six data sets (SPE1, SPE3, SPE9, SPE10 Model 2 and Norne in opm-tests, Norne's history, Volve's deck
+    and raw data); no Sodir document, no Troll."""
+    assert [d.name for d in catalog.DATASETS] == ["opm-tests", "norne-history", "volve", "volve-raw"]
+    assert catalog.BY_NAME["opm-tests"].git["sparse"] == ["spe1", "spe3", "spe9", "spe10", "norne"]
+    text = repr(catalog.DATASETS).lower()
+    assert "sodir" not in text and "troll" not in text and "31/2" not in text
+    raw = catalog.BY_NAME["volve-raw"]
+    assert len(raw.files) == 102 and any(f.path.endswith("EDM.XML/Volve F.edm.xml") for f in raw.files)
 
 
 def test_cli_where_and_list(toy, capsys):
@@ -155,7 +164,9 @@ def test_study_init_sample_needs_the_data(cfg, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "empty"))
     toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
-    with pytest.raises(SystemExit, match="arsnt samples fetch .*--derive"):
+    with pytest.raises(SystemExit, match="arsnt samples fetch opm-tests"):
+        main(["--config", str(toml), "study", "init", "N1", "--sample", "norne"])
+    with pytest.raises(SystemExit, match="removed in 1.0 .*--sample norne"):           # #267
         main(["--config", str(toml), "study", "init", "TW", "--sample", "troll-west"])
     with pytest.raises(SystemExit, match="no sample study"):
         main(["--config", str(toml), "study", "init", "TW", "--sample", "nowhere"])
@@ -163,29 +174,12 @@ def test_study_init_sample_needs_the_data(cfg, monkeypatch, tmp_path, capsys):
         main(["--config", str(toml), "study", "init", "TW"])
 
 
-def test_sample_study_inbox(tmp_path, monkeypatch):
-    """The troll-west inbox from a samples folder holding just the files it copies (empty stand-ins)."""
-    from arsnt.samples import studies
-    base = tmp_path / "s"
-    for n in studies.SAMPLE_STUDIES["troll-west"]["needs"]:
-        d = catalog.BY_NAME[n]
-        for r in (*(f.path for f in d.files), *d.derived):
-            (base / r).parent.mkdir(parents=True, exist_ok=True)
-            (base / r).write_text("")
-    files = studies.fill_inbox("troll-west", tmp_path / "study", base)
-    box = tmp_path / "study/inbox"
-    assert len(files) == 16 and sorted(p.name for p in (box / "logs").iterdir()) == sorted(
-        f"{w}.las" for w in studies.TROLL_WELLS)
-    assert json.loads((box / "geo.json").read_text())["areal"]["nx"] == 64
-
-
 def _stand_in_library(base):
-    from arsnt.samples import studies
-    for n in studies.SAMPLE_STUDIES["troll-west"]["needs"]:
-        d = catalog.BY_NAME[n]
-        for r in (*(f.path for f in d.files), *d.derived):
-            (base / r).parent.mkdir(parents=True, exist_ok=True)
-            (base / r).write_text(r)
+    """A samples folder holding opm-tests' catalogued files and a few of Norne's includes (their paths as text)."""
+    for r in (*(f.path for f in catalog.BY_NAME["opm-tests"].files), "opm-tests/norne/INCLUDE/PVT/PVT-WET-GAS.INC",
+              "opm-tests/norne/INCLUDE/GRID/IRAP_1005.GRDECL"):
+        (base / r).parent.mkdir(parents=True, exist_ok=True)
+        (base / r).write_text(r)
     return base
 
 
@@ -198,27 +192,27 @@ def test_study_fill_puts_back_only_a_sample_studys_own_files(cfg, tmp_path, monk
     from arsnt.samples import studies
     base = _stand_in_library(tmp_path / "lib")
     con = db.connect(cfg.database)
-    sample = studies.SAMPLE_STUDIES["troll-west"]
-    tw = core.init_study(con, cfg.studies_dir, "TW", sample["requirement"], sample="troll-west")["study"]
-    box = Path(tw["folder"]) / "inbox"
-    studies.fill_inbox("troll-west", Path(tw["folder"]), base)
-    assert core._study(con, "TW")["spec"]["sample"] == "troll-west"
-    (box / "PVT 31-2-14 C10+ SG by hand.xlsx").unlink()                 # the PVT report gone
-    (box / "wells.csv").write_text("the user's own edit")
-    r = core.fill_from_sample(con, "TW", base)
-    assert r["added"] == ["PVT 31-2-14 C10+ SG by hand.xlsx"] and "wells.csv" in r["kept"]
-    assert (box / "wells.csv").read_text() == "the user's own edit"     # never overwritten
-    assert core.fill_from_sample(con, "TW", base)["added"] == []
+    sample = studies.SAMPLE_STUDIES["norne"]
+    st = core.init_study(con, cfg.studies_dir, "N1", sample["requirement"], sample="norne")["study"]
+    box = Path(st["folder"]) / "inbox"
+    studies.fill_inbox("norne", Path(st["folder"]), base)
+    assert core._study(con, "N1")["spec"]["sample"] == "norne"
+    (box / "INCLUDE/PVT/PVT-WET-GAS.INC").unlink()                       # the PVT tables gone
+    (box / "INCLUDE/GRID/IRAP_1005.GRDECL").write_text("the user's own edit")
+    r = core.fill_from_sample(con, "N1", base)
+    assert r["added"] == ["INCLUDE/PVT/PVT-WET-GAS.INC"] and "INCLUDE/GRID/IRAP_1005.GRDECL" in r["kept"]
+    assert (box / "INCLUDE/GRID/IRAP_1005.GRDECL").read_text() == "the user's own edit"     # never overwritten
+    assert core.fill_from_sample(con, "N1", base)["added"] == []
     # a study made before the sample was recorded: known by the sample's requirement
-    con.execute("UPDATE studies SET spec_json = json_remove(spec_json, '$.sample') WHERE name = 'TW'")
-    assert core.fill_from_sample(con, "TW", base)["sample"] == "troll-west"
+    con.execute("UPDATE studies SET spec_json = json_remove(spec_json, '$.sample') WHERE name = 'N1'")
+    assert core.fill_from_sample(con, "N1", base)["sample"] == "norne"
     core.init_study(con, cfg.studies_dir, "MINE", "my own field")
     with pytest.raises(ToolError, match="wasn't started from a sample"):
         core.fill_from_sample(con, "MINE", base)
-    with pytest.raises(SystemExit, match="inside the study TW"):
-        main(["samples", "fetch", "pvt-31-2-14", "--derive", "--root", str(box)])
+    with pytest.raises(SystemExit, match="inside the study N1"):
+        main(["samples", "fetch", "opm-tests", "--derive", "--root", str(box)])
     with pytest.raises(SystemExit, match="inside the study MINE"):
-        main(["samples", "derive", "pvt-31-2-14", "--root", str(cfg.studies_dir / "MINE" / "inbox" / "pvt")])
+        main(["samples", "derive", "norne-history", "--root", str(cfg.studies_dir / "MINE" / "inbox" / "x")])
 
 
 def test_each_printed_next_step_is_a_command_that_parses(monkeypatch):
@@ -250,6 +244,54 @@ def test_each_printed_next_step_is_a_command_that_parses(monkeypatch):
         cmds = [re.split(r"\s{2,}", ln)[0] for ln in lines if ln.startswith("arsnt ")]
         assert cmds, key
         for cmd in cmds:
-            argv = [a.replace("<deck id>", "1") for a in shlex.split(cmd)[1:]]
+            argv = shlex.split(cmd.replace("<deck id>", "1").replace("<run id>", "1"))[1:]
             parser.parse_args(argv)          # SystemExit(2) on an unknown command or option
-        assert f"arsnt data load TW1 --complete" in cmds, key
+        # the data step completes the data task, so the next step isn't refused (#260)
+        assert [c for c in cmds if c.startswith("arsnt data ") and c.endswith(" --complete")], key
+
+
+def test_norne_sample_study_inbox(tmp_path, monkeypatch):
+    """#265: the norne inbox is the deck and everything under its INCLUDE folder, laid out as the deck reads it."""
+    from arsnt.samples import studies
+    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])     # SPE1 and SPE9 aren't laid out
+    base = tmp_path / "s"
+    norne = base / "opm-tests/norne"
+    for rel in ("NORNE_ATW2013.DATA", "INCLUDE/GRID/IRAP_1005.GRID", "INCLUDE/PVT/PVT-WET-GAS.INC",
+                "INCLUDE/BC0407_HIST01122006.SCH", "ECL.2014.2/NORNE_ATW2013.SMSPEC", "NORNE_ATW2013_1A_MSW.DATA"):
+        (norne / rel).parent.mkdir(parents=True, exist_ok=True)
+        (norne / rel).write_text(rel)
+    files = studies.fill_inbox("norne", tmp_path / "study", base)
+    box = tmp_path / "study/inbox"
+    assert files == ["NORNE_ATW2013.DATA", "INCLUDE/BC0407_HIST01122006.SCH", "INCLUDE/GRID/IRAP_1005.GRID",
+                     "INCLUDE/PVT/PVT-WET-GAS.INC"]                       # not the Eclipse results, not other decks
+    assert (box / "INCLUDE/GRID/IRAP_1005.GRID").read_text() == "INCLUDE/GRID/IRAP_1005.GRID"
+    sample = studies.SAMPLE_STUDIES["norne"]
+    assert sample["needs"] == ["opm-tests"] and (sample["start_date"], sample["end_date"]) == ("1997-11-06",
+                                                                                                "2006-12-01")
+    assert "arsnt data from-deck {name} NORNE_ATW2013.DATA --complete" in sample["next"]
+
+
+def test_study_init_sample_norne_takes_the_decks_period(cfg, tmp_path, monkeypatch, capsys):
+    """#265: `study init --sample norne` starts the study on Norne's period (no warning when the deck is read), and
+    `study fill` puts a lost include file back."""
+    from arsnt.cli import main
+    from arsnt.core import db, studies as core
+    from arsnt.samples import studies
+    lib = tmp_path / "lib"
+    monkeypatch.setenv("ARSNT_SAMPLES", str(lib))
+    monkeypatch.setattr("arsnt.samples.missing", lambda name, base=None: [])
+    for rel in ("NORNE_ATW2013.DATA", "INCLUDE/PVT/PVT-WET-GAS.INC"):
+        (lib / "opm-tests/norne" / rel).parent.mkdir(parents=True, exist_ok=True)
+        (lib / "opm-tests/norne" / rel).write_text(rel)
+    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    main(["--config", str(toml), "study", "init", "N1", "--sample", "norne"])
+    out = capsys.readouterr().out
+    assert "created from the sample norne" in out and "2 files in its inbox" in out
+    con = db.connect(cfg.database)
+    spec = core._study(con, "N1")["spec"]
+    assert spec["sample"] == "norne" and spec["start_date"] == "1997-11-06" and core.end_date(spec) == "2006-12-01"
+    box = Path(core._study(con, "N1")["folder"]) / "inbox"
+    (box / "INCLUDE/PVT/PVT-WET-GAS.INC").unlink()
+    assert core.fill_from_sample(con, "N1", lib)["added"] == ["INCLUDE/PVT/PVT-WET-GAS.INC"]

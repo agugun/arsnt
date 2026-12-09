@@ -196,7 +196,7 @@ def test_the_no_prefix_is_the_same_well(cfg, con):
 def test_well_name():
     from arsnt.data.load import well_name
     assert well_name(" NO 15/9-F-12 ") == "15/9-F-12" and well_name("NO_15/9-F-1 C") == "15/9-F-1 C"
-    assert well_name("NORNE-1") == "NORNE-1" and well_name("NO1") == "NO1" and well_name("31/2-5") == "31/2-5"
+    assert well_name("NORNE-1") == "NORNE-1" and well_name("NO1") == "NO1" and well_name("15/9-F-5") == "15/9-F-5"
 
 
 def test_equinor_phif_is_porosity(cfg, con):

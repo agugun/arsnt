@@ -592,7 +592,8 @@ def cmd_run(args):
     out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
-    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer())
+    from .core.studies import deck_flow_options
+    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(), options=deck_flow_options(rv.con, d["id"]))
     if r["ok"]:
         r["summary"] = {k: v["last"] for k, v in summary_values(r["smspec"], ["FOPR", "FPR", "FWCT", "FOPT"]).items()
                         if isinstance(v, dict)}
@@ -792,7 +793,9 @@ def cmd_study(args):
             sample = None
             if args.sample:
                 from . import samples
-                from .samples.studies import SAMPLE_STUDIES
+                from .samples.studies import REMOVED, SAMPLE_STUDIES
+                if args.sample in REMOVED:
+                    raise SystemExit(REMOVED[args.sample])
                 if args.sample not in SAMPLE_STUDIES:
                     raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)}")
                 sample = SAMPLE_STUDIES[args.sample]
@@ -800,9 +803,9 @@ def cmd_study(args):
                 if missing:
                     raise SystemExit(f"the {args.sample} study needs the sample data {', '.join(missing)}: "
                                      f"arsnt samples fetch {' '.join(missing)} --derive")
-                for k in ("requirement", "years", "start_date", "report"):
-                    if getattr(args, k) is None:
-                        setattr(args, k, sample[k])
+                for k in ("requirement", "years", "end_date", "start_date", "report"):
+                    if getattr(args, k) is None and not (k == "end_date" and args.years is not None):
+                        setattr(args, k, sample.get(k))
             if not args.requirement:
                 raise SystemExit("arsnt study init: --requirement is needed (what the simulation should answer)")
             r = studies.init_study(con, cfg.studies_dir, args.name, args.requirement, actor=getpass.getuser(),
@@ -838,6 +841,23 @@ def cmd_study(args):
             print(f"{args.name}: {spec['start_date']} to {studies.end_date(spec)}. Load the data again "
                   f"(arsnt data load {args.name}) so its checks use the new period; built models keep the old one "
                   "until rebuilt.")
+            return
+        if args.scmd == "flow-options":     # OPM Flow options for every run of the study's decks (#267)
+            st = studies._study(con, args.name)
+            clear = args.options == ["--clear"]
+            if not args.options:
+                opts = studies.flow_options(st["spec"])
+                print(f"{args.name}: " + (" ".join(opts) if opts else "no Flow options of its own"))
+                return
+            try:
+                spec = studies.set_flow_options(con, st["id"], [] if clear else
+                                                studies.flow_options(st["spec"]) + list(args.options),
+                                                getpass.getuser(), "arsnt study flow-options")
+            except ToolError as e:
+                raise SystemExit(e.message) from None
+            opts = studies.flow_options(spec)
+            print(f"{args.name}: every Flow run of its decks gets " + (" ".join(opts) if opts else "no options of "
+                  "its own") + " (the initialisation, the runs, history matching and the source deck's run).")
             return
         if args.scmd == "fill":         # a sample study's missing files back from the data library (#254)
             try:
@@ -1214,6 +1234,8 @@ def cmd_data(args):
             print(f"  coverage: {m['deck']['coverage']}  period {m['deck']['start_date']} to {m['deck']['end_date']}")
             for i in m["issues"]:
                 print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
+            if args.complete and not args.check:
+                _complete_data_task(con, args.name, m)
             raise SystemExit(0 if m["all_ready"] else 2)
         if args.dcmd == "from-study":
             from .data.deck_source import copy_input
@@ -1265,18 +1287,28 @@ def cmd_data(args):
         print(f"    {i['modeler']:<5} [{i['severity']}] {i['item']}: {i['message']}"[:220])
     if m.get("unrecognised"):
         print(f"  not recognised (left in the inbox): {', '.join(m['unrecognised'])}")
-    if getattr(args, "complete", False) and m["all_ready"]:     # the terminal's way to finish the data task (#156)
-        from .core import studies
-        t = studies._task(con, studies._study(con, args.name)["id"], "data")
-        if t["status"] == "done":
-            print(f"  the data task was already done: a model built before this load keeps the data it was built "
-                  f"from until it is rebuilt (arsnt study task {args.name} <model> reopen, then arsnt study build "
-                  f"<model> {args.name} --complete)")
-        else:
-            studies.start_task(con, args.name, "data", actor=getpass.getuser())
-            studies.complete_task(con, args.name, "data", {}, actor=getpass.getuser())
-            print("  data task done: the modelers can start")
+    if getattr(args, "complete", False):
+        _complete_data_task(con, args.name, m)
     raise SystemExit(0 if m["all_ready"] else 2)
+
+
+def _complete_data_task(con, name: str, m: dict) -> None:
+    """`data load` or `data from-deck` with --complete: the terminal's way to finish the data task once every
+    modeler is ready (#156, #265)."""
+    import getpass
+    from .core import studies
+    if not m["all_ready"]:
+        print("  the data task is not completed: not every modeler is ready (see above)")
+        return
+    t = studies._task(con, studies._study(con, name)["id"], "data")
+    if t["status"] == "done":
+        print(f"  the data task was already done: a model built before this load keeps the data it was built "
+              f"from until it is rebuilt (arsnt study task {name} <model> reopen, then arsnt study build "
+              f"<model> {name} --complete)")
+    else:
+        studies.start_task(con, name, "data", actor=getpass.getuser())
+        studies.complete_task(con, name, "data", {}, actor=getpass.getuser())
+        print("  data task done: the modelers can start")
 
 
 def cmd_results(args):
@@ -1293,6 +1325,14 @@ def cmd_results(args):
     raise SystemExit(0 if r["ok"] else 2)
 
 
+def _json_arg(value: str):
+    """A JSON option as written on the command line, or the file holding it (#265: the help said JSON, and only a
+    file was read)."""
+    import json as _json
+    text = value if value.lstrip().startswith(("{", "[")) else Path(value).expanduser().read_text()
+    return _json.loads(text)
+
+
 def cmd_hm(args):
     """History matching: observations, misfit and the HM report on finished runs; setups, variants, sensitivities."""
     import json as _json
@@ -1307,7 +1347,7 @@ def cmd_hm(args):
         except ToolError as e:
             raise SystemExit(f"{e.code}: {e.message}") from None
         return
-    obj = _json.loads(Path(args.objective).read_text()) if getattr(args, "objective", None) else None
+    obj = _json_arg(args.objective) if getattr(args, "objective", None) else None
     kw = dict(study=args.study, source=args.source, truth_run_id=args.truth_run)
     try:
         if args.hcmd == "observations":
@@ -1375,7 +1415,7 @@ def _cmd_hm2(args, cfg, con):
         print("kinds: " + ", ".join(t["kinds"]))
         return
     if c == "setup":
-        spec = _json.loads(Path(args.params).read_text())
+        spec = _json_arg(args.params)
         ps = spec["parameters"] if isinstance(spec, dict) else spec
         obj = spec.get("objective") if isinstance(spec, dict) else None
         r = jobs.setup(con, args.name, args.deck, ps, study=args.study, source=args.source,
@@ -1492,10 +1532,10 @@ def cmd_workspace(args):
     try:
         if args.wcmd == "create":
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
-                         approve=args.approve_servers, default=not args.no_default, opws=not args.no_opws,
+                         approve=args.approve_servers, default=not args.no_default, arsws=not args.no_arsws,
                          hello=not args.skip_hello, clients=parse(args.client))
         elif args.wcmd == "update":
-            wsmod.update(args.workspace, opws=not args.no_opws, approve=args.approve_servers,
+            wsmod.update(args.workspace, arsws=not args.no_arsws, approve=args.approve_servers,
                          clients=parse(args.client))
         elif args.wcmd == "switch":
             wsmod.switch(args.workspace)
@@ -1634,6 +1674,24 @@ def cmd_samples(args):
                     print(f"    CHANGED  {c}")
                 bad += bool(st["changed"]) + bool(st["missing"])
             sys.exit(1 if bad else 0)
+        elif args.scmd == "cases":
+            from .samples import cases as C
+            if args.action == "list":
+                for c in C.CASES:
+                    gone = [n for n in c.needs if S.missing(n, base)]
+                    print(f"{c.key:12s} {'ready' if not gone else 'needs ' + ' '.join(gone):24s} "
+                          f"{' '.join(c.verify):26s} {c.title}")
+                print("\narsnt samples cases build --to <folder> [cases]: one folder per case, with its README "
+                      "and MANIFEST.csv")
+                return
+            if not args.to:
+                raise SystemExit("arsnt samples cases build: --to <folder> is needed")
+            keys = args.names or [c.key for c in C.CASES if not any(S.missing(n, base) for n in c.needs)]
+            for k in keys:
+                r = C.build(k, Path(args.to), base)
+                prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
+                print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
+            print(f"index: {C.index(Path(args.to))}")
     except S.SamplesError as e:
         sys.exit(f"arsnt samples: {e}")
 
@@ -1733,12 +1791,17 @@ def main(argv=None):
     x.add_argument("--env", action="store_true")
     x = sm.add_parser("verify", help="check every file against its sha256 (derived files against the reference)")
     x.add_argument("names", nargs="*", default=["all"])
+    x = sm.add_parser("cases", help="the test cases' input, one folder per case, ready to copy into a study's inbox "
+                                    "(#267): list them, or build them")
+    x.add_argument("action", nargs="?", choices=["list", "build"], default="list")
+    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here)")
+    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case)")
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)
     x = sub.add_parser("verify", help="run ARSNT's test cases on the sample data and write a report: each check, its "
                                       "value, the reference and tolerance, PASS or FAIL, and the environment")
-    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, or cases: TC-01 ... TC-08, NORNE-ECL; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
+    x.add_argument("cases", nargs="*", default=["all"], help="all (default), list, volve (the cases on Volve's data, which all leaves out), or cases: TC-02 ... TC-09, NORNE-ECL, SPE3-ECL, SPE10; or agents (what the agents do, with each AI tool: arsnt verify agents list)")
     x.add_argument("--out", help="the folder for the report and the cases' workspaces (default: ./arsnt-verify-<time>)")
     x.add_argument("--keep", action="store_true", help="keep each case's workspace (always kept when it fails)")
     x.add_argument("--client", action="append", help="agents: the AI tools (claude, copilot, codex, antigravity; "
@@ -1760,8 +1823,8 @@ def main(argv=None):
     x.set_defaults(fn=cmd_doctor)
     wk = sub.add_parser("workspace", help="create or update the agents' workspace (setup, options, shell variables, "
                                           "checks)").add_subparsers(dest="wcmd", required=True)
-    x = wk.add_parser("create", help="a new workspace: files, default workspace, $OPWS shell variables, doctor, hello")
-    x.add_argument("workspace", nargs="?", default="~/opm-agents", help="the folder (default: ~/opm-agents; must be "
+    x = wk.add_parser("create", help="a new workspace: files, default workspace, $ARSWS shell variables, doctor, hello")
+    x.add_argument("workspace", nargs="?", default="~/ars-agents", help="the folder (default: ~/ars-agents; must be "
                                                                          "new or empty)")
     x.add_argument("--auto-approve", action="store_true", help="approve models that pass their validator "
                                                                "([study] auto_approve = true); default: you approve")
@@ -1770,27 +1833,29 @@ def main(argv=None):
     x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
                                                                   "Claude Code (.claude/settings.local.json)")
     x.add_argument("--no-default", action="store_true", help="don't make it the default workspace")
-    x.add_argument("--no-opws", action="store_true", help="don't add $OPWS and its folder variables to the shell's "
-                                                          "startup file")
+    # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
+    x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
+                   help="don't add $ARSWS and its folder variables to the shell's startup file")
     x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
                    "codex, antigravity (repeat or comma-separate); Claude Code is always set up")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
                                      "arsnt.toml, the database and the data")
-    x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $OPWS, else "
+    x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $ARSWS, else "
                                                                 "the default workspace)")
     x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
                                                                   "Claude Code")
-    x.add_argument("--no-opws", action="store_true", help="don't add or refresh the $OPWS shell variables")
+    x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
+                   help="don't add or refresh the $ARSWS shell variables")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool (copilot, "
                    "codex, antigravity); those already set up in the workspace are refreshed anyway")
     x.set_defaults(fn=cmd_workspace)
-    x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $OPWS "
+    x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $ARSWS "
                                      "point to it")
     x.add_argument("workspace")
     x.set_defaults(fn=cmd_workspace)
-    wk.add_parser("show", help="the current workspace, and where $OPWS, the startup file and the default link "
+    wk.add_parser("show", help="the current workspace, and where $ARSWS, the startup file and the default link "
                                "point").set_defaults(fn=cmd_workspace)
     wk.add_parser("list", help="every workspace this machine knows: which is current, which are missing, their "
                                "studies").set_defaults(fn=cmd_workspace)
@@ -1800,7 +1865,7 @@ def main(argv=None):
                                                          "name to confirm; can't be undone)")
     x.set_defaults(fn=cmd_workspace)
     x = sub.add_parser("setup", help="create a local agents workspace for Claude Code (MCP servers, agents, skills)")
-    x.add_argument("workspace", nargs="?", default="~/opm-agents")
+    x.add_argument("workspace", nargs="?", default="~/ars-agents")
     x.add_argument("--force", action="store_true", help="overwrite .mcp.json instead of merging")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot (GitHub Copilot), codex (Codex CLI), antigravity (Antigravity CLI); repeat or comma-separate. Claude Code is always set up")
     x.set_defaults(fn=cmd_setup)
@@ -1958,8 +2023,8 @@ def main(argv=None):
     x = sd.add_parser("init", help="start a study: folder, study.json, task chain (deck builder)")
     x.add_argument("name")
     x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
-    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: troll-west (needs "
-                                    "arsnt samples fetch; see arsnt samples list)")
+    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: norne (from its deck, "
+                                    "with history); needs arsnt samples fetch opm-tests, see arsnt samples list")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")
@@ -1968,6 +2033,12 @@ def main(argv=None):
                    help="the units of the study's data where a file doesn't say its own (FIELD: ft, stb, Mscf, psia); "
                         "converted to METRIC on loading, the units of the study's models")
     x.add_argument("--summary", help="summary vectors, comma separated (default set if omitted)")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("flow-options", help="OPM Flow options every run of the study's decks gets, such as "
+                                           "--check-satfunc-consistency=false; with no option, says which")
+    x.add_argument("name")
+    x.add_argument("options", nargs=argparse.REMAINDER, metavar="--NAME=VALUE",
+                   help="options to add (the same name again replaces its value), or --clear to remove them all")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("fill", help="a sample study: put the files it lacks back in its inbox from the data library "
                                    "(never overwrites; refused for other studies)")
@@ -2061,7 +2132,7 @@ def main(argv=None):
                    ("from-study", "take the input another study read from a deck (no new read of the deck)")):
         x = da.add_parser(n_, help=h_)
         x.add_argument("name")
-        if n_ == "load":
+        if n_ in ("load", "from-deck"):
             x.add_argument("--complete", action="store_true",
                            help="once all four modelers are ready, start the study's data task and complete it")
         if n_ == "from-deck":
@@ -2217,7 +2288,8 @@ def main(argv=None):
             x.add_argument("--run", type=int, help="a run: its deck's history and controls")
         else:
             x.add_argument("run", type=int)
-            x.add_argument("--objective", help="JSON: weights, sigma, period, exclude_wells, include_honoured")
+            x.add_argument("--objective", help="JSON, or a file holding it: weights, sigma, period, "
+                                                       "exclude_wells, include_honoured")
         x.add_argument("--study", help="the study whose measured production history is the observation")
         x.add_argument("--source", default="auto", choices=("auto", "data_production", "deck_history", "run"))
         x.add_argument("--truth-run", dest="truth_run", type=int, help="with --source run: the run taken as truth")
@@ -2232,7 +2304,8 @@ def main(argv=None):
     x = hm.add_parser("setup", help="check and store a history-match setup (prints the read-back)")
     x.add_argument("name")
     x.add_argument("--deck", type=int, required=True)
-    x.add_argument("--params", required=True, help='JSON: [parameters] or {"parameters": [...], "objective": {...}}')
+    x.add_argument("--params", required=True, help='JSON, or a file holding it: [parameters] or '
+                                                     '{"parameters": [...], "objective": {...}}')
     x.add_argument("--study")
     x.add_argument("--source", default="auto", choices=("auto", "data_production", "deck_history", "run"))
     x.add_argument("--truth-run", dest="truth_run", type=int)

@@ -356,7 +356,7 @@ _NO_PREFIX = re.compile(r"^NO[\s_]+(?=\d+/\d+)", re.I)
 
 
 def well_name(name) -> str:
-    """A well name as the study keeps it: Sodir's and Equinor's country prefix dropped, 'NO 15/9-F-12' and
+    """A well name as the study keeps it: the country prefix of Norwegian well names dropped, 'NO 15/9-F-12' and
     'NO_15/9-F-12' are 15/9-F-12 (#187)."""
     return _NO_PREFIX.sub("", str(name).strip())
 
@@ -464,7 +464,7 @@ class _Loader:
 
 
 def _elevation(L: "_Loader", modeler: str, df: pd.DataFrame, z: str, label: str) -> pd.DataFrame | None:
-    """A Z column read as tvd: negative throughout, it is an elevation (as Sodir and Petrel give it), read as TVDSS
+    """A Z column read as tvd: negative throughout, it is an elevation (as the FactPages and Petrel give it), read as TVDSS
     positive down and said (#109, #156); with both signs it is refused (None)."""
     if _norm(_unit(_norm(z))[0]) != "z" or "tvd" not in df or not df["tvd"].notna().any():
         return df
@@ -768,7 +768,7 @@ def _duplicate_curves(L: _Loader) -> None:
 
 
 def _well_key(name: str) -> str:
-    """A well name as an inbox folder may write it: '31/2-5', '31_2-5' and '31 2-5' are one well."""
+    """A well name as an inbox folder may write it: '15/9-F-5', '15_9-F-5' and '15 9-F-5' are one well."""
     return re.sub(r"[\s/_]+", "_", well_name(name)).upper()
 
 

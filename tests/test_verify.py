@@ -47,7 +47,14 @@ def test_every_reference_has_a_tolerance_and_why():
 
 def test_cases_and_names():
     assert [c.id for c in verify.resolve(["all"])] == [c.id for c in verify.CASES if c.in_all]
-    assert [c.id for c in verify.resolve(["1", "tc2", "TC-08", "norne"])] == ["TC-01", "TC-02", "TC-08", "NORNE-ECL"]
+    assert [c.id for c in verify.resolve(["tc2", "TC-08", "norne", "spe3-ecl"])] == ["TC-02", "TC-08", "NORNE-ECL",
+                                                                                     "SPE3-ECL"]
+    for gone in ("TC-01", "3"):                                     # #267: no open PVT or SCAL report
+        with pytest.raises(SystemExit, match="removed in 1.0"):
+            verify.resolve([gone])
+    assert "SPE10" not in [c.id for c in verify.resolve(["all"])]   # 1.1 million cells: run only when named
+    assert not {"TC-04", "TC-05", "TC-07", "TC-08"} & {c.id for c in verify.resolve(["all"])}   # Volve: by hand
+    assert [c.id for c in verify.resolve(["volve"])] == ["TC-04", "TC-05", "TC-07", "TC-08", "TC-09"]
     with pytest.raises(SystemExit, match="no case"):
         verify.resolve(["TC-99"])
     for c in verify.CASES:
@@ -60,14 +67,14 @@ def test_report_names_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "no-samples"))
     rep = verify.run(["TC-05"], tmp_path / "out", quiet=True)
     assert rep["status"] == "INCOMPLETE" and rep["cases"][0]["status"] == "NOT RUN"
-    assert "arsnt samples fetch force-2020" in rep["cases"][0]["why"]
+    assert "arsnt samples fetch volve-raw --from <folder>" in rep["cases"][0]["why"]
     env = rep["environment"]
     assert {"arsnt", "flow", "neqsim", "python", "os", "samples"} <= set(env)
-    files = env["samples"]["force-2020"]["files"]
+    files = env["samples"]["volve-raw"]["files"]
     assert files and all(len(v) == 64 or v.startswith("cells:") for v in files.values())
     assert json.loads((tmp_path / "out" / "report.json").read_text())["status"] == "INCOMPLETE"
     md = (tmp_path / "out" / "report.md").read_text()
-    assert "# ARSNT verify: INCOMPLETE" in md and "NeqSim" in md and "force-2020" in md
+    assert "# ARSNT verify: INCOMPLETE" in md and "NeqSim" in md and "volve-raw" in md
 
 
 def test_a_crashing_case_is_a_fail_and_the_next_runs(tmp_path, monkeypatch):

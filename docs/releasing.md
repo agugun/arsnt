@@ -53,8 +53,10 @@ for the next release.
   same test. By hand: `gh release download upgrade-fixtures -D /tmp/fx`, then
   `ARSNT_UPGRADE_FIXTURES=/tmp/fx .venv/bin/pytest -m upgrade -n 0`.
 - **Anyone can reproduce the results** (#145): the release workflow's `verify` job installs the release's wheel,
-  fetches the sample data from its sources, and runs `arsnt verify all` (TC-01 to TC-08, and Norne in Flow against
-  Eclipse). A FAIL refuses the release; the report (`arsnt-verify-<version>.md` and `.json`) is attached to it. The
+  fetches the sample data from its sources, and runs `arsnt verify all` (TC-02, TC-06, Norne and SPE3 in Flow against
+  Eclipse). A FAIL refuses the release; the report (`arsnt-verify-<version>.md` and `.json`) is attached to it. Volve
+  can't be downloaded (Equinor's data village needs an account), so its cases (TC-04, TC-05, TC-07, TC-08, TC-09) are
+  run by hand on the release branch where Volve is: `arsnt verify volve` (#267). The
   reference values and their tolerances are in `arsnt/verify/references.json`: a change that moves one says so in its
   pull request and the CHANGELOG, with why.
 - **What the agents do is tested with each AI tool** (#158), by hand, because it needs the AI tools' accounts. On the
