@@ -23,8 +23,9 @@ Then [get started](#get-started) with the sample study.
 
 Version 0.9.0: see [CHANGELOG.md](CHANGELOG.md).
 
-<!-- The demo video (#148, docs/launch/demo-video.md): drag the .mp4 into this line in GitHub's editor, which
-     uploads it and writes its link here. -->
+<!-- The videos (#250): the main one (a whole study with an AI agent, docs/launch/demo-video.md) goes here; drag
+     its .mp4 into this line in GitHub's editor, which uploads it and writes its link. The others (the install, each
+     AI tool's setup, a whole study in the terminal) go in Get started. -->
 
 | You review each model in a workbench… | …with its QC report |
 | --- | --- |
@@ -76,9 +77,10 @@ aquifers, history matching, and existing OPM or Eclipse black-oil decks as a sta
 
 ## How it works
 
-- **Agents orchestrate, engines and code compute.** Agents run in [Claude Code](https://claude.com/claude-code) and
-  reach the engines and the custom logic only through their own [MCP](https://modelcontextprotocol.io) tools. Every
-  number comes from OPM, NeqSim or tested Python.
+- **Agents orchestrate, engines and code compute.** Agents run in your AI tool
+  ([Claude Code](https://claude.com/claude-code), GitHub Copilot in VS Code, Codex CLI or Antigravity CLI) and reach
+  the engines and the custom logic only through their own [MCP](https://modelcontextprotocol.io) tools. Every number
+  comes from OPM, NeqSim or tested Python.
 - **One database.** All work lands in one SQLite database and file store; agents never talk to each other.
 - **You approve.** Approvals go through a reviewer session only you have; the database refuses an approval from an
   agent.
@@ -104,7 +106,8 @@ same database, so you can switch between them in the middle of a study. The
 
 - **ARSNT sends nothing anywhere.** Its database, file store, MCP servers and review workbench are on your
   machine; the workbench listens on `127.0.0.1` only. ARSNT connects out only when you ask it to: to download the
-  sample data from its sources (`arsnt samples fetch`) and to upgrade itself.
+  sample data from its sources (`arsnt samples fetch`; Volve through your own Databricks login) and to upgrade
+  itself.
 - **An AI tool sees what its agents read.** With Claude Code, GitHub Copilot, Codex CLI or Antigravity CLI, the
   tool results and documents an agent reads go to that tool's provider (Anthropic, GitHub/Microsoft, OpenAI or
   Google), under your plan's terms. Check your company's AI policy before you give an agent confidential data.
@@ -143,8 +146,9 @@ On **Ubuntu 24.04 or newer**: the apt package, with Java 17 and OPM Flow.
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
-arsnt workspace create ~/ars-agents      # the agents' workspace, checked end to end with a short demo
 ```
+
+It also makes the agents' workspace, `~/ars-agents`, and checks it end to end with a short demo.
 
 On **Windows 10 or 11**: ARSNT runs in Ubuntu under WSL2, set up by one script, with ResInsight for Windows and an
 ARSNT entry in the Start menu. In PowerShell:
@@ -156,10 +160,12 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 
 Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
 
-Then start your AI tool (Claude Code, GitHub Copilot CLI, Codex CLI or Antigravity CLI) in the workspace and ask
-*"start the Norne sample study"*: a real North Sea field from its open deck, downloaded from its source, rebuilt,
-run in Flow and matched against its history, with you deciding each step. For your own field, ask for example *"start a study FieldA_WF:
-waterflood with 2 injectors, 20 years"* and put its data in the study's inbox. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
+Then open your AI tool (Claude Code, GitHub Copilot in VS Code, Codex CLI or Antigravity CLI) in the workspace and
+ask *"start the SPE1 sample study"*: a published problem taken from its deck to an OPM Flow run in under a minute of
+machine time, with you deciding each step (`arsnt samples studies` lists the others). Then *"start the Norne sample
+study"*: a real North Sea field rebuilt from its open deck, run in Flow and matched against its history. For your own
+field, ask for example *"start a study FieldA_WF: waterflood with 2 injectors, 20 years"* and put its data in the
+study's inbox. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
 
 **Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
 says where (`~/.local/share/arsnt/backups`), then upgrades it all at once or not at all. Every release is tested on
@@ -189,16 +195,16 @@ It is built on open-source software only: [OPM](https://opm-project.org) Flow an
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
 Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
-The sample data is open data with clear terms, downloaded from its sources (Volve: copied from your download),
-never redistributed by ARSNT, and each set keeps its own terms (`arsnt samples list -v` shows each one's licence and
-credit). `arsnt samples cases build` makes each test case's input into a folder you can copy into a study's inbox to
-get the same result; its README and MANIFEST.csv say where each file comes from, and which are reverse-engineered
-from a deck rather than measured.
+The sample data is open data with clear terms, downloaded from its sources (Volve: from Equinor's share on
+Databricks, with your own login), never redistributed by ARSNT, and each set keeps its own terms
+(`arsnt samples list -v` shows each one's licence and credit). `arsnt samples cases build` makes each test case's
+input into a folder you can copy into a study's inbox to get the same result; its README and MANIFEST.csv say where
+each file comes from, and which are reverse-engineered from a deck rather than measured.
 
 | Data | Licence | Credit |
 | --- | --- | --- |
 | SPE1, SPE3, SPE9, SPE10 Model 2 and Norne decks ([opm-tests](https://github.com/OPM/opm-tests)) | ODbL (SPE10's properties: public domain) | OPM, the Open Porous Media initiative; SPE10: Christie and Blunt, SPE 72469 |
-| Volve's deck and raw data (you download them) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
+| Volve's deck and raw data (from Equinor's share on Databricks, with your own login) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
 
 Eclipse and Petrel are trademarks of SLB, named only to say which files ARSNT reads and writes. ARSNT is not
 affiliated with SLB, Equinor or the OPM initiative.
