@@ -155,6 +155,15 @@ jobs:
     steps:
       - name: Java, pipx and git from Ubuntu
         run: |
+          # Ubuntu's archive from Azure's mirror, as the runner has it (#276); before checkout, so inline here
+          mirrored=""
+          for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+            [ -f "$f" ] || continue
+            sed -i 's#http://archive\.ubuntu\.com/#http://azure.archive.ubuntu.com/#g' "$f"
+            if grep -q "azure.archive.ubuntu.com" "$f"; then mirrored="$f"; fi
+          done
+          if [ -n "$mirrored" ]; then echo "Ubuntu's archive: azure.archive.ubuntu.com, in $mirrored"
+          else echo "::warning::OPM's image lists no archive.ubuntu.com source: its own sources kept"; fi
           apt-get update -q
           DEBIAN_FRONTEND=noninteractive apt-get install -yq openjdk-17-jre-headless pipx python3-venv python3-pip git
           flow --version 2>/dev/null | head -1 || command -v flow

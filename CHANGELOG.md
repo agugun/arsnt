@@ -4,8 +4,9 @@
 
 - **The install tries the OPM PPA again when Launchpad doesn't answer:** `get.sh` adds the OPM PPA up to 4 times,
   waiting 10, 20 and 40 s, when Launchpad answers 504 or not at all; after the last try it says Launchpad didn't
-  answer and to run it again later. In CI, the `apt-in-ubuntu` job's container downloads Ubuntu's packages from
-  Azure's mirror (`azure.archive.ubuntu.com`, as the runner has it), not `archive.ubuntu.com`. (#276)
+  answer and to run it again later. In CI, the `apt-in-ubuntu` and `pipx-in-a-container` jobs' containers download
+  Ubuntu's packages from Azure's mirror (`azure.archive.ubuntu.com`, as the runner has it), not
+  `archive.ubuntu.com`. (#276)
 - **Choose a sample study, SPE1 recommended to start:** `arsnt samples studies` lists the four sample studies (spe1,
   spe9, norne, spe10), each with what it teaches, its download, what it needs and the machine time its steps take,
   measured; `arsnt samples studies <sample>` says everything about one (source, licence, credit, disk) before it's
