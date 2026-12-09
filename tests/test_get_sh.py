@@ -1,5 +1,6 @@
 """tools/get.sh's apt install, with every system command stubbed: which repository it reads (#220), the
-launcher an older install left in ~/.local/bin (#222), and the agents' workspace it makes (#239)."""
+launcher an older install left in ~/.local/bin (#222), the agents' workspace it makes (#239), and the OPM PPA tried
+again when Launchpad doesn't answer (#276)."""
 import json
 import subprocess
 import sys
@@ -14,7 +15,9 @@ STUBS = {
     "id": 'echo 1000',
     "sudo": '[ "$1" = tee ] && { cat >/dev/null; exit 0; }; exec "$@"',
     "apt-get": 'exit 0',
-    "add-apt-repository": 'exit 0',
+    # fails its first $PPA_FAILS calls, as when Launchpad answers 504 (#276); counts them in $PPA_LOG
+    "add-apt-repository": 'echo "$@" >>"$PPA_LOG"; n=$(wc -l <"$PPA_LOG"); '
+                          '[ "$n" -gt "${PPA_FAILS:-0}" ] || { echo "HTTP Error 504: Gateway Time-out" >&2; exit 1; }',
     "gpg": 'exit 0',
     "curl": 'echo "$@" >>"$STUB_LOG"',
     "arsnt": 'echo "arsnt 0.6.0 (release v0.6.0)"',          # an older install first on PATH
@@ -40,6 +43,7 @@ def run_get_sh(tmp_path, os_release, **env):
     log = tmp_path / "curl.log"
     e = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path), "STUB_LOG": str(log),
          "ARSNT_LOG": str(tmp_path / "arsnt.log"),
+         "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0",
          "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent), **env}
     r = subprocess.run(["bash", str(GET_SH)], env=e, capture_output=True, text=True, timeout=60)
     return r, log.read_text() if log.exists() else ""
@@ -160,3 +164,38 @@ def test_a_workspace_that_fails_fails_the_install(tmp_path):
     assert r.returncode == 1
     assert f"the workspace wasn't created (see above). Again: arsnt workspace create {tmp_path / 'ars-agents'}" \
         in r.stdout
+
+
+def ppa_calls(tmp_path) -> int:
+    log = tmp_path / "ppa.log"
+    return len(log.read_text().splitlines()) if log.exists() else 0
+
+
+def test_the_ppa_is_added_once_when_launchpad_answers(tmp_path):
+    r, _ = run_get_sh(tmp_path, NOBLE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 1 and "warn" not in r.stdout
+
+
+def test_the_ppa_is_tried_again_when_launchpad_does_not_answer(tmp_path):
+    """#276: Launchpad's 504s pass; the install goes on once it answers."""
+    r, _ = run_get_sh(tmp_path, NOBLE, PPA_FAILS="2")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 3
+    assert "warn the OPM PPA: Launchpad didn't answer (try 1 of 4)" in r.stdout
+    assert "(try 2 of 4)" in r.stdout and "the OPM PPA (OPM Flow)" in r.stdout
+
+
+def test_a_ppa_that_never_answers_fails_the_install_and_says_try_later(tmp_path):
+    r, _ = run_get_sh(tmp_path, NOBLE, PPA_FAILS="9", ARSNT_PPA_TRIES="3")
+    assert r.returncode == 1
+    assert ppa_calls(tmp_path) == 3
+    assert "HTTP Error 504" in r.stdout                                    # what add-apt-repository said, last
+    assert "couldn't add the OPM PPA after 3 tries: Launchpad (launchpad.net)" in r.stdout
+    assert "run this again later" in r.stdout and "arsnt 0.7.1" not in r.stdout
+
+
+def test_no_ppa(tmp_path):
+    r, _ = run_get_sh(tmp_path, NOBLE, NO_PPA="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 0
