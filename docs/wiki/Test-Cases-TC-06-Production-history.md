@@ -1,6 +1,6 @@
 Norne's per-well history, as a plain monthly table, reaches the well model with every well and phase exact, WAG injectors' gas included: all 7 checks pass.
 
-**Data.** Norne's history from OPM's opm-tests: the Eclipse run's history vectors (oil, water and gas produced) and its injection (water and gas, from the schedule's reported rates), 36 wells, November 1997 to December 2006; 9 injectors, 4 of them WAG. Sodir's production is per field and ARSNT's history per well, so Norne stands in for it.
+**Data.** Norne's history from OPM's opm-tests: the Eclipse run's history vectors (oil, water and gas produced) and its injection (water and gas, from the schedule's reported rates), 36 wells, November 1997 to December 2006; 9 injectors, 4 of them WAG. Case folder: norne (the history is derived from its deck's Eclipse run by arsnt samples derive).
 
 **Process.** `norne_history_table.py` writes it as a person would (format only): Wellbore, Month, Oil (Sm3), Water (Sm3), Gas (Sm3), Water injected (Sm3), Gas injected (Sm3), Days on; 1,626 well-months, summing to the run's totals within 0.3 Sm³. `testing/history_check.py` loads it with a wells table, then a copy where a producer reports injection.
 

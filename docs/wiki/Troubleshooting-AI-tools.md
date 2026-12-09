@@ -11,3 +11,4 @@ With GitHub Copilot, Codex CLI or Antigravity CLI (`arsnt workspace create --cli
 | Antigravity, run with `-p`: a tool "was auto-denied" | A run without you can't ask to use a server's tools | Run `agy` in the workspace and allow each server for the project, or pass the rules with `--settings` |
 | Copilot: the roles don't appear in Chat's agent list | The folder isn't trusted, or VS Code wasn't restarted after setup | Trust the workspace folder and reload the window |
 | An agent says it can't approve | No agent can: approving needs you | Approve in your own session with the reviewer server, or with `arsnt review` in a terminal |
+| An agent says it can't start a study | No agent starts a study: you do | Run the `arsnt study init` command it gives you in your terminal |

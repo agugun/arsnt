@@ -1,8 +1,8 @@
-A real deck read into a study gives back its four models and the same deck: SPE9 and Norne pass all 74 checks; Volve's passes its 35, then 6 once a person has accepted its initial states (since #92 and #93).
+A real deck read into a study gives back its four models and the same deck: SPE1, SPE3, SPE9 and Norne pass all 148 checks; Volve's passes its 35, then 6 once a person has accepted its initial states (since #92 and #93).
 
-**Data.** SPE9 and Norne from OPM's opm-tests (ODbL); Volve's VOLVE\_2016 deck and its 32 includes from Equinor. Nothing is typed: the data manager reads each deck itself.
+**Data.** SPE1, SPE3, SPE9 and Norne from OPM's opm-tests (ODbL; SPE10 Model 2's 1.1 million cells are a case of their own, SPE10); Volve's VOLVE\_2016 deck and its 32 includes from Equinor. Nothing is typed: the data manager reads each deck itself.
 
-**Process.** `testing/deck_study_check.py --decks spe9,norne,volve`, in a new workspace: `arsnt data from-deck` (a check, then the load) and `data verify`; the four models and the deck rebuilt; `study compare --deck-only`; then `data from-study` into a second study; and a changed source file, which must stop it. The compare passes when every difference left is a drop the import reported (items OPM Flow refuses, such as Volve's EQLOPTS QUIESC and MOBILE and PRIORITY), named with the check. A deck whose initial state has warnings (Volve) waits for a person: the script stops, says what to look at and accept, and the same command with --after-accept, in the same --ws, completes the deck tasks and runs the compares.
+**Process.** ` testing/deck_study_check.py  `--decks spe1,spe3,spe9,norne,volve, in a new workspace: `arsnt data from-deck` (a check, then the load) and `data verify`; the four models and the deck rebuilt; `study compare --deck-only`; then `data from-study` into a second study; and a changed source file, which must stop it. The compare passes when every difference left is a drop the import reported (items OPM Flow refuses, such as Volve's EQLOPTS QUIESC and MOBILE and PRIORITY), named with the check. A deck whose initial state has warnings (Volve) waits for a person: the script stops, says what to look at and accept, and the same command with --after-accept, in the same --ws, completes the deck tasks and runs the compares.
 
 |  | SPE9 | Norne |
 | --- | --- | --- |

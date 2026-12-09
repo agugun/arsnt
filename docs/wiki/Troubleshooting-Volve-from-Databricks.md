@@ -1,0 +1,8 @@
+Volve's deck and raw data come from Equinor's share on Databricks, read with your own Databricks login. ARSNT hosts none of it, and no warehouse or cluster runs, so the fetch uses no compute. Set it up once, checking each step:
+
+1. **A Databricks workspace. Databricks Free Edition is enough: it gets instant access to the listing, at no cost.** Note its address, such as `https://dbc-….cloud.databricks.com`.
+2. **The Databricks CLI, logged in.** Install it ([Install the Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html)), then `databricks auth login --host <your workspace address> --profile volve`: a browser opens for you to sign in. Check: `databricks auth profiles` lists `volve`, and `databricks current-user me --profile volve` prints your user.
+3. **Equinor's share.** In the workspace, open Marketplace, find Equinor's "Volve Data Village" listing and choose **Get instant access**. Check: `databricks fs ls dbfs:/Volumes/equinor_asa_volve_data_village/public/volve --profile volve` lists its folders (Production\_data, Reservoir\_Model-Eclipse\_model, Well\_logs and others). An error, or nothing listed, means the share isn't there: choose Get instant access again, even if the listing says installed, since access can lapse with no sign.
+4. **The fetch.** `arsnt samples fetch volve volve-raw --databricks volve`: about 1 GB, a few minutes. It prints `volve: 33 downloaded` and `volve-raw: 102 downloaded`. Then `arsnt samples verify volve volve-raw` says `complete (33 ok)` and `complete (102 ok)`.
+
+If the fetch stops, run it again: the files already fetched and checked stay, and only the rest are fetched. A download that Databricks ends early is tried again by itself, up to 3 times. Messages, above, says what each message means.

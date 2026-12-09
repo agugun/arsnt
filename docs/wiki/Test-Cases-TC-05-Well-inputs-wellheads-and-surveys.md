@@ -1,14 +1,17 @@
-A wellhead list and surveys in both forms give each Troll West well its real trajectory, within 0.66 m in TVDSS: all 12 checks pass.
+Volve's EDM export, perforations and production workbook give each well its wellhead, survey, type and perforations: all 5 checks pass (8 December 2026).
 
-**Data.** The six Troll West wells of TC-04, from the FORCE 2020 position curves (`troll_well_tables.py`, derived): a wellhead list as one comes (Wellbore, Purpose EXPLORATION, Easting, Northing, KB 24–31 m; no phase); x/y/TVDSS surveys for three wells, inclination/azimuth for the other three, and the real trajectory to compare. No open non-Volve source has real perforations and controls, and these wells never produced: those wait for Volve (0.6.0).
+**Data.** Volve's raw data: EDM.XML (the wells, their wellheads and KB, the definitive surveys in metres, TVDSS), the OpenWorks perforations and the daily production workbook (each well's type and phase). Nothing typed in by hand. Case folder: volve-wells.
 
-**Process.** `testing/well_inputs_check.py`: load the three tables, read them back, and compare each well's trajectory, as the modelers take it, with the real one.
+**Process.** One study, WELL\_INPUTS (`arsnt verify TC-05`, or testing/well\_inputs\_check.py): load the three files, read them back, and let the well modeler take each completed well's trajectory.
 
 | Check | Result |
 | --- | --- |
-| Stored and read back: the six wellheads and 488 survey stations; originals in `data/tables/` | pass |
-| Consumed: x/y/TVDSS trajectories as given | pass |
-| Consumed: inc/azi trajectories across, and in TVDSS | pass: 0.2–0.4 m across, 0.03–0.66 m in TVDSS |
-| Gaps: no perforations (required), no controls (reported); well not ready | pass |
+| Wells: every named wellbore of EDM with its wellhead and KB | pass: 31 wells; 28 unnamed wellbores left out and said |
+| Surveys: the definitive surveys stored and read back as EDM gives them | pass: 4,452 stations, 26 wells |
+| Type and phase from the production workbook | pass: 15/9-F-12 producer, F-4 and F-5 injectors |
+| Perforations: stored, the undated ones from the well's first production | pass: 44 intervals, 9 wells |
+| Consumed: the well modeler reads them, a trajectory for each completed well with a survey | pass: 9 wells, 9 trajectories |
 
-**Found and fixed.** A wellhead list wasn't read as a wells table, and any type but INJECTOR was taken as a producer ([#118](https://github.com/agugun/arsnt/issues/118)); inclination/azimuth surveys started at x = 0, y = 0 without a wellhead and lay one KB (25–31 m) below TVDSS ([#119](https://github.com/agugun/arsnt/issues/119)).
+What the data lacks is said, not filled: wells that produce with no perforation in the export (F-1 C, F-11, F-12, F-14, F-15 D), and perforated wells with no production (B-6, A-15, C-2H: other platforms; F-11 B, F-1 B).
+
+**Found and fixed** before 1.0, on the earlier wells: a wellhead list wasn't read as a wells table, and any type but INJECTOR was taken as a producer (#118); inclination/azimuth surveys started at x = 0, y = 0 without a wellhead and lay one KB below TVDSS (#119).

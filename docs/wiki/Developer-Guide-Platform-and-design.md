@@ -6,7 +6,7 @@ Four servers expose fixed tools. Each agent gets only its own data-server profil
 | --- | --- | --- |
 | PVT engine (`opm-pvt`, NeqSim) | characterize, saturation\_pressure, simulate\_separator, simulate\_cce, simulate\_dl, simulate\_viscosity, tune, generate\_black\_oil | Fluid modeler |
 | Data server (`opm-data-<profile>`) | One profile per agent: models, study board, study data, review feedback, QC notebooks (profiles below) | Every agent; the reviewer profile only in your own client |
-| Simulation (`opm-sim`) | run\_simulation, job\_status, wait, store\_results, query\_results, compare\_runs, list\_runs, resolve\_run, resolve\_deck, debug\_simulation | Run agent, deck importer |
+| Simulation (`opm-sim`) | run\_simulation, job\_status, wait, store\_results, query\_results, compare\_runs, list\_runs, resolve\_run, resolve\_deck, debug\_simulation, scenario\_create, scenario\_list, scenario\_build, scenario\_run, scenario\_compare | Run agent, deck importer |
 | History matching (`arsnt-hm`) | hm\_observations, hm\_misfit, hm\_report, hm\_targets, hm\_setup, hm\_resolve, hm\_base, hm\_sensitivity, hm\_status, hm\_stop, hm\_cases, hm\_case, hm\_match\_report, hm\_optimise, hm\_propose, hm\_proposal, hm\_confirm | History matcher |
 
 `submit_for_review` re-runs the validator server-side and only then moves a version to `qc_ready` (or approves it at once when auto-approve is on).
@@ -36,12 +36,19 @@ arsnt/
   reports/      static QC pages, model views of deck data
   sim/          Flow runner and progress, memory (will Flow fit: about 3 kB a cell, checked before the static and initialisation views)
   hm/           history matching: observations, misfit, parameters, variant jobs, proposals
+  forecast/     forecast scenarios on a study's base deck (the forecast task)
+  verify/       arsnt verify: the test cases on the sample data against references.json; agents.py, each AI tool's run and its safety checks
   hello/        demo models
   samples/      sample data: the catalog (sources, licences, sha256), fetch and verify, derived.py, guided studies
   doctor.py  setup.py  viewer.py  maintenance.py (backup, clean)  cli.py
+  workspace.py (workspace create, update)  reviews.py (the review workbench)  release.py (which release or channel)
+  clients.py    the other AI tools' files: AGENTS.md, .agents/skills, their MCP config and agents
+  wsl.py        Windows through WSL2: paths between the two sides
   skills/       one SKILL.md per agent, plus study, hello, opm-doctor (in the package, so a pip install has them)
   launcher.py   the arsnt on PATH: runs the right install, arsnt mode (tools/arsnt links to it)
-tools/          install.sh, create_workspace.sh, check_wheel.sh (the wheel installed and checked away from the source tree), install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests)
+tools/          install.sh, create_workspace.sh, check_wheel.sh (the wheel installed and checked away from the source tree), install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests),
+                get.sh, upgrade.sh, release.sh, upgrade_fixture.sh; deb/ (the apt package), windows/ (install-arsnt.ps1,
+                check_wsl.sh), wiki/ (build_wiki.py)
 testing/        scenarios to follow by hand or by script
 ```
 
@@ -53,7 +60,7 @@ testing/        scenarios to follow by hand or by script
 | res | As the modelers, QC notebooks included; also reads geo models, the grid it builds on | Res modeler |
 | import | Writer tools for all four kinds (imported drafts) | Deck importer |
 | data | load\_study\_data, load\_deck\_data, load\_study\_input; study data; study board | Data manager |
-| deck | Read approved models, create\_deck, add\_deck\_file, set\_deck\_status, init\_study; study board | Deck builder |
+| deck | Read approved models, create\_deck, add\_deck\_file, set\_deck\_status; study board (no agent starts a study: the engineer does, with `arsnt study init`) | Deck builder |
 | run, view | Read decks; study board | Run agent, results viewer |
 | hm | Read models and decks, init view, study data; study board (its `match` task). Requests to the modelers are raised only when the engineer accepts a proposal | History matcher |
 | reviewer | list\_pending\_reviews, get\_qc\_report, approve, reject, add\_review\_comment, accept/reject the initial state, review feedback, study data; accepts or rejects match proposals (`arsnt review hm`) | Your own client only, never in an agent's config |
@@ -71,13 +78,15 @@ testing/        scenarios to follow by hand or by script
 
 **Runtime:** Ubuntu, Python 3.11+ in a venv made from the system Python, Java 17+ for NeqSim, OPM Flow from the OPM Ubuntu packages, a Jupyter kernel of the same venv for the QC notebooks, ResInsight for viewing. The test suite runs against scratch databases and never sees the user's default workspace; with the open decks it also runs the SPE1, SPE9 and Norne round trips.
 
-**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/``samples` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/opm-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, and never includes the reviewer. Details are in Installation details, under System details.
+**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/``samples` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/``ars-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, refuses `arsnt review approve`, `reject`, `accept-init`, `reject-init`, `approve-hello` and `arsnt study init` outright, and never includes the reviewer. Details are in Installation details, under System details.
 
 **Upkeep.** `arsnt backup` puts a consistent copy of the database (SQLite online backup), the config and a manifest in one archive, with `--files` for the file store. `arsnt clean` lists, then with `--yes` removes, three things, and only inside the file store: failed runs' outputs (their rows stay), older imports with no approved model, and the views (remade when opened).
 
 ## Database and approval gate
 
 One SQLite file (`schema_base.sql` plus generated lifecycle triggers, then migrations for the study tables) holds the study board, the study data, every model version, the approvals log, the decks and the runs; the approval gate is enforced by triggers, not by agent behaviour. Version 0.3 needs a fresh database: `arsnt` refuses an older one and says how to create a new one, so no approval is carried over or invented.
+
+**Database migrations.** A change to the schema is a new entry at the end of `MIGRATIONS` in `arsnt/core/db.py`, never an edit of an old one. Its position is the schema version, kept in the database's `PRAGMA user_version`, and the `arsnt_meta` table records which release set it (`schema_by`). `connect()` upgrades a database the first time a new release opens it. It first backs up the database and config (`arsnt backup`, labelled `before-<version>`, in `~/.local/share/arsnt/backups`) and says where. It then runs every pending migration in one `BEGIN IMMEDIATE` transaction, statement by statement, so two processes upgrade it only once. A failure rolls everything back and raises `migration_failed` with the command that restores the backup. A database with a higher schema version than this release knows is refused (`newer_database`), never opened. `tests/test_upgrade_safety.py` covers these cases; `tests/test_upgrade_releases.py` upgrades earlier releases' workspaces (Releases, below).
 
 **Table groups**
 
@@ -149,7 +158,7 @@ The workflow's gates and the limits on what agents may do are enforced in code, 
 | 5. Run the history period | run, then view | Run agent, results viewer | Task check: run finished and stored |
 | 6. History match | match (optional) | History matcher | Engineer accepts the proposal (reviewer only) |
 | 7. Confirm the match | match | History matcher | `hm_confirm`: rebuilt run equals the proposal |
-| 8. Predict | none yet (a run) | Run agent | None yet |
+| 8. Predict | forecast (optional) | Run agent | Task check: the scenarios run and compared |
 
 **AI safeguards.** The design principle "the LLM interprets, code computes" is held by these mechanisms:
 
@@ -159,7 +168,7 @@ The workflow's gates and the limits on what agents may do are enforced in code, 
 | Writes audited | Every data-server write goes to `audit_log` with the profile |
 | Request, never invent | `data_issues` and `study_requests`; a blocked task cannot complete; modelers read data only through `arsnt.data.store` |
 | Explanations cite sources | Skills instruct agents to name the QC finding, table or file; QC findings carry their item and source. Not enforced in code; checked by agent evaluation |
-| No agent approves | DB triggers refuse approvals not written by a person; the reviewer server is never in the agents' `.mcp.json` (doctor fails if it is) |
+| No agent approves | DB triggers refuse approvals not written by a person; the reviewer server is never in the agents' `.mcp.json` (doctor fails if it is). Only the engineer starts a study: no agent has a tool for it, Claude Code's settings deny `arsnt study init` and the review decisions, and `arsnt verify agents` fails a run, with any AI tool, that starts a study or decides a review |
 | Runs without agents | Every agent action has a CLI command (`arsnt study`, `data`, `fluid`, `geo`, `res`, `well`, `deck`, `run`, `hm`, `review`) |
 
 ## Open decisions and build order
@@ -189,4 +198,4 @@ The workflow's gates and the limits on what agents may do are enforced in code, 
 12. SCAL workbook loader, analytical aquifers (build and render), res QC notebook; history matching in four phases: misfit and HM report, parameters and variant decks, optimiser and match proposals, Norne (done).
 13. Review workbench for geo, res and well: anchored comments, threads, what-if previews, proposals, approve and reject in the workbench; `arsnt workspace` commands (done, 0.3).
 14. Releases from `vX.Y.Z` tags (release workflow, `get.sh`, `upgrade.sh`), user and developer modes (`arsnt mode`), and the rename from `opmagent` to `arsnt` (done, 0.4).
-15. Next: prediction runs as a checked step, tests that bad input is rejected, agent evaluation and a CI workflow that runs the tests on every pull request.
+15. CI on every pull request, the apt package, PyPI and Windows through WSL2 (0.7); forecast scenarios as a study task (0.8); other AI tools (0.9); every release verified on the sample data (`arsnt verify`) and the agents tested with each AI tool (`arsnt verify agents`) (done, 1.0).
