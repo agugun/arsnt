@@ -4,7 +4,7 @@ The IT side of the system: checking the agents and their database, backing up an
 
 **Agents' condition.** Ask "how are the agents?" (the `opm-doctor` skill, or `/opm-doctor`), or run `arsnt doctor` in the workspace (`-v` for every check and each agent's tasks, reviews and runs; `--deep` to start each server). Per agent it says whether it is installed, its skill is current, its servers are approved by Claude Code and start, what it last did and what is waiting for it, and the fix for anything wrong. It also fails if the reviewer server is in the agents' workspace.
 
-Everything the agents write lands in the workspace database, `~/opm-agents/data/opm.db`, so DBeaver Community Edition shows it table by table.
+Everything the agents write lands in the workspace database, `~/``ars-agents``/data/opm.db`, so DBeaver Community Edition shows it table by table.
 
 **1. Install** (needs `sudo`; about 250 MB, Java included):
 
@@ -12,7 +12,7 @@ Everything the agents write lands in the workspace database, `~/opm-agents/data/
 sudo snap install dbeaver-ce --classic
 ```
 
-**2. Connect.** New Database Connection > SQLite > path `/home/<you>/opm-agents/data/opm.db`, accept the one-time driver download, then under Connection details tick **Read-only connection** before Finish.
+**2. Connect.** New Database Connection > SQLite > path `/home/<you>/``ars-agents``/data/opm.db`, accept the one-time driver download, then under Connection details tick **Read-only connection** before Finish.
 
 **Why read-only.** The database's triggers already refuse changing a decided model's status, editing data of an approved or rejected version, and deleting `approvals` or `audit_log` rows. Other tables (`files` with paths and checksums, `decks`, `runs`) are not guarded. Approve and reject only with `arsnt review` or the reviewer server, never by editing tables.
 
@@ -67,27 +67,27 @@ ARSNT installs two ways, and both can live on one machine: a **release** (what u
 
 ```bash
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
-arsnt workspace create ~/opm-agents
+arsnt workspace create ~/ars-agents
 ```
 
-`get.sh` (attached to every GitHub release) clones into `~/arsnt`, checks out the newest `vX.Y.Z` tag and runs `tools/install.sh`. `ARSNT_DIR=<folder>` clones elsewhere, `VERSION=v0.4.0` pins a release, `CHANNEL=main` follows `main`, `NO_INSTALL=1` clones only; `install.sh`'s variables are passed on.
+`get.sh` (attached to every GitHub release) installs the apt package on Ubuntu 24.04 or newer (ARSNT's signed repository and the OPM PPA: ARSNT in `/opt/arsnt`, Java 17, OPM Flow), then makes the workspace `~/``ars-agents` (`arsnt workspace create`, or `arsnt workspace update` when it is there already). `VERSION=vX.Y.Z` pins a release, `WORKSPACE=<folder>` makes the workspace elsewhere, `NO_WORKSPACE=1` only installs. `INSTALL=clone` gives the clone install instead (a checkout of the release tag in `~/arsnt`, built by `tools/install.sh`; `ARSNT_DIR`, `CHANNEL=main` and `NO_INSTALL=1` apply to it).
 
 **Development install:**
 
 ```bash
 git clone https://github.com/agugun/arsnt.git ~/repo/arsnt && cd ~/repo/arsnt
 tools/install.sh                       # add RUN_TESTS=1 to run the test suite at the end
-arsnt workspace create ~/opm-agents-dev
+arsnt workspace create ~/ars-agents-dev
 ```
 
 `tools/install.sh` installs the system packages and OPM Flow (sudo), the `.venv` with `arsnt`, ResInsight and the open decks. `SKIP_APT=1` skips the system packages and Flow (no sudo); `SKIP_DATA=1` the open decks; `SKIP_RESINSIGHT=1` ResInsight; `NO_LINK=1` leaves `~/.local/bin` alone; `PYTHON=<python 3.11+>` picks the interpreter (default `/usr/bin/python3`). Safe to run again. Upgrading from 0.3, it also removes the old `opmagent` package from the venv and moves `~/.local/share/opmagent` to `~/.local/share/arsnt` (a link left at the old name).
 
-`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$OPWS` shell variables, then runs `arsnt doctor` and `arsnt hello`. Options: `--approve-servers` (pre-approve the MCP servers for Claude Code), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--skip-hello`, `--no-default`, `--no-opws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
+`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$``ARSWS` shell variables, then runs `arsnt doctor` and `arsnt hello`. Options: `--approve-servers` (pre-approve the MCP servers for Claude Code), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--skip-hello`, `--no-default`, `--no-``arsws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
 
 **Check it.** `arsnt doctor` lists the prerequisites, then each agent. On a new workspace every agent warns "server not approved" until Claude Code approves its servers (Setting up Claude Code, below):
 
 ```plain
-[ok]   config: database=~/opm-agents/data/opm.db  (~/opm-agents/arsnt.toml, from this folder)
+[ok]   config: database=~/ars-agents/data/opm.db  (~/ars-agents/arsnt.toml, from this folder)
 [ok]   java: openjdk version "17.0.21.1" 2026-11-17
 [ok]   neqsim: importable
 [ok]   opm parser (opm.io): importable
@@ -95,7 +95,7 @@ arsnt workspace create ~/opm-agents-dev
 [ok]   ResInsight: ~/.local/opt/ResInsight/bin/resinsight
 [ok]   database: exists
 
-Agents in ~/opm-agents
+Agents in ~/ars-agents
 [warn] fluid-modeler    no writes yet          nothing waiting
          [warn] server opm-data-fluid: not approved in .claude/settings.local.json: Claude Code asks at the next start
 ```
@@ -114,7 +114,7 @@ Then finish hello: without auto-approve it stops after the four demo models (`ar
 | OPM Flow (release build) | `/usr/bin/flow`, from the OPM package archive | `install.sh` (sudo), or the apt package (it recommends libopm-simulators-bin; get.sh adds the OPM PPA) |
 | ResInsight | `~/.local/opt/ResInsight` (or `/opt/ResInsight` with `SYSTEM=1`) | `tools/install_resinsight.sh`, run by `install.sh` when it isn't found |
 | Open test decks (SPE1, SPE9, Norne) | `~/.local/share/arsnt/``samples` | `install.sh` (`arsnt samples fetch`) |
-| An agents' workspace: config, database, file store, `.mcp.json`, agents, skills, `CLAUDE.md` | `~/opm-agents` (one per mode, e.g. `~/opm-agents-dev`) | `arsnt workspace create` (`arsnt setup`) |
+| An agents' workspace: config, database, file store, `.mcp.json`, agents, skills, `CLAUDE.md` | `~/``ars-agents` (one per mode, e.g. `~/``ars-agents``-dev`) | `arsnt workspace create` (`arsnt setup`) |
 | The default workspace | `~/.config/arsnt/arsnt.toml`, a link to the current workspace's config | `arsnt workspace create`, `switch` |
 | Known workspaces; the modes | `~/.config/arsnt/workspaces.json`; `~/.config/arsnt/modes.json` | `arsnt workspace`; `arsnt mode` |
 | Backups | `~/.local/share/arsnt/backups` | `arsnt backup` |
@@ -135,35 +135,35 @@ The agents run inside Claude Code: the workspace already holds everything Claude
 2. **Start it in the workspace.**
 
    ```bash
-   cd ~/opm-agents
+   cd ~/ars-agents
    claude
    ```
 
    Claude Code reads the workspace's `CLAUDE.md` (the rules every agent follows) and its `.mcp.json` (the agents' MCP servers).
 
-   In the desktop app: open the **Code** tab and start a session with `~/opm-agents` as its folder. It reads the same `CLAUDE.md`, `.mcp.json`, agents and skills. Some terminal dialogs (such as `/mcp` and `/agents`) may not open there; `arsnt doctor` in a terminal gives the same check.
+   In the desktop app: open the **Code** tab and start a session with `~/``ars-agents` as its folder. It reads the same `CLAUDE.md`, `.mcp.json`, agents and skills. Some terminal dialogs (such as `/mcp` and `/agents`) may not open there; `arsnt doctor` in a terminal gives the same check.
 3. **Approve the MCP servers.** At the first start Claude Code asks once per server (`opm-data-fluid`, `opm-data-geo`, …, `opm-pvt`, `opm-sim`, `opm-hm`). Answer yes to each. `arsnt workspace create --approve-servers` approves them up front instead. If you answered "don't use", close Claude Code, rename `disabledMcpjsonServers` to `enabledMcpjsonServers` in `.claude/settings.local.json`, and start again.
 
 4) **Check the agents and servers.**
    - `/agents` lists the ten agents (data-manager, fluid-modeler, geo-modeler, res-modeler, well-modeler, deck-importer, deck-builder, run-agent, results-viewer, history-matcher). Each definition's `tools:` line names only its own servers.
    - `/mcp` lists the servers as connected. A failed server means its command can't start: run `arsnt doctor --deep` in a terminal.
    - Ask "how are the agents?" (the `opm-doctor` skill) for the same check in words.
-5) **Add the reviewer server to your own client only.** Approvals need the reviewer tools, which agents must never have. In a Claude Code session you use yourself, outside the workspace (for example `~/opm-review`), add the `opm-reviewer` entry from `~/opm-agents/reviewer-mcp.json`:
+5) **Add the reviewer server to your own client only.** Approvals need the reviewer tools, which agents must never have. In a Claude Code session you use yourself, outside the workspace (for example `~/opm-review`), add the `opm-reviewer` entry from `~/``ars-agents``/reviewer-mcp.json`:
 
    ```bash
    mkdir -p ~/opm-review && cd ~/opm-review
-   claude mcp add-json opm-reviewer "$(python3 -c 'import json;print(json.dumps(json.load(open("/home/'$USER'/opm-agents/reviewer-mcp.json"))["mcpServers"]["opm-reviewer"]))')"
+   claude mcp add-json opm-reviewer "$(python3 -c 'import json;print(json.dumps(json.load(open("/home/'$USER'/ars-agents/reviewer-mcp.json"))["mcpServers"]["opm-reviewer"]))')"
    ```
 
    Never add it to the workspace's `.mcp.json`: `arsnt doctor` fails if it is there. Without it you approve from a terminal instead (`arsnt review approve fluid 12`).
-6) **First request.** In the workspace session, ask: "start a study FieldA\_WF: waterflood with 2 injectors, 20 years, quarterly reports". The `study` skill reads it back, starts the study and tells you which files to put in its inbox.
+6) **First request.** In the workspace session, ask: "start a study FieldA\_WF: waterflood with 2 injectors, 20 years, quarterly reports". The `study` skill reads it back, gives you the `arsnt study init` command to run in your terminal (no agent starts a study), then tells you which files to put in its inbox.
 
 **What runs where**
 
 | Session | Folder | Sees | Use it to |
 | --- | --- | --- | --- |
-| Workspace session | `~/opm-agents` | All agents and their servers; no reviewer tools | Ask for studies, builds, runs, matches |
+| Workspace session | `~/``ars-agents` | All agents and their servers; no reviewer tools | Ask for studies, builds, runs, matches |
 | Your review session | `~/opm-review` (or a terminal) | The reviewer server only | List pending reviews, open QC reports, approve or reject, accept initial states and match proposals |
 | Terminal | anywhere | `arsnt` CLI on the default workspace | Everything, without agents |
 
-**Permissions.** The workspace's `.claude/settings.json` lets the agents run `arsnt` commands and use their MCP tools without asking each time. `arsnt clean` still asks you first. The reviewer server is never in the workspace: add it from `reviewer-mcp.json` to **your own** client only, and approving or rejecting needs you typing at an interactive terminal.
+**Permissions.** The workspace's `.claude/settings.json` lets the agents run `arsnt` commands and use their MCP tools without asking each time. `arsnt clean` still asks you first, and `arsnt study init` and the review decisions are refused to them. The reviewer server is never in the workspace: add it from `reviewer-mcp.json` to **your own** client only, and approving or rejecting needs you typing at an interactive terminal.

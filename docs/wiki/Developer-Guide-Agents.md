@@ -19,7 +19,7 @@ The study-specific settings (start date, report steps, summary vectors, solver t
 
 A study is one simulation question, worked through by all the agents in a fixed chain of tasks on a board in the database (`studies`, `study_tasks`, `study_requests`, `study_events`).
 
-![Study task chain · 8 tasks + optional match](images/study-task-chain-8-tasks-optional-match.png)
+![Study task chain · 10 tasks, match and forecast optional](images/study-task-chain-10-tasks-match-and-forecast-optional.png)
 
 A task is ready when every task it waits for is done. An agent starts and completes only its own task, and completing checks the result is real: an approved model version, a validated deck, a finished run. A modeler that lacks data raises a request to the data manager and is blocked until it is resolved.
 
@@ -183,7 +183,7 @@ The history matcher compares a finished run with the measured history, well by w
 
 ### Prediction
 
-A prediction is a run of the matched deck past the end of the history: the well model's prediction events (from the controls table) follow the history events in the SCHEDULE, and the run agent runs and stores it like any other run. There is no separate study task or gate for it yet, and no automated test.
+A prediction is a run of the matched deck past the end of the history: the well model's prediction events (from the controls table) follow the history events in the SCHEDULE, and the run agent runs and stores it like any other run. In a study it is the optional `forecast` task, the run agent's: forecast scenarios on the base deck (`arsnt scenario create | build | run | compare`, the simulation server's `scenario_*` tools) run to the study's end date and are compared. There is no human gate on it; the end-to-end study test (`-m e2e`) covers it.
 
 ## Agents' condition (doctor)
 

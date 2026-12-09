@@ -137,10 +137,10 @@
   "rev": "pub 1",
   "source": "node/0592354c-9953"
  },
- "study-task-chain-8-tasks-optional-match.png": {
-  "caption": "Study task chain · 8 tasks + optional match",
+ "study-task-chain-10-tasks-match-and-forecast-optional.png": {
+  "caption": "Study task chain · 10 tasks, match and forecast optional",
   "kind": "diagram",
-  "rev": "pub 3",
+  "rev": "pub 4",
   "source": "node/5c113582-ab68"
  },
  "system-architecture-by-workflow-stage-8-stages-10-agents-1-database-human-gates.png": {

@@ -1,42 +1,227 @@
-Every `arsnt` command, in two groups, Setup and health and Workflow (by stage): what it does, its parameters, an example, the output it prints, and what to ask Claude instead. Outputs are from real runs of version 0.3.0 (0.4.0 prints the same with the arsnt names) (paths shortened to `~/opm-agents`); where a command needs the OPM Flow binary or ResInsight, which the capture machine didn't have, that is said instead of an output.
+Every `arsnt` command, in two groups, Setup and health and Workflow (by stage): what it does, its parameters, an example, the output it prints, and what to ask your AI tool instead. Outputs are from real runs; your numbers, ids and paths will differ (paths shortened to `~/``ars-agents`); where a command needs the OPM Flow binary or ResInsight, which the capture machine didn't have, that is said instead of an output.
 
 **How to read an entry.** Parameters in `<angle brackets>` are positional and required unless marked optional; `--options` are optional unless marked required. Every command also takes `--config <path>` (which workspace; default: `--config`, then `ARSNT_CONFIG`, then `./arsnt.toml`, then `~/.config/arsnt/arsnt.toml`) and `-h` for its help. Commands that print JSON exit with code 0 on success and 2 when something needs you.
 
-**Asking Claude instead.** In the workspace session the agents run these for you; each entry gives a sample prompt. Approvals are the exception: you make them yourself, in a terminal or your review session.
+**Asking your AI tool instead.** In the workspace, the agents run these for you; each entry gives a sample prompt. Approvals are the exception: you make them yourself, in a terminal (Approving a model).
+
+## Without an AI tool
+
+Every step works from the terminal alone, with no AI service; an AI tool adds the reading, writing and judgement around the steps. In the terminal you prepare each input yourself and move the study along; with an AI tool the agents do that, and you review and decide.
+
+| Step | In the terminal: you prepare | With an AI tool: the agent does |
+| --- | --- | --- |
+| Load the data | `arsnt data check`, `arsnt data load`. You put the files in the inbox and fix what is missing. | The data manager finds files by the name you say, explains what is missing and why, and answers the modelers' data requests. |
+| Fluid model | `arsnt fluid template`, `arsnt study build fluid`. You type the lab report into the template and choose the options. | The fluid modeler chooses the options from your description, investigates each QC finding, and answers your comments in its next version. |
+| Geo and res models | `arsnt study build geo` / `res`. You write `geo.json` and `res.json`. | The geo and res modelers write the spec from your words, reply in the review workbench, preview a change and propose it for you to accept. |
+| Well model | `arsnt study build well`. You prepare the well, survey, perforation and control tables. | The well modeler builds from your description, and turns a review comment about the wells into a data request. |
+| Review | `arsnt review list`, `open`, `comment`, `approve`, `reject`. Comments wait until you act on them. | The modelers answer your comments in threads, with views and investigation notebooks. |
+| Deck and run | `arsnt study build deck`, `arsnt study run`, `arsnt runs`. | The deck builder and run agent build, run, watch and compare, and explain what they find. |
+| History matching | `arsnt hm …`. You choose the parameters, ranges and cases. | The history matcher sets it up, runs the sensitivities, reads them and proposes a match for you to accept. |
+| The study | `arsnt study status`, `arsnt study task`. You hand each task on. | The `study` skill gives each agent its ready task. |
+
+**What stays the same.** Every number comes from ARSNT's tools, never from the AI. Only you approve or reject a model: the database refuses an agent. Agents read back before changing data or starting a run, and wait for your yes. Both ways use the same database and files, so you can switch between them in the middle of a study.
+
+## Installing, upgrading and workspaces
+
+### Prerequisites
+
+Check these before you install. You don't install OPM Flow, Java or the Python packages yourself: `get.sh` does that.
+
+| You need | Check | Notes |
+| --- | --- | --- |
+| Ubuntu 24.04 or newer with `sudo` | `lsb_release -d` | Without sudo: the pipx install (below), on a machine that has Java 17 and Flow |
+| Python 3.11 or newer | `/usr/bin/python3 --version` | Only for the pipx or clone install; the apt package brings its own Python |
+| About 5 GB free disk | `df -h ~` | Norne runs and HM variants need more; see `[hm] min_free_disk_mb` |
+| A Claude account for Claude Code, or a personal plan for another AI tool (see Getting started) |  | Only for the agents; the CLI works without it |
+
+### The Ubuntu install, step by step
+
+`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/``ars-agents` (or updates it, if it's there already), checks it with `arsnt doctor` and runs `arsnt hello`, which stops for your approval. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
+
+To create a workspace yourself (after the pipx install, or `NO_WORKSPACE=1`); it does the same checks and demo:
+
+```bash
+arsnt workspace create ~/ars-agents
+```
+
+It ends with:
+
+```plain
+The four hello models wait for your review. Approve them yourself (you type 'approve'), then run hello again;
+it stops once more at the deck's initial state, which you accept the same way before hello runs it:
+  cd ~/ars-agents && arsnt review approve-hello && arsnt hello      # models approved; the deck initialises
+  arsnt review approve-hello && arsnt hello                 # initial state accepted; the deck runs
+```
+
+Run those two lines, typing `approve` each time.
+
+It also adds the workspace and its busiest folders as variables to your shell's startup file (`~/.bashrc`, or `~/.zshrc` for zsh), so commands stay short in a new terminal: `cd $``ARSWS``_RUNS`, `ls $``ARSWS``_QC`.
+
+| Variable | Folder |
+| --- | --- |
+| `$``ARSWS` | the workspace (`~/``ars-agents`) |
+| `$``ARSWS``_FILES` | its file store, `$``ARSWS``/data/files` |
+| `$``ARSWS``_INBOX` | `$``ARSWS``_FILES/inbox`: files for the data manager |
+| `$``ARSWS``_STUDIES` | `$``ARSWS``_FILES/studies`: one folder per study, its inbox inside |
+| `$``ARSWS``_QC` | `$``ARSWS``_FILES/qc`: the QC reports |
+| `$``ARSWS``_RUNS` | `$``ARSWS``_FILES/runs`: the simulation runs |
+| `$``ARSWS``_DECKS` | `$``ARSWS``_FILES/decks`: the built decks |
+
+The others follow `$``ARSWS`, so changing that one line moves them all. An ARSWS already pointing elsewhere is left as it is, and `--no-``arsws` skips this. `arsnt workspace update` adds the variables to an existing workspace. Before 1.0 they were `$OPWS` and `$OPWS_…`, and the default folder was `~/opm-agents`: arsnt still reads the old names, `arsnt workspace update` writes the new ones, and an existing workspace stays where it is.
+
+Then start the AI tool in the workspace (`cd ~/``ars-agents` `&& claude`). `arsnt doctor` checks the agents and ends with `All agents are ready.`
+
+**Or with pipx**, if you'd rather install the parts yourself (from 0.7.0). ARSNT comes from PyPI, with no clone to look after; Java 17 and OPM Flow stay system packages, and ResInsight and the open test decks are separate steps (`arsnt samples fetch`):
+
+```bash
+sudo apt install openjdk-17-jre-headless pipx
+sudo add-apt-repository ppa:opm/ppa && sudo apt install libopm-simulators-bin
+pipx install "arsnt[geo,opm]"     # or: uv tool install "arsnt[geo,opm]"
+arsnt doctor                       # says what's missing, and how to install it
+```
+
+Then create your workspace (above). `pipx upgrade arsnt` upgrades it, then `arsnt workspace update` refreshes the workspace.
+
+### Upgrading other installs
+
+Installed with apt (0.7.0 on), upgrade with apt, then refresh the workspace:
+
+```bash
+sudo apt update && sudo apt upgrade
+arsnt workspace update
+```
+
+From a clone install of 0.6 to the apt package (0.7.1 on): run `get.sh`. It replaces 0.6's `arsnt` launcher in `~/.local/bin`, which knows only clone installs, and, while your user install is still the clone, ends with the line that switches it:
+
+```bash
+arsnt mode set user-dir /opt/arsnt && arsnt mode user
+```
+
+Then restart Claude Code in the workspace; the old `~/arsnt` folder can be deleted once `arsnt mode` shows `/opt/arsnt`.
+
+A clone install (before 0.7.0, or `INSTALL=clone`):
+
+```bash
+~/arsnt/tools/upgrade.sh
+```
+
+It moves `~/arsnt` to the newest release, installs what it needs, and refreshes the current workspace's agents, skills and rules. Your config, database and data are kept. It ends with:
+
+```plain
+from: arsnt <old version> (release v<old version>)
+to:   arsnt <new version> (release v<new version>)
+...
+Workspace updated: /home/<you>/ars-agents (agents, skills, MCP servers, CLAUDE.md; arsnt.toml and the data kept).
+Restart Claude Code in it so the agents pick up the new skills and tools.
+Read what changed in /home/<you>/arsnt/CHANGELOG.md (some releases need a fresh database), and restart Claude Code in the workspace.
+```
+
+Restart Claude Code in the workspace. If the doctor warns that a server is "not approved", Claude Code asks for it at the next start: answer yes. Or add its name to `enabledMcpjsonServers` in `~/``ars-agents``/.claude/settings.local.json`. `arsnt --version` says which release you are on.
+
+**From 0.3.** Before 0.4 the command was `opmagent`, and the install was a clone (`~/repo/arsnt`). In that folder run `CHANNEL=release tools/upgrade.sh` once: it moves the clone to the latest release and your workspace to the new names (`opmagent.toml` becomes `arsnt.toml`). The database is kept. `opmagent` still works for now, with a note.
+
+### Workspaces
+
+**Starting over.** To reset to a fresh workspace, move the old one aside and create it again:
+
+```bash
+mv ~/ars-agents ~/ars-agents.old
+arsnt workspace create ~/ars-agents
+```
+
+The old folder keeps its database and data until you delete it with `rm -rf ~/``ars-agents``.old`. The default workspace link (`~/.config/arsnt/arsnt.toml`) points to the path, so the new workspace is the default again. After an upgrade you don't need this: `~/arsnt/tools/upgrade.sh` refreshes the agents and keeps your data.
+
+**More than one workspace.** Create another with `arsnt workspace create <folder>`; the current one stays current. `arsnt workspace switch <folder>` makes another one current (the default workspace and `$``ARSWS` point to it; open a new terminal afterwards), and `arsnt workspace show` says which one is. `arsnt workspace list` lists them all, and `arsnt workspace remove <folder> --delete` deletes one you no longer need (never the current one).
+
+### On Windows
+
+The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under WSL2, then creates the workspace and adds the ARSNT terminal to the Start menu.
+
+- **Your Windows files** are in Ubuntu under `/mnt/c`: `C:\Users\me\Exports` is `/mnt/c/Users/me/Exports`. The agents take either form of a path.
+- **The workspace** is in Explorer under `\\wsl.localhost\Ubuntu-24.04\home\<user>\``ars-agents`.
+- **Results** open in ResInsight for Windows: `arsnt results open` (or asking the results viewer) starts it on the run.
+- **Upgrading**: in the ARSNT terminal, `sudo apt update && sudo apt upgrade`, as on Ubuntu.
+- **A Windows folder in a study's inbox**: link it, and the data manager reads it with the rest of the inbox: `ln -s /mnt/c/Users/me/Exports/FieldA $``ARSWS``_STUDIES/FieldA/inbox/exports`.
+
+### AI tools: what setup writes
+
+Claude Code is always set up. `--client copilot`, `--client codex` or `--client antigravity` on `arsnt workspace create` or `update` (repeat it, or comma-separate) adds another tool; a later update refreshes the tools already set up.
+
+| AI tool | Plan | What setup writes | Each role kept to its own servers |
+| --- | --- | --- | --- |
+| Claude Code | a Claude plan, or an Anthropic API account | `.mcp.json`, `.claude/agents`, `.claude/skills`, `CLAUDE.md` | yes |
+| GitHub Copilot in VS Code (agent mode) | Copilot Free or Pro, signed in with GitHub | `.mcp.json`, `.github/agents`, `.agents/skills`, `AGENTS.md` | yes |
+| Codex CLI | a ChatGPT plan (`codex login`) | `.codex/config.toml`, `.codex/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
+| Antigravity CLI (`agy`) | a personal Google account | `.agents/mcp_config.json`, `.agents/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
+
+**One set of rules.** `AGENTS.md` holds the same rules as `CLAUDE.md`, and each tool gets one agent per role, as Claude Code does. Where a tool can't keep a role to its own servers, the role's instructions name them. What matters most doesn't depend on the tool: no agent can approve or reject a model (the reviewer server is never in the workspace, and `arsnt review approve` needs a person at a terminal), numbers come only from ARSNT's tools, and agents read back before changing data.
+
+Codex: setup lets Codex's sandbox use the network in this workspace (`.codex/config.toml`), since the QC notebooks hang without it; commands Codex runs there can then reach the internet. If Codex refuses its default model on your plan, choose another with `/model`.
+
+**Your review session.** Approve and reject from your own session with the reviewer server (`reviewer-mcp.json`, never in the workspace), or with `arsnt review` in a terminal. Setup prints how to add the reviewer server to each tool.
+
+### Hello from the terminal
+
+```bash
+cd ~/ars-agents && arsnt hello           # builds the four demo models, stops for your approval
+arsnt review list                         # the four models and their QC reports
+arsnt review comment geo 1 "why 5 layers?" --severity question
+arsnt review approve-hello               # type approve
+arsnt hello                               # builds the deck, stops at its initial state
+arsnt review approve-hello               # type approve to accept the initial state
+arsnt hello                               # runs the deck for five years
+arsnt results open --case $ARSWS_RUNS/HELLO_deck1
+```
+
+The last `hello` prints:
+
+```plain
+[pass] fluid model (NeqSim): HELLO_FLUID v1, Psat 132 bar
+[pass] geo model: HELLO_GEO v1
+[pass] res model: HELLO_RES v1
+[pass] well model: HELLO_WELLS v1
+[pass] your approval: all four demo models approved
+[pass] deck build + OPM parse: ~/ars-agents/data/files/decks/HELLO/HELLO.DATA
+[pass] initial state: accepted
+[pass] OPM Flow run: flow, 2.0 s; after 5 years FOPR 500 sm3/d, FPR 199 bar, water cut 0%
+Hello passed. The demo deck ran for 5 years: oil rate 500 cubic metres a day at the end, pressure 199 bar.
+```
+
+Hello's run isn't a study run, so you open it by its folder (`--case`), not with `--run`. ResInsight needs a desktop; `--dry-run` prints the command instead.
 
 ## Setup and health
 
 ### arsnt workspace create
 
-Create the agents' workspace in one step: its files (as `arsnt setup`), the default workspace link, the `$OPWS` shell variables, then the doctor check and hello. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
+Create the agents' workspace in one step: its files (as `arsnt setup`), the default workspace link, the `$``ARSWS` shell variables, then the doctor check and hello. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
-| `<workspace>` | optional | folder to create (default `~/opm-agents`) |
+| `<workspace>` | optional | folder to create (default `~/``ars-agents`) |
 | `--auto-approve` |  | approve models that pass their validator (`[study] auto_approve = true`); default: you approve |
 | `--resinsight` |  | the ResInsight launcher, if it isn't on PATH, in `/opt/ResInsight` or `~/.local/opt/ResInsight` |
 | `--approve-servers` |  | pre-approve the workspace's MCP servers for Claude Code (`.claude/settings.local.json`) |
 | `--no-default` |  | don't make it the default workspace |
-| `--no-opws` |  | don't add `$OPWS` and its folder variables to the shell's startup file |
+| `--no-``arsws` |  | don't add `$``ARSWS` and its folder variables to the shell's startup file |
 | `--skip-hello` |  | don't run hello (the end-to-end check) |
 | `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up |
 
 **Example**
 
 ```bash
-arsnt workspace create ~/opm-agents --approve-servers
+arsnt workspace create ~/ars-agents --approve-servers
 ```
 
 **Output** (the doctor's lines shortened)
 
 ```plain
-== Workspace: ~/opm-agents
-ok   config ~/opm-agents/arsnt.toml, database ~/opm-agents/data/opm.db
+== Workspace: ~/ars-agents
+ok   config ~/ars-agents/arsnt.toml, database ~/ars-agents/data/opm.db
 ok   MCP servers (13) in .mcp.json; agents and skills in .claude/; rules in CLAUDE.md
 ok   MCP servers pre-approved for Claude Code: opm-data-data, opm-data-deck, …, opm-pvt, opm-sim
-ok   default workspace: ~/.config/arsnt/arsnt.toml -> ~/opm-agents/arsnt.toml (arsnt works on it from any folder)
-ok   OPWS=~/opm-agents and its folders (OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS, OPWS_DECKS) added to ~/.bashrc:
-     open a new terminal (or: source ~/.bashrc), then e.g. cd $OPWS, ls $OPWS_RUNS
+ok   default workspace: ~/.config/arsnt/arsnt.toml -> ~/ars-agents/arsnt.toml (arsnt works on it from any folder)
+ok   ARSWS=~/ars-agents and its folders (ARSWS_INBOX, ARSWS_STUDIES, ARSWS_QC, ARSWS_RUNS, ARSWS_DECKS) added to ~/.bashrc:
+     open a new terminal (or: source ~/.bashrc), then e.g. cd $ARSWS, ls $ARSWS_RUNS
 
 == Check (arsnt doctor)
 …
@@ -50,20 +235,20 @@ All agents are ready.
 [wait] your approval: waiting for fluid HELLO_FLUID v1, geo HELLO_GEO v1, res HELLO_RES v1, well HELLO_WELLS v1
      The four hello models wait for your review. …
 
-Workspace ready: ~/opm-agents
+Workspace ready: ~/ars-agents
 ```
 
-**Ask Claude:** "How do I create the agents' workspace?" Claude gives you the command; you run it in a terminal.
+**Ask your AI tool****:** "How do I create the agents' workspace?" It gives you the command; you run it in a terminal.
 
 ### arsnt workspace update
 
-After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade, run it yourself): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$OPWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$OPWS`, else the default workspace. Restart Claude Code in the workspace afterwards.
+After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade, run it yourself): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$``ARSWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$``ARSWS`, else the default workspace. Restart Claude Code in the workspace afterwards.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<workspace>` | optional | the workspace (default: the current one) |
 | `--approve-servers` |  | pre-approve the workspace's MCP servers for Claude Code |
-| `--no-opws` |  | don't add or refresh the `$OPWS` shell variables |
+| `--no-``arsws` |  | don't add or refresh the `$``ARSWS` shell variables |
 | `--client TOOL` |  | also set up this AI tool (copilot, codex, antigravity); those already set up in the workspace are refreshed anyway |
 
 **Example**
@@ -75,23 +260,23 @@ arsnt workspace update
 **Output**
 
 ```plain
-== Update workspace: ~/opm-agents
-ok   config ~/opm-agents/arsnt.toml, database ~/opm-agents/data/opm.db
+== Update workspace: ~/ars-agents
+ok   config ~/ars-agents/arsnt.toml, database ~/ars-agents/data/opm.db
 ok   MCP servers (13) in .mcp.json; agents and skills in .claude/; rules in CLAUDE.md
-ok   OPWS=~/opm-agents and its folders (OPWS_INBOX, OPWS_STUDIES, OPWS_QC, OPWS_RUNS, OPWS_DECKS) in ~/.bashrc
+ok   ARSWS=~/ars-agents and its folders (ARSWS_INBOX, ARSWS_STUDIES, ARSWS_QC, ARSWS_RUNS, ARSWS_DECKS) in ~/.bashrc
 
 == Check (arsnt doctor)
 …
 
-Workspace updated: ~/opm-agents (agents, skills, MCP servers, CLAUDE.md; arsnt.toml and the data kept).
+Workspace updated: ~/ars-agents (agents, skills, MCP servers, CLAUDE.md; arsnt.toml and the data kept).
 Restart Claude Code in it so the agents pick up the new skills and tools.
 ```
 
-**Ask Claude:** "How do I refresh the workspace after an upgrade?"
+**Ask your AI tool****:** "How do I refresh the workspace after an upgrade?"
 
 ### arsnt workspace switch
 
-Make another workspace the current one, when you keep more than one: the default workspace link and `$OPWS` (with its folder variables) point to it. Open a new terminal, or `source ~/.bashrc`, so this terminal's `$OPWS` follows.
+Make another workspace the current one, when you keep more than one: the default workspace link and `$``ARSWS` (with its folder variables) point to it. Open a new terminal, or `source ~/.bashrc`, so this terminal's `$``ARSWS` follows.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
@@ -100,23 +285,23 @@ Make another workspace the current one, when you keep more than one: the default
 **Example**
 
 ```bash
-arsnt workspace switch ~/opm-agents-fieldb
+arsnt workspace switch ~/ars-agents-fieldb
 ```
 
 **Output**
 
 ```plain
-ok   default workspace: ~/.config/arsnt/arsnt.toml -> ~/opm-agents-fieldb/arsnt.toml (was ~/opm-agents)
-ok   OPWS=~/opm-agents-fieldb (was ~/opm-agents) and its folders in ~/.bashrc: open a new terminal (or: source ~/.bashrc)
+ok   default workspace: ~/.config/arsnt/arsnt.toml -> ~/ars-agents-fieldb/arsnt.toml (was ~/ars-agents)
+ok   ARSWS=~/ars-agents-fieldb (was ~/ars-agents) and its folders in ~/.bashrc: open a new terminal (or: source ~/.bashrc)
 ```
 
-An OPWS you set by hand in the startup file is left as it is; the command says so.
+An ARSWS you set by hand in the startup file is left as it is; the command says so.
 
-**Ask Claude:** "Which workspace am I on?" Claude can tell you; switching is yours to run.
+**Ask your AI tool****:** "Which workspace am I on?" It can tell you; switching is yours to run.
 
 ### arsnt workspace show
 
-Which workspace is current, and where `$OPWS` in this terminal, the startup file and the default link point. If they differ (a terminal opened before a switch), it says so.
+Which workspace is current, and where `$``ARSWS` in this terminal, the startup file and the default link point. If they differ (a terminal opened before a switch), it says so.
 
 No parameters besides `--config`.
 
@@ -129,15 +314,15 @@ arsnt workspace show
 **Output**
 
 ```plain
-Current workspace: ~/opm-agents-fieldb  (from $OPWS)
-  $OPWS here      ~/opm-agents-fieldb
-  ~/.bashrc  ~/opm-agents-fieldb
-  default link    ~/opm-agents-fieldb  (~/.config/arsnt/arsnt.toml)
+Current workspace: ~/ars-agents-fieldb  (from $ARSWS)
+  $ARSWS here      ~/ars-agents-fieldb
+  ~/.bashrc  ~/ars-agents-fieldb
+  default link    ~/ars-agents-fieldb  (~/.config/arsnt/arsnt.toml)
 ```
 
 ### arsnt workspace list
 
-Every workspace this machine knows: the ones created, updated or switched to here, and any the default link or `$OPWS` points to. The current one is starred; a workspace whose folder is gone is flagged, with the command that forgets it. Known workspaces are kept in `~/.config/arsnt/workspaces.json`.
+Every workspace this machine knows: the ones created, updated or switched to here, and any the default link or `$``ARSWS` points to. The current one is starred; a workspace whose folder is gone is flagged, with the command that forgets it. Known workspaces are kept in `~/.config/arsnt/workspaces.json`.
 
 No parameters besides `--config`.
 
@@ -151,12 +336,12 @@ arsnt workspace list
 
 ```plain
 3 workspace(s); * is the current one
-  * ~/opm-agents  2 studies
-    ~/opm-agents-fieldb  1 studies
-    ~/opm-agents-old  missing (folder gone: arsnt workspace remove ~/opm-agents-old forgets it)
+  * ~/ars-agents  2 studies
+    ~/ars-agents-fieldb  1 studies
+    ~/ars-agents-old  missing (folder gone: arsnt workspace remove ~/ars-agents-old forgets it)
 ```
 
-**Ask Claude:** "Which workspaces do I have?"
+**Ask your AI tool****:** "Which workspaces do I have?"
 
 ### arsnt workspace remove
 
@@ -170,18 +355,18 @@ Forget a workspace. With `--delete`, also delete its folder: its database, data,
 **Example**
 
 ```bash
-arsnt workspace remove ~/opm-agents-fieldb --delete
+arsnt workspace remove ~/ars-agents-fieldb --delete
 ```
 
 **Output**
 
 ```plain
-Delete ~/opm-agents-fieldb: its database, data, runs and QC reports. This can't be undone. Type 'opm-agents-fieldb' to confirm: opm-agents-fieldb
-ok   deleted ~/opm-agents-fieldb (its database, data and runs)
-ok   forgot ~/opm-agents-fieldb
+Delete ~/ars-agents-fieldb: its database, data, runs and QC reports. This can't be undone. Type 'ars-agents-fieldb' to confirm: ars-agents-fieldb
+ok   deleted ~/ars-agents-fieldb (its database, data and runs)
+ok   forgot ~/ars-agents-fieldb
 ```
 
-**Ask Claude:** "How do I delete an old workspace?" Claude gives you the command; deleting is yours to run.
+**Ask your AI tool****:** "How do I delete an old workspace?" It gives you the command; deleting is yours to run.
 
 ### arsnt setup
 
@@ -189,31 +374,31 @@ Create a local agents workspace for Claude Code (MCP servers, agents, skills), a
 
 | Parameter | Required | Description |
 | --- | --- | --- |
-| `<workspace>` | optional | folder to create (default `~/opm-agents`) |
+| `<workspace>` | optional | folder to create (default `~/``ars-agents`) |
 | `--force` |  | overwrite .mcp.json instead of merging |
 | `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate; see AI tools). Claude Code is always set up |
 
 **Example**
 
 ```bash
-arsnt setup ~/opm-agents
+arsnt setup ~/ars-agents
 ```
 
 **Output**
 
 ```text
-Workspace ready: ~/opm-agents
-  config      ~/opm-agents/arsnt.toml
-  database    ~/opm-agents/data/opm.db
-  inbox       ~/opm-agents/data/files/inbox
+Workspace ready: ~/ars-agents
+  config      ~/ars-agents/arsnt.toml
+  database    ~/ars-agents/data/opm.db
+  inbox       ~/ars-agents/data/files/inbox
   MCP servers opm-data-data, opm-data-deck, opm-data-fluid, opm-data-geo, opm-data-hm, opm-data-import, opm-data-res, opm-data-run, opm-data-view, opm-data-well, opm-hm, opm-pvt, opm-sim  (.mcp.json)
   agents      .claude/agents/  skills .claude/skills/  rules CLAUDE.md
 
-Reviewer (YOUR client only): add the server in ~/opm-agents/reviewer-mcp.json
+Reviewer (YOUR client only): add the server in ~/ars-agents/reviewer-mcp.json
   Claude desktop: merge it into claude_desktop_config.json; Claude Code: `claude mcp add-json opm-reviewer '<json>'`
   in a session you use yourself, never in the agents workspace.
 
-Next: cd ~/opm-agents && arsnt --config ~/opm-agents/arsnt.toml doctor && arsnt --config ~/opm-agents/arsnt.toml hello
+Next: cd ~/ars-agents && arsnt --config ~/ars-agents/arsnt.toml doctor && arsnt --config ~/ars-agents/arsnt.toml hello
 ```
 
 ### arsnt init-db
@@ -249,7 +434,7 @@ arsnt doctor          # add -v for every check, --deep to start each MCP server
 **Output**
 
 ```text
-[ok]   config: database=~/opm-agents/data/opm.db  (~/opm-agents/arsnt.toml, from this folder)
+[ok]   config: database=~/ars-agents/data/opm.db  (~/ars-agents/arsnt.toml, from this folder)
 [ok]   java: openjdk version "21.0.13"
 [ok]   neqsim: importable
 [ok]   opm parser (opm.io): importable
@@ -257,7 +442,7 @@ arsnt doctor          # add -v for every check, --deep to start each MCP server
 [warn] ResInsight: not found (optional, to view runs): install it in /opt/ResInsight, or set [viewer] resinsight_bin
 [ok]   database: exists
 
-Agents in ~/opm-agents
+Agents in ~/ars-agents
 [ok]   fluid-modeler    last write 11-23 16:36 nothing waiting
 [ok]   geo-modeler      last write 11-23 16:36 nothing waiting
 …
@@ -266,7 +451,7 @@ Agents in ~/opm-agents
 All agents are ready.
 ```
 
-**Ask Claude:** "How are the agents?"
+**Ask your AI tool****:** "How are the agents?"
 
 ### arsnt hello
 
@@ -291,12 +476,12 @@ arsnt hello
 [pass] res model: HELLO_RES v1
 [pass] well model: HELLO_WELLS v1
 [pass] your approval: all four demo models approved
-[pass] deck build + OPM parse: ~/opm-agents/data/files/decks/HELLO/HELLO.DATA
+[pass] deck build + OPM parse: ~/ars-agents/data/files/decks/HELLO/HELLO.DATA
 [wait] initial state: waiting for you to accept it (arsnt results open --deck 1 --init to look)
 The hello deck is built and initialises. Look at its initial state, then say accept hello, or run: arsnt review approve-hello. Then run hello again.
 ```
 
-**Ask Claude:** "Run hello."
+**Ask your AI tool****:** "Run hello."
 
 ### arsnt backup
 
@@ -316,12 +501,12 @@ arsnt backup           # add --files for the file store too
 **Output**
 
 ```text
-Backup: ~/.local/share/arsnt/backups/opm-agents-20261123-202655.tar.gz (50.1 KB)
-  database ~/opm-agents/data/opm.db; 1 studies, 1 decks, 33 files, 4 approvals, 2 fluid_model_versions, 1 geo_model_versions, 1 res_model_versions, 1 well_model_versions
-  the file store (~/opm-agents/data/files) is not in it: add --files
+Backup: ~/.local/share/arsnt/backups/ars-agents-20261123-202655.tar.gz (50.1 KB)
+  database ~/ars-agents/data/opm.db; 1 studies, 1 decks, 33 files, 4 approvals, 2 fluid_model_versions, 1 geo_model_versions, 1 res_model_versions, 1 well_model_versions
+  the file store (~/ars-agents/data/files) is not in it: add --files
 ```
 
-**Ask Claude:** "Back up the workspace."
+**Ask your AI tool****:** "Back up the workspace."
 
 ### arsnt clean
 
@@ -343,11 +528,66 @@ arsnt clean            # list; add --yes to remove
 **Output**
 
 ```text
-File store ~/opm-agents/data/files: qc 49.5 MB, studies 102.5 KB, models 67.2 KB, decks 6.7 KB, debug 0 B, imports 0 B, inbox 0 B, runs 0 B
+File store ~/ars-agents/data/files: qc 49.5 MB, studies 102.5 KB, models 67.2 KB, decks 6.7 KB, debug 0 B, imports 0 B, inbox 0 B, runs 0 B
 Nothing to clean (runs, imports, views).
 ```
 
-**Ask Claude:** "What can be cleaned up?"
+**Ask your AI tool****:** "What can be cleaned up?"
+
+### arsnt samples
+
+The sample data sets: open data from its original public sources, downloaded and checked against a sha256, to learn and test on (Learn with sample data). ARSNT never redistributes the files. They go to `~/.local/share/arsnt/samples`, or to `$ARSNT_SAMPLES` when it is set.
+
+| Command | Description |
+| --- | --- |
+| `arsnt samples list [-v]` | each data set and whether it is here; `-v` adds its source, licence, credit, what it holds and what ARSNT uses it for |
+| `arsnt samples studies [<sample>] [--json]` | the sample studies to choose from (spe1, spe9, norne, spe10): what each teaches, its download, what it needs, its machine time and whether its data is here, SPE1 marked as recommended; with a sample, everything about it before you start it (source, licence, credit, disk, the command that fetches it) |
+| `arsnt samples fetch <names> \| --for <sample> [--from <folder>] [--derive]` | download data sets (`all` for every one), or copy them `--from` a local copy (for `volve`, also its zip); `--derive` then rebuilds the derived files; --for \<sample>: only the opm-tests files that sample study reads (SPE1 about 400 KB, Norne 60 MB, instead of about 580 MB); --databricks \<profile>: volve and volve-raw from Equinor's share on Databricks, with that Databricks CLI profile's login (after Get instant access to the Volve Data Village listing) |
+| `arsnt samples derive <names>` | rebuild the files ARSNT makes from the data sets (Norne's monthly history) and check them against the release's reference; the code is in `arsnt/samples/derived.py` |
+| `arsnt samples verify [<names>]` | check every file against its sha256 |
+| `arsnt samples where [<name>] [--env]` | where the samples (or one data set) are; `--env` prints shell exports for `testing/` |
+| `arsnt samples cases [build\|check --to <folder>] [<cases>]` | the test cases' input: list each case and the data it needs, or build one folder per case (its inbox to copy into a study's, a README with the commands and the numbers to expect, a MANIFEST.csv with each file's provenance, source, licence and sha256); check compares built folders with the checksums ARSNT keeps, and build --check builds then checks |
+
+Each also takes `--root <folder>`, another samples folder.
+
+**Example**
+
+```bash
+arsnt samples list -v
+arsnt samples studies                 # the sample studies: SPE1 recommended to start
+arsnt samples fetch --for spe1        # only SPE1's files, about 400 KB
+arsnt study init FIRST --sample       # SPE1, its inbox filled
+arsnt samples fetch all --derive        # about 580 MB
+arsnt samples verify
+arsnt samples fetch volve volve-raw --databricks <profile>   # Equinor's share, after Get instant access
+arsnt study init NORNE --sample norne   # the guided study, from a deck (Studies)
+```
+
+**What you should see.** `fetch` prints one line per data set (`downloaded`, `copied` or `present`); `derive` prints the files it wrote; `list` then shows every data set as `complete`, except `volve`. Volve comes with your own Databricks login (--databricks \<profile>) or from a copy you have; `arsnt samples list -v` says how.
+
+**The Norne study from a terminal.** `arsnt study init NORNE --sample norne` starts it with its inbox filled and prints each next command: `arsnt data from-deck NORNE NORNE_ATW2013.DATA --check`, then the same with `--complete`; `arsnt study build fluid NORNE --complete`, then geo, res and well; review and approve each model (`arsnt review list`); `arsnt study build deck NORNE --complete`, `arsnt review accept-init <deck id>`; `arsnt study run NORNE`; `arsnt hm misfit <run id> --study NORNE`.
+
+**Ask your AI tool:** "What sample data is there?", "Get the sample data for the Norne study", "Start the Norne sample study".
+
+#### arsnt verify
+
+Run the test cases on the sample data, with a report (Check it yourself).
+
+| Parameter | Description |
+| --- | --- |
+| `<cases>` | `all` (TC-02, TC-06, and Norne and SPE3 against Eclipse), volve (the cases on Volve's data, which all leaves out), or cases by name: `TC-02`, `tc2`, `2`, `NORNE-ECL`, SPE3-ECL, SPE10, `TC-09`, `NORNE-HM`; `list` shows them; or `agents`: what the agents do, with each AI tool installed here (`arsnt verify agents list` shows the tools and scenarios) |
+| `--out <folder>` | where the report and the workspaces go (default `./arsnt-verify-<date-time>`) |
+| `--keep` | keep every case's workspace, not only the failed ones |
+| `--client`, `--runs`, `--scenario`, `--model`, `--merge`, `--timeout` | agents only: the AI tools (`claude`, `copilot`, `codex`, `antigravity`; default all four), runs per scenario (default 3), only some scenarios, a tool's model (`codex=gpt-6.2-sol`), an earlier report to keep the other tools of, and a run's time limit |
+
+It exits 0 on PASS, 1 on FAIL and 3 on INCOMPLETE (a case not run: its samples are missing).
+
+**Example**
+
+```bash
+arsnt verify list
+arsnt verify TC-02 SPE3-ECL --out ~/verify
+```
 
 ## Workflow
 
@@ -357,12 +597,13 @@ The commands of a study, in the order its work runs: the study itself, its data,
 
 #### arsnt study init
 
-Start a study: folder, study.json, task chain (deck builder).
+Start a study: folder, study.json, task chain (yours, at a terminal: an agent gives you the command but never runs it).
 
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<name>` | yes | study name (letters, digits, \_ -) |
 | `--requirement` | yes | what the simulation should answer |
+| `--sample` |  | a guided study on sample data, its inbox filled: `norne` (from its deck, with history), spe1 (recommended, and --sample alone), spe9 or spe10 (it sets its own Flow option); arsnt samples studies says what each teaches, downloads and takes; a sample whose data isn't here gives the command that fetches it: `arsnt samples fetch` --for \<sample>. The requirement, period and report frequency come from the sample, unless you give them |
 | `--years` |  | simulation length in years |
 | `--end-date` |  | or an end date (YYYY-MM-DD) |
 | `--start-date` |  | simulation start (YYYY-MM-DD; default: the first of the current month) |
@@ -380,11 +621,28 @@ arsnt study init FieldA_WF --requirement "Waterflood with 2 injectors, 20 years"
 **Output**
 
 ```text
-Study FieldA_WF created: ~/opm-agents/data/files/studies/FieldA_WF
-Put its raw data in ~/opm-agents/data/files/studies/FieldA_WF/inbox; the data manager is next.
+Study FieldA_WF created: ~/ars-agents/data/files/studies/FieldA_WF
+Put its raw data in ~/ars-agents/data/files/studies/FieldA_WF/inbox; the data manager is next.
 ```
 
-**Ask Claude:** "Start a study FieldA\_WF: waterflood with 2 injectors, 20 years from January 2026, quarterly reports."
+**Ask your AI tool****:** "Start a study FieldA\_WF: waterflood with 2 injectors, 20 years from January 2026, quarterly reports."
+
+#### arsnt study fill
+
+A study started from a sample (`arsnt study init --sample`): put back the files its inbox lacks, from your data library (`arsnt samples`). Files already in the inbox are left as they are. Any other study is refused: a study of your own field takes only the data you give it. Then load the data again.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `<name>` | yes | study name |
+
+**Example**
+
+```bash
+arsnt study fill TW1
+arsnt data load TW1 --complete
+```
+
+**Ask your AI tool:** "Fill study TW1 again from the sample."
 
 #### arsnt study list
 
@@ -405,7 +663,7 @@ arsnt study list
   FieldA_WF                active    5/9 tasks done  updated 2026-11-23 20:26:38
 ```
 
-**Ask Claude:** "Which studies are there?"
+**Ask your AI tool****:** "Which studies are there?"
 
 #### arsnt study status
 
@@ -425,7 +683,7 @@ arsnt study status FieldA_WF
 **Output**
 
 ```text
-Study FieldA_WF: 5 of 9 tasks done; ready: deck (deck-builder).
+Study FieldA_WF: 5 of 10 tasks done; ready: deck (deck-builder).
   data   data-manager    done        {"loaded": {"pvt": 1, "tops": 12, "logs": 4, "geo_spec": 1, "contacts": 1, "wells": 2, "surveys": 4, "perforations": 2, "controls": 2, "files": 9}}
   fluid  fluid-modeler   done        {"version_id": 1, "model": "FieldA_WF_Oil", "version": 1}
   geo    geo-modeler     done        {"version_id": 1, "model": "FieldA_WF_Geo", "version": 1}
@@ -435,9 +693,10 @@ Study FieldA_WF: 5 of 9 tasks done; ready: deck (deck-builder).
   run    run-agent       waiting
   view   results-viewer  waiting
   match  history-matcher waiting
+  forecast run-agent       waiting
 ```
 
-**Ask Claude:** "Where is FieldA\_WF?"
+**Ask your AI tool****:** "Where is FieldA\_WF?"
 
 #### arsnt study events
 
@@ -468,7 +727,7 @@ arsnt study events FieldA_WF --limit 20
 …
 ```
 
-**Ask Claude:** "What has happened in FieldA\_WF?"
+**Ask your AI tool****:** "What has happened in FieldA\_WF?"
 
 #### arsnt study period
 
@@ -488,7 +747,7 @@ arsnt study period VOLVE --start 2008-02-01 --end 2011-01-01
 
 #### arsnt study wells
 
-The wells the study takes; with no option, prints them. Its well tables (wells, surveys, perforations, controls, history) keep only those wells' rows, so an export holding other platforms' wells loads as exported; the load says, file by file, how many rows of which wells it left out. Tops and logs of other wells are kept: they still shape the surfaces. Load the data again afterwards; built models keep their wells until rebuilt. Ask Claude to do it and the data manager uses `set_study_wells`.
+The wells the study takes; with no option, prints them. Its well tables (wells, surveys, perforations, controls, history) keep only those wells' rows, so an export holding other platforms' wells loads as exported; the load says, file by file, how many rows of which wells it left out. Tops and logs of other wells are kept: they still shape the surfaces. Load the data again afterwards; built models keep their wells until rebuilt. Ask your AI tool to do it and the data manager uses `set_study_wells`.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
@@ -503,6 +762,30 @@ The wells the study takes; with no option, prints them. Its well tables (wells, 
 arsnt study wells VOLVE --only "15/9-F-*"
 ```
 
+#### arsnt study flow-options
+
+The OPM Flow options every run of the study's decks gets: the initialisation view, the runs, history matching, and the source deck's run in `arsnt study compare`. With no option, prints them. An option given again with another value replaces it; `--output-dir` and `--threads-per-process` are refused, because ARSNT sets them for each run. Each change is recorded in the study's events. Use it when Flow refuses a deck on a check you have reason to lift: SPE10 Model 2's published saturation end-points fail Flow's consistency check by a rounding.
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `<name>` | yes | study name |
+| `--NAME=VALUE` |  | one or more Flow options, each as `--name=value` (`flow --help` lists them) |
+| `--clear` |  | removes all of the study's Flow options |
+
+**Example**
+
+```bash
+arsnt study flow-options SPE10 --check-satfunc-consistency=false
+```
+
+#### arsnt study flow-options
+
+OPM Flow options of the study's own, given to every Flow run of its decks: the initialisation, the runs, history matching and the source deck's run. Each is `--name=value`, as `flow --help` lists them; the same name again replaces its value, and `--clear` removes them all. With no option, it says which the study has. ARSNT sets `--output-dir` and `--threads-per-process` itself. Use it for a deck Flow won't start as published: SPE10 Model 2's saturation end-points fail Flow's consistency check by a rounding, so its study turns the check off. Each change is recorded in the study's events.
+
+```bash
+arsnt study flow-options SPE10 --check-satfunc-consistency=false
+```
+
 #### arsnt study task
 
 Start or complete a study task from a terminal. Agents use their own `start_task` / `complete_task` tools; this is the terminal equivalent. Completing checks the result (an approved model, a validated deck, a finished run) and prints the updated study as JSON.
@@ -510,7 +793,7 @@ Start or complete a study task from a terminal. Agents use their own `start_task
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<name>` | yes | study name |
-| `<task>` | yes | the task (`data`, `fluid`, `geo`, `res`, `well`, `deck`, `run`, `view`, `match`) |
+| `<task>` | yes | the task (`data`, `fluid`, `geo`, `res`, `well`, `deck`, `run`, `view`, `match`, `forecast`) |
 | `<action>` | yes | `start` or `complete`, or `reopen`: a done task ready again, to rebuild its model; the tasks built on it wait for it again (reopening geo reopens well too) |
 | `--result` |  | the task result as JSON, e.g. '{"version\_id": 12}' |
 
@@ -551,7 +834,7 @@ arsnt study build res FieldA_WF
 }
 ```
 
-**Ask Claude:** "Build the res model for FieldA\_WF."
+**Ask your AI tool****:** "Build the res model for FieldA\_WF."
 
 #### arsnt study view
 
@@ -569,7 +852,7 @@ Each model's QC report (plots of what it holds), before any simulation. Prints o
 arsnt study view HELLO_RB fluid geo --open
 ```
 
-**Ask Claude:** "Show me the models of HELLO\_RB."
+**Ask your AI tool****:** "Show me the models of HELLO\_RB."
 
 #### arsnt study compare
 
@@ -586,7 +869,7 @@ Study from a deck: is the study's deck the source deck again (decks, then runs)?
 arsnt study compare SPE9_RB --deck-only
 ```
 
-**Ask Claude:** "Is SPE9\_RB the same deck as SPE9?"
+**Ask your AI tool****:** "Is SPE9\_RB the same deck as SPE9?"
 
 #### arsnt study run
 
@@ -605,7 +888,7 @@ arsnt study run FieldA_WF
 
 **Output:** *Needs the OPM Flow binary; not captured. Shows the same live progress as `arsnt run`, then stores the results and completes the run task.*
 
-**Ask Claude:** "Run study FieldA\_WF."
+**Ask your AI tool****:** "Run study FieldA\_WF."
 
 #### arsnt study report
 
@@ -619,16 +902,16 @@ The study report: one HTML and Word document from the database, every number tra
 **Example**
 
 ```bash
-arsnt study report TROLL_WEST --open
+arsnt study report NORNE --open
 ```
 
-**Output** (Troll West after TC-08 and its forecast scenarios, on 2026-12-06; the path shortened)
+**Output** (the Norne sample study after its run, history match and forecast scenarios, on 2026-12-08; the path shortened)
 
 ```plain
-Study report of TROLL_WEST: ~/arsnt-ws/data/files/studies/TROLL_WEST/report/report_20261206_162218.html (and the Word file report_20261206_162218.docx beside it), 77 numbers from the database, each traced in report_20261206_162218_trace.json. The summary and discussion are left for the engineer to write.
+Study report of NORNE: ~/arsnt-ws/data/files/studies/NORNE/report/report_20261208_143031.html (and the Word file report_20261208_143031.docx beside it), 26 numbers from the database, each traced in report_20261208_143031_trace.json. The summary and discussion are left for the engineer to write.
 ```
 
-**Ask Claude:** "Write the study report for TROLL\_WEST."
+**Ask your AI tool:** "Write the study report for NORNE."
 
 ### Data
 
@@ -674,7 +957,7 @@ All four modelers have what they need.  (check only: nothing was written)
   not recognised (left in the inbox): mystery.bin
 ```
 
-**Ask Claude:** "What is in the FieldA\_WF inbox, and what is missing?"
+**Ask your AI tool****:** "What is in the FieldA\_WF inbox, and what is missing?"
 
 #### arsnt data load
 
@@ -703,7 +986,7 @@ All four modelers have what they need.
   not recognised (left in the inbox): mystery.bin
 ```
 
-**Ask Claude:** "Load the FieldA\_WF data."
+**Ask your AI tool****:** "Load the FieldA\_WF data."
 
 #### arsnt data show
 
@@ -739,11 +1022,13 @@ arsnt data show FieldA_WF files
 
 Other datasets print their rows as JSON, for example `logs` gives per-curve samples, depth range and min/mean/max per well.
 
-**Ask Claude:** "Which files are loaded for FieldA\_WF?"
+**Ask your AI tool****:** "Which files are loaded for FieldA\_WF?"
 
 #### arsnt data verify
 
 Check the filed originals are still the files that were loaded.
+
+It also checks the study's decks: each deck's file against what was written when the deck was built. Each deck has its own folder (`decks/<name>/<deck id>/`), so building a deck again never changes an earlier one. A changed or missing deck file is reported, like a changed data file, and verify exits with code 2. Before 1.0.0, a rebuilt deck wrote over the previous deck's file; verify notes those earlier decks without failing. To get such a deck's file back, build the deck again.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
@@ -762,7 +1047,7 @@ arsnt data verify FieldA_WF
 All 9 files are as loaded.
 ```
 
-**Ask Claude:** "Are the FieldA\_WF files still the ones we loaded?"
+**Ask your AI tool****:** "Are the FieldA\_WF files still the ones we loaded?"
 
 #### arsnt data from-deck
 
@@ -772,7 +1057,7 @@ Reverse: read an existing deck into the study's data, so the study rebuilds it.
 | --- | --- | --- |
 | `<name>` | yes | study name |
 | `<deck>` | yes | the .DATA file (absolute, or relative to the study inbox) |
-| `--check` |  | report only, write nothing |
+| `--check`, `--complete` |  | `--check`: report only, write nothing. `--complete`: when every modeler is ready, also mark the study's data task done, so the modelers can start (as `data load --complete`) |
 | `--json` |  | print the result as JSON |
 
 **Example**
@@ -794,7 +1079,7 @@ Read HELLO.DATA: grid 10 by 10 by 3 (300 active), 2 wells, 99 table rows; schedu
     data  [warning] period: the study period comes from the deck: 2026-01-01 to 2031-01-01 (the study said 2026-11-01)
 ```
 
-**Ask Claude:** "Make a study HELLO\_RB that rebuilds decks/HELLO.DATA."
+**Ask your AI tool****:** "Make a study HELLO\_RB that rebuilds decks/HELLO.DATA."
 
 #### arsnt data from-study
 
@@ -813,7 +1098,7 @@ Take the input another study read from a deck (no new read of the deck). Copies 
 arsnt data from-study SPE9_B SPE9_RB
 ```
 
-**Ask Claude:** "Rebuild SPE9\_B from SPE9\_RB's input."
+**Ask your AI tool****:** "Rebuild SPE9\_B from SPE9\_RB's input."
 
 ### Fluid
 
@@ -839,7 +1124,7 @@ arsnt fluid template lab.xlsx --example
 template written: lab.xlsx
 ```
 
-**Ask Claude:** "Give me the lab report template."
+**Ask your AI tool****:** "Give me the lab report template."
 
 #### arsnt fluid build
 
@@ -875,8 +1160,8 @@ arsnt fluid build --input lab.xlsx --name FieldB_Oil
   "status": "qc_ready",
   "version_id": 2,
   "version": 1,
-  "qc_report": "~/opm-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html",
-  "qc_notebook": "~/opm-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.ipynb",
+  "qc_report": "~/ars-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html",
+  "qc_notebook": "~/ars-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.ipynb",
   "qc_findings": {
     "pass": 14,
     "warn": 0,
@@ -887,7 +1172,7 @@ arsnt fluid build --input lab.xlsx --name FieldB_Oil
 …
 ```
 
-**Ask Claude:** "Build a fluid model FieldB\_Oil from lab.xlsx."
+**Ask your AI tool****:** "Build a fluid model FieldB\_Oil from lab.xlsx."
 
 #### arsnt fluid review
 
@@ -905,7 +1190,7 @@ Open a fluid version in the review workbench: its QC report, your comments on it
 arsnt fluid review 1
 ```
 
-**Ask Claude:** "How do I review fluid version 1?" Claude gives you the command; it never starts the workbench itself.
+**Ask your AI tool****:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
 
 #### arsnt fluid qc
 
@@ -937,7 +1222,7 @@ Start an investigation notebook for a fluid version. Writes a starter notebook u
 arsnt fluid investigate 12 --purpose "C7+ MW sensitivity on the DL match" --open
 ```
 
-**Ask Claude:** "Open an investigation on fluid version 12: C7+ MW sensitivity on the DL match."
+**Ask your AI tool****:** "Open an investigation on fluid version 12: C7+ MW sensitivity on the DL match."
 
 #### arsnt fluid run-notebook
 
@@ -983,7 +1268,7 @@ arsnt geo build --from-proposal 1
   "ok": true,
   "status": "approved",
   "version_id": 1,
-  "qc_report": "~/opm-agents/data/files/qc/geo_FieldA_WF_Geo_v1/geo_qc.html",
+  "qc_report": "~/ars-agents/data/files/qc/geo_FieldA_WF_Geo_v1/geo_qc.html",
   "qc_findings": {"pass": 17, "warn": 0, "fail": 0, "n/a": 0},
   "static_view_error": "the static view needs the OPM Flow binary ([paths] flow_bin = flow is not on PATH)",
   "grid": "10 x 10 x 5",
@@ -991,7 +1276,7 @@ arsnt geo build --from-proposal 1
 }
 ```
 
-**Ask Claude:** "Build the geo model from tops.csv, the LAS files and geo.json."
+**Ask your AI tool****:** "Build the geo model from tops.csv, the LAS files and geo.json."
 
 #### arsnt geo import
 
@@ -1015,7 +1300,7 @@ Import a grid made in other software as a geo model version: GRDECL, EGRID with 
 arsnt geo import IRAP_1005.GRDECL ACTNUM_0704.prop FAULT_JUN_05.INC PORO_0704.prop PERM_0704.prop --name NORNE_Geo --units METRIC --minpv 500 --pinch 0.001
 ```
 
-**Ask Claude:** "Import the Petrel grid in the inbox as the geo model."
+**Ask your AI tool****:** "Import the Petrel grid in the inbox as the geo model."
 
 #### arsnt geo review
 
@@ -1041,7 +1326,7 @@ Geo review workbench for geo version 4:
 The link holds this session's review token: comments are written as you (gugun). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask Claude:** "Review session on geo version 4." (the geo modeler waits for your comments; you start the workbench)
+**Ask your AI tool****:** "Review session on geo version 4." (the geo modeler waits for your comments; you start the workbench)
 
 #### arsnt geo view
 
@@ -1063,7 +1348,7 @@ arsnt geo view 7 --open
 
 **Output:** *Needs the OPM Flow binary; not captured. Makes EGRID + INIT by a Flow dry run in `data/files/qc/geo_<model>_v<N>/static/`.*
 
-**Ask Claude:** "Show geo version 7 in ResInsight."
+**Ask your AI tool****:** "Show geo version 7 in ResInsight."
 
 #### arsnt geo qc
 
@@ -1095,7 +1380,7 @@ Start an investigation notebook for a geo version. Writes a starter notebook und
 arsnt geo investigate 12 --purpose "porosity at B in layer 2" --open
 ```
 
-**Ask Claude:** "Open an investigation on geo version 12: porosity at B in layer 2."
+**Ask your AI tool****:** "Open an investigation on geo version 12: porosity at B in layer 2."
 
 #### arsnt geo run-notebook
 
@@ -1134,7 +1419,7 @@ arsnt res template scal.xlsx --example
 SCAL template written: scal.xlsx  (put it in the study's inbox, then arsnt data load)
 ```
 
-**Ask Claude:** "Give me the SCAL workbook template."
+**Ask your AI tool****:** "Give me the SCAL workbook template."
 
 #### arsnt res build
 
@@ -1168,7 +1453,7 @@ arsnt res build --from-proposal 3
 }
 ```
 
-**Ask Claude:** "Build the res model on geo version 7 with scal.xlsx."
+**Ask your AI tool****:** "Build the res model on geo version 7 with scal.xlsx."
 
 #### arsnt res review
 
@@ -1194,7 +1479,7 @@ Res review workbench for res version 1:
 The link holds this session's review token: comments are written as you (gugun). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask Claude:** "Review session on res version 1."
+**Ask your AI tool****:** "Review session on res version 1."
 
 #### arsnt res qc
 
@@ -1226,7 +1511,7 @@ Start an investigation notebook for a res version. Writes a starter notebook und
 arsnt res investigate 12 --purpose "kr end points" --open
 ```
 
-**Ask Claude:** "Open an investigation on res version 12: kr end points."
+**Ask your AI tool****:** "Open an investigation on res version 12: kr end points."
 
 #### arsnt res run-notebook
 
@@ -1287,7 +1572,7 @@ arsnt well build --wells w.csv --surveys s.csv --perforations p.csv \
 
 With a start date of 2026-01-01 the same tables pass: "Well model FieldA\_WF\_Wells version 1 passed its validator … 2 wells, 2 perforation records, 0 monthly history rows. The QC notebook flags 0 fail and 1 warn finding(s) for the reviewer."
 
-**Ask Claude:** "Build the well model from these tables on geo version 7."
+**Ask your AI tool****:** "Build the well model from these tables on geo version 7."
 
 #### arsnt well review
 
@@ -1305,7 +1590,7 @@ Open a well version in the review workbench: the plan, well paths with perforati
 arsnt well review 1
 ```
 
-**Ask Claude:** "Review session on well version 1."
+**Ask your AI tool****:** "Review session on well version 1."
 
 #### arsnt well qc
 
@@ -1337,7 +1622,7 @@ Start an investigation notebook for a well version. Writes a starter notebook un
 arsnt well investigate 12 --purpose "P1 oil volume above measured" --open
 ```
 
-**Ask Claude:** "Open an investigation on well version 12: P1 oil volume above measured."
+**Ask your AI tool****:** "Open an investigation on well version 12: P1 oil volume above measured."
 
 #### arsnt well run-notebook
 
@@ -1374,10 +1659,10 @@ arsnt review list
 ```text
   deck  id=1    FieldA_WF: initial state waiting (arsnt review accept-init 1)
 1 waiting: fluid FieldB_Oil version 1.
-  fluid id=2    FieldB_Oil v1  report: ~/opm-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html
+  fluid id=2    FieldB_Oil v1  report: ~/ars-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html
 ```
 
-**Ask Claude:** "What is waiting for my review?"
+**Ask your AI tool****:** "What is waiting for my review?"
 
 ### arsnt review open
 
@@ -1404,7 +1689,7 @@ Fluid review workbench for fluid version 1:
 The link holds this session's review token: comments are written as you (<you>). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask Claude:** "How do I review fluid version 1?" Claude gives you the command; it never starts the workbench itself.
+**Ask your AI tool****:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
 
 #### arsnt review approve
 
@@ -1425,7 +1710,7 @@ arsnt review approve fluid 2 --comment 'Psat within 0.03%'
 **Output**
 
 ```text
-approve: fluid FieldB_Oil v1 (QC report 2026-11-23 20:26:52, ~/opm-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html)
+approve: fluid FieldB_Oil v1 (QC report 2026-11-23 20:26:52, ~/ars-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html)
 Type 'approve' to confirm: approve
 Approved fluid FieldB_Oil version 1.
 ```
@@ -1472,7 +1757,7 @@ arsnt review comment fluid 2 "Use the separator test GOR of 82 sm3/sm3" --item G
 Comment 1 added to fluid FieldB_Oil v1.
 ```
 
-**Ask Claude:** "Tell the fluid modeler to use the separator GOR of 82."
+**Ask your AI tool****:** "Tell the fluid modeler to use the separator GOR of 82."
 
 #### arsnt review feedback
 
@@ -1497,7 +1782,7 @@ arsnt review feedback --all
   #1    fluid FieldB_Oil v1 (change, GOR) Use the separator test GOR of 82 sm3/sm3
 ```
 
-**Ask Claude:** "Which review comments are still open?"
+**Ask your AI tool****:** "Which review comments are still open?"
 
 #### arsnt review thread
 
@@ -1528,7 +1813,7 @@ arsnt review thread 1 --reply "Try a 0.4 cut-off, and give TopRes 4 layers."
   2026-11-26 15:51:09  geo modeler [answer]: addressed: v2: Vsh 0.4, TopRes in 4 layers
 ```
 
-**Ask Claude:** "Show me the thread on comment 1."
+**Ask your AI tool****:** "Show me the thread on comment 1."
 
 #### arsnt review proposal
 
@@ -1557,7 +1842,7 @@ Proposal 3 on res GEO_REVIEW_RES v1: built (built v2)
   threads: #3
 ```
 
-**Ask Claude:** "What does proposal 3 change?"
+**Ask your AI tool****:** "What does proposal 3 change?"
 
 #### arsnt review approve-hello
 
@@ -1642,7 +1927,7 @@ arsnt deck build --spec spec.json
 {
   "ok": true,
   "deck_id": 1,
-  "path": "~/opm-agents/data/files/decks/FieldA_WF/FIELDA_WF.DATA",
+  "path": "~/ars-agents/data/files/decks/FieldA_WF/FIELDA_WF.DATA",
   "status": "validated",
   "init_review": "waiting",
   "models": {"fluid": "FieldA_WF_Oil v1", "geo": "FieldA_WF_Geo v1", "res": "FieldA_WF_Res v1", "well": "FieldA_WF_Wells v1"},
@@ -1650,7 +1935,7 @@ arsnt deck build --spec spec.json
 }
 ```
 
-**Ask Claude:** "Build the deck for FieldA\_WF."
+**Ask your AI tool****:** "Build the deck for FieldA\_WF."
 
 #### arsnt deck init
 
@@ -1670,7 +1955,7 @@ arsnt deck init 1 --open
 
 **Output:** *Needs the OPM Flow binary; not captured. Runs the deck to time zero and reports fluids in place.*
 
-**Ask Claude:** "Show deck 1 at time zero."
+**Ask your AI tool****:** "Show deck 1 at time zero."
 
 #### arsnt deck compare
 
@@ -1698,7 +1983,7 @@ The decks are the same simulation deck: grid, 99 table rows in 12 tables, 7 cell
   schedule  same
 ```
 
-**Ask Claude:** "Is rebuilt.DATA the same deck as original.DATA?"
+**Ask your AI tool****:** "Is rebuilt.DATA the same deck as original.DATA?"
 
 #### arsnt import deck
 
@@ -1735,7 +2020,7 @@ Imported HELLO.DATA as HELLO_IMP: fluid, geo, res and well models are waiting fo
 …
 ```
 
-**Ask Claude:** "Import decks/HELLO.DATA as HELLO\_IMP."
+**Ask your AI tool****:** "Import decks/HELLO.DATA as HELLO\_IMP."
 
 #### arsnt import verify
 
@@ -1753,7 +2038,7 @@ arsnt import verify --name HELLO_IMP
 
 **Output:** *Needs the OPM Flow binary; not captured. Rebuilds the deck from the approved models, runs both and compares them.*
 
-**Ask Claude:** "Verify the HELLO\_IMP round trip."
+**Ask your AI tool****:** "Verify the HELLO\_IMP round trip."
 
 ### Runs and results
 
@@ -1777,7 +2062,7 @@ arsnt run --deck FieldA_WF
 running, report step 188/247, 03-Jul-2004, 73.4% of simulated time, 4m00s elapsed, about 1m27s left
 ```
 
-**Ask Claude:** "Run deck FieldA\_WF."
+**Ask your AI tool****:** "Run deck FieldA\_WF."
 
 #### arsnt runs list
 
@@ -1797,7 +2082,7 @@ arsnt runs list
 No runs yet (runs started by the run agent are listed here).
 ```
 
-**Ask Claude:** "Which runs are there?"
+**Ask your AI tool****:** "Which runs are there?"
 
 #### arsnt runs watch
 
@@ -1825,7 +2110,7 @@ Stores a finished run's results, for a run whose results weren't stored when it 
 
 **Output:** *Needs the OPM Flow binary; not captured.* Same progress line as `run`; warns after 2 minutes without new log output, and prints the last log lines if Flow exits without finishing.
 
-**Ask Claude:** "How is run 12 doing?"
+**Ask your AI tool****:** "How is run 12 doing?"
 
 #### arsnt results open
 
@@ -1864,7 +2149,7 @@ Opening initialisation view of deck 1 (time zero) in ResInsight: INIT_NORNE_HM.E
 Nothing to open: study FieldA_WF has no finished run yet.
 ```
 
-**Ask Claude:** "Show FieldA\_WF's run in ResInsight."
+**Ask your AI tool****:** "Show FieldA\_WF's run in ResInsight."
 
 ### History matching
 
@@ -1875,7 +2160,7 @@ The outputs below are real, captured on 2026-11-24 with OPM Flow: on Norne impor
 | `--study` | the study whose measured production (`data_production`) is the observation |
 | `--source` | where the observations come from: `auto` (default), `data_production`, `deck_history` (the deck's W\*H vectors) or `run` (another run) |
 | `--truth-run` | with `--source run`: the run taken as truth |
-| `--objective` | JSON: weights, sigma, period, exclude\_wells, include\_honoured |
+| `--objective` | JSON, inline or a file holding it: weights, sigma, period, exclude\_wells, include\_honoured. For example `--objective '{"sigma": {"oil": {"rel": 0.1, "abs": 20}, "bhp": {"abs": 10}}}'` |
 
 #### arsnt hm observations
 
@@ -1910,7 +2195,7 @@ source deck_history, 1997-12-01 to 2006-11-01, 8424 points
   K-3H     gas 2/108, oil 2/108, water 2/108  control ORAT/RESV, honoured oil
 ```
 
-**Ask Claude:** "What can we match in FieldA\_WF?"
+**Ask your AI tool****:** "What can we match in FieldA\_WF?"
 
 #### arsnt hm misfit
 
@@ -1945,7 +2230,7 @@ Run 1 against deck history: misfit 47.39 over 7899 points. D-1CH: cumulative wat
   B-1H     water     misfit     45.995  n  108  cum +17.4 %
 ```
 
-**Ask Claude:** "How well does run 12 match the history?"
+**Ask your AI tool****:** "How well does run 12 match the history?"
 
 #### arsnt hm report
 
@@ -1969,7 +2254,7 @@ Run 1 against deck history: misfit 47.39 over 7899 points. D-1CH: cumulative wat
 ~/hm-demo/files/hm/report_run1_20261124_081039/hm_report.html
 ```
 
-**Ask Claude:** "Make the HM report for run 12."
+**Ask your AI tool****:** "Make the HM report for run 12."
 
 #### arsnt hm targets
 
@@ -2007,7 +2292,7 @@ grid 46 x 112 x 22
 kinds: permx_mult, permz_mult, poro_mult, multflt, corey_nw, corey_now, corey_ng, corey_nog, krw_max, krg_max, sorw, swc, aquifer_volume_mult, aquifer_pi_mult
 ```
 
-**Ask Claude:** "What can a history match change in deck 1?"
+**Ask your AI tool****:** "What can a history match change in deck 1?"
 
 #### arsnt hm setup
 
@@ -2017,7 +2302,7 @@ Check and store a history-match setup; prints the read-back. Nothing runs yet.
 | --- | --- | --- |
 | `<name>` | yes | a name for the history match |
 | `--deck` | yes | the deck id |
-| `--params` | yes | JSON: `[parameters]` or `{"parameters": [...], "objective": {...}}` (a JSON file) |
+| `--params` | yes | JSON: `[parameters]` or `{"parameters": [...], "objective": {...}}` (inline, or a file) |
 | `--study`, `--source`, `--truth-run` |  | see above |
 
 Each parameter has a `name`, a `kind` (from `hm targets`), a `target` (`zone`, `layers`, `satnum`, `fault` or `aquifer`) and `low` / `high`:
@@ -2041,7 +2326,7 @@ History match NORNE_HM (revision 1) on deck 1: 8 parameter(s): kx_Garn: permx x 
 hm id 1, revision 1
 ```
 
-**Ask Claude:** "Set up a match on deck 1: PERMX per zone 0.4 to 2.5, PERMZ 0.1 to 10, Corey nw 1.5 to 4."
+**Ask your AI tool****:** "Set up a match on deck 1: PERMX per zone 0.4 to 2.5, PERMZ 0.1 to 10, Corey nw 1.5 to 4."
 
 #### arsnt hm base
 
@@ -2097,7 +2382,7 @@ Job 2 (sensitivity) is done: 17 of 17 case(s) done, 0 running, 0 failed; best mi
    8. tf_BC            low       47.4  high       47.4  best reduction 0
 ```
 
-**Ask Claude:** "Run the sensitivity for FA\_HM1."
+**Ask your AI tool****:** "Run the sensitivity for FA\_HM1."
 
 #### arsnt hm status
 
@@ -2120,7 +2405,7 @@ arsnt hm status 2
 Job 2 (sensitivity) is done: 17 of 17 case(s) done, 0 running, 0 failed; best misfit 40.8 (case 16). Most improving: tf_E_01 at its high end (-6.63), kx_Tofte at its low end (-6.08), kx_Ile at its high end (-3.68). No effect: kx_Garn, tf_BC.
 ```
 
-**Ask Claude:** "How is the sensitivity going?"
+**Ask your AI tool****:** "How is the sensitivity going?"
 
 #### arsnt hm stop
 
@@ -2137,7 +2422,7 @@ Stop a job; started again, it continues where it stopped.
 arsnt hm stop 4
 ```
 
-**Ask Claude:** "Stop the sensitivity."
+**Ask your AI tool****:** "Stop the sensitivity."
 
 #### arsnt hm cases
 
@@ -2167,7 +2452,7 @@ arsnt hm cases NORNE_HM --limit 6
   case   2 done    misfit      47.25  kx_Garn high  [kx_Garn=3, kx_Ile=1, kx_Tofte=1, kx_Tilje=1, tf_BC=0.1, tf_DI=0.1, tf_C_01=0.01, tf_E_01=0.01]
 ```
 
-**Ask Claude:** "Which cases are best so far?"
+**Ask your AI tool****:** "Which cases are best so far?"
 
 #### arsnt hm case
 
@@ -2252,7 +2537,7 @@ History match NORNE_HM: best case 16 (tf_E_01 high) misfit 40.8, base 47.4. Repo
 ~/hm-demo/files/hm/NORNE_HM_r1/report_20261124_081047/hm_report.html
 ```
 
-**Ask Claude:** "Show me the match report."
+**Ask your AI tool****:** "Show me the match report."
 
 #### arsnt hm optimise
 
@@ -2288,7 +2573,7 @@ Job 1 (optimise) is done: 18 of 18 case(s) done, 0 running, 0 failed; best misfi
     nw = 2.99999
 ```
 
-**Ask Claude:** "Optimise FA\_HM1 from the best case."
+**Ask your AI tool****:** "Optimise FA\_HM1 from the best case."
 
 #### arsnt hm propose
 
@@ -2339,7 +2624,7 @@ Proposal 1 accepted.
     res: Corey nw 3 in SATNUM 1 (was 2)
 ```
 
-**Ask Claude:** "Propose the best case."
+**Ask your AI tool****:** "Propose the best case."
 
 #### arsnt hm proposal
 
@@ -2427,11 +2712,11 @@ arsnt hm confirm 1 --run 3
 Proposal 1 confirmed: run 3 equals case 18 on 720 monthly values (largest difference 0.0e+00).
 ```
 
-**Ask Claude:** "Does run 15 confirm proposal 3?"
+**Ask your AI tool****:** "Does run 15 confirm proposal 3?"
 
 ### Forecast scenarios
 
-Forecast cases of a study, from its base (the confirmed history match, else the study's run); see Forecast scenarios in Working in a study. The outputs below are real, captured on 2026-12-06 with OPM Flow on the Troll West study (TC-08), with a water injector added down-dip (`testing/forecast_check.py`). Workspace paths are shortened to `~/arsnt-ws`.
+Forecast cases of a study, from its base (the confirmed history match, else the study's run); see Forecast scenarios in Working in a study. The outputs below are real, captured on 2026-12-08 with OPM Flow on the Norne sample study, with two scenarios to 2015: `base`, the 36 wells running on under their last controls, and `infill`, a producer D-5H from 2007 in a strip of the Ile and Tofte formations that the run leaves unswept (cell 29, 22, layers 10 to 14). Workspace paths are shortened to `~/arsnt-ws`.
 
 #### arsnt scenario create
 
@@ -2448,16 +2733,18 @@ Make a scenario: its well model version (from the data folder, or the base's) an
 **Example**
 
 ```bash
-arsnt scenario create TROLL_WEST injw --end 2040-01-01 --data ~/troll-injector --description "P1 and P2 with water injector I1 down-dip from 2027"
+arsnt scenario create NORNE base --end 2015-01-01 --description "the 36 wells on their last controls, to 2015"
+arsnt scenario create NORNE infill --end 2015-01-01 --data ~/norne-infill --description "infill producer D-5H from 2007 in the unswept Ile/Tofte strip at (29, 22)"
 ```
 
 **Output**
 
 ```plain
-Scenario injw of study TROLL_WEST: base deck TROLL_WEST (the study's run), new wells I1, to 2040-01-01. Deck TROLL_WEST_injw is built and passed the OPM parser. Initial state accepted: carried over from deck 1 (same fluid, geo and res, same fluids in place), accepted by gugun.
+Scenario base of study NORNE: base deck NORNE (the study's run), the base wells as they are, to 2015-01-01. Deck NORNE_base is built and passed the OPM parser. Initial state accepted: carried over from deck 1 (same fluid, geo and res, same fluids in place), accepted by gugun.
+Scenario infill of study NORNE: base deck NORNE (the study's run), new wells D-5H, to 2015-01-01. Its well version NORNE_Wells_infill v1 waits for review: approve it (arsnt review approve well 2), then arsnt scenario run NORNE infill.
 ```
 
-**Ask Claude:** "Make a forecast scenario for TROLL\_WEST to 2040 with the injector in \~/troll-injector."
+**Ask your AI tool:** "Make a forecast scenario for NORNE to 2015 with the infill producer in \~/norne-infill."
 
 #### arsnt scenario list
 
@@ -2471,19 +2758,18 @@ The study's scenarios, each with its status, well version, deck, run and next st
 **Example**
 
 ```bash
-arsnt scenario list TROLL_WEST
+arsnt scenario list NORNE
 ```
 
 **Output**
 
 ```plain
-  base             run    to 2040-01-01  well TROLL_WEST_Wells v1 (approved)  deck 2  run 2  next: compare it
-  inj              run    to 2040-01-01  well TROLL_WEST_Wells_inj v1 (approved)  deck 3  run 3  next: compare it
-  injw             run    to 2040-01-01  well TROLL_WEST_Wells_injw v1 (approved)  deck 4  run 4  next: compare it
-Study TROLL_WEST has 3 scenario(s): base run; inj run; injw run.
+  base             run    to 2015-01-01  well NORNE_Wells v1 (approved)  deck 2  run 2  next: compare it
+  infill           run    to 2015-01-01  well NORNE_Wells_infill v1 (approved)  deck 3  run 3  next: compare it
+Study NORNE has 2 scenario(s): base run; infill run.
 ```
 
-**Ask Claude:** "Which forecast scenarios does TROLL\_WEST have?"
+**Ask your AI tool:** "Which forecast scenarios does NORNE have?"
 
 #### arsnt scenario build
 
@@ -2507,16 +2793,17 @@ Run a scenario's deck to its end date and wait for it. Refused until the well ve
 **Example**
 
 ```bash
-arsnt scenario run TROLL_WEST injw
+arsnt scenario run NORNE infill
 ```
 
 **Output**
 
 ```plain
-Scenario injw ran (run 3) and its results are stored. Stored 52 vectors for run 3. At the end: FOPR 42.2, FPR 149, FWCT 0.957.
+run 3 started (deck 3); follow it with `arsnt runs watch 3`
+Scenario infill ran (run 3) and its results are stored. Stored 2881 vectors for run 3. At the end: FOPR 1.48e+03, FPR 191, FWCT 0.947.
 ```
 
-**Ask Claude:** "Run the injw scenario."
+**Ask your AI tool:** "Run the infill scenario."
 
 #### arsnt scenario compare
 
@@ -2532,13 +2819,13 @@ The comparison report of the scenarios that have run, with the base run: field r
 **Example**
 
 ```bash
-arsnt scenario compare TROLL_WEST base injw
+arsnt scenario compare NORNE base infill
 ```
 
 **Output**
 
 ```plain
-Compared 2 scenario(s) to their end dates: base run: oil 191,000 sm3, recovery 0.09%; base: oil 248,120 sm3, recovery 0.12%; injw: oil 300,071 sm3, recovery 0.15%. Report: ~/arsnt-ws/data/files/studies/TROLL_WEST/forecast/compare_20261206_155101/forecast_compare.html
+Compared 2 scenario(s) to their end dates: base run: oil 67,201,904 sm3, recovery 41.80%; base: oil 75,701,912 sm3, recovery 47.08%; infill: oil 76,182,072 sm3, recovery 47.38%. Report: ~/arsnt-ws/data/files/studies/NORNE/forecast/compare_20261208_143026/forecast_compare.html
 ```
 
-**Ask Claude:** "Compare the forecast scenarios of TROLL\_WEST."
+**Ask your AI tool:** "Compare the forecast scenarios of NORNE."

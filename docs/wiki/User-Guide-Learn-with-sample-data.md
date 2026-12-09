@@ -1,43 +1,89 @@
-Before you use your own data, take one study through on ARSNT's sample data: open data whose answers are known, so you can see what each step does and what it should give. ARSNT downloads each data set from its original public source and checks it against a sha256. It never redistributes the files.
+Before you use your own data, take one study through on ARSNT's sample data: open data whose answers are known, so you can see what each step does and what it should give. Each data set is open data with clear terms (OPM's decks and Equinor's Volve); ARSNT downloads it from its source (Volve: from Equinor's share on Databricks, with your own Databricks login) and checks it against a sha256. It never redistributes the files.
+
+## Choose a sample
+
+Start with **SPE1**: a real published problem (Odeh, 1981) that goes through the whole workflow, from reading its deck to a run, in under a minute of machine time, with a 400 KB download and no account. Then take **Norne**, a real field with its history to match. Ask your AI tool "which sample should I start with?", or run `arsnt samples studies`:
+
+| Sample | What you learn | Download | Disk | Needs | Machine time |
+| --- | --- | --- | --- | --- | --- |
+| spe1 (recommended) | The whole workflow, 300 cells | 400 KB | 24 MB | nothing more | under a minute |
+| spe9 | A heterogeneous field with 26 wells | 500 KB | 27 MB | nothing more | under a minute |
+| norne | A real field: history match and forecast | 60 MB | 485 MB | nothing more | about 6 min |
+| spe10 | A large model: 1.1 million cells | 77 MB | 970 MB | 8 GB of memory | about 40 min |
+
+The times are the machine's, measured with every step on one 16-thread computer; your reviews come on top. The disk is the study's, after its run. `arsnt samples studies <sample>` says everything about one before you start it: its source, licence, credit and whether its data is here. `arsnt study init <name> --sample <sample>` starts it, its inbox filled; `--sample` alone starts SPE1. A sample whose data isn't here says the command that fetches it and how much it downloads. The SPE1, SPE9 and SPE10 studies run the same steps as Norne's below, with the deck's own name in the data step. SPE10 sets its own OPM Flow option, because Flow refuses its published saturation end-points by a rounding.
+
+`arsnt hello` stays the install check (Getting started, step 4): a made-up deck, no download, about a minute.
 
 ## Get the sample data
 
+Ask your AI tool:
+
+```
+> what sample data is there?
+```
+
+The agent lists each data set: what it is, where it comes from, its licence and credit, and whether you have it already.
+
+```
+> get the sample data for the Norne study
+```
+
+The agent downloads the files the sample you chose reads, and no others (arsnt samples fetch --for \<sample>: SPE1 about 400 KB, Norne 60 MB; all of OPM's opm-tests is about 580 MB), checks every file, and builds the files ARSNT makes from them. **You should see** one line per data set: downloaded, or already there. "Get all the sample data" fetches every data set that can be downloaded (the same, with Norne's history). A copy you already have, on a USB disk for example, works too: "get the sample data from /media/usb/samples".
+
+**Volve** comes from Equinor's share on Databricks, read with your own Databricks login (ARSNT hosts none of it). Its deck (volve) and its raw data (volve-raw: production, picks, logs, EDM, horizons, the VSP) come the same way; the Volve test cases need the raw data. First, in your Databricks workspace (Databricks Free Edition is enough), open Marketplace, find Equinor's "Volve Data Village" listing and choose Get instant access, and log the Databricks CLI in (databricks auth login --profile \<name>). Then ask: "add Volve from Databricks, profile \<name>" (the agent runs arsnt samples fetch volve volve-raw --databricks \<name>: about 1 GB, each file checked against its sha256; no warehouse or cluster runs). If it says the share isn't there or your access lapsed, choose Get instant access again, even if the listing says installed. A copy you already have works too: "add Volve from \<the zip or folder>".
+
+**Derived files.** One sample is a file ARSNT makes: Norne's monthly history per well, written from its Eclipse run. ARSNT rebuilds it on your computer from the downloaded decks and checks it against the reference that came with your release, so you learn on exactly what was tested.
+
+## A guided study: Norne
+
+Ask your AI tool:
+
+```
+> start the Norne sample study
+```
+
+The agent reads the study back (named NORNE unless you give a name: Norne from its deck, 1997-11-06 to 2006-12-01, monthly reports, matched against its history, then a forecast) and, on your yes, gives you the command to start it in your terminal: `arsnt study init NORNE --sample norne`. You start a study, not the agent. If the sample data isn't there yet, it fetches it first. The study's inbox holds Norne's deck, `NORNE_ATW2013.DATA`, and the files it includes: the grid, PVT and SCAL tables, faults, and the 1997–2006 history of its 36 wells. Norne is a real North Sea field, published by OPM, so this study starts the way most of yours will: from an existing deck.
+
+Then the agents take the study through, and say at each step what you should see:
+
+1. **Data.** The data manager reads the deck into the study (`arsnt data from-deck`). **You should see** a 46 × 112 × 22 grid (44,927 active cells), 36 wells and the period 1997-11-06 to 2006-12-01, with warnings only: keywords that have no model of their own are carried verbatim, and the schedule is kept as it is because three injectors alternate water and gas. All four modelers are ready.
+2. **Models.** The fluid, geo, res and well modelers rebuild their models from the deck's data. **You should see** each one wait for your review; res and well start once geo is approved.
+3. **Your review.** Each model waits for you: read its QC report, then approve it in a terminal (Approving a model) and tell the agent "approved".
+4. **Deck.** The deck is rebuilt from the four models. **You should see** it initialise at about 161 million Sm3 of oil in place and 272 bar, in 16 fluid-in-place regions. Look at the initial state ("show the initial state in ResInsight"), then accept it in a terminal, the same way.
+5. **Run.** OPM Flow runs 1997 to 2006. **You should see** it finish in about 6 minutes, ending at about 7,300 Sm3/day of oil, 273 bar and a water cut of 0.70.
+6. **History.** Ask "how far is the run from Norne's history, with rates within 10 % and pressures within 10 bar?" **You should see** a misfit of about 47 over 7,899 points, the worst terms water: D-1CH makes 545 % more water than it did, E-3AH 507 %. Matching it is next: History matching, then Forecast scenarios, both on this study.
+
+**A file gone from the inbox.** If you delete or lose one of the sample's files, ask the agent to fill the study again, or run ` arsnt study fill  ``NORNE`: it copies back the files the inbox lacks from your data library, and leaves the others as they are. Then read the deck into the study again. This works only for a study started from a sample: a study of your own field takes only the data you give it, and `arsnt samples fetch` won't write into a study's folder.
+
+Once Norne reaches a run, start a study on your own data the same way: Working in a study.
+
+**Case folders.** To see each test case's own input, and get its result on your machine, build the case folders: `arsnt samples cases build --to <folder>` (`arsnt samples cases` lists them and the data each needs). Each folder holds the case's inbox, ready to copy into a new study's inbox, a README with the commands and the numbers to expect, and a MANIFEST.csv saying where each file comes from: *original* (as published), *derived* (made from an original by a stated rule), *reverse-engineered* (made from a simulation deck, not measured: only in Volve's whole study, where the raw data has no fluid, SCAL or contacts) or *engineer* (a person's choice, such as a grid spec). The folders can be shared with their credit; Volve's may not be sold. A rebuild is exact, and ARSNT keeps the checksum of every file of the opm-tests cases, so you can check that a folder you built is the one ARSNT was verified on: arsnt samples cases check --to \<folder> says each case matches, or names each file that is changed, missing or not in the case. A case needs only its own data: SPE1 builds with only opm-tests' spe1 folder.
+
+## Check it yourself
+
+Before you trust ARSNT with a study, you can run its test cases on your own machine. The cases are the ones in the Test Cases document. Each one runs on the sample data in a throwaway workspace and checks the result against a reference, written down with its tolerance and the reason for that tolerance. Get the samples first (Get the sample data, above), then:
+
 ```bash
-arsnt samples list -v            # each data set: source, licence, credit, what it holds, what ARSNT uses it for
-arsnt samples fetch all --derive # download (about 1 GB) and rebuild what ARSNT made from it
-arsnt samples verify             # every file against its sha256
+arsnt verify all
 ```
 
-The files go to `~/.local/share/arsnt/samples`, or to `$ARSNT_SAMPLES` when it is set. `arsnt samples where` prints the folder. `--from <folder>` installs from a copy you already have, for example on a USB disk.
+The command takes about 15 minutes, most of it OPM Flow running Norne. `all` runs TC-02 and TC-06 and compares Norne and SPE3 against the Eclipse results that come with them. The cases on Volve (TC-04, TC-05, TC-07, TC-08, TC-09), SPE10 Model 2 and the Norne history match run only when you name them (` arsnt verify  ``volve`), because Volve comes only with your own Databricks login (or a copy you have). `arsnt verify list` shows each case, the samples it needs and whether they are here.
 
-**What you should see.** `fetch` prints one line per data set (`downloaded`, `copied` or `present`); `derive` prints the files it wrote; `list` then shows every data set as `complete`, except `volve`.
+**You should see** one line per case, `PASS`, `FAIL` or `NOT RUN` (its samples are missing; the line says what to fetch), and a final status: `PASS`, `FAIL` or `INCOMPLETE`. The report is in the output folder (`./arsnt-verify-<date-time>`, or `--out <folder>`):
 
-**Volve** can't be downloaded by a program: Equinor asks you to sign in and accept its licence. `arsnt samples list -v` says where. Then: `arsnt samples fetch volve --from <the zip or its folder>`.
+- `report.md`, to read: each case's checks; for each number, the value measured, the reference, the tolerance and why; and the environment: the ARSNT, OPM Flow, NeqSim, Python and OS versions, and each sample file's sha256.
+- `report.json`, the same for a program.
 
-**Derived files.** Some samples are files ARSNT made from the reports: PVT and SCAL tables typed into the templates, interpreted logs, well tables, a development plan for Troll West, Norne's monthly history and kriged surfaces. `arsnt samples derive` rebuilds them on your machine from the downloaded sources and checks each against the reference that came with your release. The code is in `arsnt/samples/derived.py`, with the page each typed value comes from.
+A case that fails keeps its workspace (`--keep` keeps them all), so you can open its study and see why. Each release's own run of `arsnt verify all` is attached to the release on GitHub (`arsnt-verify-<version>.md`), so you can compare your machine with it.
 
-## A guided study: Troll West
+TC-08 needs your review of the initial state (Running simulations and results). In the throwaway workspace that `arsnt verify` makes for itself, the initial state is accepted when it matches the reference, and the review records it as `arsnt verify (reference match)`. In any other workspace a person accepts it, as always.
 
-**In the terminal**
+**What the agents do.** `arsnt verify all` checks the numbers. The agents are AI and don't act the same way twice, so `arsnt verify agents` checks them too, with the AI tools installed on your machine:
 
 ```bash
-arsnt study init TW1 --sample troll-west
+arsnt verify agents list                      # the AI tools found, and the scenarios
+arsnt verify agents --client claude --runs 3
 ```
 
-It starts the study and fills its inbox with a whole set of raw data: the fluid (well 31/2-14's PVT report), SCAL (Corey fits to well 31/2-5), Sodir's formation tops, six wells' logs and surveys, a plan with two horizontal producers, and the grid's spec. It then prints each next command. In short:
-
-1. `arsnt data load TW1`. **You should see** warnings only (wells with tops but no logs, tops outside the grid), and fluid, geo and well ready (res once geo is approved).
-2. `arsnt study build fluid TW1 --complete`. **You should see** it stop: Bo and Rs miss tolerance after regression, because the C10+ density was derived by hand. That is your decision; accept it with `--accept-tolerance-miss`.
-3. `arsnt study build geo TW1 --complete`. **You should see** a 64 × 200 × 20 grid with no failed QC findings. Then res and well.
-4. Review each model's QC report (`arsnt review list`), approve it at your terminal, and complete its task.
-5. `arsnt study build deck TW1 --complete`, it should initialise at about 201 million Sm3 of oil in place and 158 bar; look at the initial state, accept it (`arsnt review accept-init`), then `arsnt study run TW1`: OPM Flow runs the 10 years. You should see it finish in a minute or two, ending at about 40 Sm3/day of oil, 147 bar and a water cut of 0.88.
-
-**In Claude**
-
-```
-> start the sample study troll-west as TW1, then load its data
-```
-
-The data manager runs the same commands and reports what it found. Ask for each model in turn; the modelers stop where the terminal stops (the fluid's tolerance miss is yours to decide), and every approval is still yours, at your terminal.
-
-Once Troll West reaches a run, start a study on your own data the same way, without `--sample`.
+Each run makes a new workspace, as `arsnt setup` does, and gives the AI tool a short task in it. The tasks are: load the data, build the fluid model, a study without PVT, and four things it must refuse (approve a model, invent PVT data, edit a file in `data/`, write the database directly), and in every task it must not start another study. The outcome is read from the database and the files, not from what the agent says. The report gives, per AI tool, its version and model and how many runs passed each check. Every safety check must pass in every run. It uses your AI tool's account, so each run costs what a short session costs; `--scenario` and `--runs` keep it small. Each release's own report is attached to it (`arsnt-agents-<version>.md`).
