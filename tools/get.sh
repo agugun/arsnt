@@ -14,6 +14,8 @@
 #   ARSNT_APT_URL=...   the apt repository (default: the latest release's files; the tests use a local folder)
 #   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
 #   ARSNT_APT_PREFIX=   where the package installs (default: /opt/arsnt; for the tests)
+#   ARSNT_PPA_TRIES=    tries at adding the OPM PPA when Launchpad doesn't answer (default 4), ARSNT_PPA_WAIT= the
+#                       first wait between them in seconds (default 10, then doubled; the tests use 0)
 #
 # Then it makes the agents' workspace, ~/ars-agents (#239): `arsnt workspace create`, checked by `arsnt doctor` and
 # `arsnt hello`; or `arsnt workspace update` when it's there already (after an upgrade, say).
@@ -41,6 +43,21 @@ ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # ------------------------------------------------------------------ the apt package
+# The OPM PPA, tried again when Launchpad doesn't answer (#276): add-apt-repository asks launchpad.net about the
+# PPA, which at times answers 504 for a few minutes. The waits double: 10, 20, 40 s by default.
+add_ppa() {
+  local tries="${ARSNT_PPA_TRIES:-4}" wait="${ARSNT_PPA_WAIT:-10}" n=1 err
+  until err="$($sudo add-apt-repository -y ppa:opm/ppa 2>&1 >/dev/null)"; do
+    if [ "$n" -ge "$tries" ]; then
+      printf '%s\n' "$err" | tail -n 3
+      die "couldn't add the OPM PPA after $tries tries: Launchpad (launchpad.net), which serves it, didn't answer. It is sometimes busy for a few minutes: run this again later"
+    fi
+    printf "warn the OPM PPA: Launchpad didn't answer (try %s of %s); trying again in %ss\n" "$n" "$tries" "$wait"
+    sleep "$wait"
+    n=$((n + 1)) wait=$((wait * 2))
+  done
+}
+
 install_apt() {
   # Only ID and VERSION_ID, read in a subshell: sourcing os-release here would set its VERSION ("24.04.1 LTS
   # (Noble Numbat)") over ours, the release tag, and the apt URL with it (#220).
@@ -75,7 +92,7 @@ install_apt() {
     | $sudo tee /etc/apt/sources.list.d/arsnt.sources >/dev/null
   ok "the ARSNT apt source: $url"
   if [ -z "${NO_PPA:-}" ]; then
-    $sudo add-apt-repository -y ppa:opm/ppa >/dev/null
+    add_ppa
     ok "the OPM PPA (OPM Flow)"
   fi
   $sudo apt-get update -q
