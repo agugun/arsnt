@@ -18,6 +18,13 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run as root, in a throwaway Ubuntu (a container): it installs system packages"
 . /etc/os-release
 
+# In GitHub Actions, Ubuntu's archive from Azure's mirror, as the runner itself has it (#276): the container's own,
+# archive.ubuntu.com, is reached over the internet and is slow at times. Elsewhere the sources stay as they are.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  said="$(bash "$HERE/.github/scripts/ubuntu-azure-mirror.sh" 2>&1)" || die "$said"
+  ok "$said (GitHub Actions)"
+fi
+
 SERVED=/srv/arsnt-apt                         # the apt source: the first repository now, the next one later
 rm -rf "$SERVED" && cp -r "$REPO" "$SERVED"
 USERHOME="$(mktemp -d)"

@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **Publishing a release has its own milestone:** `X.Y.Z-pub` holds what publishes release X.Y.Z after it ships (its
+  videos, screenshots and announcement, no code changes); the issue skill files work there, and the release doesn't
+  check it. (#281)
+- **The README matches 1.0.0:** Volve comes from Equinor's share on Databricks; Get started begins with the SPE1
+  sample study, then Norne; get.sh makes the workspace itself; the AI tools are named as the User Guide names them
+  (GitHub Copilot in VS Code); the videos' place is noted for #250. (#279)
+- **Volve from Equinor's share on Databricks:** `arsnt samples fetch volve volve-raw --databricks <profile>` reads
+  Equinor's "Volve Data Village" share (the catalog `equinor_asa_volve_data_village`) with your own Databricks CLI
+  login, through the Files API: no warehouse or cluster runs, and ARSNT hosts nothing. Each file is checked against
+  its sha256 before it's kept: a download cut short (Databricks sometimes ends one early) is tried again, up to 3
+  times, and a file that differs is refused by name. When the share isn't in the workspace, or access
+  lapsed (the listing can still say installed), it says to Get instant access to the listing in Marketplace again.
+  `--from` a copy you have still works; the notes in `samples list -v`, `arsnt verify volve`'s hints and the study
+  skill name both. (#271)
+- **The install tries the OPM PPA again when Launchpad doesn't answer:** `get.sh` adds the OPM PPA up to 4 times,
+  waiting 10, 20 and 40 s, when Launchpad answers 504 or not at all; after the last try it says Launchpad didn't
+  answer and to run it again later. In CI, `apt-in-ubuntu`, `pipx-in-a-container` and `windows-wsl` download Ubuntu's
+  packages, in their container or WSL, from Azure's mirror (`azure.archive.ubuntu.com`, as the runner has it), not
+  `archive.ubuntu.com` (`.github/scripts/ubuntu-azure-mirror.sh`). (#276)
+- **Choose a sample study, SPE1 recommended to start:** `arsnt samples studies` lists the four sample studies (spe1,
+  spe9, norne, spe10), each with what it teaches, its download, what it needs and the machine time its steps take,
+  measured; `arsnt samples studies <sample>` says everything about one (source, licence, credit, disk) before it's
+  started. `arsnt study init <name> --sample` alone starts SPE1, the whole workflow in under a minute; SPE9 and
+  SPE10 are new sample studies (SPE10 sets its own Flow option). `arsnt samples fetch --for <sample>` fetches only
+  the opm-tests files that sample reads (SPE1: one 12 KB deck, about 400 KB with git's own; Norne 60 MB instead of
+  240), and a sample not here says that command and its size. The files each case reads are kept in
+  `arsnt/samples/case_sources.json`, written by `cases build --record`. (#273)
+- **A case folder you build can be checked against the one ARSNT was verified on:** ARSNT keeps the sha256 of every
+  file of the opm-tests cases (spe1, spe3, spe9, spe10, norne) and of TC-07's `files`, README.md and MANIFEST.csv
+  included (`arsnt/samples/cases.json`). `arsnt samples cases check --to <folder>`, or `build --check`, says for each
+  case that it matches, or names each file changed, missing or not in the case. A rebuild is exact: the same sample
+  data gives the same bytes. A case needs only its own opm-tests folders (spe1 builds with just `opm-tests/spe1`),
+  and `arsnt samples verify` reports a file edited in the opm-tests checkout, not only a different commit. (#272)
 - **A forecast scenario's initial state is carried over from its base deck with `auto_approve` on too:** its
   decision says "carried over from deck N" (same fluid, geo and res, same fluids in place), as without
   `auto_approve`, rather than a second automatic acceptance; it is accepted automatically only when the carry-over

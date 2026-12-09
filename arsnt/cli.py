@@ -792,17 +792,16 @@ def cmd_study(args):
         if args.scmd == "init":
             sample = None
             if args.sample:
-                from . import samples
-                from .samples.studies import REMOVED, SAMPLE_STUDIES
+                from .samples.studies import REMOVED, SAMPLE_STUDIES, lacking
                 if args.sample in REMOVED:
                     raise SystemExit(REMOVED[args.sample])
                 if args.sample not in SAMPLE_STUDIES:
-                    raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)}")
+                    raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)} "
+                                     "(arsnt samples studies says what each is)")
                 sample = SAMPLE_STUDIES[args.sample]
-                missing = [n for n in sample["needs"] if samples.missing(n)]
-                if missing:
-                    raise SystemExit(f"the {args.sample} study needs the sample data {', '.join(missing)}: "
-                                     f"arsnt samples fetch {' '.join(missing)} --derive")
+                lack = lacking(args.sample)
+                if lack:
+                    raise SystemExit(lack)
                 for k in ("requirement", "years", "end_date", "start_date", "report"):
                     if getattr(args, k) is None and not (k == "end_date" and args.years is not None):
                         setattr(args, k, sample.get(k))
@@ -815,6 +814,9 @@ def cmd_study(args):
             folder = r['study']['folder']
             if sample:
                 from .samples.studies import fill_inbox
+                if sample.get("flow_options"):      # SPE10: Flow's own checks the published deck fails (#267)
+                    studies.set_flow_options(con, r["study"]["id"], sample["flow_options"], getpass.getuser(),
+                                             f"the {args.sample} sample study")
                 files = fill_inbox(args.sample, Path(folder))
                 print(f"Study {args.name} created from the sample {args.sample}: {folder}\n"
                       f"{sample['title']}. {len(files)} files in its inbox.\n")
@@ -1616,7 +1618,9 @@ def _mode(argv) -> None:
 
 
 def cmd_samples(args):
-    """The sample data sets (#144): list, fetch, derive, where, verify."""
+    """The sample data sets (#144): list, studies, fetch, derive, where, verify."""
+    import json
+
     from . import samples as S
     from .samples.catalog import DATASETS
     base = Path(args.root).expanduser() if getattr(args, "root", None) else S.root()
@@ -1644,13 +1648,50 @@ def cmd_samples(args):
                     print(f'export {k}="{v}"')
             else:
                 print(S.path(args.name, base))
-        elif args.scmd == "fetch":
+        elif args.scmd == "fetch" and args.for_:    # only the files one sample study reads (#273)
+            from .samples import cases as C
+            from .samples.studies import SAMPLE_STUDIES
+            if args.for_ not in SAMPLE_STUDIES:
+                raise SystemExit(f"arsnt samples fetch --for: no sample study '{args.for_}': "
+                                 f"{', '.join(SAMPLE_STUDIES)}")
             src = Path(args.from_).expanduser() if args.from_ else None
+            s = SAMPLE_STUDIES[args.for_]
+            for n in s["needs"]:
+                paths = C.recorded_sources(s["case"]) if n == "opm-tests" else None
+                r = S.fetch(n, base, src, paths=paths)
+                print(f"{n}: {r['status']}" + (f" ({len(paths)} files for {args.for_})" if paths else ""))
+            print(f"Start it: arsnt study init <name> --sample {args.for_}")
+        elif args.scmd == "studies":            # the sample studies to choose from (#273)
+            from .samples import studies as SS
+            if args.name:
+                print(SS.describe(args.name, base))
+                return
+            rows = SS.listing(base)
+            if args.json:
+                print(json.dumps(rows, indent=2))
+                return
+            print(f"  {'Sample':7s} {'What you learn':42s} {'Download':9s} {'Needs':16s} {'Time':15s} Data")
+            for r in rows:
+                print(f"{'*' if r['recommended'] else ' '} {r['sample']:7s} {r['teaches']:42s} {r['download']:9s} "
+                      f"{r['needs']:16s} {r['time']:15s} {'here' if r['here'] else 'to fetch'}")
+            print("\n* recommended to start. Details: arsnt samples studies <sample>. "
+                  "Start one: arsnt study init <name> --sample <sample>")
+        elif args.scmd == "fetch":
+            if not args.names:
+                raise SystemExit("arsnt samples fetch: name the data sets (or all), or --for <sample>")
+            src = Path(args.from_).expanduser() if args.from_ else None
+            if src is not None and args.databricks:
+                raise SystemExit("arsnt samples fetch: --from or --databricks, not both")
+            from .samples.databricks import FOLDERS as SHARED
             for n in names():
-                if args.names == ["all"] and S.dataset(n).kind == "manual" and src is None:
+                via = args.databricks if n in SHARED else None
+                if args.databricks and not via and args.names != ["all"]:
+                    raise SystemExit(f"arsnt samples fetch: --databricks is for {' and '.join(SHARED)} "
+                                     f"(Equinor's Volve share), not {n}")
+                if args.names == ["all"] and S.dataset(n).kind == "manual" and src is None and not via:
                     print(f"{n}: skipped (manual: {S.dataset(n).note})")
                     continue
-                r = S.fetch(n, base, src)
+                r = S.fetch(n, base, src, databricks=via)
                 print(f"{n}: {r['status']}")
             if args.derive:
                 args.scmd = "derive"
@@ -1677,21 +1718,45 @@ def cmd_samples(args):
         elif args.scmd == "cases":
             from .samples import cases as C
             if args.action == "list":
+                ref = C.recorded()
                 for c in C.CASES:
-                    gone = [n for n in c.needs if S.missing(n, base)]
+                    gone = C.gone(c, base)
                     print(f"{c.key:12s} {'ready' if not gone else 'needs ' + ' '.join(gone):24s} "
-                          f"{' '.join(c.verify):26s} {c.title}")
+                          f"{' '.join(c.verify):26s} {c.title}{'' if c.key in ref else '  (no checksums kept)'}")
                 print("\narsnt samples cases build --to <folder> [cases]: one folder per case, with its README "
-                      "and MANIFEST.csv")
+                      "and MANIFEST.csv; --check compares them with the checksums ARSNT keeps")
                 return
             if not args.to:
-                raise SystemExit("arsnt samples cases build: --to <folder> is needed")
-            keys = args.names or [c.key for c in C.CASES if not any(S.missing(n, base) for n in c.needs)]
+                raise SystemExit(f"arsnt samples cases {args.action}: --to <folder> is needed")
+            to = Path(args.to).expanduser()
+            if args.action == "check":      # folders built earlier, against the checksums ARSNT keeps (#272)
+                keys = args.names or [k for k in C.recorded() if (to / k).is_dir()]
+            else:
+                for n in args.names:
+                    if n not in C.BY_KEY:
+                        raise SystemExit(f"arsnt samples: no case '{n}': {', '.join(C.BY_KEY)}")
+                keys = args.names or [c.key for c in C.CASES if not C.gone(c, base)]
+                for k in keys:
+                    r = C.build(k, to, base)
+                    prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
+                    print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
+                print(f"index: {C.index(to)}")
+                if args.record:
+                    print(f"checksums of {', '.join(keys)} kept in {C.record(to, keys, base)}")
+                    return
+                if not args.check:
+                    return
+            if not keys:
+                raise SystemExit(f"arsnt samples cases check: no case folder in {to} that ARSNT keeps checksums for")
+            bad = 0
             for k in keys:
-                r = C.build(k, Path(args.to), base)
-                prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
-                print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
-            print(f"index: {C.index(Path(args.to))}")
+                r = C.compare(to / k, k)
+                print(f"{k}: {r['state']}" + (f" ({r['files']} files)" if r["state"] == "matches" else ""))
+                for p in r["problems"]:
+                    print(f"    {p}")
+                bad += r["state"] != "matches"
+            if bad:
+                sys.exit(1)
     except S.SamplesError as e:
         sys.exit(f"arsnt samples: {e}")
 
@@ -1781,9 +1846,18 @@ def main(argv=None):
     x = sm.add_parser("list", help="each data set: whether it is here, and (-v) its source, licence and credit")
     x.add_argument("-v", "--verbose", action="store_true")
     x = sm.add_parser("fetch", help="download data sets from their sources (or --from a local copy), sha256 checked")
-    x.add_argument("names", nargs="+", help="data set names, or all")
+    x.add_argument("names", nargs="*", help="data set names, or all")
+    x.add_argument("--for", dest="for_", metavar="SAMPLE", help="only the files one sample study reads (spe1: "
+                                                                 "about 400 KB), see arsnt samples studies")
     x.add_argument("--from", dest="from_", help="a local copy (a folder, e.g. on a USB disk; for volve also its zip)")
+    x.add_argument("--databricks", metavar="PROFILE", help="volve and volve-raw from Equinor's share on Databricks, "
+                                                           "with this Databricks CLI profile's login (after Get "
+                                                           "instant access to the Volve Data Village listing)")
     x.add_argument("--derive", action="store_true", help="then rebuild the derived files")
+    x = sm.add_parser("studies", help="the sample studies to choose from: what each teaches, its download, needs "
+                                      "and time; with a sample, everything about it (#273)")
+    x.add_argument("name", nargs="?")
+    x.add_argument("--json", action="store_true")
     x = sm.add_parser("derive", help="rebuild the files ARSNT makes from the data sets (tables, workbooks, surfaces)")
     x.add_argument("names", nargs="+", help="data set names, or all")
     x = sm.add_parser("where", help="where the samples (or one data set) are; --env: shell exports for testing/")
@@ -1793,9 +1867,14 @@ def main(argv=None):
     x.add_argument("names", nargs="*", default=["all"])
     x = sm.add_parser("cases", help="the test cases' input, one folder per case, ready to copy into a study's inbox "
                                     "(#267): list them, or build them")
-    x.add_argument("action", nargs="?", choices=["list", "build"], default="list")
-    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here)")
-    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case)")
+    x.add_argument("action", nargs="?", choices=["list", "build", "check"], default="list")
+    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here); check: the "
+                                            "cases (default: every folder there ARSNT keeps checksums for)")
+    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case); check: where they are")
+    x.add_argument("--check", action="store_true", help="build: then compare each folder, byte for byte, with the "
+                                                        "checksums ARSNT keeps (#272)")
+    x.add_argument("--record", action="store_true", help="build: keep the folders' checksums in ARSNT's cases.json "
+                                                         "(maintainers, in a pull request)")
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)
@@ -2023,8 +2102,10 @@ def main(argv=None):
     x = sd.add_parser("init", help="start a study: folder, study.json, task chain (deck builder)")
     x.add_argument("name")
     x.add_argument("--requirement", help="what the simulation should answer (needed unless --sample)")
-    x.add_argument("--sample", help="a guided study on sample data, its inbox filled: norne (from its deck, "
-                                    "with history); needs arsnt samples fetch opm-tests, see arsnt samples list")
+    x.add_argument("--sample", nargs="?", const="spe1",
+                   help="a guided study on sample data, its inbox filled: spe1 (recommended, and with --sample "
+                        "alone), spe9, norne, spe10; arsnt samples studies says what each teaches, downloads and "
+                        "takes")
     x.add_argument("--years", type=int)
     x.add_argument("--end-date", dest="end_date")
     x.add_argument("--start-date", dest="start_date")

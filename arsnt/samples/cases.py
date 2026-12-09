@@ -2,6 +2,8 @@
 
     arsnt samples cases                         the cases, and the data sets each needs
     arsnt samples cases build --to <folder>     one folder per case (or name some): built from the sample data
+    arsnt samples cases check --to <folder>     built folders against the checksums kept in ARSNT (cases.json)
+    arsnt samples cases build --check|--record  build, then check them (or record their checksums: maintainers)
 
 A case folder holds:
   inbox/ (or <STUDY>/inbox/ when the case starts more than one study)   what to copy into the study's inbox
@@ -16,6 +18,10 @@ Provenance, for each file (said in words in the README too):
   reverse-engineered  made from a simulation deck, not measured: the deck's tables or connections written as the
                       raw data would give them, where the raw data has nothing (Volve's whole study, TC-08)
   engineer            an engineer's choice (a grid spec), as a person would write it
+
+A rebuild is exact (#272): the same sample data gives the same bytes, README and MANIFEST.csv included, and
+cases.json beside this module keeps each file's sha256 as ARSNT was verified on it, so anyone can check a folder they
+built against it. A case needs only its own folders of opm-tests (spe1 builds with just opm-tests/spe1).
 
 Every file comes from the sample data sets (arsnt samples list -v): OPM's opm-tests (ODbL) and Equinor's Volve
 (Equinor's open data licence). The folders can be shared with their credit; Volve's may not be sold.
@@ -79,6 +85,7 @@ class Case:
     files: Callable[[Path, Path], list[Entry]]   # (samples folder, case folder) -> entries, the made ones written
     credit: str = OPM.credit
     notes: list[str] = field(default_factory=list)
+    opm: tuple[str, ...] = ()        # the opm-tests folders it reads (#272): the only ones it needs
 
 
 # ------------------------------------------------------------------ the files of a deck
@@ -225,7 +232,7 @@ def _deck_case(key, title, verify, folder, deck, result, refs=(), notes=(), firs
     return Case(key, title, verify, ["opm-tests"],
                 [Study(key.upper(), f'--requirement "{title} (case folder {key})"',
                        first + DECK_STEPS.replace("{deck}", deck))],
-                result, lambda b, c: _deck_entries(b, folder, deck, refs=refs), notes=list(notes))
+                result, lambda b, c: _deck_entries(b, folder, deck, refs=refs), notes=list(notes), opm=(folder,))
 
 
 CASES = [
@@ -258,7 +265,7 @@ CASES = [
          "The deck read (46 x 112 x 22, 44,927 active cells, 36 wells) and rebuilt from four models; OPM Flow runs "
          "1997-2006 and its field totals are compared with Eclipse's 2014 run (reference/), as below; the "
          "history match's misfit, well by well, against Norne's measured history.", _norne_entries,
-         notes=["This is the inbox `arsnt study init <name> --sample norne` fills."]),
+         notes=["This is the inbox `arsnt study init <name> --sample norne` fills."], opm=("norne",)),
     Case("volve-geo", "Volve geo inputs: tops, LAS logs, horizons, grid spec", ["TC-04"], ["volve-raw"],
          [Study("GEO_INPUTS", '--requirement "geo inputs on Volve\'s raw data"', RAW_STEPS,
                 "GEO_INPUTS/inbox"),
@@ -277,7 +284,8 @@ CASES = [
          [Study("FILES_REAL", '--requirement "file data on real files"', RAW_STEPS)],
          "Each file filed in data/<category>/ byte for byte (seismic, surfaces, grids, documents), listed by "
          "category, and it opens: the VSP in segyio (312 traces, 1997 samples, 250 us), the grids in opm.io, the "
-         "horizons in ARSNT's reader, the PUD as a PDF.", _files, VOLVE_CREDIT + "; OPM (Norne's grids)"),
+         "horizons in ARSNT's reader, the PUD as a PDF.", _files, VOLVE_CREDIT + "; OPM (Norne's grids)",
+         opm=("norne",)),
     Case("volve-whole", "Volve: the whole study from raw data to a run", ["TC-08"], ["volve-raw", "volve"],
          [Study("VOLVE_WHOLE", '--requirement "Volve, the whole study from raw data" --start-date 2007-09-01 '
                 '--end-date 2016-10-01 --report yearly', RAW_STEPS + "\nthe fluid: see below\n"
@@ -347,15 +355,28 @@ def readme(case: Case, entries: list[Entry]) -> str:
             e.licence == VOLVE_LICENCE for e in entries) else ""), ""])
 
 
+def gone(case: Case, base: Path | None = None) -> list[str]:
+    """The data sets the case needs that aren't here. Of opm-tests, only the case's own folders count (#272)."""
+    base = Path(base) if base else root()
+    out = []
+    for n in case.needs:
+        lack = missing(n, base)
+        if n == "opm-tests" and case.opm:
+            lack = [r for r in lack if r.split("/")[1] in case.opm]
+        if lack:
+            out.append(n)
+    return out
+
+
 def build(key: str, to: Path, base: Path | None = None) -> dict:
     """Build one case folder under <to>/<key> (replacing it); returns its files and where it is."""
     case = BY_KEY.get(key)
     if case is None:
         raise SamplesError(f"no case '{key}': {', '.join(BY_KEY)}")
     base = Path(base) if base else root()
-    gone = [n for n in case.needs if missing(n, base)]
-    if gone:
-        raise SamplesError(f"case {key} needs the sample data {', '.join(gone)}: arsnt samples fetch {' '.join(gone)}"
+    lack = gone(case, base)
+    if lack:
+        raise SamplesError(f"case {key} needs the sample data {', '.join(lack)}: arsnt samples fetch {' '.join(lack)}"
                            " (volve and volve-raw: --from <folder>)")
     out = Path(to).expanduser() / key
     if out.exists():
@@ -408,3 +429,72 @@ def check(folder: Path) -> list[str]:
     extra = [p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
              and p.relative_to(folder).as_posix() not in listed]
     return [f"{f}: changed or missing" for f in bad] + [f"{f}: not in MANIFEST.csv" for f in extra]
+
+
+# ------------------------------------------------------------------ the checksums ARSNT keeps (#272)
+DIGESTS = Path(__file__).with_name("cases.json")
+
+
+def recorded() -> dict:
+    """{case: {file: sha256}}: every file of each case folder as ARSNT was verified on it, README.md and
+    MANIFEST.csv included."""
+    return json.loads(DIGESTS.read_text()) if DIGESTS.is_file() else {}
+
+
+def digests(folder: Path) -> dict[str, str]:
+    folder = Path(folder)
+    return {p.relative_to(folder).as_posix(): _sha(p) for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def record(to: Path, keys: list[str], base: Path | None = None) -> Path:
+    """Keep the checksums of the built folders <to>/<key> in cases.json, and the opm-tests files each reads in
+    case_sources.json (a maintainer's step, reviewed in its pull request like reference.json); the other cases'
+    stay as they are."""
+    ref = recorded()
+    srcs = json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}
+    for k in keys:
+        ref[k] = digests(Path(to).expanduser() / k)
+        opm = sources(k, base)
+        if opm:
+            srcs[k] = opm
+        else:
+            srcs.pop(k, None)
+    DIGESTS.write_text(json.dumps({k: ref[k] for k in sorted(ref)}, indent=1) + "\n")
+    SOURCES.write_text(json.dumps({k: srcs[k] for k in sorted(srcs)}, indent=1) + "\n")
+    return DIGESTS
+
+
+SOURCES = Path(__file__).with_name("case_sources.json")
+
+
+def sources(key: str, base: Path | None = None) -> list[str]:
+    """The opm-tests files a case reads, relative to opm-tests (#273): what `arsnt samples fetch --for <case>` gets,
+    and nothing else. Read from the case's own definition, so it needs the files there (recorded for the others)."""
+    base = Path(base) if base else root()
+    opm = (base / "opm-tests").resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        entries = BY_KEY[key].files(base, Path(tmp))
+    out = set()
+    for e in entries:
+        if e.src is not None and Path(e.src).resolve().is_relative_to(opm):
+            out.add(Path(e.src).resolve().relative_to(opm).as_posix())
+    return sorted(out)
+
+
+def recorded_sources(key: str) -> list[str]:
+    """The opm-tests files the case reads, as recorded (#273); [] for a case that reads none."""
+    return (json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}).get(key, [])
+
+
+def compare(folder: Path, key: str) -> dict:
+    """A built case folder against the checksums ARSNT keeps: matches, or the files changed, missing or extra."""
+    want = recorded().get(key)
+    if want is None:
+        return {"case": key, "state": "unrecorded", "files": 0, "problems": [f"ARSNT keeps no checksums for {key}"]}
+    if not Path(folder).is_dir():
+        return {"case": key, "state": "missing", "files": 0, "problems": [f"{folder} isn't there"]}
+    got = digests(folder)
+    problems = ([f"{f}: changed" for f in want if f in got and got[f] != want[f]]
+                + [f"{f}: missing" for f in want if f not in got]
+                + [f"{f}: not in the case" for f in got if f not in want])
+    return {"case": key, "state": "differs" if problems else "matches", "files": len(want), "problems": problems}
