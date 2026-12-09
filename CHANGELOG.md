@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **CI takes Ubuntu's security updates from Azure's mirror too:** one of `security.ubuntu.com`'s servers being behind
+  the others no longer fails the apt, pipx and Windows checks with a 404. (#286)
+
 ## 1.0.0 (2026-12-09)
 
 **Upgrade:** after `sudo apt upgrade` (or `pipx upgrade arsnt`), ask your AI tool to "update the workspace" (or

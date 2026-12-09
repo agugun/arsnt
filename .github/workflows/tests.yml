@@ -155,11 +155,11 @@ jobs:
     steps:
       - name: Java, pipx and git from Ubuntu
         run: |
-          # Ubuntu's archive from Azure's mirror, as the runner has it (#276); before checkout, so inline here
+          # Ubuntu's archive and security updates from Azure's mirror (#276, #286); before checkout, so inline here
           mirrored=""
           for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
             [ -f "$f" ] || continue
-            sed -i 's#http://archive\.ubuntu\.com/#http://azure.archive.ubuntu.com/#g' "$f"
+            sed -i -E 's#http://(archive|security)\.ubuntu\.com/#http://azure.archive.ubuntu.com/#g' "$f"
             if grep -q "azure.archive.ubuntu.com" "$f"; then mirrored="$f"; fi
           done
           if [ -n "$mirrored" ]; then echo "Ubuntu's archive: azure.archive.ubuntu.com, in $mirrored"
