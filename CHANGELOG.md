@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The README matches 1.0.0:** Volve comes from Equinor's share on Databricks; Get started begins with the SPE1
+  sample study, then Norne; get.sh makes the workspace itself; the AI tools are named as the User Guide names them
+  (GitHub Copilot in VS Code); the videos' place is noted for #250. (#279)
 - **Volve from Equinor's share on Databricks:** `arsnt samples fetch volve volve-raw --databricks <profile>` reads
   Equinor's "Volve Data Village" share (the catalog `equinor_asa_volve_data_village`) with your own Databricks CLI
   login, through the Files API: no warehouse or cluster runs, and ARSNT hosts nothing. Each file is checked against
