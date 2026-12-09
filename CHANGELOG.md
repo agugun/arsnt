@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A case folder you build can be checked against the one ARSNT was verified on:** ARSNT keeps the sha256 of every
+  file of the opm-tests cases (spe1, spe3, spe9, spe10, norne) and of TC-07's `files`, README.md and MANIFEST.csv
+  included (`arsnt/samples/cases.json`). `arsnt samples cases check --to <folder>`, or `build --check`, says for each
+  case that it matches, or names each file changed, missing or not in the case. A rebuild is exact: the same sample
+  data gives the same bytes. A case needs only its own opm-tests folders (spe1 builds with just `opm-tests/spe1`),
+  and `arsnt samples verify` reports a file edited in the opm-tests checkout, not only a different commit. (#272)
 - **A forecast scenario's initial state is carried over from its base deck with `auto_approve` on too:** its
   decision says "carried over from deck N" (same fluid, geo and res, same fluids in place), as without
   `auto_approve`, rather than a second automatic acceptance; it is accepted automatically only when the carry-over
