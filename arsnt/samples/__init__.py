@@ -264,6 +264,11 @@ def status(name: str, base: Path | None = None) -> dict:
                               text=True).stdout.strip()
         if head != d.git["commit"]:
             out["changed"].append(f"{d.folder} at commit {head[:10]}, not {d.git['commit'][:10]}")
+        # a file edited (or deleted) after the checkout, not only a different commit (#272); new files don't count:
+        # a case copies only the files its deck reads
+        edits = subprocess.run(["git", "-C", str(base / d.folder), "status", "--porcelain", "--untracked-files=no",
+                                "--", *d.git.get("sparse", [])], capture_output=True, text=True).stdout.splitlines()
+        out["changed"] += [f"{d.folder}/{e[3:]} edited after the checkout" for e in edits if e.strip()]
     out["state"] = ("complete" if not out["missing"] and not out["changed"] else
                     "changed" if out["changed"] else "missing" if not out["ok"] else "partial")
     return out

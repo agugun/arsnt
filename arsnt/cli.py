@@ -1677,21 +1677,45 @@ def cmd_samples(args):
         elif args.scmd == "cases":
             from .samples import cases as C
             if args.action == "list":
+                ref = C.recorded()
                 for c in C.CASES:
-                    gone = [n for n in c.needs if S.missing(n, base)]
+                    gone = C.gone(c, base)
                     print(f"{c.key:12s} {'ready' if not gone else 'needs ' + ' '.join(gone):24s} "
-                          f"{' '.join(c.verify):26s} {c.title}")
+                          f"{' '.join(c.verify):26s} {c.title}{'' if c.key in ref else '  (no checksums kept)'}")
                 print("\narsnt samples cases build --to <folder> [cases]: one folder per case, with its README "
-                      "and MANIFEST.csv")
+                      "and MANIFEST.csv; --check compares them with the checksums ARSNT keeps")
                 return
             if not args.to:
-                raise SystemExit("arsnt samples cases build: --to <folder> is needed")
-            keys = args.names or [c.key for c in C.CASES if not any(S.missing(n, base) for n in c.needs)]
+                raise SystemExit(f"arsnt samples cases {args.action}: --to <folder> is needed")
+            to = Path(args.to).expanduser()
+            if args.action == "check":      # folders built earlier, against the checksums ARSNT keeps (#272)
+                keys = args.names or [k for k in C.recorded() if (to / k).is_dir()]
+            else:
+                for n in args.names:
+                    if n not in C.BY_KEY:
+                        raise SystemExit(f"arsnt samples: no case '{n}': {', '.join(C.BY_KEY)}")
+                keys = args.names or [c.key for c in C.CASES if not C.gone(c, base)]
+                for k in keys:
+                    r = C.build(k, to, base)
+                    prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
+                    print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
+                print(f"index: {C.index(to)}")
+                if args.record:
+                    print(f"checksums of {', '.join(keys)} kept in {C.record(to, keys)}")
+                    return
+                if not args.check:
+                    return
+            if not keys:
+                raise SystemExit(f"arsnt samples cases check: no case folder in {to} that ARSNT keeps checksums for")
+            bad = 0
             for k in keys:
-                r = C.build(k, Path(args.to), base)
-                prov = ", ".join(f"{n} {k_}" for k_, n in r["provenance"].items() if n)
-                print(f"{k}: {r['files']} files ({prov}) in {r['folder']}")
-            print(f"index: {C.index(Path(args.to))}")
+                r = C.compare(to / k, k)
+                print(f"{k}: {r['state']}" + (f" ({r['files']} files)" if r["state"] == "matches" else ""))
+                for p in r["problems"]:
+                    print(f"    {p}")
+                bad += r["state"] != "matches"
+            if bad:
+                sys.exit(1)
     except S.SamplesError as e:
         sys.exit(f"arsnt samples: {e}")
 
@@ -1793,9 +1817,14 @@ def main(argv=None):
     x.add_argument("names", nargs="*", default=["all"])
     x = sm.add_parser("cases", help="the test cases' input, one folder per case, ready to copy into a study's inbox "
                                     "(#267): list them, or build them")
-    x.add_argument("action", nargs="?", choices=["list", "build"], default="list")
-    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here)")
-    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case)")
+    x.add_argument("action", nargs="?", choices=["list", "build", "check"], default="list")
+    x.add_argument("names", nargs="*", help="build: the cases (default: every case whose data is here); check: the "
+                                            "cases (default: every folder there ARSNT keeps checksums for)")
+    x.add_argument("--to", help="build: the folder to build them in (one sub-folder per case); check: where they are")
+    x.add_argument("--check", action="store_true", help="build: then compare each folder, byte for byte, with the "
+                                                        "checksums ARSNT keeps (#272)")
+    x.add_argument("--record", action="store_true", help="build: keep the folders' checksums in ARSNT's cases.json "
+                                                         "(maintainers, in a pull request)")
     for y in sm.choices.values():
         y.add_argument("--root", help="the samples folder (default: $ARSNT_SAMPLES or ~/.local/share/arsnt/samples)")
         y.set_defaults(fn=cmd_samples)

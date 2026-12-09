@@ -75,6 +75,7 @@ def test_the_deck_case_folders_and_the_norne_sample_study(tmp_path):
     for key in ("spe1", "spe3", "spe9", "spe10", "norne"):
         r = C.build(key, tmp_path / "cases")
         assert C.check(Path(r["folder"])) == [], key
+        assert C.compare(Path(r["folder"]), key)["problems"] == [], key   # byte for byte what ARSNT keeps (#272)
         assert r["provenance"]["original"] == r["files"], key            # OPM's decks: every file as it came
     fill_inbox("norne", tmp_path / "study")
     study = {p.relative_to(tmp_path / "study/inbox").as_posix() for p in (tmp_path / "study/inbox").rglob("*")
@@ -122,3 +123,63 @@ def test_the_volve_case_folders(tmp_path):
     wells = {r["file"] for r in csv.DictReader(open(tmp_path / "cases/volve-wells/MANIFEST.csv"))}
     assert wells == {f"inbox/{f}" for f in tc05_wells.INBOX}
     shutil.rmtree(tmp_path / "cases")
+
+
+def _fake_opm(base: Path, folders=("spe1",)) -> Path:
+    """A samples folder whose opm-tests holds only these folders' catalog files (tiny stand-ins)."""
+    for f in S.dataset("opm-tests").files:
+        if f.path.split("/")[1] in folders:
+            p = base / f.path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(f"-- {p.name}\nRUNSPEC\nEND\n")
+    return base
+
+
+def test_a_case_needs_only_its_own_opm_tests_folders(tmp_path):
+    """#272: spe1 builds with only opm-tests/spe1 there; spe9 says what it lacks."""
+    base = _fake_opm(tmp_path / "samples")
+    assert C.gone(C.BY_KEY["spe1"], base) == [] and C.gone(C.BY_KEY["spe9"], base) == ["opm-tests"]
+    assert C.build("spe1", tmp_path / "out", base)["files"] == 1
+    with pytest.raises(S.SamplesError, match="needs the sample data opm-tests"):
+        C.build("spe9", tmp_path / "out", base)
+
+
+def test_a_rebuild_matches_the_checksums_kept_and_a_change_is_named(tmp_path, monkeypatch):
+    """#272: the checksums recorded from one build match a second build byte for byte (README and MANIFEST.csv
+    too); a changed, missing or extra file is named."""
+    monkeypatch.setattr(C, "DIGESTS", tmp_path / "cases.json")
+    base = _fake_opm(tmp_path / "samples")
+    C.build("spe1", tmp_path / "a", base)
+    C.record(tmp_path / "a", ["spe1"])
+    assert set(C.recorded()["spe1"]) == {"inbox/SPE1CASE1.DATA", "README.md", "MANIFEST.csv"}
+    C.build("spe1", tmp_path / "b", base)
+    assert C.compare(tmp_path / "b/spe1", "spe1") == {"case": "spe1", "state": "matches", "files": 3, "problems": []}
+    (tmp_path / "b/spe1/inbox/SPE1CASE1.DATA").write_text("changed\n")
+    (tmp_path / "b/spe1/MANIFEST.csv").unlink()
+    (tmp_path / "b/spe1/inbox/extra.inc").write_text("")
+    r = C.compare(tmp_path / "b/spe1", "spe1")
+    assert r["state"] == "differs" and sorted(r["problems"]) == [
+        "MANIFEST.csv: missing", "inbox/SPE1CASE1.DATA: changed", "inbox/extra.inc: not in the case"]
+    assert C.compare(tmp_path / "b/spe9", "spe9")["state"] == "unrecorded"
+
+
+def test_the_kept_checksums_cover_the_opm_tests_cases():
+    """#272: ARSNT keeps the checksums of every opm-tests case it can rebuild exactly."""
+    ref = C.recorded()
+    for k in ("spe1", "spe9", "norne"):
+        assert {"README.md", "MANIFEST.csv"} <= set(ref[k]) and len(ref[k]) > 2
+
+
+def test_an_edit_in_the_opm_tests_checkout_is_reported(tmp_path):
+    """#272: a file edited after the checkout is said, not only a different commit."""
+    import subprocess
+    base = _fake_opm(tmp_path / "samples")
+    repo = base / "opm-tests"
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "empty")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spe1")
+    assert not [c for c in S.status("opm-tests", base)["changed"] if "edited" in c]
+    (repo / "spe1/SPE1CASE1.DATA").write_text("edited\n")
+    assert "opm-tests/spe1/SPE1CASE1.DATA edited after the checkout" in S.status("opm-tests", base)["changed"]
