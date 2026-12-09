@@ -203,7 +203,7 @@ jobs:
           python -m pip install -q "$(ls dist/arsnt-*.whl)[geo,opm]"
 
       - name: The sample data, from its sources
-        run: arsnt samples fetch all --derive && arsnt samples verify
+        run: arsnt samples fetch all --derive && arsnt samples verify opm-tests norne-history   # Volve can't be downloaded
 
       - name: arsnt verify all
         run: |

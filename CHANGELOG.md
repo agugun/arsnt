@@ -7,6 +7,8 @@ run `arsnt workspace update` in it) and restart the AI tool: the agents' rules a
 study, the sample studies), and the workspace's startup file takes the `$ARSWS` names. Your database is backed up
 and upgraded the first time 1.0.0 opens it.
 
+- **The release's check of the sample data leaves out Volve,** which CI can't download: the `verify` job names the
+  data sets it fetched, instead of refusing every release. (#284)
 - **Publishing a release has its own milestone:** `X.Y.Z-pub` holds what publishes release X.Y.Z after it ships (its
   videos, screenshots and announcement, no code changes); the issue skill files work there, and the release doesn't
   check it. (#281)
