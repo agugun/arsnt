@@ -53,9 +53,12 @@ for `--sample`, the new study.
 - **"What sample data is there?"** `arsnt samples list` says each data set and whether it's here; `arsnt samples
   list -v` adds its source, licence, credit and what it's used for. Give the engineer a short table: name, what it
   is, here or not. Each can be shared with its credit (Volve: credit Equinor and the partners, never sell it). Volve
-  (`volve`, `volve-raw`: `manual`) can't be downloaded: Equinor's data village needs an account. The engineer
-  downloads it (its note in `list -v` says which folders or zip) and you fetch it with `arsnt samples fetch volve
-  --from <that folder or zip>` (or `volve-raw`).
+  (`volve`, `volve-raw`) comes from Equinor's share on Databricks, with the engineer's own login: first they open
+  their workspace's Marketplace, find Equinor's "Volve Data Village" listing and choose **Get instant access** (you
+  can't do that for them), and have a Databricks CLI profile (`databricks auth login --profile <name>`). Then
+  `arsnt samples fetch volve volve-raw --databricks <profile>` (about 1 GB, each file checked). If it says the share
+  isn't there or access lapsed, they get instant access again, even if the listing says installed. With a copy of
+  their own: `arsnt samples fetch volve --from <that folder or zip>` (or `volve-raw`).
 - **"Get the sample data."** Ask which (the Norne study needs `opm-tests`; `all` is every data set that can be
   downloaded, opm-tests' decks and Norne's history). Then `arsnt samples fetch <names> --derive`: it downloads,
   checks each file's sha256, and `--derive` makes the files ARSNT builds from them (Norne's monthly history).

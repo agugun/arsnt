@@ -1680,11 +1680,18 @@ def cmd_samples(args):
             if not args.names:
                 raise SystemExit("arsnt samples fetch: name the data sets (or all), or --for <sample>")
             src = Path(args.from_).expanduser() if args.from_ else None
+            if src is not None and args.databricks:
+                raise SystemExit("arsnt samples fetch: --from or --databricks, not both")
+            from .samples.databricks import FOLDERS as SHARED
             for n in names():
-                if args.names == ["all"] and S.dataset(n).kind == "manual" and src is None:
+                via = args.databricks if n in SHARED else None
+                if args.databricks and not via and args.names != ["all"]:
+                    raise SystemExit(f"arsnt samples fetch: --databricks is for {' and '.join(SHARED)} "
+                                     f"(Equinor's Volve share), not {n}")
+                if args.names == ["all"] and S.dataset(n).kind == "manual" and src is None and not via:
                     print(f"{n}: skipped (manual: {S.dataset(n).note})")
                     continue
-                r = S.fetch(n, base, src)
+                r = S.fetch(n, base, src, databricks=via)
                 print(f"{n}: {r['status']}")
             if args.derive:
                 args.scmd = "derive"
@@ -1843,6 +1850,9 @@ def main(argv=None):
     x.add_argument("--for", dest="for_", metavar="SAMPLE", help="only the files one sample study reads (spe1: "
                                                                  "about 400 KB), see arsnt samples studies")
     x.add_argument("--from", dest="from_", help="a local copy (a folder, e.g. on a USB disk; for volve also its zip)")
+    x.add_argument("--databricks", metavar="PROFILE", help="volve and volve-raw from Equinor's share on Databricks, "
+                                                           "with this Databricks CLI profile's login (after Get "
+                                                           "instant access to the Volve Data Village listing)")
     x.add_argument("--derive", action="store_true", help="then rebuild the derived files")
     x = sm.add_parser("studies", help="the sample studies to choose from: what each teaches, its download, needs "
                                       "and time; with a sample, everything about it (#273)")

@@ -4,7 +4,8 @@ from them, rebuilt locally. `arsnt samples list | fetch | derive | where | verif
 The samples folder is $ARSNT_SAMPLES, else ~/.local/share/arsnt/samples (under $XDG_DATA_HOME when set). Its layout:
   opm-tests/                 SPE1, SPE3, SPE9, SPE10, Norne (a sparse git checkout)
   production/norne/          Norne's monthly history (derived)
-  volve/eclipse/ volve/raw/  Volve's deck and its data village extract (copied in by hand)
+  volve/eclipse/ volve/raw/  Volve's deck and its data village extract (from Equinor's share on Databricks, #271,
+                             or copied in by hand)
 """
 from __future__ import annotations
 
@@ -195,11 +196,22 @@ def _unzip(d: Dataset, base: Path) -> None:
 
 
 def fetch(name: str, base: Path | None = None, src: Path | None = None, say=print,
-          paths: list[str] | None = None) -> dict:
+          paths: list[str] | None = None, databricks=None) -> dict:
     """Get one data set into the samples folder: from its source, or from a local copy (src). Files already there
-    and correct are kept. paths: of a git data set, only these files (relative to it: a sample's, #273)."""
+    and correct are kept. paths: of a git data set, only these files (relative to it: a sample's, #273).
+    databricks: for volve and volve-raw, Equinor's share read with this Databricks CLI profile (#271), or a
+    stand-in volume (the tests)."""
     base = base or root()
     d = dataset(name)
+    if databricks is not None:
+        from . import databricks as DB
+        if name not in DB.FOLDERS:
+            raise SamplesError(f"--databricks is for {' and '.join(DB.FOLDERS)} (Equinor's Volve share), not {name}")
+        try:
+            vol = DB.Volume(databricks) if isinstance(databricks, str) else databricks
+            return DB.fetch(d, base, vol, say)
+        except (DB.AccessError, ValueError) as e:
+            raise SamplesError(f"{name}: {e}") from None
     if d.kind == "derived":
         return {"name": name, "status": "derived: run arsnt samples derive"}
     if d.kind == "git":
@@ -213,7 +225,7 @@ def fetch(name: str, base: Path | None = None, src: Path | None = None, say=prin
     if d.kind == "manual" and src is None:
         missing = [f for f in d.files if not (base / f.path).is_file()]
         if missing:
-            raise SamplesError(f"{name} can't be downloaded. {d.note}")
+            raise SamplesError(f"{name} needs your Databricks login or a copy you have. {d.note}")
     counts = {"present": 0, "downloaded": 0, "copied": 0}
     for f in d.files:
         dst = base / f.path

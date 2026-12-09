@@ -104,7 +104,7 @@ def test_a_copied_case_folder_gives_the_cases_numbers(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not _have("volve-raw", "volve", "opm-tests"),
-                    reason="needs Volve's data: arsnt samples fetch volve volve-raw --from <folder>")
+                    reason="needs Volve's data: arsnt samples fetch volve volve-raw --databricks <profile>")
 def test_the_volve_case_folders(tmp_path):
     """The Volve folders: the verify cases' own files (one list each); TC-08's deck-made input marked
     reverse-engineered, the raw files it changed marked derived."""

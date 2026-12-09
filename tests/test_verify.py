@@ -67,7 +67,7 @@ def test_report_names_the_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "no-samples"))
     rep = verify.run(["TC-05"], tmp_path / "out", quiet=True)
     assert rep["status"] == "INCOMPLETE" and rep["cases"][0]["status"] == "NOT RUN"
-    assert "arsnt samples fetch volve-raw --from <folder>" in rep["cases"][0]["why"]
+    assert "arsnt samples fetch volve-raw --databricks <profile>" in rep["cases"][0]["why"]        # #271
     env = rep["environment"]
     assert {"arsnt", "flow", "neqsim", "python", "os", "samples"} <= set(env)
     files = env["samples"]["volve-raw"]["files"]
