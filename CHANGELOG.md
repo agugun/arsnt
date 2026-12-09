@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Publishing a release has its own milestone:** `X.Y.Z-pub` holds what publishes release X.Y.Z after it ships (its
+  videos, screenshots and announcement, no code changes); the issue skill files work there, and the release doesn't
+  check it. (#281)
 - **The README matches 1.0.0:** Volve comes from Equinor's share on Databricks; Get started begins with the SPE1
   sample study, then Norne; get.sh makes the workspace itself; the AI tools are named as the User Guide names them
   (GitHub Copilot in VS Code); the videos' place is noted for #250. (#279)

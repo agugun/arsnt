@@ -41,6 +41,14 @@ workflow links the milestone in the release notes and closes it.
 - If the release ends up with another number than its milestone (a patch instead of a minor), rename the milestone
   at `prepare`: `gh api -X PATCH repos/agugun/arsnt/milestones/<number> -f title=X.Y.Z`.
 
+**`X.Y.Z-pub` milestones** hold what publishes release X.Y.Z after it ships: videos, screenshots and the
+announcement, with no code changes (`1.0.0-pub`, #250). Their issues are worked on only once X.Y.Z is out, since they
+show the released version. The release doesn't check them (`tools/release.sh` and the release workflow match the
+version exactly) and doesn't close them: the user closes one when its last issue closes.
+
+- Work that changes the code, the tests or the guides goes in the version's milestone, never in a `-pub` one.
+- "The next release's milestone" above means a version's: leave the `-pub` ones out when picking the lowest.
+
 ## Publish (only on the user's go-ahead in chat)
 
 ```bash
