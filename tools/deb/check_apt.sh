@@ -21,14 +21,8 @@ die() { printf '\033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
 # In GitHub Actions, Ubuntu's archive from Azure's mirror, as the runner itself has it (#276): the container's own,
 # archive.ubuntu.com, is reached over the internet and is slow at times. Elsewhere the sources stay as they are.
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-  mirrored=""
-  for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
-    [ -f "$f" ] || continue
-    sed -i 's#http://archive\.ubuntu\.com/#http://azure.archive.ubuntu.com/#g' "$f"
-    if grep -q "azure.archive.ubuntu.com" "$f"; then mirrored="$f"; fi
-  done
-  [ -n "$mirrored" ] || die "found no archive.ubuntu.com source to point at Azure's mirror"
-  ok "Ubuntu's archive: azure.archive.ubuntu.com, in $mirrored (GitHub Actions)"
+  said="$(bash "$HERE/.github/scripts/ubuntu-azure-mirror.sh" 2>&1)" || die "$said"
+  ok "$said (GitHub Actions)"
 fi
 
 SERVED=/srv/arsnt-apt                         # the apt source: the first repository now, the next one later

@@ -303,6 +303,15 @@ jobs:
           distribution: Ubuntu-24.04
           wsl-version: 2
 
+      - name: Ubuntu's archive from Azure's mirror, in WSL (#276)
+        shell: powershell
+        run: |
+          $env:WSL_UTF8 = '1'
+          $repo = (wsl.exe -d Ubuntu-24.04 -u root --exec wslpath -a ($env:GITHUB_WORKSPACE -replace '\\', '/') | Out-String).Trim()
+          if (-not $repo) { Write-Host "::error::wslpath gave nothing for $env:GITHUB_WORKSPACE"; exit 1 }
+          wsl.exe -d Ubuntu-24.04 -u root --exec bash "$repo/.github/scripts/ubuntu-azure-mirror.sh"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: install-arsnt.ps1 (Windows PowerShell 5.1, as users run it)
         shell: powershell
         run: |
