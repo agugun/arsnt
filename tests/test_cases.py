@@ -75,6 +75,7 @@ def test_the_deck_case_folders_and_the_norne_sample_study(tmp_path):
     for key in ("spe1", "spe3", "spe9", "spe10", "norne"):
         r = C.build(key, tmp_path / "cases")
         assert C.check(Path(r["folder"])) == [], key
+        assert C.compare(Path(r["folder"]), key)["problems"] == [], key   # byte for byte what ARSNT keeps (#272)
         assert r["provenance"]["original"] == r["files"], key            # OPM's decks: every file as it came
     fill_inbox("norne", tmp_path / "study")
     study = {p.relative_to(tmp_path / "study/inbox").as_posix() for p in (tmp_path / "study/inbox").rglob("*")
