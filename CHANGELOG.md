@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Volve from Equinor's share on Databricks:** `arsnt samples fetch volve volve-raw --databricks <profile>` reads
+  Equinor's "Volve Data Village" share (the catalog `equinor_asa_volve_data_village`) with your own Databricks CLI
+  login, through the Files API: no warehouse or cluster runs, and ARSNT hosts nothing. Each file is checked against
+  its sha256 before it's kept: a download cut short (Databricks sometimes ends one early) is tried again, up to 3
+  times, and a file that differs is refused by name. When the share isn't in the workspace, or access
+  lapsed (the listing can still say installed), it says to Get instant access to the listing in Marketplace again.
+  `--from` a copy you have still works; the notes in `samples list -v`, `arsnt verify volve`'s hints and the study
+  skill name both. (#271)
 - **The install tries the OPM PPA again when Launchpad doesn't answer:** `get.sh` adds the OPM PPA up to 4 times,
   waiting 10, 20 and 40 s, when Launchpad answers 504 or not at all; after the last try it says Launchpad didn't
   answer and to run it again later. In CI, `apt-in-ubuntu`, `pipx-in-a-container` and `windows-wsl` download Ubuntu's

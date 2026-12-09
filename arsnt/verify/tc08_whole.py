@@ -44,7 +44,8 @@ def run(ws: Path) -> None:
     from .core import reference_accept
     volve.need_raw()
     if not volve.DECK.is_file():
-        raise SystemExit(f"VOLVE_DECK={volve.DECK}: no deck (arsnt samples fetch volve --from ...)")
+        raise SystemExit(f"VOLVE_DECK={volve.DECK}: no deck (arsnt samples fetch volve --databricks <profile>, "
+                         "or --from ...)")
     cfg, con = workspace(ws)
     _run(cfg, con)
     if WAITING and reference_accept(cfg, con, WAITING["deck_id"]):

@@ -38,9 +38,9 @@ class Case:
 
 
 # TC-01 (a PVT lab report) and TC-03 (a SCAL report) were removed in 1.0 (#267): no open report with
-# clear terms is in the library; their paths stay on the unit tests. The Volve cases aren't in `all`: Volve can't be
-# downloaded (Equinor's data village needs an account), so the release's verify job can't fetch it; `arsnt verify
-# volve` runs them where it is.
+# clear terms is in the library; their paths stay on the unit tests. The Volve cases aren't in `all`: Volve comes
+# with a person's own Databricks login (#271), so the release's verify job can't fetch it; `arsnt verify volve` runs
+# them where it is.
 CASES = [Case("TC-02", "tc02_decks"), Case("TC-04", "tc04_geo", in_all=False), Case("TC-05", "tc05_wells", in_all=False),
          Case("TC-06", "tc06_history"), Case("TC-07", "tc07_files", in_all=False),
          Case("TC-08", "tc08_whole", in_all=False),
@@ -78,13 +78,15 @@ def missing_samples(case: Case) -> list[str]:
 
 
 def fetch_hint(miss: list[str]) -> str:
-    """What to run for the missing data sets: a download, or, for Volve, a copy made by hand (--from)."""
+    """What to run for the missing data sets: a download, or, for Volve, Equinor's share with the user's own
+    Databricks login (#271; --from a copy they have)."""
     from .. import samples
     manual = [n for n in miss if samples.dataset(n).kind == "manual"]
     auto = [n for n in miss if n not in manual]
     out = [f"arsnt samples fetch {' '.join(auto)} --derive"] if auto else []
-    out += [f"arsnt samples fetch {n} --from <folder> (it can't be downloaded: arsnt samples list -v says from where)"
-            for n in manual]
+    if manual:
+        out += [f"arsnt samples fetch {' '.join(manual)} --databricks <profile> (Equinor's share: Get instant "
+                "access to the Volve Data Village listing first; or --from <a copy you have>)"]
     return "sample data missing: " + "; ".join(out)
 
 

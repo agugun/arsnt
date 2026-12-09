@@ -137,10 +137,11 @@ DATASETS: tuple[Dataset, ...] = (
         "VOLVE_2016.DATA and the 32 files it includes: grid, properties, faults, PVT, SCAL, contacts, schedule",
         "TC-02 (the deck into a study and back), TC-08 (where the raw data stops)",
         files=tuple(File(f"volve/eclipse/{n}", s, z) for n, (s, z) in VOLVE_FILES.items()),
-        note="Equinor's Volve data village needs an account, so ARSNT can't download it. Get the folder "
-             "'Reservoir_Model-Eclipse_model/Volve_sim_model_PPA-Eclipse Res Model' (or the zip "
-             "'Volve_Reservoir_Model-Eclipse_model.zip'), then: arsnt samples fetch volve --from <that folder or "
-             "zip>. Keep Equinor's terms with it and credit Equinor and the partners."),
+        note="From Equinor's share on Databricks (#271): Get instant access to the 'Volve Data Village' listing in "
+             "your workspace's Marketplace, then: arsnt samples fetch volve --databricks <your Databricks CLI "
+             "profile>. Or from a copy you have, the folder 'Reservoir_Model-Eclipse_model/Volve_sim_model_PPA-"
+             "Eclipse Res Model' (or the zip 'Volve_Reservoir_Model-Eclipse_model.zip'): arsnt samples fetch volve "
+             "--from <that folder or zip>. Keep Equinor's terms with it and credit Equinor and the partners."),
     Dataset(
         "volve-raw", "Volve raw data (data village extract)", "manual", "volve/raw", VOLVE_LICENCE, VOLVE_CREDIT,
         VOLVE_TERMS,
@@ -150,10 +151,12 @@ DATASETS: tuple[Dataset, ...] = (
         "TC-04 (tops and logs), TC-05 (wells and surveys), TC-07 (files), TC-08 (the whole study from raw data), "
         "TC-09 (every type together)",
         files=tuple(File(f"volve/raw/{n}", s, z) for n, (s, z) in VOLVE_RAW_FILES.items()),
-        note="From Equinor's Volve data village (catalog equinor_asa_volve_data_village, volume volve), which needs "
-             "an account: copy those folders (Production_data, Geophysical_Interpretations, Well_logs_pr_WELL, "
-             "Well_technical_data, Seismic/VSP, Reports) into one folder, then: arsnt samples fetch volve-raw --from "
-             "<that folder>. Keep Equinor's terms with it and credit Equinor and the partners."),
+        note="From Equinor's share on Databricks (#271): Get instant access to the 'Volve Data Village' listing in "
+             "your workspace's Marketplace, then: arsnt samples fetch volve-raw --databricks <your Databricks CLI "
+             "profile> (845 MB). Or from a copy you have, those folders (Production_data, "
+             "Geophysical_Interpretations, Well_logs_pr_WELL, Well_technical_data, Seismic/VSP, Reports) in one "
+             "folder: arsnt samples fetch volve-raw --from <that folder>. Keep Equinor's terms with it and credit "
+             "Equinor and the partners."),
 )
 
 BY_NAME = {d.name: d for d in DATASETS}

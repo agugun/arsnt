@@ -2,7 +2,8 @@
 consumed (#95; testing/data-management.md).
 
 The data (Equinor's Volve data village, catalog equinor_asa_volve_data_village, volume volve; Equinor's licence based
-on CC BY 4.0), an extract of 102 files, 845 MB (arsnt samples fetch volve-raw --from <folder>; $VOLVE_RAW overrides):
+on CC BY 4.0), an extract of 102 files, 845 MB (arsnt samples fetch volve-raw --databricks <profile>, or --from
+<folder>; $VOLVE_RAW overrides):
   Production_data/           the daily production workbook
   Geophysical_Interpretations/
     Wells/                   OpenWorks well picks and perforations
@@ -85,7 +86,7 @@ def need_raw() -> None:
     missing = [r for r in (PRODUCTION, PICKS, PERFS, EDM, HUGIN_TOP, SEABED, *LOGS_WITH_PHI) if not (RAW / r).is_file()]
     if missing:
         raise SystemExit(f"VOLVE_RAW={RAW}: missing {', '.join(missing[:3])} (Volve's data village extract: "
-                         "arsnt samples fetch volve-raw --from <folder>)")
+                         "arsnt samples fetch volve-raw --databricks <profile>, or --from <folder>)")
 
 
 def sha(p: Path) -> str:
