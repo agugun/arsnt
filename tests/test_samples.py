@@ -164,7 +164,7 @@ def test_study_init_sample_needs_the_data(cfg, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("ARSNT_SAMPLES", str(tmp_path / "empty"))
     toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
-    with pytest.raises(SystemExit, match="arsnt samples fetch opm-tests"):
+    with pytest.raises(SystemExit, match=r"arsnt samples fetch --for norne \(about 60 MB"):
         main(["--config", str(toml), "study", "init", "N1", "--sample", "norne"])
     with pytest.raises(SystemExit, match="removed in 1.0 .*--sample norne"):           # #267
         main(["--config", str(toml), "study", "init", "TW", "--sample", "troll-west"])
@@ -253,7 +253,7 @@ def test_each_printed_next_step_is_a_command_that_parses(monkeypatch):
 def test_norne_sample_study_inbox(tmp_path, monkeypatch):
     """#265: the norne inbox is the deck and everything under its INCLUDE folder, laid out as the deck reads it."""
     from arsnt.samples import studies
-    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])     # SPE1 and SPE9 aren't laid out
+    monkeypatch.setattr(studies, "lacking", lambda sample, base=None: "")       # only Norne's files are laid out
     base = tmp_path / "s"
     norne = base / "opm-tests/norne"
     for rel in ("NORNE_ATW2013.DATA", "INCLUDE/GRID/IRAP_1005.GRID", "INCLUDE/PVT/PVT-WET-GAS.INC",
@@ -283,7 +283,7 @@ def test_study_init_sample_norne_takes_the_decks_period(cfg, tmp_path, monkeypat
     for rel in ("NORNE_ATW2013.DATA", "INCLUDE/PVT/PVT-WET-GAS.INC"):
         (lib / "opm-tests/norne" / rel).parent.mkdir(parents=True, exist_ok=True)
         (lib / "opm-tests/norne" / rel).write_text(rel)
-    monkeypatch.setattr(studies, "missing_files", lambda name, base=None: [])
+    monkeypatch.setattr(studies, "lacking", lambda sample, base=None: "")
     toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     main(["--config", str(toml), "study", "init", "N1", "--sample", "norne"])

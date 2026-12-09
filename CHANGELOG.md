@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Choose a sample study, SPE1 recommended to start:** `arsnt samples studies` lists the four sample studies (spe1,
+  spe9, norne, spe10), each with what it teaches, its download, what it needs and the machine time its steps take,
+  measured; `arsnt samples studies <sample>` says everything about one (source, licence, credit, disk) before it's
+  started. `arsnt study init <name> --sample` alone starts SPE1, the whole workflow in under a minute; SPE9 and
+  SPE10 are new sample studies (SPE10 sets its own Flow option). `arsnt samples fetch --for <sample>` fetches only
+  the opm-tests files that sample reads (SPE1: one 12 KB deck, about 400 KB with git's own; Norne 60 MB instead of
+  240), and a sample not here says that command and its size. The files each case reads are kept in
+  `arsnt/samples/case_sources.json`, written by `cases build --record`. (#273)
 - **A case folder you build can be checked against the one ARSNT was verified on:** ARSNT keeps the sha256 of every
   file of the opm-tests cases (spe1, spe3, spe9, spe10, norne) and of TC-07's `files`, README.md and MANIFEST.csv
   included (`arsnt/samples/cases.json`). `arsnt samples cases check --to <folder>`, or `build --check`, says for each

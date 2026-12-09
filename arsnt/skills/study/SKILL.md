@@ -61,13 +61,20 @@ for `--sample`, the new study.
   checks each file's sha256, and `--derive` makes the files ARSNT builds from them (Norne's monthly history).
   Expect `ok` per data set; a failed download names the file: say which and offer to try
   again. From a copy on a disk: `--from <folder>`. `arsnt samples verify` checks what's there.
-- **"Start the sample study."** It's Norne: a real field started from its deck, with production history to match.
-  The Troll West study is gone (#267): if asked for it, say its data's terms weren't clear enough to share, and
-  offer Norne.
+- **"Which sample should I start with?" / "Start the sample study."** Run `arsnt samples studies` and show its
+  table: each sample, what it teaches, its download, what it needs and its time. Recommend SPE1 (starred) to a new
+  engineer: the whole workflow in under a minute of machine time, 400 KB. Norne is the next step (a real field,
+  history match, forecast); SPE9 has 26 wells; SPE10 is large (1.1 million cells, 8 GB of memory, about 40 min).
+  `arsnt samples studies <sample>` says everything about one before they choose. On their choice, give the
+  command: `arsnt study init <name> --sample <sample>` (`--sample` alone starts SPE1). If its data isn't here it
+  refuses and gives `arsnt samples fetch --for <sample>`, which fetches only that sample's files. Then run it as
+  any study (below), the data step `arsnt data from-deck <name> <deck> --complete`. The Troll West study is gone
+  (#267): if asked for it, say its data's terms weren't clear enough to share, and offer the list.
 - **"Start the Norne sample study."** Read back: a study named as the engineer likes (`NORNE` if they don't say),
   Norne from its deck, 1997-11-06 to 2006-12-01, monthly reports, matched against its history, then a forecast.
   On "yes", give the engineer the command to run in their terminal: `arsnt study init <name> --sample norne`. It
-  refuses and names `opm-tests` if it isn't fetched: fetch it as above, then they start it again. Its inbox holds
+  refuses and gives `arsnt samples fetch --for norne` (about 60 MB) if it isn't fetched: fetch it, then they start it
+  again. Its inbox holds
   `NORNE_ATW2013.DATA` and its `INCLUDE/` files. Then run it as any study (below), the data step from the deck, and
   tell the engineer at each step what they should see:
   1. **Data** (data-manager): `load_deck_data(name, "NORNE_ATW2013.DATA")` (as `arsnt data from-deck <name>
@@ -77,7 +84,7 @@ for `--sample`, the new study.
   2. **Fluid, geo, res, well** (the modelers, from the deck's data): each rebuilds its model and waits for the
      engineer's review (step 7 below): they look at its QC report and approve it at their terminal. Wait for them.
   3. **Deck**: rebuilt from the four models; its initial state waits for the engineer to accept (step 2 below).
-  4. **Run**: OPM Flow runs 1997-2006 (about 5 minutes). Then the history matcher's misfit against Norne's
+  4. **Run**: OPM Flow runs 1997-2006 (about 6 minutes). Then the history matcher's misfit against Norne's
      measured history, well by well.
   Never accept or approve for them.
   The numbers are approximate: say so if they're close, and stop and report if they're far off.

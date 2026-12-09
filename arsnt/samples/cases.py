@@ -446,14 +446,44 @@ def digests(folder: Path) -> dict[str, str]:
     return {p.relative_to(folder).as_posix(): _sha(p) for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
-def record(to: Path, keys: list[str]) -> Path:
-    """Keep the checksums of the built folders <to>/<key> in cases.json (a maintainer's step, reviewed in its pull
-    request like reference.json); the other cases' stay as they are."""
+def record(to: Path, keys: list[str], base: Path | None = None) -> Path:
+    """Keep the checksums of the built folders <to>/<key> in cases.json, and the opm-tests files each reads in
+    case_sources.json (a maintainer's step, reviewed in its pull request like reference.json); the other cases'
+    stay as they are."""
     ref = recorded()
+    srcs = json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}
     for k in keys:
         ref[k] = digests(Path(to).expanduser() / k)
+        opm = sources(k, base)
+        if opm:
+            srcs[k] = opm
+        else:
+            srcs.pop(k, None)
     DIGESTS.write_text(json.dumps({k: ref[k] for k in sorted(ref)}, indent=1) + "\n")
+    SOURCES.write_text(json.dumps({k: srcs[k] for k in sorted(srcs)}, indent=1) + "\n")
     return DIGESTS
+
+
+SOURCES = Path(__file__).with_name("case_sources.json")
+
+
+def sources(key: str, base: Path | None = None) -> list[str]:
+    """The opm-tests files a case reads, relative to opm-tests (#273): what `arsnt samples fetch --for <case>` gets,
+    and nothing else. Read from the case's own definition, so it needs the files there (recorded for the others)."""
+    base = Path(base) if base else root()
+    opm = (base / "opm-tests").resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        entries = BY_KEY[key].files(base, Path(tmp))
+    out = set()
+    for e in entries:
+        if e.src is not None and Path(e.src).resolve().is_relative_to(opm):
+            out.add(Path(e.src).resolve().relative_to(opm).as_posix())
+    return sorted(out)
+
+
+def recorded_sources(key: str) -> list[str]:
+    """The opm-tests files the case reads, as recorded (#273); [] for a case that reads none."""
+    return (json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}).get(key, [])
 
 
 def compare(folder: Path, key: str) -> dict:

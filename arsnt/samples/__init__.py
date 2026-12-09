@@ -136,11 +136,18 @@ def _copy_in(src: Path, d: Dataset, f, base: Path) -> str:
     raise SamplesError(f"{Path(f.path).name} isn't in {src}")
 
 
-def _git_fetch(d: Dataset, base: Path, src: Path | None) -> str:
+def _git_fetch(d: Dataset, base: Path, src: Path | None, paths: list[str] | None = None) -> str:
+    """The git data set at its commit: its sparse folders, or with paths (relative to it) only those files (#273)."""
     g = d.git
     dst = base / d.folder
     if src is not None:
         for c in (src / "opm-tests", src / "open-data/opm-tests", src):
+            if paths and all((c / p).is_file() for p in paths):
+                for p in paths:
+                    if (dst / p).resolve() != (c / p).resolve():
+                        (dst / p).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(c / p, dst / p)
+                return "copied"
             if all((c / s).is_dir() for s in g["sparse"]):
                 for s in g["sparse"]:
                     if (dst / s).resolve() != (c / s).resolve():
@@ -152,17 +159,27 @@ def _git_fetch(d: Dataset, base: Path, src: Path | None) -> str:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(old), str(dst))         # before 0.6.0, tools/fetch_open_data.sh put it there
         old.symlink_to(dst)
+    run = lambda *a: subprocess.run(["git", "-C", str(dst), *a], check=True, capture_output=True, text=True)
     if (dst / ".git").is_dir():
         head = subprocess.run(["git", "-C", str(dst), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        if head == g["commit"] and all((dst / s).is_dir() for s in g["sparse"]):
+        if head == g["commit"] and (all((dst / p).is_file() for p in paths) if paths else
+                                    all((dst / s).is_dir() for s in g["sparse"])):
             return "present"                    # else a folder was added to the checkout (spe3, spe10: #267)
     else:
         dst.mkdir(parents=True, exist_ok=True)
-        run = lambda *a: subprocess.run(["git", "-C", str(dst), *a], check=True, capture_output=True, text=True)
         run("init", "-q")
         run("remote", "add", "origin", g["url"])
-    run = lambda *a: subprocess.run(["git", "-C", str(dst), *a], check=True, capture_output=True, text=True)
-    run("sparse-checkout", "set", *g["sparse"])
+    if paths:   # only these files (#273), beside whatever the checkout already holds: a file pattern each
+        old = []
+        if (dst / ".git/info/sparse-checkout").is_file():
+            cone = subprocess.run(["git", "-C", str(dst), "config", "--get", "core.sparseCheckoutCone"],
+                                  capture_output=True, text=True).stdout.strip() == "true"
+            listed = subprocess.run(["git", "-C", str(dst), "sparse-checkout", "list"], capture_output=True,
+                                    text=True).stdout.split()
+            old = [f"/{x.strip('/')}/" for x in listed] if cone else listed
+        run("sparse-checkout", "set", "--no-cone", *sorted(set(old) | {f"/{p}" for p in paths}))
+    else:
+        run("sparse-checkout", "set", *g["sparse"])
     run("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", g["commit"])
     run("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
     return "downloaded"
@@ -177,16 +194,19 @@ def _unzip(d: Dataset, base: Path) -> None:
             z.extractall(base / folder)
 
 
-def fetch(name: str, base: Path | None = None, src: Path | None = None, say=print) -> dict:
+def fetch(name: str, base: Path | None = None, src: Path | None = None, say=print,
+          paths: list[str] | None = None) -> dict:
     """Get one data set into the samples folder: from its source, or from a local copy (src). Files already there
-    and correct are kept."""
+    and correct are kept. paths: of a git data set, only these files (relative to it: a sample's, #273)."""
     base = base or root()
     d = dataset(name)
     if d.kind == "derived":
         return {"name": name, "status": "derived: run arsnt samples derive"}
     if d.kind == "git":
-        st = _git_fetch(d, base, src)
-        bad = [f.path for f in d.files if not (base / f.path).is_file() or sha256(base / f.path) != f.sha256]
+        st = _git_fetch(d, base, src, paths)
+        want = [f for f in d.files if not paths or f.path.split("/", 1)[1] in paths]
+        bad = [f.path for f in want if not (base / f.path).is_file() or sha256(base / f.path) != f.sha256]
+        bad += [p for p in paths or [] if not (base / d.folder / p).is_file()]
         if bad:
             raise SamplesError(f"opm-tests: {', '.join(bad)} not as expected")
         return {"name": name, "status": st}

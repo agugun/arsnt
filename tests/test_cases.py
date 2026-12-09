@@ -148,10 +148,12 @@ def test_a_rebuild_matches_the_checksums_kept_and_a_change_is_named(tmp_path, mo
     """#272: the checksums recorded from one build match a second build byte for byte (README and MANIFEST.csv
     too); a changed, missing or extra file is named."""
     monkeypatch.setattr(C, "DIGESTS", tmp_path / "cases.json")
+    monkeypatch.setattr(C, "SOURCES", tmp_path / "case_sources.json")       # never the packaged files
     base = _fake_opm(tmp_path / "samples")
     C.build("spe1", tmp_path / "a", base)
-    C.record(tmp_path / "a", ["spe1"])
+    C.record(tmp_path / "a", ["spe1"], base)
     assert set(C.recorded()["spe1"]) == {"inbox/SPE1CASE1.DATA", "README.md", "MANIFEST.csv"}
+    assert C.recorded_sources("spe1") == ["spe1/SPE1CASE1.DATA"]                # #273: the files it reads, kept
     C.build("spe1", tmp_path / "b", base)
     assert C.compare(tmp_path / "b/spe1", "spe1") == {"case": "spe1", "state": "matches", "files": 3, "problems": []}
     (tmp_path / "b/spe1/inbox/SPE1CASE1.DATA").write_text("changed\n")

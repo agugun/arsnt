@@ -45,9 +45,10 @@ def test_the_skill_names_the_sample_commands():
 
 
 def test_the_data_sets_it_names_are_the_sample_studies():
-    assert list(SAMPLE_STUDIES) == ["norne"]                                       # #267: Troll West gone
-    needs = " ".join(SAMPLE_STUDIES["norne"]["needs"])
-    assert needs in SAMPLES and all(n in BY_NAME for n in needs.split())
+    assert list(SAMPLE_STUDIES) == ["spe1", "spe9", "norne", "spe10"]            # #273; #267: Troll West gone
+    for k, s in SAMPLE_STUDIES.items():
+        assert all(n in BY_NAME for n in s["needs"]) and k.upper() in SAMPLES.upper(), k    # it names each one
+    assert "arsnt samples studies" in SAMPLES and "--sample` alone starts SPE1" in SAMPLES
     assert "volve" in BY_NAME and "volve-raw" in BY_NAME and "`volve-raw`" in SAMPLES
     assert "Troll West study is gone" in SAMPLES
 
