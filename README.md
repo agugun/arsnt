@@ -23,14 +23,11 @@ Then [get started](#get-started) with the sample study.
 
 Version 0.9.0: see [CHANGELOG.md](CHANGELOG.md).
 
-<!-- The videos (#250): the main one (a whole study with an AI agent, docs/launch/demo-video.md) goes here; drag
-     its .mp4 into this line in GitHub's editor, which uploads it and writes its link. The others (the install, each
-     AI tool's setup, a whole study in the terminal) go in Get started. -->
+https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 
-| You review each model in a workbench… | …with its QC report |
-| --- | --- |
-| [![The review workbench: a geo model's porosity section through a well, with the gas-oil and oil-water contacts, and the comment panel](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![A fluid model's QC report: the tuning checks against their tolerances, two outside, then every finding, worst first](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
-<!-- The ResInsight screenshot (#148): docs/assets/resinsight.png, a third column "…and see the results in ResInsight". -->
+| You review each model in a workbench… | …with its QC report… | …and see the results in ResInsight |
+| --- | --- | --- |
+| [![The review workbench: a geo model's porosity section through a well, with the gas-oil and oil-water contacts, and the comment panel](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![A fluid model's QC report: the tuning checks against their tolerances, two outside, then every finding, worst first](docs/assets/qc-report.png)](docs/assets/qc-report.png) | [![ResInsight: the Troll West deck's initial oil saturation (SOIL), the oil leg along the channels of the 64 × 200 × 20 grid](docs/assets/resinsight.png)](docs/assets/resinsight.png) |
 
 ARSNT runs the reservoir simulation workflow on **free and open-source software and its own custom logic**, with
 **agentic AI as the integrator and orchestrator** that joins them into one workflow. You make the engineering

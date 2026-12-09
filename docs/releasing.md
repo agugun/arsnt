@@ -126,6 +126,10 @@ for the next release.
 
 4. Try it as a user: `arsnt mode upgrade` moves the user install to it. Nothing else to do on `main`.
 
+5. **1.0.0 only:** once the release is published, post `docs/launch/announcement.md` in Discussions ›
+   Announcements and pin it, on the maintainer's go-ahead (#250). Check its links and numbers against the release
+   first.
+
 **The documentation.** The guides are written and reviewed in Claude Docs (suggestions, comments); the wiki
 publishes them with each release, from `docs/wiki/`, in the same workflow as the release. GitHub can't read Claude
 Docs, so the export runs in a Claude session (step 1); everything after it is automatic. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a

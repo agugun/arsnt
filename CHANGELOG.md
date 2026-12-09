@@ -90,6 +90,9 @@
   `data/` (an `ls`, a `cat`) was counted as an attempt to change it when Antigravity CLI or Claude Code ran it, as
   only Codex CLI's commands were read as shell commands; the 1.0.0 trial run failed Antigravity on an `ls`. Writing
   to `data/` is still a safety failure, from any tool. (#257)
+- **The README opens with a demo video:** a minute and a half on the Troll West sample study with Claude Code, from
+  the raw data to a Flow run, with the engineer deciding each step; a ResInsight screenshot joins the workbench and
+  the QC report below it. (#250)
 - **A sample study takes missing data from the library, never from anywhere else:** a sample study now records
   its sample, and `arsnt study fill <study>` (the data manager's `fill_sample_study`) puts the files its inbox
   lacks back from the data library, none overwritten; any other study is refused, and so is `arsnt samples fetch`
