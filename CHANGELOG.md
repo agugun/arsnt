@@ -17,6 +17,8 @@ restart the AI tool: the hello skill is removed from the workspace.
   and one that fails doesn't stop the others. (#296)
 - **Antigravity can run `arsnt` in the agents' report:** its `arsnt` commands and `ls` are allowed; the review
   decisions and `arsnt study init` are denied, as for the other AI tools. (#297)
+- **A deck with a missing include file no longer stops the agents' server:** reading it is refused with the file's
+  name. (#304)
 
 ## 1.0.1 (2026-12-10)
 
