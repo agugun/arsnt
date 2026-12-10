@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 
 Then [get started](#get-started) with the sample study.
 
-Version 1.0.0: see [CHANGELOG.md](CHANGELOG.md).
+Version 1.0.1: see [CHANGELOG.md](CHANGELOG.md).
 
 https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 

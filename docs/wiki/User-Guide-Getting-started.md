@@ -39,7 +39,7 @@ It installs Ubuntu with a user of its own (you choose its password), ARSNT with 
 curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
 ```
 
-It asks for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [resinsight.org](https://resinsight.org).
+It asks which AI tools you'll use with the agents (Enter: Claude Code only), then for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [resinsight.org](https://resinsight.org).
 
 Both installs check the setup and start a short demo (hello), which waits for you in step 4. They end with your workspace's folder, `~/``ars-agents`. Other ways to install (pipx, a clone, without `sudo`) are in the Command reference.
 
@@ -49,7 +49,7 @@ The workspace is the folder that holds the agents, their tools and the study dat
 
 - **Claude Desktop:** open the **Code** tab and start a new session with `~/``ars-agents` as its folder.
 - **Claude Code:** open ARSNT from the Start menu (Windows) or a terminal (Ubuntu), and type `claude`.
-- **Copilot, Codex or Antigravity:** add the tool to the workspace once, in that terminal: `arsnt workspace update --client copilot` (or `codex`, `antigravity`). Then open the workspace in it:
+- **Copilot, Codex or Antigravity:** if you didn't choose it when installing, add the tool to the workspace once, in that terminal: `arsnt workspace update --client copilot` (or `codex`, `antigravity`). Then open the workspace in it:
   - **Copilot:** open the folder in VS Code (from the ARSNT terminal on Windows: `code ~/``ars-agents`), trust it, and allow the tools when Chat asks. The agents are in Chat's agent list.
   - **Codex:** start `codex` in the folder and trust it: Codex uses a folder's tools only once you trust it.
   - **Antigravity:** start `agy` in the folder and trust it. It asks the first time each tool is used: allow it for the project.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-10)
 
 - **Installing asks which AI tools the agents' workspace is for:** Claude Code (Enter), GitHub Copilot, Codex CLI,
   Antigravity CLI, by number or name. `arsnt workspace create` asks at a terminal without `--client`
