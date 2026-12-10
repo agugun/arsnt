@@ -1,4 +1,4 @@
-"""`arsnt hello` and `arsnt review approve-hello`, removed in 1.0.2 (#299): a message until 2.0.0 (#301)."""
+"""`arsnt hello` and `arsnt review approve-hello`, removed in 1.1.0 (#299): a message until 2.0.0 (#301)."""
 import pytest
 
 from arsnt.cli import main
@@ -11,7 +11,7 @@ def test_it_says_what_to_use_instead(argv, capsys):
         main(argv)
     out = capsys.readouterr()
     assert e.value.code == 2 and out.out == ""
-    assert "removed in ARSNT 1.0.2" in out.err
+    assert "removed in ARSNT 1.1.0" in out.err
     assert "arsnt doctor" in out.err and "arsnt study init MyFirstStudy --sample spe1" in out.err
 
 

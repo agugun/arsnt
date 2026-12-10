@@ -1800,7 +1800,7 @@ def legacy_main(argv=None):
 
 
 def cmd_hello_removed(args):
-    print("hello was removed in ARSNT 1.0.2. To check the install: arsnt doctor. To try ARSNT on sample data: "
+    print("hello was removed in ARSNT 1.1.0. To check the install: arsnt doctor. To try ARSNT on sample data: "
           "arsnt study init MyFirstStudy --sample spe1", file=sys.stderr)
     raise SystemExit(2)           # not 0: a script that checked the install with hello mustn't take it for a pass
 
@@ -1908,7 +1908,7 @@ def main(argv=None):
     # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
                    help="don't add $ARSWS and its folder variables to the shell's startup file")
-    # before 1.0.2, creating ended with a demo (hello, #299): scripts still pass it, and arsnt mode to older installs
+    # before 1.1.0, creating ended with a demo (hello, #299): scripts still pass it, and arsnt mode to older installs
     x.add_argument("--skip-hello", action="store_true", help=argparse.SUPPRESS)
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
                    "codex, antigravity (repeat or comma-separate); Claude Code is always set up. Without it, "
@@ -2422,7 +2422,7 @@ def main(argv=None):
     x.add_argument("--run", type=int, required=True, help="the run of the deck built from the modelers' versions")
     for x in hm.choices.values():
         x.set_defaults(fn=cmd_hm)
-    # removed in 1.0.2 (#299), kept until 2.0.0 to say what to use instead (#301): not in the help
+    # removed in 1.1.0 (#299), kept until 2.0.0 to say what to use instead (#301): not in the help
     x = _hidden_parser(sub, "hello")
     x.add_argument("--clean", action="store_true")
     x.add_argument("--json", action="store_true")
