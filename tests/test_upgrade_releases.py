@@ -80,6 +80,7 @@ def test_upgrade_keeps_every_study(archive, tmp_path, monkeypatch):
         path = root / "opm.db"
         old = sqlite3.connect(path)
         before = {t: _rows(old, t) for t in KEPT}
+        old_version = old.execute("PRAGMA user_version").fetchone()[0]
         old.close()
         files_before = _hashes(root)
         assert before["studies"]["rows"] and before["runs"]["rows"] and before["approvals"]["rows"]
@@ -114,6 +115,8 @@ def test_upgrade_keeps_every_study(archive, tmp_path, monkeypatch):
                 r = subprocess.run([sys.executable, "-m", "arsnt.cli", "--config", str(cfg), *cmd],
                                    capture_output=True, text=True)
                 assert r.returncode == 0, (cmd, r.stdout[-2000:], r.stderr[-2000:])
-        assert list((tmp_path / "share" / "arsnt" / "backups").glob("*-before-*.tar.gz"))   # backed up first
+        backups = list((tmp_path / "share" / "arsnt" / "backups").glob("*-before-*.tar.gz"))
+        # backed up first; a fixture of the current release's schema has nothing to upgrade, so no backup (#290)
+        assert bool(backups) == (old_version < db.schema_version()), (old_version, db.schema_version(), backups)
     finally:
         shutil.rmtree(root, ignore_errors=True)

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The upgrade test checks the backup only when there is something to upgrade:** a workspace from the current
+  release (the 1.0.0 fixture) needs no migration, so none is backed up. (#290)
+
 ## 1.0.0 (2026-12-09)
 
 **Upgrade:** after `sudo apt upgrade` (or `pipx upgrade arsnt`), ask your AI tool to "update the workspace" (or
