@@ -15,6 +15,8 @@
   (`NO_APPROVE_SERVERS=1` for `tools/create_workspace.sh`) leaves it to Claude Code, as before. (#287)
 - **The upgrade test checks the backup only when there is something to upgrade:** a workspace from the current
   release (the 1.0.0 fixture) needs no migration, so none is backed up. (#290)
+- **CI takes Ubuntu's security updates from Azure's mirror too:** one of `security.ubuntu.com`'s servers being behind
+  the others no longer fails the apt, pipx and Windows checks with a 404. (#286)
 
 ## 1.0.0 (2026-12-09)
 
