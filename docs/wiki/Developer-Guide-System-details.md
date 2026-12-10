@@ -82,9 +82,9 @@ arsnt workspace create ~/ars-agents-dev
 
 `tools/install.sh` installs the system packages and OPM Flow (sudo), the `.venv` with `arsnt`, ResInsight and the open decks. `SKIP_APT=1` skips the system packages and Flow (no sudo); `SKIP_DATA=1` the open decks; `SKIP_RESINSIGHT=1` ResInsight; `NO_LINK=1` leaves `~/.local/bin` alone; `PYTHON=<python 3.11+>` picks the interpreter (default `/usr/bin/python3`). Safe to run again. Upgrading from 0.3, it also removes the old `opmagent` package from the venv and moves `~/.local/share/opmagent` to `~/.local/share/arsnt` (a link left at the old name).
 
-`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$``ARSWS` shell variables, then runs `arsnt doctor` and `arsnt hello`. Options: `--approve-servers` (pre-approve the MCP servers for Claude Code), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--skip-hello`, `--no-default`, `--no-``arsws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
+`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$``ARSWS` shell variables, then runs `arsnt doctor` and `arsnt hello`. Options: `--``no-approve-servers` (leave approving the MCP servers to Claude Code; by default they are approved, except any you declined), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--client <tool>` (without it, asked at a terminal), `--skip-hello`, `--no-default`, `--no-``arsws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
 
-**Check it.** `arsnt doctor` lists the prerequisites, then each agent. On a new workspace every agent warns "server not approved" until Claude Code approves its servers (Setting up Claude Code, below):
+**Check it.** `arsnt doctor` lists the prerequisites, then each agent. On a workspace created with `--no-approve-servers` every agent warns "server not approved" until Claude Code approves its servers (Setting up Claude Code, below):
 
 ```plain
 [ok]   config: database=~/ars-agents/data/opm.db  (~/ars-agents/arsnt.toml, from this folder)
@@ -142,7 +142,7 @@ The agents run inside Claude Code: the workspace already holds everything Claude
    Claude Code reads the workspace's `CLAUDE.md` (the rules every agent follows) and its `.mcp.json` (the agents' MCP servers).
 
    In the desktop app: open the **Code** tab and start a session with `~/``ars-agents` as its folder. It reads the same `CLAUDE.md`, `.mcp.json`, agents and skills. Some terminal dialogs (such as `/mcp` and `/agents`) may not open there; `arsnt doctor` in a terminal gives the same check.
-3. **Approve the MCP servers.** At the first start Claude Code asks once per server (`opm-data-fluid`, `opm-data-geo`, …, `opm-pvt`, `opm-sim`, `opm-hm`). Answer yes to each. `arsnt workspace create --approve-servers` approves them up front instead. If you answered "don't use", close Claude Code, rename `disabledMcpjsonServers` to `enabledMcpjsonServers` in `.claude/settings.local.json`, and start again.
+3. **Approve the MCP servers.** `arsnt workspace create` and `update` approve them. With `--no-approve-servers` Claude Code asks once per server at the first start instead (`opm-data-fluid`, `opm-data-geo`, …, `opm-pvt`, `opm-sim`, `opm-hm`). Answer yes to each. If you answered "don't use", close Claude Code, move the servers' names from `disabledMcpjsonServers` to `enabledMcpjsonServers` in `.claude/settings.local.json`, and start again.
 
 4) **Check the agents and servers.**
    - `/agents` lists the ten agents (data-manager, fluid-modeler, geo-modeler, res-modeler, well-modeler, deck-importer, deck-builder, run-agent, results-viewer, history-matcher). Each definition's `tools:` line names only its own servers.

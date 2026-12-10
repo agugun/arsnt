@@ -36,7 +36,7 @@ Check these before you install. You don't install OPM Flow, Java or the Python p
 
 ### The Ubuntu install, step by step
 
-`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/``ars-agents` (or updates it, if it's there already), checks it with `arsnt doctor` and runs `arsnt hello`, which stops for your approval. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
+`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/``ars-agents` (or updates it, if it's there already), checks it with `arsnt doctor` and runs `arsnt hello`, which stops for your approval. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For a new workspace it first asks which AI tools it's for; `CLIENT=copilot,codex` before `bash` answers ahead (`CLIENT=claude`: Claude Code only). For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
 
 To create a workspace yourself (after the pipx install, or `NO_WORKSPACE=1`); it does the same checks and demo:
 
@@ -116,7 +116,7 @@ Restart Claude Code in it so the agents pick up the new skills and tools.
 Read what changed in /home/<you>/arsnt/CHANGELOG.md (some releases need a fresh database), and restart Claude Code in the workspace.
 ```
 
-Restart Claude Code in the workspace. If the doctor warns that a server is "not approved", Claude Code asks for it at the next start: answer yes. Or add its name to `enabledMcpjsonServers` in `~/``ars-agents``/.claude/settings.local.json`. `arsnt --version` says which release you are on.
+Restart Claude Code in the workspace. If the doctor warns that a server is "not approved", run `arsnt workspace update`, which approves the workspace's servers (one you declined stays declined). Or add its name to `enabledMcpjsonServers` in `~/``ars-agents``/.claude/settings.local.json`. `arsnt --version` says which release you are on.
 
 **From 0.3.** Before 0.4 the command was `opmagent`, and the install was a clone (`~/repo/arsnt`). In that folder run `CHANNEL=release tools/upgrade.sh` once: it moves the clone to the latest release and your workspace to the new names (`opmagent.toml` becomes `arsnt.toml`). The database is kept. `opmagent` still works for now, with a note.
 
@@ -135,7 +135,7 @@ The old folder keeps its database and data until you delete it with `rm -rf ~/``
 
 ### On Windows
 
-The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under WSL2, then creates the workspace and adds the ARSNT terminal to the Start menu.
+The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under WSL2, then creates the workspace and adds the ARSNT terminal to the Start menu. It first asks which AI tools the workspace is for; `-Client copilot,codex` answers ahead (`-Client claude`: Claude Code only).
 
 - **Your Windows files** are in Ubuntu under `/mnt/c`: `C:\Users\me\Exports` is `/mnt/c/Users/me/Exports`. The agents take either form of a path.
 - **The workspace** is in Explorer under `\\wsl.localhost\Ubuntu-24.04\home\<user>\``ars-agents`.
@@ -145,7 +145,7 @@ The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under 
 
 ### AI tools: what setup writes
 
-Claude Code is always set up. `--client copilot`, `--client codex` or `--client antigravity` on `arsnt workspace create` or `update` (repeat it, or comma-separate) adds another tool; a later update refreshes the tools already set up.
+Claude Code is always set up. At a terminal, `arsnt workspace create` asks which others to add, unless you name them: `--client copilot`, `--client codex` or `--client antigravity` on `arsnt workspace create` or `update` (repeat it, or comma-separate) adds another tool; a later update refreshes the tools already set up.
 
 | AI tool | Plan | What setup writes | Each role kept to its own servers |
 | --- | --- | --- | --- |
@@ -200,16 +200,16 @@ Create the agents' workspace in one step: its files (as `arsnt setup`), the defa
 | `<workspace>` | optional | folder to create (default `~/``ars-agents`) |
 | `--auto-approve` |  | approve models that pass their validator (`[study] auto_approve = true`); default: you approve |
 | `--resinsight` |  | the ResInsight launcher, if it isn't on PATH, in `/opt/ResInsight` or `~/.local/opt/ResInsight` |
-| `--approve-servers` |  | pre-approve the workspace's MCP servers for Claude Code (`.claude/settings.local.json`) |
+| `--approve-servers` |  | approve the workspace's MCP servers for Claude Code (`.claude/settings.local.json`); on by default, except servers you declined (`--no-approve-servers`: Claude Code asks) |
 | `--no-default` |  | don't make it the default workspace |
 | `--no-``arsws` |  | don't add `$``ARSWS` and its folder variables to the shell's startup file |
 | `--skip-hello` |  | don't run hello (the end-to-end check) |
-| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up |
+| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up. Without it, asked at a terminal (`--client claude`: Claude Code only, no question) |
 
 **Example**
 
 ```bash
-arsnt workspace create ~/ars-agents --approve-servers
+arsnt workspace create ~/ars-agents --client copilot
 ```
 
 **Output** (the doctor's lines shortened)
@@ -238,7 +238,7 @@ All agents are ready.
 Workspace ready: ~/ars-agents
 ```
 
-**Ask your AI tool****:** "How do I create the agents' workspace?" It gives you the command; you run it in a terminal.
+**Ask your AI tool:** "How do I create the agents' workspace?" It gives you the command; you run it in a terminal.
 
 ### arsnt workspace update
 
@@ -247,7 +247,7 @@ After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade,
 | Parameter | Required | Description |
 | --- | --- | --- |
 | `<workspace>` | optional | the workspace (default: the current one) |
-| `--approve-servers` |  | pre-approve the workspace's MCP servers for Claude Code |
+| `--approve-servers` |  | approve the workspace's MCP servers for Claude Code, those a new release adds included; on by default, except servers you declined (`--no-approve-servers`: Claude Code asks) |
 | `--no-``arsws` |  | don't add or refresh the `$``ARSWS` shell variables |
 | `--client TOOL` |  | also set up this AI tool (copilot, codex, antigravity); those already set up in the workspace are refreshed anyway |
 
@@ -272,7 +272,7 @@ Workspace updated: ~/ars-agents (agents, skills, MCP servers, CLAUDE.md; arsnt.t
 Restart Claude Code in it so the agents pick up the new skills and tools.
 ```
 
-**Ask your AI tool****:** "How do I refresh the workspace after an upgrade?"
+**Ask your AI tool:** "How do I refresh the workspace after an upgrade?"
 
 ### arsnt workspace switch
 
@@ -297,7 +297,7 @@ ok   ARSWS=~/ars-agents-fieldb (was ~/ars-agents) and its folders in ~/.bashrc: 
 
 An ARSWS you set by hand in the startup file is left as it is; the command says so.
 
-**Ask your AI tool****:** "Which workspace am I on?" It can tell you; switching is yours to run.
+**Ask your AI tool:** "Which workspace am I on?" It can tell you; switching is yours to run.
 
 ### arsnt workspace show
 
@@ -341,7 +341,7 @@ arsnt workspace list
     ~/ars-agents-old  missing (folder gone: arsnt workspace remove ~/ars-agents-old forgets it)
 ```
 
-**Ask your AI tool****:** "Which workspaces do I have?"
+**Ask your AI tool:** "Which workspaces do I have?"
 
 ### arsnt workspace remove
 
@@ -366,7 +366,7 @@ ok   deleted ~/ars-agents-fieldb (its database, data and runs)
 ok   forgot ~/ars-agents-fieldb
 ```
 
-**Ask your AI tool****:** "How do I delete an old workspace?" It gives you the command; deleting is yours to run.
+**Ask your AI tool:** "How do I delete an old workspace?" It gives you the command; deleting is yours to run.
 
 ### arsnt setup
 
@@ -451,7 +451,7 @@ Agents in ~/ars-agents
 All agents are ready.
 ```
 
-**Ask your AI tool****:** "How are the agents?"
+**Ask your AI tool:** "How are the agents?"
 
 ### arsnt hello
 
@@ -481,7 +481,7 @@ arsnt hello
 The hello deck is built and initialises. Look at its initial state, then say accept hello, or run: arsnt review approve-hello. Then run hello again.
 ```
 
-**Ask your AI tool****:** "Run hello."
+**Ask your AI tool:** "Run hello."
 
 ### arsnt backup
 
@@ -506,7 +506,7 @@ Backup: ~/.local/share/arsnt/backups/ars-agents-20261123-202655.tar.gz (50.1 KB)
   the file store (~/ars-agents/data/files) is not in it: add --files
 ```
 
-**Ask your AI tool****:** "Back up the workspace."
+**Ask your AI tool:** "Back up the workspace."
 
 ### arsnt clean
 
@@ -532,7 +532,7 @@ File store ~/ars-agents/data/files: qc 49.5 MB, studies 102.5 KB, models 67.2 KB
 Nothing to clean (runs, imports, views).
 ```
 
-**Ask your AI tool****:** "What can be cleaned up?"
+**Ask your AI tool:** "What can be cleaned up?"
 
 ### arsnt samples
 
@@ -625,7 +625,7 @@ Study FieldA_WF created: ~/ars-agents/data/files/studies/FieldA_WF
 Put its raw data in ~/ars-agents/data/files/studies/FieldA_WF/inbox; the data manager is next.
 ```
 
-**Ask your AI tool****:** "Start a study FieldA\_WF: waterflood with 2 injectors, 20 years from January 2026, quarterly reports."
+**Ask your AI tool:** "Start a study FieldA\_WF: waterflood with 2 injectors, 20 years from January 2026, quarterly reports."
 
 #### arsnt study fill
 
@@ -663,7 +663,7 @@ arsnt study list
   FieldA_WF                active    5/9 tasks done  updated 2026-11-23 20:26:38
 ```
 
-**Ask your AI tool****:** "Which studies are there?"
+**Ask your AI tool:** "Which studies are there?"
 
 #### arsnt study status
 
@@ -696,7 +696,7 @@ Study FieldA_WF: 5 of 10 tasks done; ready: deck (deck-builder).
   forecast run-agent       waiting
 ```
 
-**Ask your AI tool****:** "Where is FieldA\_WF?"
+**Ask your AI tool:** "Where is FieldA\_WF?"
 
 #### arsnt study events
 
@@ -727,7 +727,7 @@ arsnt study events FieldA_WF --limit 20
 …
 ```
 
-**Ask your AI tool****:** "What has happened in FieldA\_WF?"
+**Ask your AI tool:** "What has happened in FieldA\_WF?"
 
 #### arsnt study period
 
@@ -834,7 +834,7 @@ arsnt study build res FieldA_WF
 }
 ```
 
-**Ask your AI tool****:** "Build the res model for FieldA\_WF."
+**Ask your AI tool:** "Build the res model for FieldA\_WF."
 
 #### arsnt study view
 
@@ -852,7 +852,7 @@ Each model's QC report (plots of what it holds), before any simulation. Prints o
 arsnt study view HELLO_RB fluid geo --open
 ```
 
-**Ask your AI tool****:** "Show me the models of HELLO\_RB."
+**Ask your AI tool:** "Show me the models of HELLO\_RB."
 
 #### arsnt study compare
 
@@ -869,7 +869,7 @@ Study from a deck: is the study's deck the source deck again (decks, then runs)?
 arsnt study compare SPE9_RB --deck-only
 ```
 
-**Ask your AI tool****:** "Is SPE9\_RB the same deck as SPE9?"
+**Ask your AI tool:** "Is SPE9\_RB the same deck as SPE9?"
 
 #### arsnt study run
 
@@ -888,7 +888,7 @@ arsnt study run FieldA_WF
 
 **Output:** *Needs the OPM Flow binary; not captured. Shows the same live progress as `arsnt run`, then stores the results and completes the run task.*
 
-**Ask your AI tool****:** "Run study FieldA\_WF."
+**Ask your AI tool:** "Run study FieldA\_WF."
 
 #### arsnt study report
 
@@ -957,7 +957,7 @@ All four modelers have what they need.  (check only: nothing was written)
   not recognised (left in the inbox): mystery.bin
 ```
 
-**Ask your AI tool****:** "What is in the FieldA\_WF inbox, and what is missing?"
+**Ask your AI tool:** "What is in the FieldA\_WF inbox, and what is missing?"
 
 #### arsnt data load
 
@@ -986,7 +986,7 @@ All four modelers have what they need.
   not recognised (left in the inbox): mystery.bin
 ```
 
-**Ask your AI tool****:** "Load the FieldA\_WF data."
+**Ask your AI tool:** "Load the FieldA\_WF data."
 
 #### arsnt data show
 
@@ -1022,7 +1022,7 @@ arsnt data show FieldA_WF files
 
 Other datasets print their rows as JSON, for example `logs` gives per-curve samples, depth range and min/mean/max per well.
 
-**Ask your AI tool****:** "Which files are loaded for FieldA\_WF?"
+**Ask your AI tool:** "Which files are loaded for FieldA\_WF?"
 
 #### arsnt data verify
 
@@ -1047,7 +1047,7 @@ arsnt data verify FieldA_WF
 All 9 files are as loaded.
 ```
 
-**Ask your AI tool****:** "Are the FieldA\_WF files still the ones we loaded?"
+**Ask your AI tool:** "Are the FieldA\_WF files still the ones we loaded?"
 
 #### arsnt data from-deck
 
@@ -1079,7 +1079,7 @@ Read HELLO.DATA: grid 10 by 10 by 3 (300 active), 2 wells, 99 table rows; schedu
     data  [warning] period: the study period comes from the deck: 2026-01-01 to 2031-01-01 (the study said 2026-11-01)
 ```
 
-**Ask your AI tool****:** "Make a study HELLO\_RB that rebuilds decks/HELLO.DATA."
+**Ask your AI tool:** "Make a study HELLO\_RB that rebuilds decks/HELLO.DATA."
 
 #### arsnt data from-study
 
@@ -1098,7 +1098,7 @@ Take the input another study read from a deck (no new read of the deck). Copies 
 arsnt data from-study SPE9_B SPE9_RB
 ```
 
-**Ask your AI tool****:** "Rebuild SPE9\_B from SPE9\_RB's input."
+**Ask your AI tool:** "Rebuild SPE9\_B from SPE9\_RB's input."
 
 ### Fluid
 
@@ -1124,7 +1124,7 @@ arsnt fluid template lab.xlsx --example
 template written: lab.xlsx
 ```
 
-**Ask your AI tool****:** "Give me the lab report template."
+**Ask your AI tool:** "Give me the lab report template."
 
 #### arsnt fluid build
 
@@ -1172,7 +1172,7 @@ arsnt fluid build --input lab.xlsx --name FieldB_Oil
 …
 ```
 
-**Ask your AI tool****:** "Build a fluid model FieldB\_Oil from lab.xlsx."
+**Ask your AI tool:** "Build a fluid model FieldB\_Oil from lab.xlsx."
 
 #### arsnt fluid review
 
@@ -1190,7 +1190,7 @@ Open a fluid version in the review workbench: its QC report, your comments on it
 arsnt fluid review 1
 ```
 
-**Ask your AI tool****:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
+**Ask your AI tool:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
 
 #### arsnt fluid qc
 
@@ -1222,7 +1222,7 @@ Start an investigation notebook for a fluid version. Writes a starter notebook u
 arsnt fluid investigate 12 --purpose "C7+ MW sensitivity on the DL match" --open
 ```
 
-**Ask your AI tool****:** "Open an investigation on fluid version 12: C7+ MW sensitivity on the DL match."
+**Ask your AI tool:** "Open an investigation on fluid version 12: C7+ MW sensitivity on the DL match."
 
 #### arsnt fluid run-notebook
 
@@ -1276,7 +1276,7 @@ arsnt geo build --from-proposal 1
 }
 ```
 
-**Ask your AI tool****:** "Build the geo model from tops.csv, the LAS files and geo.json."
+**Ask your AI tool:** "Build the geo model from tops.csv, the LAS files and geo.json."
 
 #### arsnt geo import
 
@@ -1300,7 +1300,7 @@ Import a grid made in other software as a geo model version: GRDECL, EGRID with 
 arsnt geo import IRAP_1005.GRDECL ACTNUM_0704.prop FAULT_JUN_05.INC PORO_0704.prop PERM_0704.prop --name NORNE_Geo --units METRIC --minpv 500 --pinch 0.001
 ```
 
-**Ask your AI tool****:** "Import the Petrel grid in the inbox as the geo model."
+**Ask your AI tool:** "Import the Petrel grid in the inbox as the geo model."
 
 #### arsnt geo review
 
@@ -1326,7 +1326,7 @@ Geo review workbench for geo version 4:
 The link holds this session's review token: comments are written as you (gugun). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask your AI tool****:** "Review session on geo version 4." (the geo modeler waits for your comments; you start the workbench)
+**Ask your AI tool:** "Review session on geo version 4." (the geo modeler waits for your comments; you start the workbench)
 
 #### arsnt geo view
 
@@ -1348,7 +1348,7 @@ arsnt geo view 7 --open
 
 **Output:** *Needs the OPM Flow binary; not captured. Makes EGRID + INIT by a Flow dry run in `data/files/qc/geo_<model>_v<N>/static/`.*
 
-**Ask your AI tool****:** "Show geo version 7 in ResInsight."
+**Ask your AI tool:** "Show geo version 7 in ResInsight."
 
 #### arsnt geo qc
 
@@ -1380,7 +1380,7 @@ Start an investigation notebook for a geo version. Writes a starter notebook und
 arsnt geo investigate 12 --purpose "porosity at B in layer 2" --open
 ```
 
-**Ask your AI tool****:** "Open an investigation on geo version 12: porosity at B in layer 2."
+**Ask your AI tool:** "Open an investigation on geo version 12: porosity at B in layer 2."
 
 #### arsnt geo run-notebook
 
@@ -1419,7 +1419,7 @@ arsnt res template scal.xlsx --example
 SCAL template written: scal.xlsx  (put it in the study's inbox, then arsnt data load)
 ```
 
-**Ask your AI tool****:** "Give me the SCAL workbook template."
+**Ask your AI tool:** "Give me the SCAL workbook template."
 
 #### arsnt res build
 
@@ -1453,7 +1453,7 @@ arsnt res build --from-proposal 3
 }
 ```
 
-**Ask your AI tool****:** "Build the res model on geo version 7 with scal.xlsx."
+**Ask your AI tool:** "Build the res model on geo version 7 with scal.xlsx."
 
 #### arsnt res review
 
@@ -1479,7 +1479,7 @@ Res review workbench for res version 1:
 The link holds this session's review token: comments are written as you (gugun). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask your AI tool****:** "Review session on res version 1."
+**Ask your AI tool:** "Review session on res version 1."
 
 #### arsnt res qc
 
@@ -1511,7 +1511,7 @@ Start an investigation notebook for a res version. Writes a starter notebook und
 arsnt res investigate 12 --purpose "kr end points" --open
 ```
 
-**Ask your AI tool****:** "Open an investigation on res version 12: kr end points."
+**Ask your AI tool:** "Open an investigation on res version 12: kr end points."
 
 #### arsnt res run-notebook
 
@@ -1572,7 +1572,7 @@ arsnt well build --wells w.csv --surveys s.csv --perforations p.csv \
 
 With a start date of 2026-01-01 the same tables pass: "Well model FieldA\_WF\_Wells version 1 passed its validator … 2 wells, 2 perforation records, 0 monthly history rows. The QC notebook flags 0 fail and 1 warn finding(s) for the reviewer."
 
-**Ask your AI tool****:** "Build the well model from these tables on geo version 7."
+**Ask your AI tool:** "Build the well model from these tables on geo version 7."
 
 #### arsnt well review
 
@@ -1590,7 +1590,7 @@ Open a well version in the review workbench: the plan, well paths with perforati
 arsnt well review 1
 ```
 
-**Ask your AI tool****:** "Review session on well version 1."
+**Ask your AI tool:** "Review session on well version 1."
 
 #### arsnt well qc
 
@@ -1622,7 +1622,7 @@ Start an investigation notebook for a well version. Writes a starter notebook un
 arsnt well investigate 12 --purpose "P1 oil volume above measured" --open
 ```
 
-**Ask your AI tool****:** "Open an investigation on well version 12: P1 oil volume above measured."
+**Ask your AI tool:** "Open an investigation on well version 12: P1 oil volume above measured."
 
 #### arsnt well run-notebook
 
@@ -1662,7 +1662,7 @@ arsnt review list
   fluid id=2    FieldB_Oil v1  report: ~/ars-agents/data/files/qc/fluid_FieldB_Oil_v1/fluid_qc.html
 ```
 
-**Ask your AI tool****:** "What is waiting for my review?"
+**Ask your AI tool:** "What is waiting for my review?"
 
 ### arsnt review open
 
@@ -1689,7 +1689,7 @@ Fluid review workbench for fluid version 1:
 The link holds this session's review token: comments are written as you (<you>). Keep it to yourself. Ctrl-C stops it.
 ```
 
-**Ask your AI tool****:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
+**Ask your AI tool:** "How do I review fluid version 1?" It gives you the command; it never starts the workbench itself.
 
 #### arsnt review approve
 
@@ -1757,7 +1757,7 @@ arsnt review comment fluid 2 "Use the separator test GOR of 82 sm3/sm3" --item G
 Comment 1 added to fluid FieldB_Oil v1.
 ```
 
-**Ask your AI tool****:** "Tell the fluid modeler to use the separator GOR of 82."
+**Ask your AI tool:** "Tell the fluid modeler to use the separator GOR of 82."
 
 #### arsnt review feedback
 
@@ -1782,7 +1782,7 @@ arsnt review feedback --all
   #1    fluid FieldB_Oil v1 (change, GOR) Use the separator test GOR of 82 sm3/sm3
 ```
 
-**Ask your AI tool****:** "Which review comments are still open?"
+**Ask your AI tool:** "Which review comments are still open?"
 
 #### arsnt review thread
 
@@ -1813,7 +1813,7 @@ arsnt review thread 1 --reply "Try a 0.4 cut-off, and give TopRes 4 layers."
   2026-11-26 15:51:09  geo modeler [answer]: addressed: v2: Vsh 0.4, TopRes in 4 layers
 ```
 
-**Ask your AI tool****:** "Show me the thread on comment 1."
+**Ask your AI tool:** "Show me the thread on comment 1."
 
 #### arsnt review proposal
 
@@ -1842,7 +1842,7 @@ Proposal 3 on res GEO_REVIEW_RES v1: built (built v2)
   threads: #3
 ```
 
-**Ask your AI tool****:** "What does proposal 3 change?"
+**Ask your AI tool:** "What does proposal 3 change?"
 
 #### arsnt review approve-hello
 
@@ -1935,7 +1935,7 @@ arsnt deck build --spec spec.json
 }
 ```
 
-**Ask your AI tool****:** "Build the deck for FieldA\_WF."
+**Ask your AI tool:** "Build the deck for FieldA\_WF."
 
 #### arsnt deck init
 
@@ -1955,7 +1955,7 @@ arsnt deck init 1 --open
 
 **Output:** *Needs the OPM Flow binary; not captured. Runs the deck to time zero and reports fluids in place.*
 
-**Ask your AI tool****:** "Show deck 1 at time zero."
+**Ask your AI tool:** "Show deck 1 at time zero."
 
 #### arsnt deck compare
 
@@ -1983,7 +1983,7 @@ The decks are the same simulation deck: grid, 99 table rows in 12 tables, 7 cell
   schedule  same
 ```
 
-**Ask your AI tool****:** "Is rebuilt.DATA the same deck as original.DATA?"
+**Ask your AI tool:** "Is rebuilt.DATA the same deck as original.DATA?"
 
 #### arsnt import deck
 
@@ -2020,7 +2020,7 @@ Imported HELLO.DATA as HELLO_IMP: fluid, geo, res and well models are waiting fo
 …
 ```
 
-**Ask your AI tool****:** "Import decks/HELLO.DATA as HELLO\_IMP."
+**Ask your AI tool:** "Import decks/HELLO.DATA as HELLO\_IMP."
 
 #### arsnt import verify
 
@@ -2038,7 +2038,7 @@ arsnt import verify --name HELLO_IMP
 
 **Output:** *Needs the OPM Flow binary; not captured. Rebuilds the deck from the approved models, runs both and compares them.*
 
-**Ask your AI tool****:** "Verify the HELLO\_IMP round trip."
+**Ask your AI tool:** "Verify the HELLO\_IMP round trip."
 
 ### Runs and results
 
@@ -2062,7 +2062,7 @@ arsnt run --deck FieldA_WF
 running, report step 188/247, 03-Jul-2004, 73.4% of simulated time, 4m00s elapsed, about 1m27s left
 ```
 
-**Ask your AI tool****:** "Run deck FieldA\_WF."
+**Ask your AI tool:** "Run deck FieldA\_WF."
 
 #### arsnt runs list
 
@@ -2082,7 +2082,7 @@ arsnt runs list
 No runs yet (runs started by the run agent are listed here).
 ```
 
-**Ask your AI tool****:** "Which runs are there?"
+**Ask your AI tool:** "Which runs are there?"
 
 #### arsnt runs watch
 
@@ -2110,7 +2110,7 @@ Stores a finished run's results, for a run whose results weren't stored when it 
 
 **Output:** *Needs the OPM Flow binary; not captured.* Same progress line as `run`; warns after 2 minutes without new log output, and prints the last log lines if Flow exits without finishing.
 
-**Ask your AI tool****:** "How is run 12 doing?"
+**Ask your AI tool:** "How is run 12 doing?"
 
 #### arsnt results open
 
@@ -2149,7 +2149,7 @@ Opening initialisation view of deck 1 (time zero) in ResInsight: INIT_NORNE_HM.E
 Nothing to open: study FieldA_WF has no finished run yet.
 ```
 
-**Ask your AI tool****:** "Show FieldA\_WF's run in ResInsight."
+**Ask your AI tool:** "Show FieldA\_WF's run in ResInsight."
 
 ### History matching
 
@@ -2195,7 +2195,7 @@ source deck_history, 1997-12-01 to 2006-11-01, 8424 points
   K-3H     gas 2/108, oil 2/108, water 2/108  control ORAT/RESV, honoured oil
 ```
 
-**Ask your AI tool****:** "What can we match in FieldA\_WF?"
+**Ask your AI tool:** "What can we match in FieldA\_WF?"
 
 #### arsnt hm misfit
 
@@ -2230,7 +2230,7 @@ Run 1 against deck history: misfit 47.39 over 7899 points. D-1CH: cumulative wat
   B-1H     water     misfit     45.995  n  108  cum +17.4 %
 ```
 
-**Ask your AI tool****:** "How well does run 12 match the history?"
+**Ask your AI tool:** "How well does run 12 match the history?"
 
 #### arsnt hm report
 
@@ -2254,7 +2254,7 @@ Run 1 against deck history: misfit 47.39 over 7899 points. D-1CH: cumulative wat
 ~/hm-demo/files/hm/report_run1_20261124_081039/hm_report.html
 ```
 
-**Ask your AI tool****:** "Make the HM report for run 12."
+**Ask your AI tool:** "Make the HM report for run 12."
 
 #### arsnt hm targets
 
@@ -2292,7 +2292,7 @@ grid 46 x 112 x 22
 kinds: permx_mult, permz_mult, poro_mult, multflt, corey_nw, corey_now, corey_ng, corey_nog, krw_max, krg_max, sorw, swc, aquifer_volume_mult, aquifer_pi_mult
 ```
 
-**Ask your AI tool****:** "What can a history match change in deck 1?"
+**Ask your AI tool:** "What can a history match change in deck 1?"
 
 #### arsnt hm setup
 
@@ -2326,7 +2326,7 @@ History match NORNE_HM (revision 1) on deck 1: 8 parameter(s): kx_Garn: permx x 
 hm id 1, revision 1
 ```
 
-**Ask your AI tool****:** "Set up a match on deck 1: PERMX per zone 0.4 to 2.5, PERMZ 0.1 to 10, Corey nw 1.5 to 4."
+**Ask your AI tool:** "Set up a match on deck 1: PERMX per zone 0.4 to 2.5, PERMZ 0.1 to 10, Corey nw 1.5 to 4."
 
 #### arsnt hm base
 
@@ -2382,7 +2382,7 @@ Job 2 (sensitivity) is done: 17 of 17 case(s) done, 0 running, 0 failed; best mi
    8. tf_BC            low       47.4  high       47.4  best reduction 0
 ```
 
-**Ask your AI tool****:** "Run the sensitivity for FA\_HM1."
+**Ask your AI tool:** "Run the sensitivity for FA\_HM1."
 
 #### arsnt hm status
 
@@ -2405,7 +2405,7 @@ arsnt hm status 2
 Job 2 (sensitivity) is done: 17 of 17 case(s) done, 0 running, 0 failed; best misfit 40.8 (case 16). Most improving: tf_E_01 at its high end (-6.63), kx_Tofte at its low end (-6.08), kx_Ile at its high end (-3.68). No effect: kx_Garn, tf_BC.
 ```
 
-**Ask your AI tool****:** "How is the sensitivity going?"
+**Ask your AI tool:** "How is the sensitivity going?"
 
 #### arsnt hm stop
 
@@ -2422,7 +2422,7 @@ Stop a job; started again, it continues where it stopped.
 arsnt hm stop 4
 ```
 
-**Ask your AI tool****:** "Stop the sensitivity."
+**Ask your AI tool:** "Stop the sensitivity."
 
 #### arsnt hm cases
 
@@ -2452,7 +2452,7 @@ arsnt hm cases NORNE_HM --limit 6
   case   2 done    misfit      47.25  kx_Garn high  [kx_Garn=3, kx_Ile=1, kx_Tofte=1, kx_Tilje=1, tf_BC=0.1, tf_DI=0.1, tf_C_01=0.01, tf_E_01=0.01]
 ```
 
-**Ask your AI tool****:** "Which cases are best so far?"
+**Ask your AI tool:** "Which cases are best so far?"
 
 #### arsnt hm case
 
@@ -2537,7 +2537,7 @@ History match NORNE_HM: best case 16 (tf_E_01 high) misfit 40.8, base 47.4. Repo
 ~/hm-demo/files/hm/NORNE_HM_r1/report_20261124_081047/hm_report.html
 ```
 
-**Ask your AI tool****:** "Show me the match report."
+**Ask your AI tool:** "Show me the match report."
 
 #### arsnt hm optimise
 
@@ -2573,7 +2573,7 @@ Job 1 (optimise) is done: 18 of 18 case(s) done, 0 running, 0 failed; best misfi
     nw = 2.99999
 ```
 
-**Ask your AI tool****:** "Optimise FA\_HM1 from the best case."
+**Ask your AI tool:** "Optimise FA\_HM1 from the best case."
 
 #### arsnt hm propose
 
@@ -2624,7 +2624,7 @@ Proposal 1 accepted.
     res: Corey nw 3 in SATNUM 1 (was 2)
 ```
 
-**Ask your AI tool****:** "Propose the best case."
+**Ask your AI tool:** "Propose the best case."
 
 #### arsnt hm proposal
 
@@ -2712,7 +2712,7 @@ arsnt hm confirm 1 --run 3
 Proposal 1 confirmed: run 3 equals case 18 on 720 monthly values (largest difference 0.0e+00).
 ```
 
-**Ask your AI tool****:** "Does run 15 confirm proposal 3?"
+**Ask your AI tool:** "Does run 15 confirm proposal 3?"
 
 ### Forecast scenarios
 
