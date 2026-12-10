@@ -1799,6 +1799,18 @@ def legacy_main(argv=None):
     main(argv)
 
 
+def cmd_hello_removed(args):
+    print("hello was removed in ARSNT 1.0.2. To check the install: arsnt doctor. To try ARSNT on sample data: "
+          "arsnt study init MyFirstStudy --sample spe1", file=sys.stderr)
+    raise SystemExit(2)           # not 0: a script that checked the install with hello mustn't take it for a pass
+
+
+def _hidden_parser(sub, name: str) -> argparse.ArgumentParser:
+    """A subcommand that works but isn't in the help. Add it after the others: the usage lists those already there."""
+    sub.metavar = "{" + ",".join(sub.choices) + "}"
+    return sub.add_parser(name)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["mode"]:
@@ -2410,6 +2422,12 @@ def main(argv=None):
     x.add_argument("--run", type=int, required=True, help="the run of the deck built from the modelers' versions")
     for x in hm.choices.values():
         x.set_defaults(fn=cmd_hm)
+    # removed in 1.0.2 (#299), kept until 2.0.0 to say what to use instead (#301): not in the help
+    x = _hidden_parser(sub, "hello")
+    x.add_argument("--clean", action="store_true")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(fn=cmd_hello_removed)
+    _hidden_parser(rv, "approve-hello").set_defaults(fn=cmd_hello_removed)
     args = p.parse_args(argv)
     if getattr(args, "fcmd", None) == "build" and not args.check and not args.name:
         p.error("--name is required")

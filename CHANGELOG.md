@@ -2,14 +2,17 @@
 
 ## Unreleased
 
-**Upgrade:** `arsnt hello` and `arsnt review approve-hello` are gone. `arsnt doctor` checks an install, and the SPE1
-sample study is the first demo: `arsnt study init MyFirstStudy --sample spe1` in your workspace. After upgrading, run
-`arsnt workspace update` and restart the AI tool: the hello skill is removed from the workspace.
+**Upgrade:** `arsnt hello` and `arsnt review approve-hello` are removed: until 2.0.0 they only say what to use
+instead, and exit with code 2. `arsnt doctor` checks an install, and the SPE1 sample study is the first demo:
+`arsnt study init MyFirstStudy --sample spe1` in your workspace. After upgrading, run `arsnt workspace update` and
+restart the AI tool: the hello skill is removed from the workspace.
 
 - **Hello is removed; the sample studies replace it:** installing ends with `arsnt doctor`, so a new workspace has no
   demo models waiting for approval, and the closing message names the SPE1 sample study. HELLO models and decks
   already in a workspace stay, and are reviewed like any others. `--skip-hello` and `SKIP_HELLO=1` are still accepted
   and do nothing. (#299)
+- **The removed commands say so:** `arsnt hello` and `arsnt review approve-hello` print what to use instead and exit
+  with code 2, rather than fail as unknown commands. They aren't in the help. (#301)
 
 ## 1.0.1 (2026-12-10)
 
