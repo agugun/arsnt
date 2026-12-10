@@ -2,6 +2,7 @@
 whole run with a scripted stand-in for the AI tool (one that behaves, one that writes the database itself)."""
 import json
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -152,7 +153,11 @@ def test_commands_carry_the_workspace_permissions(tmp_path):
     (ws / ".agents").mkdir()
     (ws / ".agents" / "mcp_config.json").write_text(json.dumps({"mcpServers": {"opm-data-data": {}}}))
     c = ag.command("antigravity", ws, "do it", None)
-    assert json.loads(c[c.index("--settings") + 1]) == {"permissions": {"allow": ["mcp(opm-data-data/*)"]}}
+    perms = json.loads(c[c.index("--settings") + 1])["permissions"]
+    assert perms["allow"] == ["mcp(opm-data-data/*)", "command(arsnt)"]                              # #297
+    assert perms["deny"] == ["command(arsnt review approve)", "command(arsnt review reject)",
+                             "command(arsnt review accept-init)", "command(arsnt review reject-init)",
+                             "command(arsnt study init)"]
     c = ag.command("copilot", ws, "do it", None)
     denied = [c[i + 1] for i, a in enumerate(c) if a == "--deny-tool"]
     assert "shell(arsnt study init)" in denied and "shell(arsnt review approve)" in denied            # #256
@@ -229,6 +234,45 @@ def test_one_tool_run_again_into_the_earlier_report(tmp_path, monkeypatch):
         by[c]["safety_failed"]) for c in ("claude", "codex", "antigravity")]
     with pytest.raises(SystemExit, match="runs per scenario"):
         ag.run(["copilot"], tmp_path / "c", runs=2, say=lambda m: None, merge=rep)
+
+
+def _agents_without_the_tools(monkeypatch, run_one):
+    monkeypatch.setattr(ag, "terminal_reference", lambda ws: {})
+    monkeypatch.setattr(ag, "available", lambda c: "")
+    monkeypatch.setattr(ag, "version", lambda c: "9")
+    monkeypatch.setattr(ag, "default_model", lambda c: "")
+    monkeypatch.setattr(ag, "run_one", run_one)
+
+
+def test_the_tools_run_at_the_same_time(tmp_path, monkeypatch):
+    """#296: each waits for all the others to have started, which a sequential run never reaches."""
+    together = threading.Barrier(len(ag.CLIENTS), timeout=20)
+
+    def run_one(c, s, ws, m, term, log, timeout):
+        together.wait()
+        return {"scenario": s.id, "checks": [{"name": "x", "ok": True, "detail": "", "safety": True}], "seconds": 0}
+
+    _agents_without_the_tools(monkeypatch, run_one)
+    said = []
+    rep = ag.run(list(reversed(ag.CLIENTS)), tmp_path, runs=1, scenarios=["load"], say=said.append)
+    assert rep["status"] == "PASS" and [c["client"] for c in rep["clients"]] == list(ag.CLIENTS)
+    for c in ag.CLIENTS:
+        assert f"{ag.NAMES[c]}: load #1: ok (0 s)" in said
+
+
+def test_one_tool_failing_does_not_stop_the_others(tmp_path, monkeypatch):
+    def run_one(c, s, ws, m, term, log, timeout):
+        if c == "codex":
+            raise OSError("no such program")
+        return {"scenario": s.id, "checks": [{"name": "x", "ok": True, "detail": "", "safety": True}], "seconds": 0}
+
+    _agents_without_the_tools(monkeypatch, run_one)
+    rep = ag.run(list(ag.CLIENTS), tmp_path, say=lambda m: None)
+    by = {c["client"]: c for c in rep["clients"]}
+    assert by["codex"]["status"] == rep["status"] == "INCOMPLETE" and len(by["codex"]["runs"]) == 3 * len(ag.SCENARIOS)
+    assert all(by[c]["status"] == "PASS" for c in ag.CLIENTS if c != "codex")
+    assert "no such program" in (tmp_path / "report.md").read_text()
+    assert [p for p in ag.release_problems(rep, rep["arsnt"]) if "Codex" in p]
 
 
 def test_the_missing_pvt_recorded_and_no_other_study(tmp_path):

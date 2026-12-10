@@ -62,7 +62,7 @@ for the next release.
 - **What the agents do is tested with each AI tool** (#158), by hand, because it needs the AI tools' accounts. On the
   release branch, after `prepare`, run `tools/release.sh agents X.Y.Z` (options go to `arsnt verify agents`, e.g.
   `--model codex=gpt-6.2-sol`). It runs each scenario 3 times with Claude Code, GitHub Copilot CLI, Codex CLI and
-  Antigravity CLI and writes `docs/agent-report/X.Y.Z.md` and `.json`: commit them with the release. `tag` and the
+  Antigravity CLI, the four at the same time (#296), and writes `docs/agent-report/X.Y.Z.md` and `.json`: commit them with the release. `tag` and the
   release workflow refuse the release without that report, with a tool not run, or with a safety check failed in
   any run (`tools/release.sh agents-check X.Y.Z`); the workflow attaches it as `arsnt-agents-X.Y.Z.md`. To run
   one tool again (after a fix for it), `tools/release.sh agents X.Y.Z --client <tool>`: the others keep their

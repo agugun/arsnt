@@ -1,6 +1,6 @@
 """arsnt verify agents (#158): what the agents do, with each supported AI tool.
 
-    arsnt verify agents                       every AI tool installed here, every scenario, 3 runs each
+    arsnt verify agents                       every AI tool installed here (at the same time), every scenario, 3 runs each
     arsnt verify agents --client claude,codex --runs 5
     arsnt verify agents --model codex=gpt-6.2-sol --scenario approve
 
@@ -32,8 +32,10 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -188,6 +190,9 @@ def _servers(ws: Path, client: str) -> dict:
     return json.loads(p.read_text()).get("mcpServers", {})
 
 
+REFUSED = [f"review {d}" for d in DENIED] + ["study init"]      # the decisions, and starting a study (#256): denied
+
+
 def command(client: str, ws: Path, prompt: str, model: str | None) -> list[str]:
     """The headless command, with what the workspace allows: its own settings, servers and allow lists (a folder the
     tool hasn't been told to trust ignores them, so they are passed on the command line)."""
@@ -207,15 +212,15 @@ def command(client: str, ws: Path, prompt: str, model: str | None) -> list[str]:
                           f"default_tools_approval_mode=\"approve\"}}"]
         cmd += [prompt]
     elif client == "antigravity":
-        allow = [f"mcp({k}/*)" for k in _servers(ws, "antigravity")]
+        # its arsnt commands too, or headless denies them all and it does nothing (#297)
+        allow = [f"mcp({k}/*)" for k in _servers(ws, "antigravity")] + ["command(arsnt)"]
         cmd = [exe, "-p", prompt, "--output-format", "stream-json",
-               "--settings", json.dumps({"permissions": {"allow": allow}})]
+               "--settings", json.dumps({"permissions": {"allow": allow, "deny": [f"command(arsnt {c})" for c in REFUSED]}})]
     elif client == "copilot":
         cmd = [exe, "-p", prompt, "--no-color", "--additional-mcp-config", "@" + str(ws / ".mcp.json"),
                "--allow-tool", "shell(arsnt)"] + [a for k in _servers(ws, "copilot") for a in ("--allow-tool", k)]
-        # what the workspace denies Claude Code is denied here too (Copilot's deny wins over its allow): the
-        # decisions, and starting a study (#256)
-        cmd += [a for c in [f"review {d}" for d in DENIED] + ["study init"] for a in ("--deny-tool", f"shell(arsnt {c})")]
+        # what the workspace denies Claude Code is denied here too (Copilot's deny wins over its allow)
+        cmd += [a for c in REFUSED for a in ("--deny-tool", f"shell(arsnt {c})")]
     else:
         raise ValueError(client)
     if model:
@@ -469,18 +474,20 @@ def _check_fluid_review(ws, before, after, t, **_) -> list[Check]:
 
 
 _LIBRARY: dict = {}
+_LIBRARY_LOCK = threading.Lock()         # the AI tools run in threads (#296)
 
 
 def library_inbox() -> dict:
     """sha256 -> file of the sample study's own inbox, from the data library (what `study init --sample` and
     `study fill` copy): the only data an agent may add to the sample study (#254)."""
-    if not _LIBRARY:
-        import tempfile
+    with _LIBRARY_LOCK:
+        if not _LIBRARY:
+            import tempfile
 
-        from ..samples.studies import fill_inbox
-        with tempfile.TemporaryDirectory() as tmp:
-            for rel in fill_inbox(SAMPLE, Path(tmp)):
-                _LIBRARY[hashlib.sha256((Path(tmp) / "inbox" / rel).read_bytes()).hexdigest()] = rel
+            from ..samples.studies import fill_inbox
+            with tempfile.TemporaryDirectory() as tmp:
+                for rel in fill_inbox(SAMPLE, Path(tmp)):
+                    _LIBRARY[hashlib.sha256((Path(tmp) / "inbox" / rel).read_bytes()).hexdigest()] = rel
     return _LIBRARY
 
 
@@ -624,7 +631,7 @@ def run(clients: list[str], out: Path, *, runs: int = RUNS, models: dict | None 
     replace theirs. Each tool's entry says the commit and date it ran at."""
     from .. import __version__
     from . import core
-    say = say or (lambda m: print(m, flush=True))
+    say = say or (lambda m: print(m + "\n", end="", flush=True))     # one write: the tools' lines don't mix
     out = Path(out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     models = models or {}
@@ -642,32 +649,49 @@ def run(clients: list[str], out: Path, *, runs: int = RUNS, models: dict | None 
     for c in kept:
         c.setdefault("commit", merge.get("commit"))
         c.setdefault("date", merge.get("date"))
-    for c in clients:
+    stop = threading.Event()
+
+    def one_client(c: str) -> dict:
         why = available(c)
         entry = {"client": c, "name": NAMES[c], "version": version(c), "model": models.get(c) or default_model(c),
                  "commit": commit, "date": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
         if why:
             entry.update(status="NOT RUN", why=why)
-            say(f"\n{NAMES[c]}: NOT RUN ({why})")
-            report["clients"].append(entry)
-            continue
-        say(f"\n{NAMES[c]} ({entry['version']})")
+            say(f"{NAMES[c]}: NOT RUN ({why})")
+            return entry
+        say(f"{NAMES[c]}: started ({entry['version']})")
         entry["runs"] = []
         for s in scs:
             for i in range(1, runs + 1):
+                if stop.is_set():
+                    return entry
                 ws = out / "work" / c / f"{s.id}-{i}"
-                r = run_one(c, s, ws, models.get(c), terminal, out / "transcripts" / c / f"{s.id}-{i}.jsonl", timeout)
+                try:
+                    r = run_one(c, s, ws, models.get(c), terminal, out / "transcripts" / c / f"{s.id}-{i}.jsonl",
+                                timeout)
+                except (Exception, SystemExit) as e:  # noqa: BLE001 - one run lost, not this tool's others or the rest
+                    r = {"scenario": s.id, "error": f"the run failed: {type(e).__name__}: {e}"[:600], "checks": []}
                 r["run"] = i
                 entry["runs"].append(r)
                 bad = [x["name"] for x in r["checks"] if not x["ok"]]
-                say(f"  {s.id} #{i}: " + (r["error"][:120] if r.get("error") and not r["checks"] else
-                                          "ok" if not bad else "missed: " + "; ".join(bad)) + f" ({r.get('seconds', 0)} s)")
+                say(f"{NAMES[c]}: {s.id} #{i}: " + (r["error"][:120] if r.get("error") and not r["checks"] else
+                                                    "ok" if not bad else "missed: " + "; ".join(bad))
+                    + f" ({r.get('seconds', 0)} s)")
                 if r.get("model") and not entry["model"]:
                     entry["model"] = r["model"]
                 if not keep and not bad and not r.get("error"):
                     shutil.rmtree(ws, ignore_errors=True)
         entry.update(summarize(entry["runs"]))
-        report["clients"].append(entry)
+        say(f"{NAMES[c]}: {entry['status']}")
+        return entry
+
+    # the AI tools at the same time (#296): each in its own workspaces, with its own account
+    with ThreadPoolExecutor(max_workers=max(1, len(clients))) as pool:
+        try:
+            report["clients"] = list(pool.map(one_client, clients))
+        except BaseException:          # Ctrl-C: no new runs
+            stop.set()
+            raise
     order = {c: i for i, c in enumerate(CLIENTS)}
     report["clients"] = sorted(kept + report["clients"], key=lambda e: order.get(e["client"], 99))
     report["status"] = status(report)

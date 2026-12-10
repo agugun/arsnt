@@ -10,6 +10,9 @@ sample study is the first demo: `arsnt study init MyFirstStudy --sample spe1` in
   demo models waiting for approval, and the closing message names the SPE1 sample study. HELLO models and decks
   already in a workspace stay, and are reviewed like any others. `--skip-hello` and `SKIP_HELLO=1` are still accepted
   and do nothing. (#299)
+- **The agents' report takes as long as its slowest AI tool:** `arsnt verify agents` runs the tools at the same time,
+  and one that fails doesn't stop the others. (#296)
+- **Antigravity can run `arsnt` in the agents' report:** its `arsnt` commands are allowed there; the review decisions and `arsnt study init` are denied, as for the other AI tools. (#297)
 
 ## 1.0.1 (2026-12-10)
 
