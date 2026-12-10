@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The workspace's MCP servers are approved for Claude Code by default:** `arsnt workspace create` and `update`
+  write them to `enabledMcpjsonServers` in `.claude/settings.local.json`, so Claude Code no longer asks about each
+  one at its first start and `arsnt doctor` no longer warns "not approved"; `update` approves the servers a new
+  release adds. A server you declined in Claude Code stays declined. `--no-approve-servers`
+  (`NO_APPROVE_SERVERS=1` for `tools/create_workspace.sh`) leaves it to Claude Code, as before. (#287)
+- **The upgrade test checks the backup only when there is something to upgrade:** a workspace from the current
+  release (the 1.0.0 fixture) needs no migration, so none is backed up. (#290)
 - **CI takes Ubuntu's security updates from Azure's mirror too:** one of `security.ubuntu.com`'s servers being behind
   the others no longer fails the apt, pipx and Windows checks with a 404. (#286)
 

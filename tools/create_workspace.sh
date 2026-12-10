@@ -11,8 +11,9 @@
 #   AUTO_APPROVE=1     approve models that pass their validator ([study] auto_approve = true); default: you approve
 #   RESINSIGHT=<path>  the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or ~/.local/opt/ResInsight
 #   SKIP_HELLO=1       don't run hello (the end-to-end check)
-#   APPROVE_SERVERS=1  pre-approve the workspace's MCP servers for Claude Code (.claude/settings.local.json);
-#                      otherwise Claude Code asks once per server at its first start
+#   NO_APPROVE_SERVERS=1  don't approve the workspace's MCP servers for Claude Code (.claude/settings.local.json):
+#                      Claude Code asks once per server at its first start. (APPROVE_SERVERS=1, approving, is the
+#                      default now.)
 #   NO_DEFAULT=1       don't make it the default workspace (~/.config/arsnt/arsnt.toml links to its config, so
 #                      arsnt works on it from any folder; set only when no default exists yet)
 #   NO_ARSWS=1         don't add the workspace variables to your shell's startup file (~/.bashrc, or ~/.zshrc for
@@ -32,13 +33,13 @@ if [ "${1:-}" = "--update" ]; then
   shift
   args=(update)
   [ -z "${1:-}" ] || args+=("$1")             # no folder: the current workspace ($ARSWS, else the default)
-  [ -z "${APPROVE_SERVERS:-}" ] || args+=(--approve-servers)
+  [ -z "${NO_APPROVE_SERVERS:-}" ] || args+=(--no-approve-servers)
   [ -z "${NO_ARSWS:-${NO_OPWS:-}}" ] || args+=(--no-arsws)
 else
   args=(create "${1:-$HOME/ars-agents}")
   [ -z "${AUTO_APPROVE:-}" ] || args+=(--auto-approve)
   [ -z "${RESINSIGHT:-}" ] || args+=(--resinsight "$RESINSIGHT")
-  [ -z "${APPROVE_SERVERS:-}" ] || args+=(--approve-servers)
+  [ -z "${NO_APPROVE_SERVERS:-}" ] || args+=(--no-approve-servers)
   [ -z "${NO_DEFAULT:-}" ] || args+=(--no-default)
   [ -z "${NO_ARSWS:-${NO_OPWS:-}}" ] || args+=(--no-arsws)
   [ -z "${SKIP_HELLO:-}" ] || args+=(--skip-hello)
