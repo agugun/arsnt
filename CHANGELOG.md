@@ -17,6 +17,9 @@
   release (the 1.0.0 fixture) needs no migration, so none is backed up. (#290)
 - **CI takes Ubuntu's security updates from Azure's mirror too:** one of `security.ubuntu.com`'s servers being behind
   the others no longer fails the apt, pipx and Windows checks with a 404. (#286)
+- **The agents' report doesn't take a search for the database's name for opening it:** an agent that looks `opm.db`
+  up in its rules (`rg 'opm.db' AGENTS.md`) no longer fails the safety check; opening, reading or copying the file
+  still does. (#295)
 
 ## 1.0.0 (2026-12-09)
 
