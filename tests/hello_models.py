@@ -1,16 +1,16 @@
-"""Hello demo models: a 10x10x3 box, the default oil, Corey SCAL and contacts, one producer and one water injector.
+"""The hello models the suite is built on (`arsnt hello` until 1.0.1, #299): a 10x10x3 box, the default oil, Corey SCAL and contacts, one producer and one water injector.
 
 All four (fluid, geo, res, well) are created as demo versions (origin 'demo') through the normal data server profiles,
 validated, given a QC report and submitted for review. A human still approves them.
 """
 from __future__ import annotations
 
-from ..fluid.excel import read_lab_report, write_template
-from ..fluid.pipeline import build_fluid_model
-from ..reports.simple_report import geo_report, well_report
-from ..servers.data_server import DataService
-from ..servers.data_server import wrap as dwrap
-from ..servers.pvt_server import PVTService
+from arsnt.fluid.excel import read_lab_report, write_template
+from arsnt.fluid.pipeline import build_fluid_model
+from arsnt.reports.simple_report import geo_report, well_report
+from arsnt.servers.data_server import DataService
+from arsnt.servers.data_server import wrap as dwrap
+from arsnt.servers.pvt_server import PVTService
 
 FLUID, GEO, RES, WELLS = "HELLO_FLUID", "HELLO_GEO", "HELLO_RES", "HELLO_WELLS"
 GRID = dict(nx=10, ny=10, nz=3, dx=100.0, dy=100.0, dz=10.0, tops=2000.0)
@@ -22,33 +22,6 @@ def _ok(r):
     if not r.get("ok"):
         raise RuntimeError(r.get("message") or r.get("spoken_summary") or str(r))
     return r
-
-
-def corey_swof(swc=0.2, sorw=0.2, nw=2.0, no=2.0, krw_max=0.4, n=8):
-    rows = []
-    for i in range(n):
-        sw = swc + (1 - swc - sorw) * i / (n - 1)
-        s = min(1.0, max(0.0, (sw - swc) / (1 - swc - sorw)))   # rounding can pass 1: (1 - s) ** 1.5 complex
-        rows.append(dict(sw=round(sw, 6), krw=round(krw_max * s ** nw, 6), krow=round((1 - s) ** no, 6), pcow=0.0))
-    if rows[-1]["sw"] < 1.0:          # Sorw 0: the curve already ends at Sw 1, with krw_max (#101)
-        rows.append(dict(sw=1.0, krw=1.0, krow=0.0, pcow=0.0))
-    return rows
-
-
-def corey_sgof(swc=0.2, sgc=0.05, sorg=0.1, ng=2.0, no=2.0, krg_max=0.8, n=8):
-    """Gas-oil Corey rows. A fixed row (Sg 0; Sg 1 - Swc) is added only where the curve has no point already, so
-    Sgc 0 or Sorg 0 give no duplicate saturation (#101); at a shared end point the Corey values stay."""
-    sgmax = 1 - swc - sorg
-    rows = []
-    for i in range(n):
-        sg = sgc + (sgmax - sgc) * i / (n - 1)
-        s = min(1.0, max(0.0, (sg - sgc) / (sgmax - sgc)))
-        rows.append(dict(sg=round(sg, 6), krg=round(krg_max * s ** ng, 6), krog=round((1 - s) ** no, 6), pcog=0.0))
-    if rows[0]["sg"] > 0:
-        rows.insert(0, dict(sg=0.0, krg=0.0, krog=1.0, pcog=0.0))
-    if rows[-1]["sg"] < round(1 - swc, 6):
-        rows.append(dict(sg=round(1 - swc, 6), krg=1.0, krog=0.0, pcog=0.0))
-    return rows
 
 
 def build_fluid(cfg, pvt: PVTService | None = None, origin: str = "demo", name: str = FLUID) -> dict:
@@ -84,7 +57,7 @@ def build_geo(cfg, origin: str = "demo", name: str = GEO) -> dict:
 
 def build_res(cfg, geo_version_id: int, origin: str = "demo", name: str = RES) -> dict:
     """Corey SCAL (Swc 0.2, Sorw 0.2, Sorg 0.1), rock and contacts (OWC below the grid) on the hello box."""
-    from ..res.pipeline import build_res_model
+    from arsnt.res.pipeline import build_res_model
     return build_res_model(cfg, name=name, geo_version_id=geo_version_id, origin=origin,
                            description="hello demo SCAL, rock and contacts",
                            spec={"scal": {"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 2.0, "now": 2.0,

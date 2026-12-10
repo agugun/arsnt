@@ -1,4 +1,4 @@
-"""Built-in default black oil (used by hello and as a starting point)."""
+"""Built-in default black oil (the lab report template's example, and a starting point)."""
 from .engine import FluidSpec, Stage
 
 DEFAULT_COMPOSITION = {  # mol %

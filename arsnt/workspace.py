@@ -1,7 +1,7 @@
 """`arsnt workspace create|update`: the agents' workspace in one command.
 
 create  a new workspace: the files Claude Code needs (arsnt setup), the options below, the default workspace
-        link, the shell variables ($ARSWS and its folders), then the doctor check and hello (the end-to-end check)
+        link, the shell variables ($ARSWS and its folders), then the doctor check
 update  after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md, keep arsnt.toml, the database
         and the data; the shell variables are added or refreshed; then the doctor check. With no folder, the
         current workspace: $ARSWS, else the default workspace
@@ -389,7 +389,7 @@ def _step(title: str, out=print) -> None:
 
 # ---------------------------------------------------------------- create / update
 def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsight: str | None = None,
-           approve: bool = True, default: bool = True, arsws: bool = True, hello: bool = True,
+           approve: bool = True, default: bool = True, arsws: bool = True,
            doctor: bool = True, clients: list[str] | None = None, out=print) -> dict:
     ws = Path(ws).expanduser().resolve()
     if ws.exists() and any(ws.iterdir()):
@@ -419,22 +419,6 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
         if not approve:
             note('(agents warn "server not approved" until Claude Code approves them: it asks once per server at', out)
             note(f" its first start in {ws}; leave out --no-approve-servers to approve them now)", out)
-    hello_ok = None
-    if hello:
-        _step("End-to-end check (arsnt hello)", out)
-        from .hello.run import hello as run_hello
-        r = run_hello(cfg, log=lambda line: out(line) if re.match(r"^\[(pass|FAIL|wait)\]", str(line)) else None)
-        hello_ok = bool(r.get("ok"))
-        if auto_approve:
-            ok("hello ran to the end (auto-approve)", out)
-        else:
-            out("     The four hello models wait for your review. Approve them yourself (you type 'approve'), then run "
-                "hello again;\n     it stops once more at the deck's initial state, which you accept the same way "
-                "before hello runs it:\n"
-                f"       cd {ws} && arsnt review approve-hello && arsnt hello      # models approved; the deck "
-                "initialises\n"
-                "       arsnt review approve-hello && arsnt hello                 # initial state accepted; the "
-                "deck runs")
     from .clients import NAMES, OPEN, installed
     others = "".join(f"\n  {OPEN[c].format(ws=ws):<38}# {NAMES[c]}" for c in installed(ws) if c != "claude")
     out(f"\nWorkspace ready: {ws}\n"
@@ -442,12 +426,14 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
         "picked up\n"
         "  /agents                               # check: each agent sees only its own servers\n"
         f"  /opm-doctor                           # or: arsnt doctor (in the workspace){others}\n"
+        f"Start with a sample study: cd {ws} && arsnt study init MyFirstStudy --sample spe1   (SPE1; the others: "
+        "arsnt samples studies)\n"
         f"Reviewer (approve / reject): add the server in {ws}/reviewer-mcp.json to YOUR OWN client only, never to this "
         "workspace:\n"
         "  claude mcp add-json opm-reviewer '<the opm-reviewer entry of reviewer-mcp.json>'   (in a session you use "
         "yourself)")
     remember(ws)
-    return {"ok": True, "workspace": str(ws), "config": str(toml), "shell": shell, "hello_ok": hello_ok}
+    return {"ok": True, "workspace": str(ws), "config": str(toml), "shell": shell}
 
 
 def servers_install(ws: Path) -> Path | None:

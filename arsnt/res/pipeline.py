@@ -39,10 +39,10 @@ from plotly.subplots import make_subplots
 
 from ..core.errors import INVALID_INPUT, ToolError
 from ..core.models import review_state
-from ..hello.models import corey_sgof, corey_swof
 from ..reports.simple_report import LAYOUT, _list, _page, _table
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
+from .corey import corey_sgof, corey_swof
 
 REGION_KWS = ("SATNUM", "EQLNUM", "FIPNUM", "ROCKNUM")
 COREY_DEFAULTS = {"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 2.0, "now": 2.0, "ng": 2.0, "nog": 2.0,

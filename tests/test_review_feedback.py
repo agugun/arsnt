@@ -1,7 +1,7 @@
 """Review feedback in the database: the reviewer comments, the modeler answers with the version that fixes it."""
 import pytest
 
-from arsnt.hello.models import build_geo
+from tests.hello_models import build_geo
 from arsnt.servers.data_server import TOOLS, DataService, wrap
 
 

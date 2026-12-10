@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The apt package as a user gets it (#140), in a fresh Ubuntu 24.04 (as root: a container): install it
 # with tools/get.sh from a local signed repository, with the workspace it makes (#239), `arsnt doctor` and
-# `arsnt hello` up to its review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
+# the example fluid model up to its review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
 # the next version with `apt-get upgrade`, and remove it, which leaves the workspace alone.
 #
 #   tools/deb/check_apt.sh <repo> <next-repo>
@@ -31,7 +31,7 @@ USERHOME="$(mktemp -d)"
 export HOME="$USERHOME"
 WS="$HOME/ars-agents"
 cd "$HOME"
-ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor and hello (#239)
+ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor (#239)
 v1="$(dpkg-query -W -f '${Version}' arsnt)"
 ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), flow $(command -v flow)"
 command -v flow >/dev/null || die "no OPM Flow: the package recommends it, from the OPM PPA"
@@ -45,15 +45,12 @@ grep -q "install    /opt/arsnt" <<<"$modes" || die "arsnt mode doesn't take /opt
 ok "arsnt mode takes /opt/arsnt as the user install"
 
 cd "$WS"
-out="$(arsnt --config "$WS/arsnt.toml" hello --json 2>/dev/null)" || die "arsnt hello: $out"
-printf '%s\n' "$out" | /opt/arsnt/bin/python -c '
-import json, sys
-r = json.loads(sys.stdin.read())
-if r.get("stage") != "waiting_for_approval":
-    sys.exit("hello did not reach the review: " + str(r.get("spoken_summary")))' || die "arsnt hello"
-ok "arsnt hello: the demo models built, QC'd and waiting for a person's review"
+arsnt --config "$WS/arsnt.toml" fluid template lab.xlsx --example >/dev/null || die "arsnt fluid template"
+out="$(arsnt --config "$WS/arsnt.toml" fluid build --input lab.xlsx --name EXAMPLE --origin demo 2>&1)" || die "arsnt fluid build: $out"
+grep -q "waiting for your review" <<<"$out" || die "the fluid model did not reach the review: $out"
+ok "arsnt fluid build: the template's example model built (NeqSim), QC'd and waiting for a person's review"
 
-# the rest of hello needs a person to approve; the suite's own tests stand in for that person (a copy of tests/,
+# the rest of the workflow needs a person to approve; the suite's own tests stand in for that person (a copy of tests/,
 # away from the source tree, run by the package's Python)
 mkdir -p "$HOME/suite"
 cp -r "$HERE/tests" "$HOME/suite/tests"

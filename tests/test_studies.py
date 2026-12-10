@@ -67,7 +67,7 @@ def test_data_done_unlocks_modelers_and_requests_block_and_reopen(cfg, con):
 
 
 def test_model_task_needs_an_approved_model(cfg, con):
-    from arsnt.hello.models import build_geo
+    from tests.hello_models import build_geo
     studies.init_study(con, cfg.studies_dir, "S2", "base case")
     load_raw(con, "S2")
     studies.complete_task(con, "S2", "data", {})
@@ -90,7 +90,7 @@ def test_failed_task_can_be_retried(cfg, con):
 
 def test_auto_approve_and_profiles_act_on_their_own_task(cfg):
     from dataclasses import replace
-    from arsnt.hello.models import build_geo
+    from tests.hello_models import build_geo
     from arsnt.servers.data_server import AUTO_REVIEWER, DataService, wrap
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731

@@ -211,7 +211,7 @@ def test_resqml_without_resqpy_says_how_to_add_it(tmp_path, monkeypatch):
 def test_imported_grid_runs_with_regions_from_the_grid_and_wells_by_md(cfg, tmp_path):
     pytest.importorskip("opm.simulators")
     from arsnt.deck.build import build_deck
-    from arsnt.hello import models as hm
+    from tests import hello_models as hm
     from arsnt.res.pipeline import build_res_model
     from arsnt.sim.runner import run_deck, summary_values
     from arsnt.well.pipeline import build_well_model

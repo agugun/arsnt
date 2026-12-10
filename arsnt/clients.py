@@ -125,10 +125,7 @@ work as one role, use only that role's servers: on some tools (Codex CLI, Antigr
 server, and only this rule keeps a role to its own. Asked for something outside a role, hand it to the role that
 does it, or say which one does.
 
-""" + "\n".join(lines) + """
-
-Quick check of the whole install: `arsnt hello` (see the hello skill).
-""")
+""" + "\n".join(lines) + "\n")
 
 
 def _body(name: str, c: str) -> str:

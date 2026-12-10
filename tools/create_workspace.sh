@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create an agents' workspace: config, database, file store, MCP servers (.mcp.json), agents and skills (.claude/),
-# CLAUDE.md, and the reviewer server for your own client (reviewer-mcp.json). Then check it and run hello.
+# CLAUDE.md, and the reviewer server for your own client (reviewer-mcp.json). Then check it.
 # A wrapper around `arsnt workspace create|update` (same steps; its flags match the variables below) that uses
 # this repo's environment, so the workspace's MCP servers run this repo's code.
 #
@@ -10,7 +10,7 @@
 #                                                         (no folder: the current workspace, $ARSWS or the default)
 #   AUTO_APPROVE=1     approve models that pass their validator ([study] auto_approve = true); default: you approve
 #   RESINSIGHT=<path>  the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or ~/.local/opt/ResInsight
-#   SKIP_HELLO=1       don't run hello (the end-to-end check)
+#   SKIP_HELLO=1       nothing since 1.0.2, which has no hello to skip (#299)
 #   CLIENT=<tools>     the AI tools besides Claude Code (always set up): copilot, codex, antigravity, comma-separated
 #                      (#288); unset, a new workspace asks at the terminal; CLIENT=claude: Claude Code only
 #   NO_APPROVE_SERVERS=1  don't approve the workspace's MCP servers for Claude Code (.claude/settings.local.json):

@@ -10,7 +10,7 @@ OPM Flow has no Windows build, so ARSNT runs in Ubuntu 24.04 under WSL2, which i
   3. installs ARSNT there as on Ubuntu: the apt package, Java 17 and OPM Flow (get.sh);
   4. installs Claude Code in Ubuntu (the agents run there);
   5. installs ResInsight for Windows (the results viewer) in %LOCALAPPDATA%\Programs\ResInsight;
-  6. creates the agents' workspace (~/ars-agents in Ubuntu), checked by arsnt doctor and hello;
+  6. creates the agents' workspace (~/ars-agents in Ubuntu), checked by arsnt doctor;
   7. adds "ARSNT" to the Start menu: a terminal in the workspace, where you start Claude Code with `claude`.
 
 Download it from the latest release and run it in PowerShell:

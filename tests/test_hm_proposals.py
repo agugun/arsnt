@@ -44,7 +44,7 @@ def _approve(cfg, kind, vid):
 
 def _modelers_build(cfg, con, base_deck, values):
     """What the geo, res and well modelers do with the requests: new versions with exactly these values."""
-    from arsnt.hello import models as hm
+    from tests import hello_models as hm
     from arsnt.res.pipeline import build_res_model
     from arsnt.servers.data_server import DataService
     from arsnt.servers.data_server import wrap as dwrap

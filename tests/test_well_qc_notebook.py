@@ -6,7 +6,7 @@ import nbformat
 import pandas as pd
 import pytest
 
-from arsnt.hello import models as hm
+from tests import hello_models as hm
 from arsnt.notebooks import well_qc_lib as wq
 from arsnt.servers.data_server import DataService, wrap
 from arsnt.well.pipeline import build_well_model

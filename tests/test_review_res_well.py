@@ -129,7 +129,7 @@ def test_res_loop(cfg, res_v1):
 
 
 def test_well_review_only(cfg, tmp_path):
-    from arsnt.hello import models as hm
+    from tests import hello_models as hm
     from arsnt.well.pipeline import build_well_model
     from tests.test_well_modeler import write_inputs
     g = hm.build_geo(cfg, origin="built", name="W_Geo")
@@ -180,7 +180,7 @@ def test_well_review_only(cfg, tmp_path):
 
 def test_hello_res_and_well_in_the_workbench(cfg):
     """hello's models: res and well read whatever they hold (no payload: tables from the database)."""
-    from arsnt.hello.run import hello, latest_demo
+    from tests.hello_run import hello, latest_demo
     hello(cfg, log=lambda *_: None)
     demo = latest_demo(db.connect(cfg.database))
     for kind in ("res", "well"):

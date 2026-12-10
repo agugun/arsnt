@@ -31,7 +31,7 @@ def quiet(*_):
 def old_workspace(tmp_path, home):
     """What 0.3 left: opmagent.toml, the opmagent rules in .claude/settings.json, the old default link and registry."""
     ws = tmp_path / "ws"
-    wsmod.create(ws, hello=False, doctor=False, arsws=False, out=quiet)
+    wsmod.create(ws, doctor=False, arsws=False, out=quiet)
     (ws / "arsnt.toml").rename(ws / "opmagent.toml")
     s = json.loads((ws / ".claude/settings.json").read_text())
     s["permissions"]["allow"] = ["Bash(opmagent:*)", "Bash(git status)"]
