@@ -55,7 +55,7 @@ def _approval(settings: dict, server: str) -> tuple[str, str]:
     if settings.get("enableAllProjectMcpServers") or server in (settings.get("enabledMcpjsonServers") or []):
         return "ok", "approved"
     return "warn", ("not approved in .claude/settings.local.json: Claude Code asks at the next start "
-                    "(or add it to enabledMcpjsonServers)")
+                    "(or run arsnt workspace update, which approves it)")
 
 
 def _list_tools(spec: dict, timeout: float = 60.0) -> set[str]:
@@ -244,8 +244,9 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False, clien
     details = [c["detail"] for a in agents for c in a.get("checks", [])]
     if any(d.startswith("disabled in .claude/settings.local.json") for d in details):
         say += (" Servers were declined in Claude Code (\"don't use\" at its first start); /mcp can't turn them back on."
-                " Close Claude Code, then in the workspace: sed -i 's/\"disabledMcpjsonServers\"/\"enabledMcpjsonServers\"/'"
-                " .claude/settings.local.json (or re-create it with APPROVE_SERVERS=1), and start Claude Code again.")
+                " Close Claude Code, then in the workspace's .claude/settings.local.json move their names from"
+                " disabledMcpjsonServers to enabledMcpjsonServers (arsnt workspace update leaves a declined server"
+                " declined), and start Claude Code again.")
     return {"workspace": str(ws), "status": status, "agents": agents, "checks": workspace, "spoken_summary": say}
 
 

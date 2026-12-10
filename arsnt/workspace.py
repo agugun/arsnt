@@ -79,15 +79,26 @@ def _set_toml(toml: Path, pattern: str, line: str) -> None:
     toml.write_text(new if n else text)
 
 
-def approve_servers(ws: Path) -> list[str]:
-    """Pre-approve the workspace's MCP servers for Claude Code (.claude/settings.local.json)."""
+def approve_servers(ws: Path) -> tuple[list[str], list[str]]:
+    """Pre-approve the workspace's MCP servers for Claude Code (.claude/settings.local.json), so it doesn't ask about
+    each one at its first start (#287): setup wrote them, and never the reviewer's. A server you declined
+    (disabledMcpjsonServers) stays declined. Returns (approved, declined)."""
     servers = sorted(json.loads((ws / ".mcp.json").read_text())["mcpServers"])
     p = ws / ".claude" / "settings.local.json"
     s = json.loads(p.read_text()) if p.exists() else {}
-    s["enabledMcpjsonServers"] = sorted(set(s.get("enabledMcpjsonServers", [])) | set(servers))
+    declined = set(s.get("disabledMcpjsonServers") or [])
+    approve = [x for x in servers if x not in declined]
+    s["enabledMcpjsonServers"] = sorted(set(s.get("enabledMcpjsonServers") or []) | set(approve))
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(s, indent=2) + "\n")
-    return servers
+    return approve, sorted(declined & set(servers))
+
+
+def _approve(ws: Path, out=print) -> None:
+    approved, declined = approve_servers(ws)
+    ok(f"MCP servers approved for Claude Code: {', '.join(approved)}", out)
+    if declined:
+        note(f"declined in Claude Code, left so: {', '.join(declined)} (see arsnt doctor to turn them back on)", out)
 
 
 def make_default(toml: Path, out=print) -> None:
@@ -378,7 +389,7 @@ def _step(title: str, out=print) -> None:
 
 # ---------------------------------------------------------------- create / update
 def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsight: str | None = None,
-           approve: bool = False, default: bool = True, arsws: bool = True, hello: bool = True,
+           approve: bool = True, default: bool = True, arsws: bool = True, hello: bool = True,
            doctor: bool = True, clients: list[str] | None = None, out=print) -> dict:
     ws = Path(ws).expanduser().resolve()
     if ws.exists() and any(ws.iterdir()):
@@ -395,7 +406,7 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
         _set_toml(toml, r"^#? *resinsight_bin = .*", f'resinsight_bin = "{resinsight}"')
         ok(f"ResInsight: {resinsight}", out)
     if approve:
-        ok(f"MCP servers pre-approved for Claude Code: {', '.join(approve_servers(ws))}", out)
+        _approve(ws, out)
     if default:
         make_default(toml, out)
     from .core import config as cfgmod
@@ -407,7 +418,7 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
         _doctor(toml, ws)
         if not approve:
             note('(agents warn "server not approved" until Claude Code approves them: it asks once per server at', out)
-            note(f" its first start in {ws}; --approve-servers approves them now)", out)
+            note(f" its first start in {ws}; leave out --no-approve-servers to approve them now)", out)
     hello_ok = None
     if hello:
         _step("End-to-end check (arsnt hello)", out)
@@ -453,7 +464,7 @@ def servers_install(ws: Path) -> Path | None:
     return None
 
 
-def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = False, doctor: bool = True,
+def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = True, doctor: bool = True,
            clients: list[str] | None = None, out=print) -> dict:
     """Refresh a workspace; with no folder, the current one ($ARSWS, else the default workspace)."""
     ws = _resolve(ws)
@@ -474,7 +485,7 @@ def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = 
     cfg = cfgmod.load(toml)
     shell = register_ws(ws, cfg.file_store, out) if arsws else "skipped"
     if approve:
-        ok(f"MCP servers pre-approved for Claude Code: {', '.join(approve_servers(ws))}", out)
+        _approve(ws, out)
     os.environ["ARSNT_CONFIG"] = str(toml)
     if doctor:
         _step("Check (arsnt doctor)", out)

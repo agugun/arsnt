@@ -34,7 +34,7 @@ def shell_vars(h, rc=".bashrc"):
 def test_create_and_update(home, tmp_path):
     (home / ".bashrc").write_text('alias ll="ls -l"\n')
     ws = tmp_path / "ws"
-    r = wsmod.create(ws, auto_approve=True, approve=True, hello=False, doctor=False, out=quiet)
+    r = wsmod.create(ws, auto_approve=True, hello=False, doctor=False, out=quiet)       # approves by default (#287)
     assert r["ok"] and r["shell"] == "added"
     toml = (ws / "arsnt.toml").read_text()
     assert (ws / ".mcp.json").is_file() and (ws / "data" / "opm.db").is_file() and (ws / "data/files/runs").is_dir()
@@ -64,6 +64,33 @@ def test_create_and_update(home, tmp_path):
         wsmod.update(tmp_path / "nowhere", doctor=False, out=quiet)
 
 
+def test_server_approval(home, tmp_path):
+    """#287: create and update approve the workspace's servers for Claude Code; --no-approve-servers leaves it to
+    Claude Code; a server declined there stays declined; update approves the servers a release adds."""
+    local = lambda ws: ws / ".claude/settings.local.json"
+    servers = lambda ws: sorted(json.loads((ws / ".mcp.json").read_text())["mcpServers"])
+    off = tmp_path / "off"
+    wsmod.create(off, approve=False, default=False, arsws=False, hello=False, doctor=False, out=quiet)
+    assert not local(off).exists()
+
+    ws = tmp_path / "ws"
+    wsmod.create(ws, default=False, arsws=False, hello=False, doctor=False, out=quiet)
+    every = servers(ws)
+    declined, new = every[0], every[1]
+    # Claude Code's "don't use" for one; another missing, as if the release before didn't have it
+    s = json.loads(local(ws).read_text())
+    s["enabledMcpjsonServers"] = [x for x in every if x not in (declined, new)]
+    s["disabledMcpjsonServers"] = [declined]
+    s["enableAllProjectMcpServers"] = False                              # anything else there is kept
+    local(ws).write_text(json.dumps(s))
+    lines = []
+    wsmod.update(ws, arsws=False, doctor=False, out=lines.append)
+    s = json.loads(local(ws).read_text())
+    assert s["enabledMcpjsonServers"] == [x for x in every if x != declined]
+    assert s["disabledMcpjsonServers"] == [declined] and s["enableAllProjectMcpServers"] is False
+    assert any(declined in str(line) and "declined" in str(line) for line in lines)
+
+
 def test_arsws_left_alone_and_zsh(home, tmp_path, monkeypatch):
     a, b = tmp_path / "a", tmp_path / "b"
     wsmod.create(a, default=False, hello=False, doctor=False, out=quiet)
@@ -90,12 +117,15 @@ def test_cli(monkeypatch):
     monkeypatch.setattr(wsmod, "update", lambda ws, **k: seen.append(("update", ws, k)))
     cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-arsws", "--skip-hello"])
     cli.main(["workspace", "update"])
+    cli.main(["workspace", "create", "/tmp/z", "--no-approve-servers", "--skip-hello"])
+    cli.main(["workspace", "update", "--no-approve-servers"])
     monkeypatch.setattr(wsmod, "switch", lambda ws, **k: seen.append(("switch", ws, k)))
     cli.main(["workspace", "switch", "/tmp/y"])
     assert seen[0] == ("create", "/tmp/x", {"auto_approve": True, "resinsight": None, "approve": True,
                                              "default": True, "arsws": False, "hello": False, "clients": []})
-    assert seen[1] == ("update", None, {"arsws": True, "approve": False, "clients": []})     # no folder: the current workspace
-    assert seen[2] == ("switch", "/tmp/y", {})
+    assert seen[1] == ("update", None, {"arsws": True, "approve": True, "clients": []})      # no folder: the current workspace
+    assert seen[2][2]["approve"] is False and seen[3][2]["approve"] is False      # --no-approve-servers (#287)
+    assert seen[4] == ("switch", "/tmp/y", {})
 
 
 def test_current_workspace_switch_and_show(home, tmp_path, monkeypatch):

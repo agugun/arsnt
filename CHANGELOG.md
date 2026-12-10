@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The workspace's MCP servers are approved for Claude Code by default:** `arsnt workspace create` and `update`
+  write them to `enabledMcpjsonServers` in `.claude/settings.local.json`, so Claude Code no longer asks about each
+  one at its first start and `arsnt doctor` no longer warns "not approved"; `update` approves the servers a new
+  release adds. A server you declined in Claude Code stays declined. `--no-approve-servers`
+  (`NO_APPROVE_SERVERS=1` for `tools/create_workspace.sh`) leaves it to Claude Code, as before. (#287)
+
 ## 1.0.0 (2026-12-09)
 
 **Upgrade:** after `sudo apt upgrade` (or `pipx upgrade arsnt`), ask your AI tool to "update the workspace" (or

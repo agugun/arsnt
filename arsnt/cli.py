@@ -1909,8 +1909,10 @@ def main(argv=None):
                                                                "([study] auto_approve = true); default: you approve")
     x.add_argument("--resinsight", help="the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or "
                                         "~/.local/opt/ResInsight")
-    x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
-                                                                  "Claude Code (.claude/settings.local.json)")
+    x.add_argument("--approve-servers", action=argparse.BooleanOptionalAction, default=True,
+                   help="approve the workspace's MCP servers for Claude Code (.claude/settings.local.json), so it "
+                        "doesn't ask at its first start; servers you declined stay declined (default: approve; "
+                        "--no-approve-servers: Claude Code asks)")
     x.add_argument("--no-default", action="store_true", help="don't make it the default workspace")
     # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
@@ -1923,8 +1925,10 @@ def main(argv=None):
                                      "arsnt.toml, the database and the data")
     x.add_argument("workspace", nargs="?", default=None, help="the workspace (default: the current one, $ARSWS, else "
                                                                 "the default workspace)")
-    x.add_argument("--approve-servers", action="store_true", help="pre-approve the workspace's MCP servers for "
-                                                                  "Claude Code")
+    x.add_argument("--approve-servers", action=argparse.BooleanOptionalAction, default=True,
+                   help="approve the workspace's MCP servers for Claude Code (.claude/settings.local.json), so it "
+                        "doesn't ask at its first start; servers you declined stay declined (default: approve; "
+                        "--no-approve-servers: Claude Code asks)")
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
                    help="don't add or refresh the $ARSWS shell variables")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool (copilot, "
