@@ -330,6 +330,9 @@ TOLERATED = {"PARSE_EXTRA_RECORDS": ("Too many records", "records beyond the key
              "PARSE_RANDOM_TEXT": ("not formatted as valid keyword", "text where a keyword was expected is skipped")}
 
 
+MISSING_INCLUDE = re.compile(r"File '(.+?)' included via INCLUDE directive does not exist")
+
+
 def _parse_problem(msg: str) -> dict:
     """OPM's refusal, as {keyword, file, line, problem}: 'Problem with keyword ROCK\nIn <file> line 620\n<what>...'."""
     import re
@@ -398,12 +401,17 @@ def parse(deck_path: str | Path, tolerated: list | None = None):
     from opm.io.parser import ParseContext, Parser
     allowed: list[str] = []
     while True:
-        ctx = ParseContext([("PARSE_RANDOM_SLASH", io.action.ignore)] + [(k, io.action.warn) for k in allowed])
+        # a missing include: OPM's default ends the process, and the agents' server with it (#304)
+        ctx = ParseContext([("PARSE_RANDOM_SLASH", io.action.ignore), ("PARSE_MISSING_INCLUDE", io.action.throw)]
+                           + [(k, io.action.warn) for k in allowed])
         try:
             deck = Parser().parse(str(deck_path), ctx)
             break
         except (RuntimeError, ValueError) as e:
             p = _parse_problem(str(e))
+            if m := MISSING_INCLUDE.search(p["problem"]):
+                raise ImportError_(f"{Path(deck_path).name} includes {m.group(1)}, which isn't there: add the file "
+                                   "and read the deck again") from e
             kind = next((k for k, (sign, _) in TOLERATED.items() if sign in p["problem"] and k not in allowed), None)
             if kind is None:
                 raise ImportError_(f"OPM's parser refuses {Path(deck_path).name}: {_say(p)}") from e
