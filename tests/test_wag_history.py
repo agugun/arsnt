@@ -31,7 +31,7 @@ def test_each_phase_keeps_its_volume():
 @pytest.mark.skipif(pytest.importorskip("opm.io") is None, reason="needs opm")
 def test_the_deck_writes_each_phase(cfg, tmp_path):
     from arsnt.deck.build import build_deck
-    from arsnt.hello import models as hm
+    from tests import hello_models as hm
     from arsnt.well.pipeline import build_well_model
     files = write_inputs(tmp_path)
     h = pd.read_csv(files["history"])

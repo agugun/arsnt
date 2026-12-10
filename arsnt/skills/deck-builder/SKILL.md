@@ -18,7 +18,7 @@ spec plus approved models into an OPM deck. You never write deck keywords yourse
 
 1. **Pick the models.** Use the user's words with `resolve_name` ("latest approved field A models").
    Default: the latest approved version of each. If a model they name isn't approved, say so: only
-   approved models can be used. Never mix demo (hello) models with real ones.
+   approved models can be used. Never mix demo models with real ones.
 2. **Write the spec** (JSON):
    ```json
    {"name": "FieldA_WF20", "requirement": "<the user's words>",

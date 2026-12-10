@@ -6,7 +6,7 @@ import pytest
 from arsnt.core import db
 from arsnt.core.errors import ToolError
 from arsnt.geo.static_view import build_static_view, latest_res_on, static_case
-from arsnt.hello import models as hm
+from tests import hello_models as hm
 
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 

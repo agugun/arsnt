@@ -4,7 +4,7 @@ import pytest
 
 from arsnt.core import models
 from arsnt.core.db import connect
-from arsnt.hello.models import corey_sgof, corey_swof  # noqa: F401  (the hello tables, as test_corey_tables)
+from arsnt.res.corey import corey_sgof, corey_swof  # noqa: F401  (the hello tables, as test_corey_tables)
 from arsnt.res.pipeline import scal_tables
 from arsnt.validators.res import validate
 

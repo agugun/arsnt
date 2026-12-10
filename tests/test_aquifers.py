@@ -50,7 +50,7 @@ def aquifer_deck(cfg):
     """The hello models, then a res version with one aquifer of each type and its deck (validated)."""
     from arsnt.core import db
     from arsnt.deck.build import build_deck
-    from arsnt.hello.models import DATUM_DEPTH, DATUM_P, OWC
+    from tests.hello_models import DATUM_DEPTH, DATUM_P, OWC
     from arsnt.res.pipeline import build_res_model
     from tests.test_init_view import hello_deck
 

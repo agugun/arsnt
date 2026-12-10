@@ -2,8 +2,8 @@
 # Initialisation view: the dynamic model (fluid + geo + res + well) at time zero in ResInsight
 # (see testing/init-view.md).
 #
-#   part 1 (models): hello builds four models and a deck; the deck build initialises it: in place, checks
-#   part 2 (decks):  SPE9 (and Norne) rebuilt through a study, four models and a deck; their initial state and fluids
+#   part 1 (view):   SPE1 rebuilt through a study; the deck build makes the initialisation view: files, in place, checks
+#   part 2 (decks):  SPE1, SPE9 (and Norne) rebuilt through a study, four models and a deck; their initial state and fluids
 #                    in place equal the source deck's own, initialised the same way
 #   part 3 (viewer): each initialisation view opens in ResInsight
 #
@@ -12,7 +12,7 @@
 #   WS=<dir>           workspace to create (default: a new temporary folder); must not exist yet
 #   RESINSIGHT=<path>  the ResInsight launcher (default: found on PATH or in /opt/ResInsight)
 #   NO_VIEWER=1        don't start ResInsight (print what would open)
-#   SKIP_NORNE=1       part 2 with SPE9 only (Norne adds a few minutes)
+#   SKIP_NORNE=1       part 2 without Norne (Norne adds a few minutes)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +32,7 @@ run_check() { if out=$("$@"); then echo "$out"; else echo "$out"; FAILS=$((FAILS
 [ -e "$WS" ] && stop "workspace $WS already exists: pick a new WS"
 command -v arsnt >/dev/null || stop "arsnt not on PATH (activate the repo's venv)"
 command -v flow >/dev/null || stop "OPM Flow not on PATH"
-[ -f "$OPM_TESTS/spe9/SPE9.DATA" ] || stop "SPE9 not found under $OPM_TESTS (get it with tools/fetch_open_data.sh)"
+[ -f "$OPM_TESTS/spe1/SPE1CASE1.DATA" ] && [ -f "$OPM_TESTS/spe9/SPE9.DATA" ] || stop "SPE1 or SPE9 not found under $OPM_TESTS (get it with tools/fetch_open_data.sh)"
 
 step "Workspace: $WS"
 arsnt setup "$WS" >/dev/null
@@ -44,14 +44,8 @@ fi
 export ARSNT_CONFIG="$WS/arsnt.toml"
 DECKS_TO_OPEN=()
 
-# ------------------------------------------------------------------ part 1: from models
-step "Part 1  hello: four demo models, the HELLO deck, its initialisation view"
-arsnt hello | grep -E "^\[(pass|FAIL|wait)\]" || true
-run_check $CHECK deck 1 --hc 0.8 --fpr 201 --fpr-tol 2
-DECKS_TO_OPEN+=(1)
-
-# ------------------------------------------------------------------ part 2: decks rebuilt through studies
-LIST=("SPE9_IV:$OPM_TESTS/spe9/SPE9.DATA")
+# ------------------------------------------------------------------ parts 1 and 2: decks rebuilt through studies
+LIST=("SPE1_IV:$OPM_TESTS/spe1/SPE1CASE1.DATA" "SPE9_IV:$OPM_TESTS/spe9/SPE9.DATA")
 [ -n "${SKIP_NORNE:-}" ] || [ ! -f "$OPM_TESTS/norne/NORNE_ATW2013.DATA" ] || \
   LIST+=("NORNE_IV:$OPM_TESTS/norne/NORNE_ATW2013.DATA")
 for item in "${LIST[@]}"; do
@@ -64,6 +58,10 @@ for item in "${LIST[@]}"; do
   for k in fluid geo res well deck; do
     arsnt study build "$k" "$S" --complete | python3 -c 'import json,sys; print(" ", json.load(sys.stdin)["spoken_summary"][:400])'
   done
+  if [ "$S" = SPE1_IV ]; then
+    step "Part 1  $S: the initialisation view its deck build made"
+    run_check $CHECK deck "$($CHECK deck-id "$S")"
+  fi
   step "Part 2  $S: the deck at time zero against the source deck's own"
   run_check $CHECK compare "$S" "$D"
   DECKS_TO_OPEN+=("$($CHECK deck-id "$S")")

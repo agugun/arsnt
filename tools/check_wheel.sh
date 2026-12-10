@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The package as a user gets it from PyPI, checked away from the source tree (#139): build the wheel (or take one),
 # install it with its extras in a new virtual environment, and, from an empty folder, make a workspace with
-# `arsnt setup`, run `arsnt doctor` and `arsnt hello` up to its review; then the suite's tests that take the hello
+# `arsnt setup`, run `arsnt doctor` and build the example fluid model up to its review; then the suite's tests that take the hello
 # study through its deck, its initial state and an OPM Flow run, on the installed package. Needs Java 17 and OPM
 # Flow, as a user's machine does.
 #
@@ -52,7 +52,7 @@ case "$where" in "$REPO"*) die "arsnt imports from the source tree ($where), not
 ok "$("$BIN/arsnt" --version) from $where"
 
 skills="$(ls "$where/skills"/*/SKILL.md | wc -l)"
-[ "$skills" -ge 13 ] || die "the wheel has $skills skills"
+[ "$skills" -ge 12 ] || die "the wheel has $skills skills"
 [ -f "$where/launcher.py" ] || die "the wheel has no launcher (arsnt/launcher.py)"
 ok "the wheel holds the skills ($skills) and the launcher"
 
@@ -72,15 +72,12 @@ ok "arsnt doctor passes"
 ok "arsnt mode runs the packaged launcher"
 
 cd "$WS"
-out="$("$BIN/arsnt" --config "$CFG" hello --json 2>/dev/null)" || die "arsnt hello: $out"
-printf '%s\n' "$out" | "$BIN/python" -c '
-import json, sys
-r = json.loads(sys.stdin.read())
-if r.get("stage") != "waiting_for_approval":
-    sys.exit("hello did not reach the review: " + str(r.get("spoken_summary")))' || die "arsnt hello"
-ok "arsnt hello: the demo models built, QC'd and waiting for a person's review"
+"$BIN/arsnt" --config "$CFG" fluid template lab.xlsx --example >/dev/null || die "arsnt fluid template"
+out="$("$BIN/arsnt" --config "$CFG" fluid build --input lab.xlsx --name EXAMPLE --origin demo 2>&1)" || die "arsnt fluid build: $out"
+grep -q "waiting for your review" <<<"$out" || die "the fluid model did not reach the review: $out"
+ok "arsnt fluid build: the template's example model built (NeqSim), QC'd and waiting for a person's review"
 
-# the rest of hello needs a person to approve; the suite's own tests stand in for that person, so run the ones that
+# the rest of the workflow needs a person to approve; the suite's own tests stand in for that person, so run the ones that
 # take the hello study through its deck, its initial state and an OPM Flow run, against the installed package: a
 # copy of tests/ away from the source tree, so `import arsnt` is the wheel's
 mkdir -p "$TMP/suite"

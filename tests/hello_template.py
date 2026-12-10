@@ -43,7 +43,7 @@ def _build(folder: Path) -> dict:
 def _build_models(folder: Path) -> dict:
     from arsnt.core import db
     from arsnt.core.config import Config
-    from arsnt.hello.run import hello, latest_demo
+    from tests.hello_run import hello, latest_demo
     from arsnt.servers.data_server import DataService
     cfg = Config(database=folder / "opm.db", file_store=folder / "files")
     db.init_db(cfg.database)

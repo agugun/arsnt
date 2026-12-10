@@ -322,31 +322,18 @@ def cmd_review(args):
         return _review_thread(rv, args)
     if args.rcmd == "proposal":
         return _review_proposal(rv, args)
-    targets = []
-    if args.rcmd == "approve-hello":
-        from .hello.run import latest_demo
-        targets = [(k, m) for k, m in latest_demo(rv.con).items() if m and m["status"] == "qc_ready"]
-        if not targets:
-            from .deck.init_review import pending
-            hello_deck = next((p for p in pending(rv.con) if p["name"] == "HELLO"), None)
-            if hello_deck:   # the models are approved; what waits now is the hello deck's initial state
-                args.deck_id, args.comment = hello_deck["id"], "hello demo"
-                return _init_review(cfg, rv, args, accept=True)
-            print("No hello models or hello initial state are waiting for review.")
-            return
-    else:
-        from .core.errors import ToolError
-        try:
-            q = rv.get_qc_report(kind=args.kind, version_id=args.version_id)
-        except ToolError as e:
-            raise SystemExit(f"{e}. Run `arsnt review list` to see what is waiting.")
-        if q["status"] != "qc_ready":   # decided already (or still a draft): nothing to confirm
-            raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} (id {args.version_id}) is already "
-                             f"{q['status']}; nothing to do. Run `arsnt review list` to see what is waiting.")
-        targets = [(args.kind, {"version_id": args.version_id})]
+    from .core.errors import ToolError
+    try:
+        q = rv.get_qc_report(kind=args.kind, version_id=args.version_id)
+    except ToolError as e:
+        raise SystemExit(f"{e}. Run `arsnt review list` to see what is waiting.")
+    if q["status"] != "qc_ready":   # decided already (or still a draft): nothing to confirm
+        raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} (id {args.version_id}) is already "
+                         f"{q['status']}; nothing to do. Run `arsnt review list` to see what is waiting.")
+    targets = [(args.kind, {"version_id": args.version_id})]
     for kind, m in targets:
         q = rv.get_qc_report(kind=kind, version_id=m["version_id"])
-        print(f"{args.rcmd.replace('-hello', '')}: {kind} {q['model_name']} v{q['version']} "
+        print(f"{args.rcmd}: {kind} {q['model_name']} v{q['version']} "
               f"(QC report {q['qc_ready_at']}, {(q['qc_report'] or {}).get('path')})")
     import sys
     if not sys.stdin.isatty():
@@ -362,7 +349,7 @@ def cmd_review(args):
             r = rv.reject(kind=kind, version_id=m["version_id"], qc_report_file_id=rid, comment=args.comment)
         else:
             r = rv.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid,
-                           comment="hello demo" if args.rcmd == "approve-hello" else args.comment)
+                           comment=args.comment)
         print(r["spoken_summary"])
 
 
@@ -599,16 +586,6 @@ def cmd_run(args):
                         if isinstance(v, dict)}
     print(json.dumps(r, indent=2, default=str))
     raise SystemExit(0 if r["ok"] else 2)
-
-
-def cmd_hello(args):
-    import json
-    from .hello.run import clean, hello
-    cfg = cfgmod.load(args.config)
-    log = (lambda *a, **k: print(*a, **k, file=sys.stderr)) if args.json else print   # stdout: the JSON only
-    r = clean(cfg) if args.clean else hello(cfg, log=log)
-    print(json.dumps(r, indent=2, default=str) if args.json else r["spoken_summary"])     # JSON alone (#91)
-    raise SystemExit(0 if r.get("ok") else 2)
 
 
 def cmd_import(args):
@@ -1523,7 +1500,7 @@ def cmd_setup(args):
     for c in r["clients"]:
         print(f"  {reviewer_hint(c, r['reviewer'])}")
     print("  in a session you use yourself, never in the agents workspace.")
-    print(f"\nNext: cd {r['workspace']} && arsnt --config {r['config']} doctor && arsnt --config {r['config']} hello")
+    print(f"\nNext: cd {r['workspace']} && arsnt --config {r['config']} doctor")
 
 
 def cmd_workspace(args):
@@ -1537,7 +1514,7 @@ def cmd_workspace(args):
             clients = parse(args.client) if args.client or not sys.stdin.isatty() else ask()
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
                          approve=args.approve_servers, default=not args.no_default, arsws=not args.no_arsws,
-                         hello=not args.skip_hello, clients=clients)
+                         clients=clients)
         elif args.wcmd == "update":
             wsmod.update(args.workspace, arsws=not args.no_arsws, approve=args.approve_servers,
                          clients=parse(args.client))
@@ -1904,7 +1881,7 @@ def main(argv=None):
     x.set_defaults(fn=cmd_doctor)
     wk = sub.add_parser("workspace", help="create or update the agents' workspace (setup, options, shell variables, "
                                           "checks)").add_subparsers(dest="wcmd", required=True)
-    x = wk.add_parser("create", help="a new workspace: files, default workspace, $ARSWS shell variables, doctor, hello")
+    x = wk.add_parser("create", help="a new workspace: files, default workspace, $ARSWS shell variables, doctor")
     x.add_argument("workspace", nargs="?", default="~/ars-agents", help="the folder (default: ~/ars-agents; must be "
                                                                          "new or empty)")
     x.add_argument("--auto-approve", action="store_true", help="approve models that pass their validator "
@@ -1919,7 +1896,8 @@ def main(argv=None):
     # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
                    help="don't add $ARSWS and its folder variables to the shell's startup file")
-    x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
+    # before 1.0.2, creating ended with a demo (hello, #299): scripts still pass it, and arsnt mode to older installs
+    x.add_argument("--skip-hello", action="store_true", help=argparse.SUPPRESS)
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
                    "codex, antigravity (repeat or comma-separate); Claude Code is always set up. Without it, "
                    "asked at a terminal (--client claude: Claude Code only, no question)")
@@ -2022,9 +2000,6 @@ def main(argv=None):
     x.add_argument("--model", help="model name")
     x.add_argument("--all", action="store_true")
     x.set_defaults(fn=cmd_review)
-    x = rv.add_parser("approve-hello", help="approve the four hello demo models, then (run again) accept the hello "
-                                            "deck's initial state")
-    x.set_defaults(fn=cmd_review, comment=None)
     x = rv.add_parser("thread", help="a review comment's thread with the modeler's replies; --reply to write in it")
     x.add_argument("feedback_id", type=int)
     x.add_argument("--reply", help="your message (reopens an answered comment)")
@@ -2435,10 +2410,6 @@ def main(argv=None):
     x.add_argument("--run", type=int, required=True, help="the run of the deck built from the modelers' versions")
     for x in hm.choices.values():
         x.set_defaults(fn=cmd_hm)
-    x = sub.add_parser("hello", help="end-to-end demo: models, approval, deck, run")
-    x.add_argument("--clean", action="store_true")
-    x.add_argument("--json", action="store_true")
-    x.set_defaults(fn=cmd_hello)
     args = p.parse_args(argv)
     if getattr(args, "fcmd", None) == "build" and not args.check and not args.name:
         p.error("--name is required")

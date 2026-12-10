@@ -5,7 +5,7 @@ import shutil
 from arsnt.core.errors import ToolError
 from arsnt.deck import build as b
 from arsnt.deck.build import build_deck
-from arsnt.hello.run import clean, hello, latest_demo
+from tests.hello_run import hello, latest_demo
 from arsnt.servers.data_server import DataService
 
 opm = pytest.importorskip("opm.io")
@@ -71,7 +71,7 @@ def test_cross_check_pressure_outside_pvt(cfg):
 
 def test_deck_needs_the_res_model_of_its_geo(cfg):
     """A deck takes four approved models; the res version must be defined on the deck's geo version."""
-    from arsnt.hello import models as hm
+    from tests import hello_models as hm
     hello(cfg, log=lambda *_: None)
     approve_hello(cfg)
     ids = {k: m["version_id"] for k, m in latest_demo(DataService("reviewer", cfg).con).items()}
@@ -83,10 +83,3 @@ def test_deck_needs_the_res_model_of_its_geo(cfg):
     rv.approve(kind="geo", version_id=g2["version_id"], qc_report_file_id=rid)
     with pytest.raises(ToolError, match="defined on geo version"):
         build_deck({"name": "OTHERGEO", **ids, "geo": g2["version_id"]}, cfg, origin="demo")
-
-
-def test_clean_removes_demo_drafts(cfg):
-    hello(cfg, log=lambda *_: None)
-    r = clean(cfg)
-    assert len(r["removed"]) == 4
-    assert all(m is None for m in latest_demo(DataService("reviewer", cfg).con).values())

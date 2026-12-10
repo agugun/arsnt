@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from arsnt.deck.build import build_deck
-from arsnt.hello import models as hm
+from tests import hello_models as hm
 from arsnt.servers.data_server import DataService
 from arsnt.well.ingest import min_curvature, monthly_history
 from arsnt.well.pipeline import build_well_model

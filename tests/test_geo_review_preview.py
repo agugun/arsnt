@@ -167,7 +167,7 @@ def test_preview_from_a_study(cfg):
 def test_model_without_payload_in_the_workbench(cfg):
     """hello's geo model has no QC payload (no tops or logs): the workbench reads it from the database, on cell
     indices; well, surface and log views don't apply, and it can't be previewed."""
-    from arsnt.hello.run import hello, latest_demo
+    from tests.hello_run import hello, latest_demo
     hello(cfg, log=lambda *_: None)
     vid = latest_demo(db.connect(cfg.database))["geo"]["version_id"]
     app = ReviewApp(cfg, vid, token="T")

@@ -19,6 +19,28 @@ def test_setup_workspace(tmp_path):
     main(["setup", str(ws)])   # idempotent
 
 
+def test_update_removes_the_hello_skill_and_only_that(tmp_path):
+    """#299: a 1.0.1 workspace's hello skill goes, for every AI tool, with its deny rule; the user's own files stay."""
+    ws = tmp_path / "ws"
+    main(["setup", str(ws), "--client", "copilot"])
+    for d in (".claude/skills", ".agents/skills"):
+        for name in ("hello", "mine"):
+            (ws / d / name).mkdir()
+            (ws / d / name / "SKILL.md").write_text("old")
+    (ws / ".claude/skills/hello/notes.md").write_text("the user's own")
+    p = ws / ".claude/settings.json"
+    s = json.loads(p.read_text())
+    s["permissions"]["deny"] += ["Bash(arsnt review approve-hello:*)", "Bash(rm:*)"]
+    p.write_text(json.dumps(s))
+    main(["setup", str(ws)])
+    assert not (ws / ".agents/skills/hello").exists()
+    assert [f.name for f in (ws / ".claude/skills/hello").iterdir()] == ["notes.md"]
+    assert all((ws / d / "mine/SKILL.md").exists() for d in (".claude/skills", ".agents/skills"))
+    deny = json.loads(p.read_text())["permissions"]["deny"]
+    assert "Bash(rm:*)" in deny and "Bash(arsnt review approve:*)" in deny and not any("hello" in d for d in deny)
+    assert all("hello" not in (ws / f).read_text().lower() for f in ("CLAUDE.md", "AGENTS.md"))
+
+
 def test_setup_allows_arsnt_and_the_workspace_servers_never_the_reviewer(tmp_path):
     ws = tmp_path / "ws"
     (ws / ".claude").mkdir(parents=True)

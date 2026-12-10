@@ -85,7 +85,7 @@ def test_aquifer_checks():
 @pytest.mark.qc                      # reads the QC report (#88)
 def test_res_build_runs_the_notebook(cfg):
     from arsnt.core import db
-    from arsnt.hello.models import build_fluid, build_geo, build_res  # noqa: F401
+    from tests.hello_models import build_fluid, build_geo, build_res  # noqa: F401
     from arsnt.servers.data_server import DataService, wrap
     g = build_geo(cfg)
     r = build_res(cfg, g["version_id"])

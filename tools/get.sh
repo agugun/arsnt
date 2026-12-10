@@ -17,8 +17,8 @@
 #   ARSNT_PPA_TRIES=    tries at adding the OPM PPA when Launchpad doesn't answer (default 4), ARSNT_PPA_WAIT= the
 #                       first wait between them in seconds (default 10, then doubled; the tests use 0)
 #
-# Then it makes the agents' workspace, ~/ars-agents (#239): `arsnt workspace create`, checked by `arsnt doctor` and
-# `arsnt hello`; or `arsnt workspace update` when it's there already (after an upgrade, say).
+# Then it makes the agents' workspace, ~/ars-agents (#239): `arsnt workspace create`, checked by `arsnt doctor`;
+# or `arsnt workspace update` when it's there already (after an upgrade, say).
 #
 #   WORKSPACE=<folder>  the workspace (default: ~/ars-agents)
 #   NO_WORKSPACE=1      only install; no workspace
@@ -124,7 +124,7 @@ EOF
 }
 
 # The agents' workspace (#239), as the Windows installer makes it: created, or updated when it's there, either way
-# checked by `arsnt doctor` (and a new one by `arsnt hello`). A failure says so, with the command to run again.
+# checked by `arsnt doctor`. A failure says so, with the command to run again.
 make_workspace() {
   local arsnt="$1" ws="${2/#\~/$HOME}" verb=create clients c
   [ -f "$ws/arsnt.toml" ] && verb=update

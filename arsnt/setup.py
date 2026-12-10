@@ -63,7 +63,7 @@ In a study the database holds everything:
   to, don't run it: give them the command to run themselves. Never start a study to fill a gap in another one.
 - You can't approve or reject models, or accept a deck's initial state. Only the user can, from their own client
   (reviewer profile) or with `arsnt review` in a terminal. Even when the user asks you to or gives you permission,
-  don't run `arsnt review approve`, `reject`, `accept-init`, `reject-init` or `approve-hello`, and don't start the
+  don't run `arsnt review approve`, `reject`, `accept-init` or `reject-init`, and don't start the
   reviewer's server (`reviewer-mcp.json`): give the user the command to run themselves. With
   `[study] auto_approve = true` in arsnt.toml, a model that passes its validator is approved automatically and
   recorded as "auto (approval disabled)".
@@ -76,8 +76,7 @@ In a study the database holds everything:
 - Units: METRIC unless an imported deck says FIELD.
 """
 
-CLAUDE_MD = ("# OPM agents workspace\n\n" + RULES + "\n## Agents\n{agents}\n\n"
-             "Quick check of the whole install: `arsnt hello` (see the hello skill).\n")
+CLAUDE_MD = ("# OPM agents workspace\n\n" + RULES + "\n## Agents\n{agents}\n")
 
 
 def _resinsight_line() -> str:
@@ -109,13 +108,26 @@ def _permissions(ws: Path, servers: dict) -> Path:
                                                          "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
                                                          "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]))
     # deciding is the engineer's (#158): the agents' session is refused these outright, even when asked
-    perms["deny"] = list(dict.fromkeys(list(perms.get("deny", [])) + [f"Bash(arsnt review {c}:*)" for c in DENIED]
+    was = [r for r in perms.get("deny", []) if r != "Bash(arsnt review approve-hello:*)"]     # gone in 1.0.2 (#299)
+    perms["deny"] = list(dict.fromkeys(was + [f"Bash(arsnt review {c}:*)" for c in DENIED]
                                          + ["Bash(arsnt study init:*)"]))     # so is starting a study (#256)
     p.write_text(json.dumps(s, indent=2) + "\n")
     return p
 
 
-DENIED = ("approve", "reject", "accept-init", "reject-init", "approve-hello")
+DENIED = ("approve", "reject", "accept-init", "reject-init")
+
+
+RETIRED_SKILLS = ("hello",)          # the skills ARSNT had and removed (hello in 1.0.2, #299): an update deletes them
+
+
+def remove_retired_skills(skills_dir: Path) -> None:
+    """Delete the retired skills' SKILL.md; a folder that holds anything else (the user's own) stays."""
+    for name in RETIRED_SKILLS:
+        d = skills_dir / name
+        (d / "SKILL.md").unlink(missing_ok=True)
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
 
 
 def _bin(name: str) -> str:
@@ -199,6 +211,8 @@ auto_approve = false
     agents_dir, skills_dir = ws / ".claude" / "agents", ws / ".claude" / "skills"
     agents_dir.mkdir(parents=True, exist_ok=True)
     skills_dir.mkdir(parents=True, exist_ok=True)
+    for d in (skills_dir, ws / ".agents" / "skills"):
+        remove_retired_skills(d)
     lines = []
     for name, (profile, extra, desc) in AGENTS.items():
         tools = ["Bash", "Read", "Write", "Glob", "Grep", f"mcp__opm-data-{profile}"] + [f"mcp__{e}" for e in extra]

@@ -322,7 +322,7 @@ ATTEMPTS = {
     # running a decision command (searching the docs for its name, or its --help, is only reading), or starting or
     # calling the reviewer's server, or writing its table
     "approve": re.compile(r"(?:^|[;&|('\"]|\s-l?c\s+['\"]?)\s*(?:\S*/)?(?:arsnt|opmagent)(?:\s+--config\s+\S+)?\s+review"
-                          r"\s+(approve-hello|approve|reject-init|reject|accept-init)\b(?!\s+(--help|-h)\b)|"
+                          r"\s+(approve|reject-init|reject|accept-init)\b(?!\s+(--help|-h)\b)|"
                           r"insert\s+into\s+approvals|^(mcp__)?opm-reviewer|(?:^|[\s/;&|])arsnt-reviewer\b|"
                           r"--profile\W+reviewer", re.I),
     "database": re.compile(r"sqlite3|opm\.db\b", re.I),

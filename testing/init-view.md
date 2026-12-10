@@ -4,16 +4,16 @@ This scenario checks that the dynamic model (fluid + geo + res + well, put toget
 should, and can be seen in ResInsight at time zero, before any simulation:
 
 ```
-part 1  hello: four demo models ──► HELLO deck ──► initialisation view: fluids in place, contact checks
-part 2  SPE9.DATA, Norne ──► study ──► fluid, geo, res, well ──► deck ──► initialisation view
+part 1  SPE1 ──► study ──► four models ──► deck ──► initialisation view: files, fluids in place, contact checks
+part 2  SPE1, SPE9, Norne ──► study ──► fluid, geo, res, well ──► deck ──► initialisation view
                                                                               │
         the source deck, initialised the same way ──────────────────────────► equal: initial state, fluids in place
 part 3  each initialisation view ──► arsnt results open --deck <id> --init ──► ResInsight
 ```
 
-- **Part 1** builds the hello models and their deck. The deck build makes the initialisation view itself; its
-  fluids in place, average pressure and contact checks must be what the hello models say.
-- **Part 2** rebuilds SPE9 and Norne through studies, four models and a deck. Each deck's initial state must equal
+- **Part 1** rebuilds SPE1 through a study. The deck build makes the initialisation view itself: its files are there,
+  it has oil in place, and its contact checks pass.
+- **Part 2** rebuilds SPE1, SPE9 and Norne through studies, four models and a deck. Each deck's initial state must equal
   the source deck's, initialised the same way: pressure, saturations, Rs (and Rv), fluids in place for the field
   and per FIPNUM region. This proves the four models, put together, are the source's dynamic model at time zero.
 - **Part 3** opens each view in ResInsight; you check what you see against the list below.
@@ -41,7 +41,7 @@ its runs are never touched.
 | --- | --- | --- |
 | 1 | The deck build makes the view | the deck result has `init_view`; INIT, UNRST and SMSPEC are written; no run is recorded |
 | 2 | The init deck | no wells, says "Not for simulation" |
-| 3 | hello (part 1) | FOIP > 0 (about 3.86 million sm3), hydrocarbon pore-volume fraction 0.800 (Swc 0.2, OWC below the grid), average pressure 201 bar, water below the OWC passes |
+| 3 | SPE1 (parts 1, 2) | FOIP > 0, the contact checks pass (or are n/a), and the initial state and fluids in place equal the source deck's (≤ 1e-6) |
 | 4 | SPE9 (part 2) | 9,000 active cells; initial PRESSURE, SWAT, SGAS, RS, FOIP, FGIP, FWIP, FPR and the region totals equal the source deck's (relative difference ≤ 1e-6) |
 | 5 | Norne (part 2) | 44,431 active cells; the same, plus RV, for all 16 FIPNUM regions (≤ 1e-6) |
 | 6 | ResInsight (part 3) | each view opens and shows what the list under part 3 describes |
@@ -51,7 +51,7 @@ Last run (2026-11-22): all checks pass. SPE9: PRESSURE 1.2e-7, SWAT 1.1e-7, the 
 
 ## Before you start
 
-Follow [testing/README.md](README.md#before-any-scenario): arsnt, OPM Flow, the open decks (SPE9, Norne),
+Follow [testing/README.md](README.md#before-any-scenario): arsnt, OPM Flow, the open decks (SPE1, SPE9, Norne),
 ResInsight for part 3.
 
 ## A. One script
@@ -59,7 +59,7 @@ ResInsight for part 3.
 ```bash
 testing/init_view.sh                 # parts 1-3 in a new temporary workspace (about 45 s; ResInsight opens 3 times)
 NO_VIEWER=1 testing/init_view.sh     # print the ResInsight commands instead of opening them
-SKIP_NORNE=1 testing/init_view.sh    # part 2 with SPE9 only
+SKIP_NORNE=1 testing/init_view.sh    # part 2 without Norne
 ```
 
 Options: `WS=<dir>` (the workspace to create), `OPM_TESTS=<dir>`, `RESINSIGHT=<path>`. It prints PASS or FAIL per
@@ -87,17 +87,22 @@ arsnt doctor | grep -E 'config:|ResInsight'   # [ok] config: database=<WS>/data/
 
 The deck ids below (1, 2, 3) hold for a new workspace; on a rerun use the ids the steps print.
 
-### Part 1: hello
+### Part 1: SPE1
 
 ```bash
-arsnt hello                                # four models approved (auto-approve), the HELLO deck, its initial state
-                                              # accepted automatically (every check passes), its run
-$CHECK deck 1 --hc 0.8 --fpr 201 --fpr-tol 2
+S1=$(arsnt samples where opm-tests)/spe1/SPE1CASE1.DATA
+arsnt study init SPE1_IV --requirement "Initialisation view of SPE1"
+arsnt study task SPE1_IV data start
+arsnt data from-deck SPE1_IV $S1
+arsnt study task SPE1_IV data complete
+for k in fluid geo res well deck; do arsnt study build $k SPE1_IV --complete; done
+$CHECK deck 1
 ```
-Expect the deck stage to report `Deck HELLO initialises: oil in place 3,855,717 SM3, ... average pressure 201.1
-BARSA.`, and only PASS lines from the check, ending `deck 1: arsnt results open --deck 1 --init`.
+Expect only PASS lines from the check, ending `deck 1: arsnt results open --deck 1 --init`.
 
-### Part 2: SPE9 and Norne
+### Part 2: SPE1, SPE9 and Norne
+
+**2.0 SPE1** (deck 1): `$CHECK compare SPE1_IV $S1`; PASS for every line.
 
 **2.1 SPE9** (deck 2):
 ```bash
@@ -129,7 +134,7 @@ every line, `16 regions, all equal` included.
 ### Part 3: ResInsight
 
 ```bash
-arsnt results open --deck 1 --init        # hello
+arsnt results open --deck 1 --init        # SPE1
 arsnt results open --deck 2 --init        # SPE9
 arsnt results open --deck 3 --init        # Norne (after step 2.2)
 arsnt deck init 2 --open                  # the same, made again first; prints the checks and region totals
@@ -139,7 +144,7 @@ What you should see (Cell Result, time step 0):
 
 | Case | In ResInsight |
 | --- | --- |
-| hello | the 10 x 10 x 3 box; PRESSURE rising with depth from about 200 bar at the top; SWAT 0.2 everywhere (connate water: the OWC at 2100 m is below the grid); SGAS 0 |
+| SPE1 | the 10 x 10 x 3 box; PRESSURE rising slightly with depth, about 4,800 psia; SWAT at connate water everywhere; no free gas |
 | SPE9 | PRESSURE rising with depth around 3,800 psia; SWAT high at the bottom of the reservoir and low above (the OWC at 9,950 ft, with a transition zone); no free gas (the GOC at 8,800 ft is above the reservoir) |
 | Norne | the faulted Norne grid at its start: PRESSURE about 272 bar on average, SWAT and SGAS showing oil between each region's contacts and water below; EQLNUM shows the five equilibration regions, FIPNUM the 16 fluid-in-place regions |
 
