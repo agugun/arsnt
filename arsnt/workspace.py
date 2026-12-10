@@ -435,11 +435,13 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
                 "initialises\n"
                 "       arsnt review approve-hello && arsnt hello                 # initial state accepted; the "
                 "deck runs")
+    from .clients import NAMES, OPEN, installed
+    others = "".join(f"\n  {OPEN[c].format(ws=ws):<38}# {NAMES[c]}" for c in installed(ws) if c != "claude")
     out(f"\nWorkspace ready: {ws}\n"
         f"  cd {ws} && claude                      # start Claude Code here: the agents, skills and MCP servers are "
         "picked up\n"
         "  /agents                               # check: each agent sees only its own servers\n"
-        "  /opm-doctor                           # or: arsnt doctor (in the workspace)\n"
+        f"  /opm-doctor                           # or: arsnt doctor (in the workspace){others}\n"
         f"Reviewer (approve / reject): add the server in {ws}/reviewer-mcp.json to YOUR OWN client only, never to this "
         "workspace:\n"
         "  claude mcp add-json opm-reviewer '<the opm-reviewer entry of reviewer-mcp.json>'   (in a session you use "

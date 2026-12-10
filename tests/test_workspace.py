@@ -241,3 +241,13 @@ def test_startup_file_variable(home, monkeypatch):
     assert wsmod.startup_file() == home / "old.rc"
     monkeypatch.setenv("ARSWS_RC", str(home / "new.rc"))                 # the new name wins
     assert wsmod.startup_file() == home / "new.rc"
+
+
+def test_workspace_ready_names_the_chosen_tools(home, tmp_path):
+    """#288: the closing message says how to open each AI tool set up in the workspace."""
+    ws, lines = tmp_path / "ws", []
+    wsmod.create(ws, clients=["copilot", "antigravity"], default=False, arsws=False, hello=False, doctor=False,
+                 out=lambda line: lines.append(str(line)))
+    ready = "\n".join(lines).split("Workspace ready")[1]
+    assert f"cd {ws} && claude" in ready and f"code {ws}" in ready and f"cd {ws} && agy" in ready
+    assert "codex" not in ready

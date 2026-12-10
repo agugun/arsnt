@@ -44,7 +44,8 @@ def run_get_sh(tmp_path, os_release, **env):
     e = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path), "STUB_LOG": str(log),
          "ARSNT_LOG": str(tmp_path / "arsnt.log"),
          "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0",
-         "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent), **env}
+         "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent),
+         "ARSNT_TTY": str(tmp_path / "no-terminal"), **env}               # never the terminal running the tests
     r = subprocess.run(["bash", str(GET_SH)], env=e, capture_output=True, text=True, timeout=60)
     return r, log.read_text() if log.exists() else ""
 
@@ -142,13 +143,38 @@ def test_the_workspace_is_created(tmp_path):
     assert "arsnt workspace create ~/ars-agents" not in r.stdout          # nothing left to do by hand
 
 
+def test_the_ai_tools_are_asked_for_a_new_workspace(tmp_path):
+    """#288: get.sh asks which AI tools at the terminal (/dev/tty: `curl | bash` reads the script on stdin)."""
+    ws = tmp_path / "ars-agents"
+    (tmp_path / "tty").write_text("chatgpt\n2, 3\n")                  # not understood, then Copilot and Codex
+    r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_TTY=str(tmp_path / "tty"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Which AI tools" in r.stderr and "choose 1 to 4" in r.stderr
+    assert workspace_calls(tmp_path) == [f"workspace create {ws} --client copilot,codex"]
+    assert f"code {ws}" in r.stdout and f"cd {ws} && codex" in r.stdout and f"cd {ws} && claude" in r.stdout
+    assert "--client copilot   # or" not in r.stdout                   # chosen already: no hint
+
+
+@pytest.mark.parametrize("answer, env, client", [("\n", {}, ""), ("4\n", {"CLIENT": "claude"}, ""),
+                                                 ("", {"CLIENT": "antigravity"}, " --client antigravity")])
+def test_claude_code_only_or_client_given(tmp_path, answer, env, client):
+    """Enter: Claude Code only. CLIENT answers ahead of time, without the question (claude: Claude Code only)."""
+    (tmp_path / "tty").write_text(answer)
+    r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_TTY=str(tmp_path / "tty"), **env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ("Which AI tools" in r.stderr) == (not env)
+    assert workspace_calls(tmp_path) == [f"workspace create {tmp_path / 'ars-agents'}{client}"]
+
+
 def test_an_existing_workspace_is_updated(tmp_path):
     ws = tmp_path / "studies" / "ws"
     ws.mkdir(parents=True)
     (ws / "arsnt.toml").write_text("")
-    r, _ = run_get_sh(tmp_path, NOBLE, WORKSPACE="~/studies/ws")
+    (tmp_path / "tty").write_text("2\n")
+    r, _ = run_get_sh(tmp_path, NOBLE, WORKSPACE="~/studies/ws", ARSNT_TTY=str(tmp_path / "tty"))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert workspace_calls(tmp_path) == [f"workspace update {ws}"]
+    assert workspace_calls(tmp_path) == [f"workspace update {ws}"]       # keeps its AI tools: no question (#288)
+    assert "Which AI tools" not in r.stderr
 
 
 def test_no_workspace(tmp_path):

@@ -35,6 +35,9 @@ A local apt repository folder (tests): ARSNT from there instead of the release.
 A local get.sh (tests) instead of the release's.
 .PARAMETER NoPassword
 Don't ask for the new Linux user's password (tests; set it later with: wsl -u root passwd <user>).
+.PARAMETER Client
+The AI tools the workspace is for besides Claude Code (always set up): copilot, codex, antigravity, comma-separated
+(#288). Without it, asked at the start; 'claude' for Claude Code only, without the question.
 .PARAMETER NoClaude
 Don't install Claude Code in Ubuntu.
 .PARAMETER NoResInsight
@@ -47,6 +50,7 @@ param(
     [string]$Distro = 'Ubuntu-24.04',
     [string]$User,
     [string]$Workspace = '~/ars-agents',
+    [string]$Client,
     [string]$Version,
     [string]$AptRepo,
     [string]$GetSh,
@@ -100,6 +104,27 @@ function Get-Distros {
     try { return @(& wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ }) }
     catch { return @() }
 }
+
+# which AI tools (#288): asked now, before the long steps, as get.sh and `arsnt workspace create` ask it; not in CI
+# or without a person at the console (Claude Code only, as before)
+if (-not $PSBoundParameters.ContainsKey('Client') -and -not $env:CI -and [Environment]::UserInteractive `
+        -and -not [Console]::IsInputRedirected) {
+    Write-Host "`nWhich AI tools will you use with the agents? (comma-separate; Enter: Claude Code)"
+    Write-Host '  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI'
+    $names = @{ '1' = 'claude'; '2' = 'copilot'; '3' = 'codex'; '4' = 'antigravity' }
+    $Client = 'claude'
+    foreach ($try in 1..3) {
+        $words = @((Read-Host '>') -split '[,\s]+' | Where-Object { $_ } |
+                   ForEach-Object { $w = $_.ToLower(); if ($names.ContainsKey($w)) { $names[$w] } else { $w } })
+        if (-not ($words | Where-Object { $_ -notin $names.Values })) {
+            if ($words) { $Client = ($words | Select-Object -Unique) -join ',' }
+            break
+        }
+        Write-Host '  choose 1 to 4, or the tools'' names'
+        if ($try -eq 3) { Write-Host '  Claude Code only (add the others later: arsnt workspace update --client <tool>)' }
+    }
+}
+$others = @(($Client -split ',') | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -and $_ -ne 'claude' })
 
 # ------------------------------------------------------------------ 1. WSL2
 Step 'WSL2'
@@ -245,7 +270,9 @@ Step 'The agents'' workspace'
 $ws = if ($Workspace -like '~/*') { '"$HOME"/' + (Q $Workspace.Substring(2)) } else { Q $Workspace }
 $code = Invoke-Wsl @"
 ws=$ws
-if [ -f "`$ws/arsnt.toml" ]; then arsnt workspace update "`$ws"; else arsnt workspace create "`$ws"; fi
+clients=$(Q ($others -join ','))
+if [ -f "`$ws/arsnt.toml" ]; then verb=update; else verb=create; fi
+arsnt workspace "`$verb" "`$ws" `${clients:+--client "`$clients"} </dev/null
 "@ -As $linuxUser
 if ($code -ne 0) { Fail 'the workspace was not created (see above)' }
 $wsPath = Invoke-Wsl "ws=$ws; echo `"`$ws`"" -As $linuxUser -Capture
@@ -268,6 +295,7 @@ Write-Host @"
 
 Installed. Open ARSNT from the Start menu (a terminal in the workspace), then start Claude Code:
   claude
+$(($others | ForEach-Object { @{ copilot = '  code .        # GitHub Copilot in VS Code'; codex = '  codex         # Codex CLI'; antigravity = '  agy           # Antigravity CLI' }[$_] }) -join "`n")
 Your Windows files are under /mnt/c in Ubuntu (C:\Users\$env:USERNAME is /mnt/c/Users/$env:USERNAME).
 Run this script again to repair or update the install; inside Ubuntu, sudo apt upgrade updates ARSNT.
 "@
