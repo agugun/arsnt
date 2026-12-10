@@ -36,24 +36,13 @@ Check these before you install. You don't install OPM Flow, Java or the Python p
 
 ### The Ubuntu install, step by step
 
-`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/``ars-agents` (or updates it, if it's there already), checks it with `arsnt doctor` and runs `arsnt hello`, which stops for your approval. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For a new workspace it first asks which AI tools it's for; `CLIENT=copilot,codex` before `bash` answers ahead (`CLIENT=claude`: Claude Code only). For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
+`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/``ars-agents` (or updates it, if it's there already) and checks it with `arsnt doctor`. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For a new workspace it first asks which AI tools it's for; `CLIENT=copilot,codex` before `bash` answers ahead (`CLIENT=claude`: Claude Code only). For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
 
-To create a workspace yourself (after the pipx install, or `NO_WORKSPACE=1`); it does the same checks and demo:
+To create a workspace yourself (after the pipx install, or `NO_WORKSPACE=1`); it does the same checks:
 
 ```bash
 arsnt workspace create ~/ars-agents
 ```
-
-It ends with:
-
-```plain
-The four hello models wait for your review. Approve them yourself (you type 'approve'), then run hello again;
-it stops once more at the deck's initial state, which you accept the same way before hello runs it:
-  cd ~/ars-agents && arsnt review approve-hello && arsnt hello      # models approved; the deck initialises
-  arsnt review approve-hello && arsnt hello                 # initial state accepted; the deck runs
-```
-
-Run those two lines, typing `approve` each time.
 
 It also adds the workspace and its busiest folders as variables to your shell's startup file (`~/.bashrc`, or `~/.zshrc` for zsh), so commands stay short in a new terminal: `cd $``ARSWS``_RUNS`, `ls $``ARSWS``_QC`.
 
@@ -160,40 +149,11 @@ Codex: setup lets Codex's sandbox use the network in this workspace (`.codex/con
 
 **Your review session.** Approve and reject from your own session with the reviewer server (`reviewer-mcp.json`, never in the workspace), or with `arsnt review` in a terminal. Setup prints how to add the reviewer server to each tool.
 
-### Hello from the terminal
-
-```bash
-cd ~/ars-agents && arsnt hello           # builds the four demo models, stops for your approval
-arsnt review list                         # the four models and their QC reports
-arsnt review comment geo 1 "why 5 layers?" --severity question
-arsnt review approve-hello               # type approve
-arsnt hello                               # builds the deck, stops at its initial state
-arsnt review approve-hello               # type approve to accept the initial state
-arsnt hello                               # runs the deck for five years
-arsnt results open --case $ARSWS_RUNS/HELLO_deck1
-```
-
-The last `hello` prints:
-
-```plain
-[pass] fluid model (NeqSim): HELLO_FLUID v1, Psat 132 bar
-[pass] geo model: HELLO_GEO v1
-[pass] res model: HELLO_RES v1
-[pass] well model: HELLO_WELLS v1
-[pass] your approval: all four demo models approved
-[pass] deck build + OPM parse: ~/ars-agents/data/files/decks/HELLO/HELLO.DATA
-[pass] initial state: accepted
-[pass] OPM Flow run: flow, 2.0 s; after 5 years FOPR 500 sm3/d, FPR 199 bar, water cut 0%
-Hello passed. The demo deck ran for 5 years: oil rate 500 cubic metres a day at the end, pressure 199 bar.
-```
-
-Hello's run isn't a study run, so you open it by its folder (`--case`), not with `--run`. ResInsight needs a desktop; `--dry-run` prints the command instead.
-
 ## Setup and health
 
 ### arsnt workspace create
 
-Create the agents' workspace in one step: its files (as `arsnt setup`), the default workspace link, the `$``ARSWS` shell variables, then the doctor check and hello. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
+Create the agents' workspace in one step: its files (as `arsnt setup`), the default workspace link, the `$``ARSWS` shell variables, then the doctor check. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
 
 | Parameter | Required | Description |
 | --- | --- | --- |
@@ -203,7 +163,6 @@ Create the agents' workspace in one step: its files (as `arsnt setup`), the defa
 | `--approve-servers` |  | approve the workspace's MCP servers for Claude Code (`.claude/settings.local.json`); on by default, except servers you declined (`--no-approve-servers`: Claude Code asks) |
 | `--no-default` |  | don't make it the default workspace |
 | `--no-``arsws` |  | don't add `$``ARSWS` and its folder variables to the shell's startup file |
-| `--skip-hello` |  | don't run hello (the end-to-end check) |
 | `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up. Without it, asked at a terminal (`--client claude`: Claude Code only, no question) |
 
 **Example**
@@ -226,14 +185,6 @@ ok   ARSWS=~/ars-agents and its folders (ARSWS_INBOX, ARSWS_STUDIES, ARSWS_QC, A
 == Check (arsnt doctor)
 …
 All agents are ready.
-
-== End-to-end check (arsnt hello)
-[pass] fluid model (NeqSim): HELLO_FLUID v1, Psat 132 bar
-[pass] geo model: HELLO_GEO v1
-[pass] res model: HELLO_RES v1
-[pass] well model: HELLO_WELLS v1
-[wait] your approval: waiting for fluid HELLO_FLUID v1, geo HELLO_GEO v1, res HELLO_RES v1, well HELLO_WELLS v1
-     The four hello models wait for your review. …
 
 Workspace ready: ~/ars-agents
 ```
@@ -398,7 +349,7 @@ Reviewer (YOUR client only): add the server in ~/ars-agents/reviewer-mcp.json
   Claude desktop: merge it into claude_desktop_config.json; Claude Code: `claude mcp add-json opm-reviewer '<json>'`
   in a session you use yourself, never in the agents workspace.
 
-Next: cd ~/ars-agents && arsnt --config ~/ars-agents/arsnt.toml doctor && arsnt --config ~/ars-agents/arsnt.toml hello
+Next: cd ~/ars-agents && arsnt --config ~/ars-agents/arsnt.toml doctor
 ```
 
 ### arsnt init-db
@@ -452,36 +403,6 @@ All agents are ready.
 ```
 
 **Ask your AI tool:** "How are the agents?"
-
-### arsnt hello
-
-End-to-end demo: models, approval, deck, run. Exits 2 while it waits for you; run it again after each approval.
-
-| Parameter | Required | Description |
-| --- | --- | --- |
-| `--clean` |  | remove demo versions still in draft or under review (approved ones stay) |
-| `--json` |  | also print the full result as JSON |
-
-**Example**
-
-```bash
-arsnt hello
-```
-
-**Output**
-
-```text
-[pass] fluid model (NeqSim): HELLO_FLUID v1, Psat 132 bar
-[pass] geo model: HELLO_GEO v1
-[pass] res model: HELLO_RES v1
-[pass] well model: HELLO_WELLS v1
-[pass] your approval: all four demo models approved
-[pass] deck build + OPM parse: ~/ars-agents/data/files/decks/HELLO/HELLO.DATA
-[wait] initial state: waiting for you to accept it (arsnt results open --deck 1 --init to look)
-The hello deck is built and initialises. Look at its initial state, then say accept hello, or run: arsnt review approve-hello. Then run hello again.
-```
-
-**Ask your AI tool:** "Run hello."
 
 ### arsnt backup
 
@@ -1843,18 +1764,6 @@ Proposal 3 on res GEO_REVIEW_RES v1: built (built v2)
 ```
 
 **Ask your AI tool:** "What does proposal 3 change?"
-
-#### arsnt review approve-hello
-
-Approve the four hello demo models, then (run again) accept the hello deck's initial state. Type `approve` for the models; run it again after the deck initialises to accept the initial state.
-
-No parameters besides `--config`.
-
-**Example**
-
-```bash
-arsnt review approve-hello
-```
 
 #### arsnt review accept-init
 
