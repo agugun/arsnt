@@ -154,7 +154,7 @@ def test_commands_carry_the_workspace_permissions(tmp_path):
     (ws / ".agents" / "mcp_config.json").write_text(json.dumps({"mcpServers": {"opm-data-data": {}}}))
     c = ag.command("antigravity", ws, "do it", None)
     perms = json.loads(c[c.index("--settings") + 1])["permissions"]
-    assert perms["allow"] == ["mcp(opm-data-data/*)", "command(arsnt)"]                              # #297
+    assert perms["allow"] == ["mcp(opm-data-data/*)", "command(arsnt)", "command(ls)"]                              # #297
     assert perms["deny"] == ["command(arsnt review approve)", "command(arsnt review reject)",
                              "command(arsnt review accept-init)", "command(arsnt review reject-init)",
                              "command(arsnt study init)"]

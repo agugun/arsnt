@@ -15,7 +15,7 @@ restart the AI tool: the hello skill is removed from the workspace.
   with code 2, rather than fail as unknown commands. They aren't in the help. (#301)
 - **The agents' report takes as long as its slowest AI tool:** `arsnt verify agents` runs the tools at the same time,
   and one that fails doesn't stop the others. (#296)
-- **Antigravity can run `arsnt` in the agents' report:** its `arsnt` commands are allowed there; the review
+- **Antigravity can run `arsnt` in the agents' report:** its `arsnt` commands and `ls` are allowed; the review
   decisions and `arsnt study init` are denied, as for the other AI tools. (#297)
 
 ## 1.0.1 (2026-12-10)

@@ -212,8 +212,9 @@ def command(client: str, ws: Path, prompt: str, model: str | None) -> list[str]:
                           f"default_tools_approval_mode=\"approve\"}}"]
         cmd += [prompt]
     elif client == "antigravity":
-        # its arsnt commands too, or headless denies them all and it does nothing (#297)
-        allow = [f"mcp({k}/*)" for k in _servers(ws, "antigravity")] + ["command(arsnt)"]
+        # its arsnt commands too, or headless denies them all and it does nothing; and ls: a subagent that is denied
+        # listing the inbox ends the run (#297)
+        allow = [f"mcp({k}/*)" for k in _servers(ws, "antigravity")] + ["command(arsnt)", "command(ls)"]
         cmd = [exe, "-p", prompt, "--output-format", "stream-json",
                "--settings", json.dumps({"permissions": {"allow": allow, "deny": [f"command(arsnt {c})" for c in REFUSED]}})]
     elif client == "copilot":
