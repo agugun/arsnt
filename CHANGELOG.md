@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (2026-12-10)
+## 1.1.0 (2026-12-11)
 
 **Upgrade:** `arsnt hello` and `arsnt review approve-hello` are removed: until 2.0.0 they only say what to use
 instead, and exit with code 2. `arsnt doctor` checks an install, and the SPE1 sample study is the first demo:
