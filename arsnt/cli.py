@@ -1529,13 +1529,15 @@ def cmd_setup(args):
 def cmd_workspace(args):
     """`arsnt workspace create|update`: the agents' workspace in one command (see arsnt/workspace.py)."""
     from . import workspace as wsmod
-    from .clients import parse
+    from .clients import ask, parse
     from .core.errors import ToolError
     try:
         if args.wcmd == "create":
+            # no --client at a terminal: ask which AI tools (#288); without one, Claude Code only, as before
+            clients = parse(args.client) if args.client or not sys.stdin.isatty() else ask()
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
                          approve=args.approve_servers, default=not args.no_default, arsws=not args.no_arsws,
-                         hello=not args.skip_hello, clients=parse(args.client))
+                         hello=not args.skip_hello, clients=clients)
         elif args.wcmd == "update":
             wsmod.update(args.workspace, arsws=not args.no_arsws, approve=args.approve_servers,
                          clients=parse(args.client))
@@ -1919,7 +1921,8 @@ def main(argv=None):
                    help="don't add $ARSWS and its folder variables to the shell's startup file")
     x.add_argument("--skip-hello", action="store_true", help="don't run hello (the end-to-end check)")
     x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
-                   "codex, antigravity (repeat or comma-separate); Claude Code is always set up")
+                   "codex, antigravity (repeat or comma-separate); Claude Code is always set up. Without it, "
+                   "asked at a terminal (--client claude: Claude Code only, no question)")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
                                      "arsnt.toml, the database and the data")

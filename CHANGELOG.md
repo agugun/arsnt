@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Installing asks which AI tools the agents' workspace is for:** Claude Code (Enter), GitHub Copilot, Codex CLI,
+  Antigravity CLI, by number or name. `arsnt workspace create` asks at a terminal without `--client`
+  (`--client claude`: Claude Code only); `get.sh` asks before its long steps (`CLIENT=copilot,codex` answers
+  ahead); so do `tools/create_workspace.sh` (`CLIENT=`) and the Windows installer (`-Client`). Claude Code is
+  always set up; an existing workspace keeps its tools; without a terminal, Claude Code only, as before. The
+  closing message says how to open each tool chosen. (#288)
 - **The workspace's MCP servers are approved for Claude Code by default:** `arsnt workspace create` and `update`
   write them to `enabledMcpjsonServers` in `.claude/settings.local.json`, so Claude Code no longer asks about each
   one at its first start and `arsnt doctor` no longer warns "not approved"; `update` approves the servers a new

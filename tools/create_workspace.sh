@@ -11,6 +11,8 @@
 #   AUTO_APPROVE=1     approve models that pass their validator ([study] auto_approve = true); default: you approve
 #   RESINSIGHT=<path>  the ResInsight launcher, if it isn't on PATH, in /opt/ResInsight or ~/.local/opt/ResInsight
 #   SKIP_HELLO=1       don't run hello (the end-to-end check)
+#   CLIENT=<tools>     the AI tools besides Claude Code (always set up): copilot, codex, antigravity, comma-separated
+#                      (#288); unset, a new workspace asks at the terminal; CLIENT=claude: Claude Code only
 #   NO_APPROVE_SERVERS=1  don't approve the workspace's MCP servers for Claude Code (.claude/settings.local.json):
 #                      Claude Code asks once per server at its first start. (APPROVE_SERVERS=1, approving, is the
 #                      default now.)
@@ -44,4 +46,5 @@ else
   [ -z "${NO_ARSWS:-${NO_OPWS:-}}" ] || args+=(--no-arsws)
   [ -z "${SKIP_HELLO:-}" ] || args+=(--skip-hello)
 fi
+[ -z "${CLIENT:-}" ] || args+=(--client "$CLIENT")
 exec arsnt workspace "${args[@]}"

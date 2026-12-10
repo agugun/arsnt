@@ -22,6 +22,10 @@
 #
 #   WORKSPACE=<folder>  the workspace (default: ~/ars-agents)
 #   NO_WORKSPACE=1      only install; no workspace
+#   CLIENT=<tools>      the AI tools it's for besides Claude Code (always set up): copilot, codex, antigravity,
+#                       comma-separated (#288). Unset: asked at the terminal for a new workspace (Enter: Claude Code
+#                       only); without a terminal, Claude Code only. CLIENT=claude: Claude Code only, no question.
+#   ARSNT_TTY=          where the question is asked (default: /dev/tty; for the tests)
 #
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
 # by tools/install.sh.
@@ -71,6 +75,12 @@ install_apt() {
   [ "${VERSION_ID%%.*}" -ge 24 ] 2>/dev/null \
     || die "Ubuntu ${VERSION_ID:-?} isn't supported: ARSNT needs Ubuntu 24.04 or newer (the OPM PPA builds OPM Flow for those)"
   [ "$VERSION_ID" = 24.04 ] || printf 'warn Ubuntu %s: the package is tested on 24.04\n' "$VERSION_ID"
+  # a new workspace: which AI tools (#288), asked now, before the install's long steps; an existing one keeps its own
+  if [ -z "${NO_WORKSPACE:-}" ] && [ -z "${CLIENT+x}" ]; then
+    local w="${WORKSPACE:-$HOME/ars-agents}"
+    w="${w/#\~/$HOME}"
+    [ -f "$w/arsnt.toml" ] || CLIENT="$(ask_clients)"
+  fi
   local sudo=""
   if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "run as root, or install sudo"
@@ -116,19 +126,55 @@ EOF
 # The agents' workspace (#239), as the Windows installer makes it: created, or updated when it's there, either way
 # checked by `arsnt doctor` (and a new one by `arsnt hello`). A failure says so, with the command to run again.
 make_workspace() {
-  local arsnt="$1" ws="${2/#\~/$HOME}" verb=create
+  local arsnt="$1" ws="${2/#\~/$HOME}" verb=create clients c
   [ -f "$ws/arsnt.toml" ] && verb=update
-  printf '\nThe agents'"'"' workspace: arsnt workspace %s %s\n' "$verb" "$ws"
-  "$arsnt" workspace "$verb" "$ws" </dev/null \
+  clients="${CLIENT-}"                         # the AI tools besides Claude Code: asked in install_apt (#288)
+  [ "$clients" = claude ] && clients=""
+  printf '\nThe agents'"'"' workspace: arsnt workspace %s %s%s\n' "$verb" "$ws" "${clients:+ --client $clients}"
+  "$arsnt" workspace "$verb" "$ws" ${clients:+--client "$clients"} </dev/null \
     || die "ARSNT is installed, but the workspace wasn't ${verb}d (see above). Again: arsnt workspace $verb $ws"
-  cat <<EOF
+  printf '\nInstalled, with the agents'"'"' workspace: %s\n' "$ws"
+  printf 'Open your AI tool in that folder: the agents, their tools and the skills are there.\n'
+  printf '  %-43s# %s\n' "cd $ws && claude" "Claude Code"
+  for c in ${clients//,/ }; do
+    case "$c" in
+      copilot) printf '  %-43s# %s\n' "code $ws" "GitHub Copilot in VS Code" ;;
+      codex) printf '  %-43s# %s\n' "cd $ws && codex" "Codex CLI" ;;
+      antigravity) printf '  %-43s# %s\n' "cd $ws && agy" "Antigravity CLI" ;;
+    esac
+  done
+  [ -n "$clients" ] || printf '  %s   # or: copilot (VS Code), codex, antigravity; then open the folder in it\n' \
+    "arsnt workspace update $ws --client copilot"
+  printf 'Upgrade later with: sudo apt update && sudo apt upgrade, then: arsnt workspace update\n'
+}
 
-Installed, with the agents' workspace: $ws
-Open your AI tool in that folder: the agents, their tools and the skills are there.
-  cd $ws && claude                           # Claude Code
-  arsnt workspace update $ws --client copilot   # or: copilot (VS Code), codex, antigravity; then open the folder in it
-Upgrade later with: sudo apt update && sudo apt upgrade, then: arsnt workspace update
-EOF
+# The question `arsnt workspace create` asks (arsnt/clients.py, QUESTION), asked here: `curl | bash` reads the
+# script on stdin, so the terminal is /dev/tty. Prints the tools besides Claude Code, comma-separated: nothing for
+# Claude Code only, or when there's no terminal. After three answers it doesn't understand, Claude Code only.
+ask_clients() {
+  local tty="${ARSNT_TTY:-/dev/tty}" a w out tries=0
+  { exec 3<"$tty"; } 2>/dev/null || return 0
+  printf '\nWhich AI tools will you use with the agents? (comma-separate; Enter: Claude Code)\n' >&2
+  printf '  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI\n' >&2
+  while [ "$tries" -lt 3 ]; do
+    tries=$((tries + 1))
+    printf '> ' >&2
+    IFS= read -r a <&3 || break
+    out=""
+    for w in ${a//,/ }; do
+      case "${w,,}" in
+        1|claude) ;;
+        2|copilot) out="$out,copilot" ;;
+        3|codex) out="$out,codex" ;;
+        4|antigravity) out="$out,antigravity" ;;
+        *) out="?"; break ;;
+      esac
+    done
+    if [ "$out" != "?" ]; then exec 3<&-; printf '%s' "${out#,}"; return 0; fi
+    printf '  choose 1 to 4, or the tools'"'"' names\n' >&2
+  done
+  exec 3<&-
+  printf '  Claude Code only (add the others later: arsnt workspace update --client <tool>)\n' >&2
 }
 
 # A launcher in ~/.local/bin/arsnt (`arsnt mode`; tools/install.sh put it there) comes first on PATH. 0.6's knows

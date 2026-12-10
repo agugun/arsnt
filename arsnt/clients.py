@@ -80,6 +80,38 @@ def parse(values) -> list[str]:
     return out
 
 
+# how each one is started in the workspace, for the closing message of create and the installers (#288)
+OPEN = {"claude": "cd {ws} && claude", "copilot": "code {ws}", "codex": "cd {ws} && codex",
+        "antigravity": "cd {ws} && agy"}
+QUESTION = ("Which AI tools will you use with the agents? (comma-separate; Enter: Claude Code)\n"
+            "  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI")
+
+
+def answer(text: str) -> list[str]:
+    """The answer to QUESTION -> the other clients, as parse() gives them: numbers or names, comma- or
+    space-separated; empty is Claude Code only. Raises ValueError for anything else."""
+    names = [CLIENTS[int(w) - 1] if w.isdigit() and 1 <= int(w) <= len(CLIENTS) else w
+             for w in str(text).replace(",", " ").split()]
+    if any(w.isdigit() for w in names):
+        raise ValueError(f"choose 1 to {len(CLIENTS)}, or the tools' names")
+    return parse(names)
+
+
+def ask(read=input, out=print, tries: int = 3) -> list[str]:
+    """Ask QUESTION at a terminal (#288): `arsnt workspace create` with no --client. Claude Code is always set up;
+    after `tries` answers it doesn't understand, Claude Code only."""
+    out(QUESTION)
+    for _ in range(tries):
+        try:
+            return answer(read("> "))
+        except ValueError as e:
+            out(f"  {e}")
+        except EOFError:
+            break
+    out("  Claude Code only (add the others later: arsnt workspace update --client <tool>)")
+    return []
+
+
 def agents_md() -> str:
     """AGENTS.md: the rules of CLAUDE.md, and the roles as the other tools have them."""
     lines = []
