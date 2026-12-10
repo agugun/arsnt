@@ -375,7 +375,7 @@ def ensure_workspace(s: dict, mode: str, install: Path) -> Path:
     exe = exe_of(install)
     if ws_config(ws) is None:
         step(f"{mode.capitalize()} workspace: {ws} (new)")
-        # --skip-hello: an install before 1.0.2 would end with its demo; later ones take it and do nothing (#299)
+        # --skip-hello: an install before 1.1.0 would end with its demo; later ones take it and do nothing (#299)
         run([exe, "workspace", "create", ws, "--skip-hello", "--no-default"])
         return ws
     b = bound_install(ws)
