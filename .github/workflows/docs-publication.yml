@@ -1,0 +1,41 @@
+name: Documentation publication tests
+
+on:
+  pull_request:
+    paths:
+      - 'tools/wiki/**'
+      - 'tests/test_drive_wiki.py'
+      - 'tests/test_wiki.py'
+      - '.github/workflows/docs-publication.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/wiki/**'
+      - 'tests/test_drive_wiki.py'
+      - 'tests/test_wiki.py'
+      - '.github/workflows/docs-publication.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wiki-conversion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install publication test dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq pandoc
+          python -m pip install -r tools/wiki/requirements-drive.txt pytest
+      - name: Test staged conversion and review checks
+        run: |
+          pandoc --version
+          python -c "import lxml"
+          python -m unittest discover -s tests -p test_drive_wiki.py -v
+          python -m pytest --noconftest -q -o addopts='' tests/test_wiki.py
