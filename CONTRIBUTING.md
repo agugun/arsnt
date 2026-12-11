@@ -35,10 +35,10 @@ Before you start on an issue, say so in it, so that two people don't do the same
    issue number, `(#n)`.
 5. **Open the pull request** into `main`, and fill in its template:
    - `Closes #n` for the issue it closes. The `issue` check fails a pull request that closes none.
-   - **Docs:** the guide sections the change affects (a command, an option, a step, a behaviour), or `Docs: none`
-     when nothing a reader sees changed. The guides are reviewed outside the repository and published to the wiki
-     with each release, so don't edit `docs/wiki/` (it is rebuilt from the guides); say in the pull request what a
-     guide should now say, and the maintainer carries it over.
+   - **Docs:** record affected guide sections, evidence and actual review status, or `Docs: none — reason`.
+     Follow [AGENTS.md](AGENTS.md). The original Google Docs are maintained privately; external contributors
+     can propose exact text in the PR without access to Drive. Do not edit generated `docs/wiki/` pages.
+     Maintainers reconcile and review proposals in the master documents before release.
 
 A pull request merges when the `issue` and `pytest` checks pass and its branch is up to date with `main`.
 Packaging changes also run the apt and Windows (WSL2) install checks.
@@ -47,10 +47,13 @@ Packaging changes also run the apt and Windows (WSL2) install checks.
 
 - **Numbers come from the engines.** OPM Flow, NeqSim and ARSNT's tested Python compute every number. Agents and
   their instructions decide and explain; they never compute a result themselves.
-- **People approve models.** Nothing may let an agent approve a model, or let a change reach a model without a
-  person's approval.
+- **Review boundaries.** Normal agents must not approve their own models or bypass review gates. Preserve
+  human review by default and the explicit qualifying auto-approval policy; never expand it silently.
 - **Small and focused.** One issue per pull request; a refactor apart from a behaviour change.
-- **Open data in tests.** Tests use made-up data or the open decks; never confidential field data.
+- **Open data in tests.** Use synthetic data or cataloged benchmarks under their own terms. Do not commit
+  confidential data, third-party files or credentials. See [data and licensing](docs/data-and-licensing.md).
+- **AI-assisted contributions.** Contributors remain accountable for the code and text they submit, including
+  tests, provenance and license compliance. Report relevant AI-assisted changes and verify them independently.
 
 ## Licence
 

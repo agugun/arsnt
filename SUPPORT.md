@@ -22,8 +22,9 @@ the [User Guide](https://github.com/agugun/arsnt/wiki/User-Guide), the
 the [Developer Guide](https://github.com/agugun/arsnt/wiki/Developer-Guide).
 
 **With your question:** `arsnt --version`, how you installed it (apt, pipx, Windows through WSL, a clone), and
-what `arsnt doctor` says. Leave out confidential field data; an open deck (SPE1, SPE9, Norne, Volve) that shows
-the problem is best.
+what `arsnt doctor` says. Redact local paths, credentials, client identifiers and confidential field data.
+A minimal synthetic or permitted catalog sample (SPE1 or SPE9 first) is best; share commands and redacted logs,
+not third-party raw data. See [reproducibility](docs/reproducibility.md) and [data and licensing](docs/data-and-licensing.md).
 
 ARSNT is not affiliated with OPM, Equinor or Anthropic: questions about OPM Flow, NeqSim, ResInsight or Claude
 Code themselves belong with those projects.

@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use ARSNT in research, cite the software and identify the exact release or commit. Cite the simulator, libraries and datasets separately."
+title: "ARSNT — A Reservoir Simulation ageNT"
+type: software
+authors:
+  - name: "ARSNT authors"
+repository-code: "https://github.com/agugun/arsnt"
+url: "https://github.com/agugun/arsnt"
+license: GPL-3.0-or-later
+abstract: "An open-source black-oil reservoir simulation workflow platform using OPM Flow, engineering libraries, deterministic code and optional agentic AI orchestration."
+keywords:
+  - reservoir simulation
+  - black-oil
+  - OPM Flow
+  - agentic AI
