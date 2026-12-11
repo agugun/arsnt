@@ -34,15 +34,7 @@ work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`)
 
 ## Documentation: the guides
 
-The User Guide, Developer Guide, Engineering Methods and References, Troubleshooting and Test Cases are maintained
-as the five original Google Docs in the maintainer's shared `arsnt-drive` folder. The **GitHub wiki** is
-their versioned release snapshot (`docs/wiki/`, built by the `publish-docs` skill; see `docs/README.md`).
-
-- When a change alters what a reader sees, update the affected original Google Docs sections in the same session
-  when authorized. Preserve comments, suggestions and revision history; request human review and resolve open
-  comments and suggestions before export. Do not create parallel working copies or change Command Reference
-  without explicit approval.
-- List affected sections and review status in the pull request's **Docs** line, or `Docs: none` if nothing changed.
-- Never commit private Drive links, exports or OAuth credentials. Never edit generated Wiki pages by hand.
-  On the release branch use the `publish-docs` skill to export, convert, validate and stage a reviewed snapshot.
-  The release workflow publishes it; all existing release gates apply.
+Follow [AGENTS.md](AGENTS.md), the canonical shared documentation governance for all authorized development clients.
+Use the maintainer's five original Google Docs, record impact and review state in the issue/PR, preserve the
+Command Reference, and follow the publication skill on the release branch. This file's Claude-specific development
+instructions supplement that policy; the runtime workspace instructions are separate.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Documentation governance:** establish shared contributor instructions in AGENTS.md for guide ownership, impact analysis, revision-safe edits, evidence and maintainer review; align Claude, issue and PR instructions. (#309)
 - **Documentation publication:** build reviewed snapshots from all five Google Drive master guides, with local read-only export, staged conversion, source checksums and validation; retain the existing release gates. (#307)
 
 ## 1.1.0 (2026-12-11)

@@ -10,4 +10,6 @@ The published documentation is the [wiki](https://github.com/agugun/arsnt/wiki),
 
 The five master guides are maintained in the shared Google Drive `arsnt-drive` folder. Authorized maintainers edit those original documents, review changes there, and build a versioned snapshot on the release branch using the `publish-docs` skill. Private Drive links and credentials are not part of the public repository. Do not edit generated Wiki pages by hand.
 
+Contributor documentation governance: [AGENTS.md](../AGENTS.md). Record guide impact and review status in the linked issue and PR; use the publication skill for release staging.
+
 In this repository: [releasing.md](releasing.md), [design/](design/), [wiki/](wiki/), and the publication tools in `tools/wiki/`.
