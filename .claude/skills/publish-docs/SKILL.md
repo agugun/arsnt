@@ -5,7 +5,7 @@ description: Prepare the five reviewed ARSNT Google Docs for the versioned GitHu
 
 # Publish the docs
 
-The five original Google Docs in the maintainer's shared `arsnt-drive` folder are the working guides. Use the folder already authorized by the maintainer; do not create copies or disclose private links. The GitHub Wiki is a release snapshot, not an editing workspace. ChatGPT and Claude must use the same masters.
+The five original Google Docs in the maintainer's shared `arsnt-drive` folder are the working guides. Use the folder already authorized by the maintainer; do not create copies or disclose private links. The GitHub Wiki is a release snapshot, not an editing workspace. ChatGPT and Claude must use the same masters. Follow the canonical shared governance in [AGENTS.md](../../../AGENTS.md), including impact tracking, revision-safe edits and human review.
 
 ## 1. Review before export
 

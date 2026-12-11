@@ -65,7 +65,7 @@ Several issues agreed at once: one draft each, one go-ahead may cover all of the
    If it's an `idea`, agree it first and turn it into a bug or feature (edit the body, swap the label).
 2. Branch from `main`: `fix/57-<slug>` for a bug, `feat/57-<slug>` otherwise.
 3. The pull request body says `Closes #57` (merging closes the issue); the CHANGELOG entry ends with `(#57)`; the
-   **Docs** line names the guide sections updated as suggestions (the issue's Docs field is the starting point).
+   **Docs** line names the affected Google Docs sections and actual review status (the issue's Docs field is the starting point). Follow [AGENTS.md](../../../AGENTS.md) for source evidence, edit authorization and review states.
 4. When the plan changes on the way (scope, approach, something found), add it to the issue, briefly:
    `gh issue comment 57 --body-file ...`. When part of it is split off, publish the rest as a new issue (asking
    first) and link it.

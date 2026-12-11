@@ -24,7 +24,8 @@ for the next release.
 1. **Between releases, develop.** Every feature or fix goes in through a pull request, and each adds its entry to
    `CHANGELOG.md` under `## Unreleased` at the top (the first pull request after a release adds that heading).
    When it changes what a reader of the guides sees, update the affected sections in the five shared Google Docs
-   in arsnt-drive for human review (the pull request's **Docs** line names them; `CLAUDE.md`).
+   in arsnt-drive for human review (the pull request's **Docs** line names the sections and actual review state;
+   follow `AGENTS.md` and `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
    Every change is a GitHub issue first: a pull request must close one (`Closes #n`; the `issue` check) and its

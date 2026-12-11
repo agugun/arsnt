@@ -9,5 +9,4 @@ Closes #<!-- the issue: required (the `issue` check); only release/X.Y.Z pull re
 - [ ] CHANGELOG entry under `## Unreleased`, ending with `(#issue)`
 - [ ] Tests: `.venv/bin/pytest -q`
 
-**Docs:** <!-- the guide sections updated as suggestions in Claude Docs, e.g. "User Guide › Installation, suggested";
-or "none" when nothing a reader sees changed. docs/wiki/ is rebuilt only on the release branch. -->
+**Docs:** <!-- affected Google Docs guide › section; actual status: planned / edited — review pending / approved / blocked; source or test evidence; or none — reason. Follow AGENTS.md. Do not disclose private links. docs/wiki/ is rebuilt only on the release branch. -->
