@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Documentation publication:** preserve literal pipe characters in rendered command-reference table cells; add a rendering regression test. (#313)
 - **Open-source readiness:** align public onboarding, privacy and review claims, contributor and security guidance, roadmap and verification instructions; add software citation metadata and reproducibility/data licensing guidance. (#311)
 - **Documentation governance:** establish shared contributor instructions in AGENTS.md for guide ownership, impact analysis, revision-safe edits, evidence and maintainer review; align Claude, issue and PR instructions. (#309)
 - **Documentation publication:** build reviewed snapshots from all five Google Drive master guides, with local read-only export, staged conversion, source checksums and validation; retain the existing release gates. (#307)

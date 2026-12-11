@@ -64,6 +64,29 @@ def public_links(value):
             value['c'][1] = [{'t':'Str','c':label_text if label_text in GUIDES else guide}]
     return {k:public_links(v) for k,v in value.items()}
 
+def escape_table_code_pipes(markdown):
+    """Pandoc GFM can leave pipes inside code spans unescaped in pipe-table cells.
+
+    GFM treats those as cell separators, even inside code. Escape the pipes only
+    in table rows, and leave fenced/indented code blocks unchanged.
+    """
+    span = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)")
+    out = []
+    fence = None
+    for line in markdown.splitlines(keepends=True):
+        match = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if match:
+            marker = match.group(1)
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+        elif fence is None and line.startswith("|"):
+            line = span.sub(lambda m: m[1] + m[2].replace("|", r"\|") + m[1], line)
+        out.append(line)
+    return "".join(out)
+
+
 def normalize_monospace(source, target):
     """Google exports direct Consolas/Courier styling; Pandoc recognizes Verbatim Char.
     Modify a temporary copy, not the original. Retain text, tables and other runs.
@@ -152,7 +175,7 @@ def load_guide(path, name, work, dest, version):
             b['c'][2][0]=anchors[k]
     def render(bs):
         obj={'pandoc-api-version':j['pandoc-api-version'],'meta':{},'blocks':bs}
-        return pandoc(['-f','json','-t','gfm','--wrap=none'],folder,json.dumps(obj).encode()).decode()
+        return escape_table_code_pipes(pandoc(['-f','json','-t','gfm','--wrap=none'],folder,json.dumps(obj).encode()).decode())
     for page,heading,bs in sections: (dest/(page+'.md')).write_text(render(bs),encoding='utf-8')
     index=f'*{name} for ARSNT {version}.*\n\n'+render(lead)+'\n## Contents\n\n'+''.join(f'- [{h}]({p})\n' for p,h,_ in sections)
     (dest/(prefix(name)+'.md')).write_text(index,encoding='utf-8')

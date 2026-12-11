@@ -46,6 +46,15 @@ class TestBuild(unittest.TestCase):
     def test_multiline_code(self):
         obj={'t':'Para','c':[{'t':'Code','c':[['',[],[]],'line 1\nline 2']}]}
         self.assertEqual(bw.promote_multiline_code(obj),{'t':'CodeBlock','c':[['',[],[]],'line 1\nline 2']})
+    def test_table_code_pipes_survive_render(self):
+        md = '| Command | Meaning |\n| --- | --- |\n| `arsnt samples cases [build|check --to <folder>]` | description |\n'
+        converted = bw.escape_table_code_pipes(md)
+        html = subprocess.check_output(['pandoc', '-f', 'gfm', '-t', 'html'], input=converted.encode()).decode()
+        self.assertIn('<code>arsnt samples cases [build|check --to &lt;folder&gt;]</code>', html)
+        self.assertIn('<td>description</td>', html)
+        fenced = '```text\n| `a|b` |\n```\n'
+        self.assertEqual(bw.escape_table_code_pipes(fenced), fenced)
+
     def test_unmapped_private_link(self):
         link={'t':'Link','c':[['',[],[]],[{'t':'Str','c':'private report'}],['https://drive.google.com/file/d/secret/view','']]}
         with self.assertRaisesRegex(ValueError,'Unmapped'):bw.public_links(link)
