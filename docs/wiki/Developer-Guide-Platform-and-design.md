@@ -38,13 +38,12 @@ arsnt/
   hm/           history matching: observations, misfit, parameters, variant jobs, proposals
   forecast/     forecast scenarios on a study's base deck (the forecast task)
   verify/       arsnt verify: the test cases on the sample data against references.json; agents.py, each AI tool's run and its safety checks
-  hello/        demo models
   samples/      sample data: the catalog (sources, licences, sha256), fetch and verify, derived.py, guided studies
   doctor.py  setup.py  viewer.py  maintenance.py (backup, clean)  cli.py
   workspace.py (workspace create, update)  reviews.py (the review workbench)  release.py (which release or channel)
   clients.py    the other AI tools' files: AGENTS.md, .agents/skills, their MCP config and agents
   wsl.py        Windows through WSL2: paths between the two sides
-  skills/       one SKILL.md per agent, plus study, hello, opm-doctor (in the package, so a pip install has them)
+  skills/       one SKILL.md per agent, plus study, opm-doctor (in the package, so a pip install has them)
   launcher.py   the arsnt on PATH: runs the right install, arsnt mode (tools/arsnt links to it)
 tools/          install.sh, create_workspace.sh, check_wheel.sh (the wheel installed and checked away from the source tree), install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests),
                 get.sh, upgrade.sh, release.sh, upgrade_fixture.sh; deb/ (the apt package), windows/ (install-arsnt.ps1,
@@ -78,7 +77,7 @@ testing/        scenarios to follow by hand or by script
 
 **Runtime:** Ubuntu, Python 3.11+ in a venv made from the system Python, Java 17+ for NeqSim, OPM Flow from the OPM Ubuntu packages, a Jupyter kernel of the same venv for the QC notebooks, ResInsight for viewing. The test suite runs against scratch databases and never sees the user's default workspace; with the open decks it also runs the SPE1, SPE9 and Norne round trips.
 
-**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/``samples` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/``ars-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, refuses `arsnt review approve`, `reject`, `accept-init`, `reject-init`, `approve-hello` and `arsnt study init` outright, and never includes the reviewer. Details are in Installation details, under System details.
+**Install and folders.** A release installs with `tools/get.sh` (into `~/arsnt`), a clone with `tools/install.sh`; both make the install's `.venv` and put the `arsnt` launcher in `~/.local/bin`. `arsnt workspace create` makes a workspace, and `arsnt workspace update` refreshes one after an upgrade, keeping its config and data. Code and data live apart, following the XDG folders: the install and its `.venv`; `~/.local/bin/arsnt`; `~/.local/opt/ResInsight`; `~/.local/share/arsnt/``samples` and `backups`; `~/.config/arsnt` (the default workspace link, the known workspaces, the modes); the workspace (`~/``ars-agents`: config, database, file store, `.mcp.json`, `.claude/`, `CLAUDE.md`). The workspace's MCP servers run its install's venv by absolute path. Its `.claude/settings.json` allows `arsnt` and the workspace's servers, asks before `arsnt clean`, `arsnt workspace` and `arsnt mode`, refuses `arsnt review approve`, `reject`, `accept-init`, `reject-init` and `arsnt study init` outright, and never includes the reviewer. Details are in Installation details, under System details.
 
 **Upkeep.** `arsnt backup` puts a consistent copy of the database (SQLite online backup), the config and a manifest in one archive, with `--files` for the file store. `arsnt clean` lists, then with `--yes` removes, three things, and only inside the file store: failed runs' outputs (their rows stay), older imports with no approved model, and the views (remade when opened).
 
@@ -137,7 +136,7 @@ Every feature can be started by voice: agents already take plain-language reques
 - **No typed identifiers needed.** A `resolve_name` tool on the data server turns spoken names ("field A oil, version three", "the latest approved geo") into exact model, deck and run ids. If more than one match fits, the agent reads the options and asks.
 - **Files by name.** Inputs are dropped into an inbox folder (`<file_store>/inbox`); you say "the WELL-A1 PVT workbook" and the agent finds and confirms the file.
 - **Spoken summaries.** Every tool returns a short `spoken_summary` (two or three sentences, numbers rounded, no tables) alongside its full result, so the agent can answer aloud.
-- **Read-back before consequential actions.** Approve, reject, import, run, debug and `hello --clean` need an explicit "yes" after the agent reads back what will happen. For an approval, the read-back names the model, version, QC report time and whether all tolerances passed.
+- **Read-back before consequential actions.** Approve, reject, import, run and debug need an explicit "yes" after the agent reads back what will happen. For an approval, the read-back names the model, version, QC report time and whether all tolerances passed.
 - **Approving by voice.** Allowed, but the agent first reads the key QC numbers (e.g. Psat error, Bo error, pore volume) and warns if you haven't opened the report's plots.
 - **What stays visual.** QC plots and stepping through OPM code in VS Code. Voice starts both; looking and stepping happen on screen.
 

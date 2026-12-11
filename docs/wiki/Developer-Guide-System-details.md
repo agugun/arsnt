@@ -82,7 +82,7 @@ arsnt workspace create ~/ars-agents-dev
 
 `tools/install.sh` installs the system packages and OPM Flow (sudo), the `.venv` with `arsnt`, ResInsight and the open decks. `SKIP_APT=1` skips the system packages and Flow (no sudo); `SKIP_DATA=1` the open decks; `SKIP_RESINSIGHT=1` ResInsight; `NO_LINK=1` leaves `~/.local/bin` alone; `PYTHON=<python 3.11+>` picks the interpreter (default `/usr/bin/python3`). Safe to run again. Upgrading from 0.3, it also removes the old `opmagent` package from the venv and moves `~/.local/share/opmagent` to `~/.local/share/arsnt` (a link left at the old name).
 
-`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$``ARSWS` shell variables, then runs `arsnt doctor` and `arsnt hello`. Options: `--``no-approve-servers` (leave approving the MCP servers to Claude Code; by default they are approved, except any you declined), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--client <tool>` (without it, asked at a terminal), `--skip-hello`, `--no-default`, `--no-``arsws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
+`arsnt workspace create` writes the workspace (as `arsnt setup`), makes it the default, adds the `$``ARSWS` shell variables, then runs `arsnt doctor`. Options: `--``no-approve-servers` (leave approving the MCP servers to Claude Code; by default they are approved, except any you declined), `--auto-approve` (models that pass their validator are approved without you), `--resinsight <launcher>`, `--client <tool>` (without it, asked at a terminal), `--no-default`, `--no-``arsws`. The folder must be new or empty. `tools/create_workspace.sh` does the same with the clone's environment, taking the options as variables.
 
 **Check it.** `arsnt doctor` lists the prerequisites, then each agent. On a workspace created with `--no-approve-servers` every agent warns "server not approved" until Claude Code approves its servers (Setting up Claude Code, below):
 
@@ -99,8 +99,6 @@ Agents in ~/ars-agents
 [warn] fluid-modeler    no writes yet          nothing waiting
          [warn] server opm-data-fluid: not approved in .claude/settings.local.json: Claude Code asks at the next start
 ```
-
-Then finish hello: without auto-approve it stops after the four demo models (`arsnt review approve-hello`, type `approve`, then `arsnt hello` again) and once more at the deck's initial state (the same two commands), then runs the deck for five years.
 
 **What goes where**
 

@@ -13,8 +13,6 @@ Start with **SPE1**: a real published problem (Odeh, 1981) that goes through the
 
 The times are the machine's, measured with every step on one 16-thread computer; your reviews come on top. The disk is the study's, after its run. `arsnt samples studies <sample>` says everything about one before you start it: its source, licence, credit and whether its data is here. `arsnt study init <name> --sample <sample>` starts it, its inbox filled; `--sample` alone starts SPE1. A sample whose data isn't here says the command that fetches it and how much it downloads. The SPE1, SPE9 and SPE10 studies run the same steps as Norne's below, with the deck's own name in the data step. SPE10 sets its own OPM Flow option, because Flow refuses its published saturation end-points by a rounding.
 
-`arsnt hello` stays the install check (Getting started, step 4): a made-up deck, no download, about a minute.
-
 ## Get the sample data
 
 Ask your AI tool:

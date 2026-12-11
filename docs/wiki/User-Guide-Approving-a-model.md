@@ -15,6 +15,5 @@ Every model, every deck's initial state and every history-match proposal waits f
 | A model version (fluid, geo, res, well) | `arsnt review approve <kind> <id>`, or `reject` |
 | A deck's initial state | `arsnt review accept-init <deck id>`, or `reject-init` |
 | A history-match proposal | `arsnt review hm accept <proposal>`, or `reject` |
-| The hello demo | `arsnt review approve-hello` |
 
 The agents can't approve anything: the command refuses to run without a person typing at the terminal.

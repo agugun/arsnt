@@ -41,7 +41,7 @@ curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bas
 
 It asks which AI tools you'll use with the agents (Enter: Claude Code only), then for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [resinsight.org](https://resinsight.org).
 
-Both installs check the setup and start a short demo (hello), which waits for you in step 4. They end with your workspace's folder, `~/``ars-agents`. Other ways to install (pipx, a clone, without `sudo`) are in the Command reference.
+Both installs check the setup. They end with your workspace's folder, `~/``ars-agents`. Other ways to install (pipx, a clone, without `sudo`) are in the Command reference.
 
 ## 3. Open your workspace in the AI tool
 
@@ -62,17 +62,17 @@ Then ask:
 
 The agent runs the setup check and tells you, agent by agent, whether each one is ready and whether anything waits for you. All ten should be ready.
 
-## 4. Finish the demo
+## 4. Take SPE1 through
 
-The install has built four small demo models (fluid, geo, res and well) and stopped for your approval. Finishing the demo checks everything end to end and shows you the decisions of every study.
+SPE1 is a small published problem. Taking it through shows you every step of a study and the decisions that are yours, in under a minute of machine time and with a 400 KB download.
 
-1. **Look at the models.** Ask "what is waiting for my review?" The agent lists the four hello models, each with its QC report: a summary of every check at the top, then a section per topic. Open a report in your browser, or ask about a finding.
-2. **Approve them** in a terminal (see Approving a model): `cd ~/``ars-agents` `&& arsnt review approve-hello`, then type `approve`.
-3. **Build the deck.** Ask "run hello". The agent builds the demo deck, checks it with OPM's parser and stops at the deck's initial state. Accept it the same way: `arsnt review approve-hello`, and type `approve`.
-4. **Run it.** Ask "run hello" again. OPM Flow runs the deck for five years, and the agent reports: "Hello passed. The demo deck ran for 5 years: oil rate 500 cubic metres a day at the end, pressure 199 bar."
-5. **See it in 3D.** Ask "show the hello run in ResInsight": the grid with its pressures and saturations (move the time slider), and the field's rates beside it.
+1. **Start the study** in a terminal: `cd ~/ars-agents && arsnt study init MyFirstStudy --sample spe1`. If its data isn't here yet, run the download command it gives, then this one again.
+2. **Build the models.** Ask "read the SPE1CASE1.DATA deck into MyFirstStudy, then build the models". Each model waits for you with a QC report: a summary of every check at the top, then a section per topic.
+3. **Approve them** in a terminal, with the command the agent gives you for each (see Approving a model), then say "approved". The res and well models start once the geo model is approved.
+4. **Build the deck.** Ask "build the deck". It stops at the deck's initial state: about 285 million STB of oil in place at 4,793 psia. Accept it in a terminal, the same way.
+5. **Run it.** Ask "run it". OPM Flow runs the ten years in seconds. Then ask "show the run in ResInsight" to see it in 3D.
 
-The demo's data is marked as demo and never mixes with your own models. Next, take a study through on sample data: Learn with sample data.
+Next, take a real field through, with its history to match: Learn with sample data.
 
 ## Upgrading
 
@@ -86,4 +86,4 @@ It asks for your password, so this step is yours. Then ask your AI tool to "upda
 
 **Your studies are kept.** The first time the new release opens your workspace, it backs up the database and its settings, and says where: `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`. It then upgrades the database all at once or not at all. If an upgrade fails, the database is left as it was, and the message gives the one command that restores the backup. Every release is tested on workspaces made by the releases before it, from 0.6.0 on, each with a whole study, and isn't published if one loses anything.
 
-**Versions.** From 1.0.0, ARSNT follows semantic versioning. A change that breaks your database, a command or a file format comes only in a major version (2.0.0), and the CHANGELOG says how to move. Going back to an older release doesn't work on a database a newer one upgraded: the older release refuses it, says why, and never opens it. Use the newer release, or restore the backup made before that upgrade.
+**Versions.** From 1.0.0, ARSNT follows semantic versioning. A change that breaks your database, a command or a file format comes only in a major version (2.0.0), and the CHANGELOG says how to move. A command removed before then keeps a message that says what to use instead, until the next major version. Going back to an older release doesn't work on a database a newer one upgraded: the older release refuses it, says why, and never opens it. Use the newer release, or restore the backup made before that upgrade.

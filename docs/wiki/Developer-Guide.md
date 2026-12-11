@@ -1,4 +1,4 @@
-*The Developer Guide for ARSNT 1.0.1.*
+*The Developer Guide for ARSNT 1.1.0.*
 
 ## Contents
 
