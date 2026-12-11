@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Documentation publication:** build reviewed snapshots from all five Google Drive master guides, with local read-only export, staged conversion, source checksums and validation; retain the existing release gates. (#307)
+
 ## 1.1.0 (2026-12-11)
 
 **Upgrade:** `arsnt hello` and `arsnt review approve-hello` are removed: until 2.0.0 they only say what to use

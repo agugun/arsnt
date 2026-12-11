@@ -34,14 +34,15 @@ work follows from the issue (the `issue` skill, `.claude/skills/issue/SKILL.md`)
 
 ## Documentation: the guides
 
-The User Guide, the Developer Guide, Troubleshooting and Test Cases are written and reviewed in **Claude Docs**, and
-published to the **GitHub wiki with each release** (`docs/wiki/`, built by the `publish-docs` skill; `docs/README.md`
-has the links).
+The User Guide, Developer Guide, Engineering Methods and References, Troubleshooting and Test Cases are maintained
+as the five original Google Docs in the maintainer's shared `arsnt-drive` folder. The **GitHub wiki** is
+their versioned release snapshot (`docs/wiki/`, built by the `publish-docs` skill; see `docs/README.md`).
 
-- When a change alters what a user or developer would read in a guide (a command, an option, a step, a behaviour,
-  an install or release detail), update the sections it affects **in the same session, as suggestions** in Claude
-  Docs, so the user reviews them there: they accept, reject or comment, and you answer in the comment's thread.
-- List those sections in the pull request's **Docs** line (`Docs: User Guide › Installation, suggested`), or
-  `Docs: none` when nothing a reader sees changed.
-- Never edit `docs/wiki/` or the wiki by hand: `docs/wiki/` is rebuilt from the guides on the release branch (ask
-  for "publish the docs"), and the release workflow publishes it. A release is refused without it.
+- When a change alters what a reader sees, update the affected original Google Docs sections in the same session
+  when authorized. Preserve comments, suggestions and revision history; request human review and resolve open
+  comments and suggestions before export. Do not create parallel working copies or change Command Reference
+  without explicit approval.
+- List affected sections and review status in the pull request's **Docs** line, or `Docs: none` if nothing changed.
+- Never commit private Drive links, exports or OAuth credentials. Never edit generated Wiki pages by hand.
+  On the release branch use the `publish-docs` skill to export, convert, validate and stage a reviewed snapshot.
+  The release workflow publishes it; all existing release gates apply.

@@ -1,0 +1,3 @@
+lxml>=5,<7
+google-api-python-client>=2,<3
+google-auth-oauthlib>=1,<2

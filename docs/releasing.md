@@ -23,8 +23,8 @@ for the next release.
 
 1. **Between releases, develop.** Every feature or fix goes in through a pull request, and each adds its entry to
    `CHANGELOG.md` under `## Unreleased` at the top (the first pull request after a release adds that heading).
-   When it changes what a reader of the guides sees, the guide sections it affects are updated in Claude Docs as
-   suggestions, for you to review there (the pull request's **Docs** line names them; `CLAUDE.md`).
+   When it changes what a reader of the guides sees, update the affected sections in the five shared Google Docs
+   in arsnt-drive for human review (the pull request's **Docs** line names them; `CLAUDE.md`).
    `__version__` stays at the last release: `arsnt --version` on `main` says `0.4.0 (main, 3 commits after
    v0.4.0, ...)`.
    Every change is a GitHub issue first: a pull request must close one (`Closes #n`; the `issue` check) and its
@@ -88,11 +88,12 @@ for the next release.
    Read the section it dated. Put an **Upgrade** line at the top if users have something to do, and fix the README's
    version line if it says something about the previous release.
 
-   Build the release's documentation: in a Claude session in the clone, "publish the docs" (the `publish-docs`
-   skill, `.claude/skills/publish-docs/SKILL.md`). It first checks the guides are ready, and stops with a list if
-   not: unaccepted suggestions, open comments, CHANGELOG entries the guides don't cover. Then it exports the User
-   Guide and the Developer Guide and writes them as wiki pages to `docs/wiki/` (`tools/wiki/build_wiki.py`),
-   fetching only the pictures that are new or changed since the last release (`docs/wiki/.sources.json`). Then:
+   Build the release's documentation using the `publish-docs` skill (`.claude/skills/publish-docs/SKILL.md`).
+   Check all five Google Docs for version alignment, unaccepted suggestions, open comments and CHANGELOG coverage.
+   Export reviewed DOCX files privately (authorized connector or `tools/wiki/fetch_drive_docs.py` with local
+   read-only OAuth), then run `tools/wiki/build_drive_wiki.py` to build a new staging folder. Inspect its pages,
+   images, links, checksums and Command Reference; after maintainer approval, replace `docs/wiki/` with the
+   candidate and run `tools/release.sh wiki-check X.Y.Z`. Then:
 
    ```bash
    git commit -am "Release 0.5.0" && git push -u origin HEAD
@@ -130,9 +131,9 @@ for the next release.
    Announcements and pin it, on the maintainer's go-ahead (#250). Check its links and numbers against the release
    first.
 
-**The documentation.** The guides are written and reviewed in Claude Docs (suggestions, comments); the wiki
-publishes them with each release, from `docs/wiki/`, in the same workflow as the release. GitHub can't read Claude
-Docs, so the export runs in a Claude session (step 1); everything after it is automatic. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a
+**The documentation.** The five guides are written and reviewed in the shared Google Drive arsnt-drive folder.
+The export and staged build run in a maintainer-authorized local session (step 1); GitHub Actions needs no Google
+credentials. The wiki publishes the approved `docs/wiki/` snapshot with the release. The `wiki` workflow (Actions tab, Run workflow) publishes the latest release's `docs/wiki/` again, or a
 given tag's or branch's. The wiki needs its first page created once on GitHub (Wiki tab, Create the first page).
 
 A broken release is not re-tagged: fix it on `main` and release `X.Y.Z+1`. To withdraw one, delete its GitHub
