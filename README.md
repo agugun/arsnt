@@ -2,9 +2,10 @@
 
 [![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
 
-**For reservoir engineers:** ARSNT takes a simulation study from raw field data to a validated, simulated and
-history-matched OPM Flow model. Your AI tool does the coordination, free and open-source software does the
-engineering, and you approve every model before it's used.
+**For reservoir engineers, developers and researchers:** ARSNT is an open-source workflow platform for
+black-oil reservoir simulation with OPM Flow. It takes field inputs or an existing supported deck through
+model preparation, quality control, simulation, history matching and forecasting. AI is optional: tested
+code and engineering tools compute; the engineer makes review decisions by default.
 
 On **Ubuntu 24.04 or newer**:
 
@@ -19,15 +20,19 @@ irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -
 powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 ```
 
-Then [get started](#get-started) with the sample study.
+Review the installer before running it; it installs software and may request elevated privileges. Then
+[get started](#get-started) with the SPE1 sample study.
 
-Version 1.1.0: see [CHANGELOG.md](CHANGELOG.md).
+Latest documented release: [v1.1.0](https://github.com/agugun/arsnt/releases/tag/v1.1.0). See
+[CHANGELOG.md](CHANGELOG.md) for unreleased changes. [Documentation](#documentation) · [Reproduce results](docs/reproducibility.md) · [Cite ARSNT](CITATION.cff).
 
 https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 
-| You review each model in a workbench… | …with its QC report… | …and see the results in ResInsight |
-| --- | --- | --- |
-| [![The review workbench: a geo model's porosity section through a well, with the gas-oil and oil-water contacts, and the comment panel](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![A fluid model's QC report: the tuning checks against their tolerances, two outside, then every finding, worst first](docs/assets/qc-report.png)](docs/assets/qc-report.png) | [![ResInsight: the Troll West deck's initial oil saturation (SOIL), the oil leg along the channels of the 64 × 200 × 20 grid](docs/assets/resinsight.png)](docs/assets/resinsight.png) |
+| Review a model in the workbench | Inspect the QC report |
+| --- | --- |
+| [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
+
+Use ResInsight to view the approved model and simulation results. The supported sample catalog excludes Troll West.
 
 ARSNT runs the reservoir simulation workflow on **free and open-source software and its own custom logic**, with
 **agentic AI as the integrator and orchestrator** that joins them into one workflow. You make the engineering
@@ -54,7 +59,8 @@ So a study is:
 - **Traceable.** Every model version has its QC report and the reason for each change. Every deck names the exact
   model versions it uses, and every write and decision is in an audit log.
 - **Repeatable.** The same steps run the same way from one study to the next.
-- **Yours to decide.** No model reaches a deck, and no history-match change reaches a model, until you approve it.
+- **Yours to decide.** Human review is the default; qualifying model and initial-state checks may use an
+  explicitly configured auto-approval policy. History-match proposals still need the applicable review decision.
 
 ## What it does
 
@@ -79,39 +85,39 @@ aquifers, history matching, and existing OPM or Eclipse black-oil decks as a sta
   the engines and the custom logic only through their own [MCP](https://modelcontextprotocol.io) tools. Every number
   comes from OPM, NeqSim or tested Python.
 - **One database.** All work lands in one SQLite database and file store; agents never talk to each other.
-- **You approve.** Approvals go through a reviewer session only you have; the database refuses an approval from an
-  agent.
+- **Review is controlled.** Normal agent profiles cannot approve their own model versions. Human review is the
+  default, with explicit auto-approval available for qualifying checks. Local shell and database access remain
+  part of the host's trust boundary; this is not an enterprise security isolation guarantee.
 - **No agent required.** Every step also has an `arsnt` command, so the whole workflow runs from a terminal.
 
 ## Two ways to work
 
-Every step runs from the terminal alone. Claude adds the reading, writing and judgement around the steps.
+Every step runs from the terminal alone. Supported AI clients add the reading, writing and coordination around the steps.
 
-| | In the terminal | With Claude |
+| | In the terminal | With a supported AI client |
 | --- | --- | --- |
 | **Inputs** | You type lab reports into the templates and write the specs (`geo.json`, `res.json`, the deck's). | The agents write the specs from what you describe and say what data is missing. |
 | **QC and review** | You read the QC reports; your comments wait until you act on them. | The modelers investigate their QC findings, answer your comments, preview a change and propose it. |
 | **History matching** | You choose the parameters, ranges and cases. | The history matcher runs the sensitivities, reads them and proposes a match. |
-| **The study** | You hand each task to the next step (`arsnt study task`). | The agents work through the tasks and ask each other for missing data. |
-| **Needs** | Nothing beyond ARSNT: everything stays on your machine. | An AI tool: Claude Code (a Claude plan or API account), or GitHub Copilot, Codex CLI or Antigravity CLI. What the agents read goes to that tool's provider. |
+| **The study** | You hand each task to the next step (`arsnt study task`). | The agents coordinate through the shared study records and identify missing data. |
+| **Needs** | ARSNT and its engineering dependencies; no AI account required. | An AI tool: Claude Code (a Claude plan or API account), or GitHub Copilot, Codex CLI or Antigravity CLI. What the agents read goes to that tool's provider. |
 
-Either way, every number comes from the engines and ARSNT's code, only you approve a model, and both work on the
-same database, so you can switch between them in the middle of a study. The
+Either way, engineering calculations come from the engines and ARSNT's code, and both work on the same database.
+The same review rules apply, so you can switch between them in the middle of a study. The
 [User Guide](https://github.com/agugun/arsnt/wiki/User-Guide) shows each step both ways.
 
 ## Your data
 
-- **ARSNT sends nothing anywhere.** Its database, file store, MCP servers and review workbench are on your
-  machine; the workbench listens on `127.0.0.1` only. ARSNT connects out only when you ask it to: to download the
-  sample data from its sources (`arsnt samples fetch`; Volve through your own Databricks login) and to upgrade
-  itself.
+- **Local engineering and storage.** The database, file store, MCP servers and review workbench run on your
+  machine. The workbench binds to `127.0.0.1`. Downloads, upgrades, provider integrations and externally hosted
+  report assets may require network access.
 - **An AI tool sees what its agents read.** With Claude Code, GitHub Copilot, Codex CLI or Antigravity CLI, the
   tool results and documents an agent reads go to that tool's provider (Anthropic, GitHub/Microsoft, OpenAI or
   Google), under your plan's terms. Check your company's AI policy before you give an agent confidential data.
-- **For confidential data, work in the terminal.** Every step has an `arsnt` command, and the terminal needs no AI
-  tool: nothing leaves your machine.
-- QC reports exported as HTML load display scripts (MathJax, require.js) from a public CDN when you open them. No
-  data is sent, but offline they don't display fully.
+- **For confidential data, use the terminal if permitted by your organization.** Every step has an `arsnt` command,
+  avoiding AI-provider submission of study inputs. Check network-dependent features separately.
+- HTML QC reports load display scripts (MathJax, require.js) from a public CDN, exposing ordinary connection
+  metadata to that service; they may not display fully offline.
 
 ## Can you trust the numbers?
 
@@ -123,9 +129,10 @@ arsnt samples fetch all --derive
 arsnt verify all
 ```
 
-It compares each result with a reference, within a stated tolerance and the reason for it, and writes a report
-naming your versions of ARSNT, OPM Flow, NeqSim, Python and the OS. Each release's own report is attached to the
-release. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
+The default verification group is TC-02, TC-06, NORNE-ECL and SPE3-ECL. Volve cases, SPE10 and Norne history
+matching require separate execution and data. The report records environment, sample provenance, checks and
+reference tolerances; report-only differences are not pass/fail checks. See [reproducibility](docs/reproducibility.md)
+and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
 **ARSNT supports engineering work; it doesn't replace engineering judgement.** A qualified engineer should check its
@@ -133,9 +140,8 @@ results before they are used for a decision. It comes with no warranty (sections
 
 ## What it costs
 
-ARSNT and the engines it runs (OPM Flow, NeqSim, ResInsight) are free and open source. The only cost is the AI tool,
-if you use one: a Claude plan or API account, or your company's Copilot, ChatGPT or Google plan. The terminal needs
-none.
+ARSNT and the engineering engines have no software license fee under their open-source terms. Optional AI
+services, hardware, storage, networking or cloud infrastructure may incur costs. Terminal use requires no AI plan.
 
 ## Get started
 
@@ -157,12 +163,24 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 
 Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
 
-Then open your AI tool (Claude Code, GitHub Copilot in VS Code, Codex CLI or Antigravity CLI) in the workspace and
-ask *"start the SPE1 sample study"*: a published problem taken from its deck to an OPM Flow run in under a minute of
-machine time, with you deciding each step (`arsnt samples studies` lists the others). Then *"start the Norne sample
-study"*: a real North Sea field rebuilt from its open deck, run in Flow and matched against its history. For your own
-field, ask for example *"start a study FieldA_WF: waterflood with 2 injectors, 20 years"* and put its data in the
-study's inbox. Upgrade later with `sudo apt update && sudo apt upgrade` (or `pipx upgrade arsnt`).
+From your configured workspace (the installer creates `~/ars-agents` by default), start the first study yourself:
+
+```bash
+cd ~/ars-agents
+arsnt --version
+arsnt doctor
+arsnt samples studies
+arsnt samples fetch --for spe1
+arsnt study init MyFirstStudy --sample spe1
+arsnt study status MyFirstStudy
+```
+
+Open a configured AI client there and ask it to continue MyFirstStudy, or follow the terminal steps in the
+[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide). Review the models and initial state before the full run;
+AI agents cannot start the study for you. SPE1 is the small published problem to learn the workflow; SPE9, Norne
+and SPE10 provide larger examples. Run times depend on hardware, downloads and review. For your own field, start
+a study using the terminal and place its inputs in the inbox. Upgrade later with `sudo apt update && sudo apt upgrade`
+(or `pipx upgrade arsnt`), then run `arsnt workspace update` and restart the AI client.
 
 **Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
 says where (`~/.local/share/arsnt/backups`), then upgrades it all at once or not at all. Every release is tested on
@@ -179,20 +197,25 @@ In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
   does, installing and checking it, and working through a study in Claude and from the terminal, with every command.
 - **[Developer Guide](https://github.com/agugun/arsnt/wiki/Developer-Guide)**: for developing and running it.
   Architecture, development setup, tests, releases, installation details, monitoring and troubleshooting.
-- [CHANGELOG.md](CHANGELOG.md): what changed in each release. [docs/releasing.md](docs/releasing.md): making a
-  release.
+- **[Troubleshooting](https://github.com/agugun/arsnt/wiki/Troubleshooting)**: errors and recovery.
+- **[Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases)**: benchmark evidence and procedures.
+- **Engineering Methods and References** is prepared in the master documentation suite for the next reviewed Wiki publication.
+- [Reproducibility](docs/reproducibility.md), [data and licensing](docs/data-and-licensing.md),
+  [citation metadata](CITATION.cff), [CHANGELOG](CHANGELOG.md), and [release procedures](docs/releasing.md).
 
 ## License and credits
 
 ARSNT is free software under the [GNU General Public License v3.0 or later](LICENSE), the same terms as OPM. You
-may use, change and share it; what you distribute that builds on it must be under the same license, with its source.
+may use and modify it privately. When conveying covered software or modified versions, comply with the applicable
+GPL terms, including corresponding-source and notice obligations. Separate datasets and third-party components
+retain their own terms; see [data and licensing](docs/data-and-licensing.md).
 
 It is built on open-source software only: [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
 [NeqSim](https://equinor.github.io/neqsim/) (Apache-2.0), [ResInsight](https://resinsight.org) (GPL-3.0), lasio
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
 Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
-The sample data is open data with clear terms, downloaded from its sources (Volve: from Equinor's share on
+The supported sample data is obtained under its own source terms, downloaded from its sources (Volve: from Equinor's share on
 Databricks, with your own login), never redistributed by ARSNT, and each set keeps its own terms
 (`arsnt samples list -v` shows each one's licence and credit). `arsnt samples cases build` makes each test case's
 input into a folder you can copy into a study's inbox to get the same result; its README and MANIFEST.csv say where
