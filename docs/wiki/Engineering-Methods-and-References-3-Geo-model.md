@@ -1,0 +1,15 @@
+## 3.1 Geometry, cells and pore volume
+
+**UPSTREAM REFERENCE.** Consult the [<u>OPM Flow Reference Manual</u>](https://opm-project.org/?page_id=955) for corner-point geometry, COORD/ZCORN, ACTNUM, MINPV, PINCH and property keyword semantics. ARSNT prepares or imports these inputs; pore volume depends on geometry and the applicable porosity/NTG convention.
+
+## 3.2 Interpolation and upscaling
+
+**UPSTREAM REFERENCE.** [<u>GSTools ordinary kriging documentation</u>](https://geostat-framework.readthedocs.io/projects/gstools/en/stable/examples/05_kriging/01_ordinary_kriging.html) describes covariance-based estimation and variogram configuration. ARSNT delegates the interpolation algorithm to GSTools; selection of observations, zones, grid support and fallback behavior belong to ARSNT.
+
+For ≥3 finite observations, the default interpolation uses exact ordinary kriging with a 2D spherical covariance, population variance of the input values (NumPy var), default length scale half the grid diagonal and zero nugget. One or constant-valued observations return a constant field; no valid observations return NaN. With fewer than three points, an explicit non-kriging selection or missing GSTools, IDW uses w = 1/max(d, 10⁻⁶)², normalized by the sum of weights. Source: [<u>arsnt/geo/build.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/geo/build.py#L26-L48).
+
+For each well and layer, use samples in the cell-center depth interval \[top, base). Porosity is the arithmetic sample mean; permeability is the geometric mean of non-null values floored at 0.001 mD, or k = 0.01 × 10^(30φ) mD by default if missing. NTG is the sample fraction below VSH cutoff 0.5 (or 1 without VSH). Interpolate φ and NTG directly and log(k) before exponentiation; clip φ to 0.01–0.45, k to 0.01–20,000 mD and NTG to 0–1. Empty layers use default φ = 0.2 and the porosity-permeability transform. PERMY = PERMX; PERMZ = kv/kh × PERMX, default 0.1. These sample-based defaults are not general flow-based upscaling. Source: [<u>arsnt/geo/build.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/geo/build.py#L233-L277).
+
+**DOCUMENTED IMPLEMENTATION. The geo modeler constructs a layered corner-point grid from tops and zone definitions on vertical pillars, or imports GRDECL, EGRID/INIT or supported RESQML geometry. It upscales logs and interpolates PORO, PERM and NTG. Native construction does not build a fully faulted structure. For imported grids, missing PERMY defaults to PERMX and missing PERMZ to kv/kh × PERMX (documented default 0.1); these are assumptions. Undefined PORO/PERMX cells are made inactive. Retain assumptions and confirm exact interpolation settings in the installed implementation.**
+
+**REVIEW.** Verify positive cell volumes, depth order, ACTNUM, PORO/NTG bounds, nonnegative directional permeabilities, region coverage and cross-validation at wells. Distinguish missing PERMY/PERMZ defaults from measurements. SPE9 and SPE10 Model 2 exercise heterogeneous deck/grid workflows, not independent validation of kriging; TC-04 exercises Volve geo input.

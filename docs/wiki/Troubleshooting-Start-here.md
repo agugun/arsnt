@@ -1,0 +1,5 @@
+First record the exact error, installed version (arsnt --version), selected workspace/configuration (arsnt doctor), study name, model version or deck/run ID and relevant log. Check arsnt study status \<study\> and arsnt review list for task dependencies and pending decisions. Distinguish missing input, failed validation, pending review and a simulation failure. Do not skip the gate, fabricate input or directly modify SQLite to clear a refusal.
+
+Release 1.1.0: arsnt hello and arsnt review approve-hello are retired; the compatibility commands exit with code 2 and explain the replacement. Run arsnt doctor and start a SPE1 sample study with arsnt study init MyFirstStudy --sample spe1. After upgrading, run arsnt workspace update and restart the AI client. Existing HELLO models and decks remain. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md#L3-L22).
+
+Source-reviewed recovery advice is based on the linked v1.1.0 implementation; no new runtime tests were performed. Provider login, marketplace and installation behavior can change independently.
