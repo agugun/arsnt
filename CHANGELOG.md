@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-12)
 
 - **Documentation publication:** preserve literal pipe characters in rendered command-reference table cells; add a rendering regression test. (#313)
 - **Open-source readiness:** align public onboarding, privacy and review claims, contributor and security guidance, roadmap and verification instructions; add software citation metadata and reproducibility/data licensing guidance. (#311)

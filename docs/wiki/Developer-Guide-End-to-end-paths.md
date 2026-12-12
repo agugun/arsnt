@@ -1,5 +1,7 @@
 ## Reverse deck: deck importer
 
+Import exception policy. OPM resolves INCLUDEs and defaults; missing INCLUDEs now throw a named error rather than terminating the server. Only recognized extra-record and random-text parser issues are retried with warnings; other refusals report keyword/file/line. Known Flow-refused options (e.g. OLDTRAN and selected EQLOPTS items) are explicitly dropped and reported. Coverage classifies mapped, applied, regenerated, passthrough and dropped content. Review coverage and round-trip evidence; not every Eclipse deck is supported. See [<u>importer.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/deck/importer.py#L326-L425).
+
 The deck importer reads an existing OPM/Eclipse deck and splits it into fluid, geo, res and well model drafts plus a deck spec. Rebuilding that deck from the imported data must give the same simulation results as the original. Imported models go through the same QC and human approval as built ones.
 
 **Parse with OPM, not by hand.** The importer loads the deck through `opm.io` (Parser, EclipseState, Schedule). OPM resolves INCLUDE files, defaults, units and keyword aliases exactly as the simulator will, so the importer maps OPM's interpretation rather than raw text.
@@ -7,7 +9,7 @@ The deck importer reads an existing OPM/Eclipse deck and splits it into fluid, g
 **Mapping**
 
 | Deck content | Goes to | Notes |
-| --- | --- | --- |
+|----|----|----|
 | PVTO/PVDO, PVDG/PVTG, PVTW, DENSITY, RSVD/PBVD | Fluid model | Tables stored as they are; no EOS. Origin imported, so QC shows table curves, not lab matches |
 | Grid (DIMENS, DX/DY/DZ/TOPS or COORD/ZCORN), ADDZCORN (added to ZCORN, as Flow refuses it), PORO, PERM, NTG, ACTNUM, PVTNUM, MULT\*, MINPV, PINCH | Geo model | Cell arrays written to the file store as OPM computes them (COPY, MULTIPLY and the like already applied); region operators (MULTIREG and the like) too. PORV with every edit applied goes in EDIT, and its edits are not written again; edits on transmissibilities (TRANX/Y/Z), which are not cell arrays OPM keeps, are carried through as the deck has them |
 | FAULTS, MULTFLT | Geo model |  |
@@ -20,27 +22,36 @@ The deck importer reads an existing OPM/Eclipse deck and splits it into fluid, g
 **Coverage report.** Every keyword in the deck is listed as mapped, passthrough or unsupported.
 
 - *Passthrough:* keywords with no model home yet are stored verbatim in the deck spec and re-emitted unchanged, flagged in the report.
+
 - *Aquifers*: AQUFETP, AQUCT and AQUANCON are mapped into the res model (deck units) and AQUDIMS is regenerated. A deck with any other aquifer form (AQUFET, numerical aquifers, AQUTAB, salinity or temperature items, internal connections) keeps all its aquifer keywords as passthrough, and the report says why.
+
 - *Unsupported:* keywords that change results but can't be carried (e.g. compositional or thermal) stop the import, and the agent tells you which ones.
 
 **Consistency rules**
 
 - The deck builder's renderer and the importer share one keyword mapping, tested in both directions.
+
 - Units stay those of the original deck; nothing is converted.
+
 - Schema additions: an `origin` field on model versions (`built`, `imported`, `demo`; replaces `is_demo`), the source deck's file id, and a `deck_passthrough` table.
+
 - New tools: data server profile `import` (can create drafts of all four model kinds); simulation server `compare_static`, `compare_init`, `compare_runs`.
 
 ### Round-trip verification
 
-![Reverse deck round trip · import, approve, rebuild, run both, compare](images/reverse-deck-round-trip-import-approve-rebuild-run-both-compare.png)
+![Reverse deck round trip · import, approve, rebuild, run both, compare](images/developer-guide-006-b565ca5c8d40.png)
+
+*Figure D-6. Reverse deck round trip · import, approve, rebuild, run both, compare*
+
+Reverse deck round trip · import, approve, rebuild, run both, compare
 
 An import is marked round-trip verified only when the rebuilt deck matches the original at all three levels; the result is stored in each imported model's `qc_json`.
 
 | Level | What is compared | Pass (proposed, configurable) |
-| --- | --- | --- |
-| 1. Static | Both decks parsed by `opm.io`: grid geometry, active cells, every cell array, PVT and saturation tables, EQUIL, schedule events by date | Identical, floats within 1e-9 relative |
-| 2. Initialisation | INIT file and first restart from a zero-step run: pore volumes, transmissibilities, initial pressure and saturations, fluids in place by region | Within 1e-6 relative |
-| 3. Dynamic | Summary vectors over the full run: field, group and well rates and cumulatives, FPR, WBHP, water cut, GOR | Max difference per vector within 1e-4 relative |
+|----|----|----|
+| 1\. Static | Both decks parsed by `opm.io`: grid geometry, active cells, every cell array, PVT and saturation tables, EQUIL, schedule events by date | Identical, floats within 1e-9 relative |
+| 2\. Initialisation | INIT file and first restart from a zero-step run: pore volumes, transmissibilities, initial pressure and saturations, fluids in place by region | Within 1e-6 relative |
+| 3\. Dynamic | Summary vectors over the full run: field, group and well rates and cumulatives, FPR, WBHP, water cut, GOR | Max difference per vector within 1e-4 relative |
 
 The levels run in order and stop at the first failure, because a static difference explains any later one. Results are not required to be bit-identical: rewritten keywords can change floating-point order slightly.
 

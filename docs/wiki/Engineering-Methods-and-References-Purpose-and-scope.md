@@ -1,0 +1,7 @@
+ARSNT integrates established engineering libraries and OPM Flow into a human-reviewed black-oil workflow. This guide complements the upstream manuals: it documents ARSNT's input transformations, modeling decisions, integration logic, quality checks and verification evidence rather than reproducing reservoir engineering textbooks.
+
+Reading convention: UPSTREAM REFERENCE identifies an authoritative external method; DOCUMENTED IMPLEMENTATION identifies ARSNT's contribution as described in the companion guides; REVIEW identifies checks and limitations. Illustrative calculations are not measured test results. Selected implementation details have been checked against main at commit 215df66 (release 1.1.0, 11 December 2026). Other details remain based on the companion guides; this is not an exhaustive source audit or a new execution of the tests.
+
+Companion documents: [User Guide](User-Guide); [Developer Guide](Developer-Guide); [Test Cases](Test-Cases); [Troubleshooting](Troubleshooting). Project repository: [<u>github.com/agugun/arsnt</u>](https://github.com/agugun/arsnt).
+
+Scope: isothermal black-oil simulation with oil, water and gas phases and supported deck options. Compositional phase equilibrium may be used to generate PVT tables; this does not make the subsequent reservoir run a compositional simulation. Thermal, chemical EOR and other unsupported physics are outside the documented scope.

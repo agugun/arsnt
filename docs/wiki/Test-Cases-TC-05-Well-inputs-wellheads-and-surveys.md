@@ -2,10 +2,10 @@ Volve's EDM export, perforations and production workbook give each well its well
 
 **Data.** Volve's raw data: EDM.XML (the wells, their wellheads and KB, the definitive surveys in metres, TVDSS), the OpenWorks perforations and the daily production workbook (each well's type and phase). Nothing typed in by hand. Case folder: volve-wells.
 
-**Process.** One study, WELL\_INPUTS (`arsnt verify TC-05`, or testing/well\_inputs\_check.py): load the three files, read them back, and let the well modeler take each completed well's trajectory.
+**Process.** One study, WELL_INPUTS (`arsnt verify TC-05`, or testing/well_inputs_check.py): load the three files, read them back, and let the well modeler take each completed well's trajectory.
 
 | Check | Result |
-| --- | --- |
+|----|----|
 | Wells: every named wellbore of EDM with its wellhead and KB | pass: 31 wells; 28 unnamed wellbores left out and said |
 | Surveys: the definitive surveys stored and read back as EDM gives them | pass: 4,452 stations, 26 wells |
 | Type and phase from the production workbook | pass: 15/9-F-12 producer, F-4 and F-5 injectors |

@@ -23,8 +23,8 @@ powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
 Review the installer before running it; it installs software and may request elevated privileges. Then
 [get started](#get-started) with the SPE1 sample study.
 
-Latest documented release: [v1.1.0](https://github.com/agugun/arsnt/releases/tag/v1.1.0). See
-[CHANGELOG.md](CHANGELOG.md) for unreleased changes. [Documentation](#documentation) · [Reproduce results](docs/reproducibility.md) · [Cite ARSNT](CITATION.cff).
+Latest documented release: [v1.1.1](https://github.com/agugun/arsnt/releases/tag/v1.1.1). See
+[CHANGELOG.md](CHANGELOG.md) for release notes. [Documentation](#documentation) · [Reproduce results](docs/reproducibility.md) · [Cite ARSNT](CITATION.cff).
 
 https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
 

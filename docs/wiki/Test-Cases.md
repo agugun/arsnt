@@ -1,6 +1,18 @@
-*The test cases for ARSNT 1.1.0.*
+*Test Cases for ARSNT 1.1.1.*
+
+Documentation baseline: ARSNT v1.1.1 (12 December 2026; source commit [<u>91e6d3f</u>](https://github.com/agugun/arsnt/commit/91e6d3faa51ae9f997d793001335ca33f7428e5c)). Dated examples retain their original evidence context. Working documents: shared documentation workspace. Companion guides: [User Guide](User-Guide); [Developer Guide](Developer-Guide); [Engineering Methods and References](Engineering-Methods-and-References); [Troubleshooting](Troubleshooting). Prior release and verification artifacts: [<u>v1.1.0 release</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0).
 
 Every ARSNT test case on real open data: what it checks, how it runs, what it produced, and the data it used. The data is open data with clear terms, OPM's decks and Equinor's Volve, and each case's input is a folder you can copy into a study's inbox to get the same numbers (Case folders, below). Seven data-management cases take each data type, then Volve's whole study from its raw data, from raw files to the modelers and an OPM Flow run; eight engine scenarios check the deck path, the views, the reviews, history matching, forecast scenarios, the study report and an imported grid.
+
+**Companion documentation**
+
+[User Guide](User-Guide) — user workflows and engineering review.
+
+[Developer Guide](Developer-Guide) — architecture, implementation, safeguards and release procedures.
+
+Project repository: [<u>github.com/agugun/arsnt</u>](https://github.com/agugun/arsnt). Use the documentation and test report corresponding to your installed release.
+
+Source review (1.1.0): CASES in [<u>arsnt/verify/\_\_init\_\_.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/verify/__init__.py) confirms that all selects TC-02, TC-06, NORNE-ECL and SPE3-ECL; other cases are opt-in. The comparison tolerances in [<u>arsnt/verify/references.json</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/verify/references.json) measure changes from recorded references. In [<u>arsnt/verify/core.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/verify/core.py), report-only differences are NOTE/MOVED and do not fail the test; the execution chain can fail. Existing dated results have not been rerun in this audit.
 
 ## Contents
 
@@ -15,6 +27,7 @@ Every ARSNT test case on real open data: what it checks, how it runs, what it pr
 - [TC-08 The whole study from raw data: Volve to a run](Test-Cases-TC-08-The-whole-study-from-raw-data-Volve-to-a-run)
 - [TC-09 Volve's raw data: every type together](Test-Cases-TC-09-Volve-s-raw-data-every-type-together)
 - [Engine scenarios](Test-Cases-Engine-scenarios)
+- [Verification traceability matrix](Test-Cases-Verification-traceability-matrix)
 - [Running the cases](Test-Cases-Running-the-cases)
 - [References and tolerances](Test-Cases-References-and-tolerances)
 - [Norne and SPE3: OPM Flow against Eclipse](Test-Cases-Norne-and-SPE3-OPM-Flow-against-Eclipse)

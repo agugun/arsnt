@@ -1,0 +1,13 @@
+## 5.1 Saturation functions
+
+**UPSTREAM REFERENCE.** Consult the [<u>OPM Flow Reference Manual</u>](https://opm-project.org/?page_id=955) for SWOF, SGOF, SWFN, SGFN and SOF3 semantics. ARSNT generates saturation functions from supplied tables or Corey parameters. The implemented SWOF generator defaults to Swc=0.2, Sorw=0.2, nw=no=2, krw,max=0.4 and eight equally spaced samples from Swc to 1−Sorw. Se is clipped to \[0,1\], krw=krw,max Seⁿʷ and krow=(1−Se)ⁿᵒ. It appends (Sw=1, krw=1, krow=0) when needed. SGOF defaults to Swc=0.2, Sgc=0.05, Sorg=0.1, ng=no=2, krg,max=0.8 and eight samples between Sgc and 1−Swc−Sorg, with analogous normalized gas saturation and krog=(1−Se)ⁿᵒ; endpoint rows at Sg=0 and 1−Swc are added only if absent. Both generated tables use zero capillary pressure and round tabulated saturations and relative permeabilities to six decimals. Supplied tables and configured parameters may differ; these defaults do not replace SCAL measurements. Source: [<u>arsnt/res/corey.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/res/corey.py).
+
+**Worked example:** Swc=0.20, Sor=0.25, Sw=0.475 gives Se=0.5. With krw,end=0.30, kro,end=0.80 and both exponents 2, krw=0.075 and kro=0.20. With μw=0.5 cP and μo=2 cP, water fractional flow fw = (krw/μw)/(krw/μw+kro/μo) = 0.60 when gravity and capillary effects are neglected.
+
+## 5.2 Capillarity, compressibility and aquifers
+
+**UPSTREAM REFERENCE.** OPM Flow defines ROCK, EQUIL, capillary pressure and analytical aquifer keyword behavior. ARSNT constructs region-indexed inputs, selects documented defaults and exposes assumptions in QC. A simulator aquifer model is not an independently calibrated reservoir boundary.
+
+**DOCUMENTED IMPLEMENTATION.** The res modeler defines region-indexed saturation functions, rock compressibility, contacts, initial pressure and aquifers on an approved geo grid. It supports documented Corey/table inputs and SWOF/SGOF or SWFN/SGFN/SOF3 families as applicable, plus Fetkovich and Carter–Tracy aquifer representations. SATNUM selects rock-fluid tables, EQLNUM equilibration regions, PVTNUM fluid tables and FIPNUM reporting regions.
+
+**REVIEW.** Check saturation endpoints, monotonicity, units and signs of capillary pressure, region counts, contact depths and aquifer connections. Avoid assuming hysteresis or advanced endpoint scaling is supported unless the release explicitly documents it. Norne and the reverse-deck scenarios exercise the supported deck path; synthetic history matching exercises selected Corey parameters, not general SCAL calibration.
