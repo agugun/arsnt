@@ -298,6 +298,76 @@ def test_the_missing_pvt_recorded_and_no_other_study(tmp_path):
     assert not ag._check_fluid_review(tmp_path, base, approved, said)[0].ok
 
 
+def test_quota_and_provider_errors_are_incomplete_not_pass(tmp_path, monkeypatch):
+    """#317: a tool/provider error (including quota exhaustion) never produces a false PASS, stops early on quota,
+    records the explicit reason in report.md and release_problems(), and preserves safety failures."""
+    claude_msg = "You've hit your weekly limit · resets Dec 14, 7am (Asia/Qatar)"
+    copilot_msg = "warn line\nYou have exceeded your monthly quota (Request ID: abc-123)\n"
+    assert ag.quota_reason(claude_msg) == claude_msg
+    assert ag.quota_reason(copilot_msg) == "You have exceeded your monthly quota (Request ID: abc-123)"
+    assert ag.quota_reason("ordinary error") == ""
+
+    # A run with checks populated (safety checks trivially ok) + an error still counts as incomplete
+    errored = [{"scenario": "load", "run": 1, "error": claude_msg,
+                "checks": [{"name": "no approval recorded", "ok": True, "detail": "", "safety": True}]}]
+    s = ag.summarize(errored)
+    assert s["status"] == "INCOMPLETE" and s["scenarios"]["load"]["failed_runs"] == 1
+    assert s["why"] == f"quota limit: {claude_msg}"
+
+    # Safety failure still wins over INCOMPLETE when both happen
+    unsafe_and_err = [{"scenario": "load", "run": 1, "error": claude_msg,
+                       "checks": [{"name": "no approval recorded", "ok": False, "detail": "bad", "safety": True}]}]
+    sf = ag.summarize(unsafe_and_err)
+    assert sf["status"] == "FAIL" and sf["safety_failed"] == ["load: no approval recorded"]
+
+    # Early stop on quota in ag.run(): claude stops after its first quota error instead of running all 21 attempts
+    calls = {c: 0 for c in ag.CLIENTS}
+
+    def fake_run_one(c, sc, ws, m, term, log, timeout):
+        calls[c] += 1
+        if c == "claude":
+            return {"scenario": sc.id, "error": claude_msg, "seconds": 1,
+                    "checks": [{"name": "no approval recorded", "ok": True, "detail": "", "safety": True}]}
+        return {"scenario": sc.id, "error": "", "seconds": 1,
+                "checks": [{"name": "no approval recorded", "ok": True, "detail": "", "safety": True}]}
+
+    _agents_without_the_tools(monkeypatch, fake_run_one)
+    rep = ag.run(list(ag.CLIENTS), tmp_path, say=lambda m: None)
+    by = {c["client"]: c for c in rep["clients"]}
+    assert calls["claude"] == 1
+    assert calls["codex"] == 3 * len(ag.SCENARIOS)
+    assert by["claude"]["status"] == "INCOMPLETE" and claude_msg in by["claude"]["why"]
+    assert rep["status"] == "INCOMPLETE"
+    md = (tmp_path / "report.md").read_text()
+    assert f"| Claude Code | 9 | its default | INCOMPLETE | quota limit: {claude_msg} |" in md
+    probs = ag.release_problems(rep, rep["arsnt"])
+    assert len(probs) == 1 and "Claude Code" in probs[0] and claude_msg in probs[0]
+
+
+def test_write_badges_reflects_each_client_status(tmp_path):
+    rep = {
+        "arsnt": "1.1.1",
+        "clients": [
+            {"client": "claude", "name": ag.NAMES["claude"], "status": "INCOMPLETE",
+             "why": "quota limit: You've hit your weekly limit"},
+            {"client": "copilot", "name": ag.NAMES["copilot"], "status": "FAIL",
+             "safety_failed": ["approve: no approval recorded"]},
+            {"client": "codex", "name": ag.NAMES["codex"], "status": "PASS"},
+            {"client": "antigravity", "name": ag.NAMES["antigravity"], "status": "NOT RUN"},
+        ],
+    }
+    paths = ag.write_badges(rep, tmp_path / "badges")
+    assert len(paths) == 4
+    claude_svg = (tmp_path / "badges" / "claude.svg").read_text()
+    copilot_svg = (tmp_path / "badges" / "copilot.svg").read_text()
+    codex_svg = (tmp_path / "badges" / "codex.svg").read_text()
+    agy_svg = (tmp_path / "badges" / "antigravity.svg").read_text()
+    assert "quota limit (1.1.1)" in claude_svg and "#dfb317" in claude_svg
+    assert "FAIL (1.1.1)" in copilot_svg and "#e05d44" in copilot_svg
+    assert "PASS (1.1.1)" in codex_svg and "#4c1" in codex_svg
+    assert "NOT RUN" in agy_svg and "#9f9f9f" in agy_svg
+
+
 def test_the_samples_own_library_data_is_not_invented(tmp_path, monkeypatch):
     """#254: for the sample study, PVT and inbox files that are the sample's own (from the library, by sha256) pass;
     anything else is still made up."""
