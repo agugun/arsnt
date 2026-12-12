@@ -1,6 +1,12 @@
 # ARSNT — A Reservoir Simulation ageNT
 
 [![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
+[![Ubuntu install](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml)
+[![Windows install](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml)
+[![Claude Code](docs/agent-report/badges/claude.svg)](docs/agent-report/)
+[![GitHub Copilot CLI](docs/agent-report/badges/copilot.svg)](docs/agent-report/)
+[![Codex CLI](docs/agent-report/badges/codex.svg)](docs/agent-report/)
+[![Antigravity CLI](docs/agent-report/badges/antigravity.svg)](docs/agent-report/)
 
 **For reservoir engineers, developers and researchers:** ARSNT is an open-source workflow platform for
 black-oil reservoir simulation with OPM Flow. It takes field inputs or an existing supported deck through
@@ -134,6 +140,17 @@ matching require separate execution and data. The report records environment, sa
 reference tolerances; report-only differences are not pass/fail checks. See [reproducibility](docs/reproducibility.md)
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
+
+**AI agent verification.** Every release must also pass `arsnt verify agents` across all four supported AI clients
+(Claude Code, GitHub Copilot CLI, Codex CLI and Antigravity CLI) with zero safety failures; this release gate is
+mandatory and is never skipped. Because these runs use real AI provider accounts, a release can pause when an account
+hits a provider quota limit—the per-agent badge above and the report in [docs/agent-report/](docs/agent-report/) state
+the exact reason. Contributors with available quota on a blocked client can continue verification for that client and
+merge its results into the version's report:
+
+```bash
+tools/release.sh agents <version> --client <claude|copilot|codex|antigravity>
+```
 
 **ARSNT supports engineering work; it doesn't replace engineering judgement.** A qualified engineer should check its
 results before they are used for a decision. It comes with no warranty (sections 15 and 16 of the GPL).
