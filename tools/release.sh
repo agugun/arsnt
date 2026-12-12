@@ -130,7 +130,13 @@ case "$cmd" in
     mkdir -p docs/agent-report
     cp "$out/report.md" "docs/agent-report/$v.md"
     cp "$out/report.json" "docs/agent-report/$v.json"
-    note "docs/agent-report/$v.md and .json written (transcripts, and failed runs' workspaces: $out); commit the report with the release"
+    PYTHONPATH="$REPO" .venv/bin/python - "docs/agent-report/$v.json" "docs/agent-report/badges" <<'PY'
+import json, sys
+from pathlib import Path
+from arsnt.verify.agents import write_badges
+write_badges(json.load(open(sys.argv[1])), Path(sys.argv[2]))
+PY
+    note "docs/agent-report/$v.md, .json and badges written (transcripts, and failed runs' workspaces: $out); commit the report with the release"
     [ "$code" = 0 ] || note "arsnt verify agents ended with exit $code"
     agents_check "$v"
     ;;
