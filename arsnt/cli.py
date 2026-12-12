@@ -1773,11 +1773,11 @@ def _verify_agents(args):
             print(f"  {s.id:12s} {s.title}")
         return
     clients = [c.strip() for v in (args.client or []) for c in v.split(",") if c.strip()] or list(ag.CLIENTS)
-    bad = [c for c in clients if c not in ag.CLIENTS]
+    bad = [c for c in clients if c not in ag.NAMES]
     scen = [s.strip() for v in (args.scenario or []) for s in v.split(",") if s.strip()] or None
     bad += [s for s in scen or [] if s not in ag.BY_ID]
     if bad:
-        raise SystemExit(f"unknown: {', '.join(bad)} (tools: {', '.join(ag.CLIENTS)}; scenarios: {', '.join(ag.BY_ID)})")
+        raise SystemExit(f"unknown: {', '.join(bad)} (tools: {', '.join(ag.NAMES)}; scenarios: {', '.join(ag.BY_ID)})")
     models = dict(m.split("=", 1) for m in (args.model or []) if "=" in m)
     out = Path(args.out).expanduser() if args.out else Path.cwd() / f"arsnt-agents-{time.strftime('%Y%m%d-%H%M%S')}"
     merge = None

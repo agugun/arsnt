@@ -2,6 +2,7 @@
 
 ## 1.1.1 (2026-12-12)
 
+- **Agent verification:** remove GitHub Copilot CLI from the default agent verification release gate and `README.md` badges for now (keeping `arsnt setup --client copilot` and explicit `--client copilot` support intact). (#321)
 - **Installation CI badges:** extract Ubuntu (`install-ubuntu.yml`) and Windows/WSL2 (`install-windows.yml`) installation checks into dedicated GitHub Actions workflows and show their live badges in `README.md`. (#318)
 - **Agent verification:** report provider and quota errors as `INCOMPLETE` with the explicit reason instead of false `PASS`, stop retrying a quota-exhausted client early, generate local per-agent SVG badges under `docs/agent-report/badges/`, and document the mandatory 4-client gate and `--client` contributor continuation in `README.md` and `docs/releasing.md`. (#317)
 - **Documentation publication:** preserve literal pipe characters in rendered command-reference table cells; add a rendering regression test. (#313)

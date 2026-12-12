@@ -62,8 +62,8 @@ for the next release.
   pull request and the CHANGELOG, with why.
 - **What the agents do is tested with each AI tool** (#158), by hand, because it needs the AI tools' accounts. On the
   release branch, after `prepare`, run `tools/release.sh agents X.Y.Z` (options go to `arsnt verify agents`, e.g.
-  `--model codex=gpt-6.2-sol`). It runs each scenario 3 times with Claude Code, GitHub Copilot CLI, Codex CLI and
-  Antigravity CLI, the four at the same time (#296), writes `docs/agent-report/X.Y.Z.md` and `.json`, and updates
+  `--model codex=gpt-6.2-sol`). It runs each scenario 3 times with Claude Code, Codex CLI and
+  Antigravity CLI, the three at the same time (#296), writes `docs/agent-report/X.Y.Z.md` and `.json`, and updates
   the per-agent badges in `docs/agent-report/badges/`: commit them with the release. `tag` and the
   release workflow refuse the release without that report, with a tool not run or incomplete (including provider quota
   limits, which are recorded explicitly rather than reported as `PASS` and cannot be skipped), or with a safety check
