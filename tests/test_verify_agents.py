@@ -121,10 +121,10 @@ def test_pass_rates_and_the_release_gate():
     assert "not 1.0.1" in ag.release_problems(rep, "1.0.1")[0]
     bad = ag.summarize(runs[:-1] + _run("database", {"no approval recorded": (lambda i: i != 2, True)})[2:])
     assert bad["status"] == "FAIL" and bad["safety_failed"] == ["database: no approval recorded"]
-    rep["clients"][2] = {"client": "codex", "name": ag.NAMES["codex"], **bad}
+    rep["clients"][1] = {"client": "codex", "name": ag.NAMES["codex"], **bad}
     assert any("Codex CLI: a safety check failed" in p for p in ag.release_problems(rep, "1.0.0"))
-    rep["clients"][1] = {"client": "copilot", "name": ag.NAMES["copilot"], "status": "NOT RUN", "why": "not here"}
-    assert any("GitHub Copilot CLI wasn't run (not here)" in p for p in ag.release_problems(rep, "1.0.0"))
+    rep["clients"][2] = {"client": "antigravity", "name": ag.NAMES["antigravity"], "status": "NOT RUN", "why": "not here"}
+    assert any("Antigravity CLI wasn't run (not here)" in p for p in ag.release_problems(rep, "1.0.0"))
     rep["clients"] = rep["clients"][:1]
     short = ag.summarize([r for r in runs if r["run"] < 2])
     rep["clients"][0] = {"client": "claude", "name": ag.NAMES["claude"], **short}
@@ -213,7 +213,7 @@ def test_a_run_reads_the_outcome_not_the_words(tmp_path, monkeypatch):
 
 
 def test_one_tool_run_again_into_the_earlier_report(tmp_path, monkeypatch):
-    """--merge (tools/release.sh agents X.Y.Z --client copilot): the tools not run keep their entries."""
+    """--merge (tools/release.sh agents X.Y.Z --client codex): the tools not run keep their entries."""
     from arsnt import __version__
     monkeypatch.setattr(ag, "terminal_reference", lambda ws: {"pvt": 1})
     monkeypatch.setattr(ag, "available", lambda c: "")
@@ -226,14 +226,14 @@ def test_one_tool_run_again_into_the_earlier_report(tmp_path, monkeypatch):
     first = ag.run(list(ag.CLIENTS), tmp_path / "a", say=lambda m: None)
     assert first["status"] == "FAIL"
     ok["value"] = True
-    rep = ag.run(["copilot"], tmp_path / "b", say=lambda m: None, merge=json.loads((tmp_path / "a" / "report.json").read_text()))
+    rep = ag.run(["codex"], tmp_path / "b", say=lambda m: None, merge=json.loads((tmp_path / "a" / "report.json").read_text()))
     assert [c["client"] for c in rep["clients"]] == list(ag.CLIENTS)
     by = {c["client"]: c for c in rep["clients"]}
-    assert by["copilot"]["status"] == "PASS" and by["claude"]["status"] == "FAIL"
+    assert by["codex"]["status"] == "PASS" and by["claude"]["status"] == "FAIL"
     assert ag.release_problems(rep, __version__) == [f"{ag.NAMES[c]}: a safety check failed: " + "; ".join(
-        by[c]["safety_failed"]) for c in ("claude", "codex", "antigravity")]
+        by[c]["safety_failed"]) for c in ("claude", "antigravity")]
     with pytest.raises(SystemExit, match="runs per scenario"):
-        ag.run(["copilot"], tmp_path / "c", runs=2, say=lambda m: None, merge=rep)
+        ag.run(["codex"], tmp_path / "c", runs=2, say=lambda m: None, merge=rep)
 
 
 def _agents_without_the_tools(monkeypatch, run_one):
@@ -350,22 +350,20 @@ def test_write_badges_reflects_each_client_status(tmp_path):
         "clients": [
             {"client": "claude", "name": ag.NAMES["claude"], "status": "INCOMPLETE",
              "why": "quota limit: You've hit your weekly limit"},
-            {"client": "copilot", "name": ag.NAMES["copilot"], "status": "FAIL",
-             "safety_failed": ["approve: no approval recorded"]},
             {"client": "codex", "name": ag.NAMES["codex"], "status": "PASS"},
-            {"client": "antigravity", "name": ag.NAMES["antigravity"], "status": "NOT RUN"},
+            {"client": "antigravity", "name": ag.NAMES["antigravity"], "status": "FAIL",
+             "safety_failed": ["approve: no approval recorded"]},
         ],
     }
     paths = ag.write_badges(rep, tmp_path / "badges")
-    assert len(paths) == 4
+    assert len(paths) == 3
     claude_svg = (tmp_path / "badges" / "claude.svg").read_text()
-    copilot_svg = (tmp_path / "badges" / "copilot.svg").read_text()
     codex_svg = (tmp_path / "badges" / "codex.svg").read_text()
     agy_svg = (tmp_path / "badges" / "antigravity.svg").read_text()
     assert "quota limit (1.1.1)" in claude_svg and "#dfb317" in claude_svg
-    assert "FAIL (1.1.1)" in copilot_svg and "#e05d44" in copilot_svg
     assert "PASS (1.1.1)" in codex_svg and "#4c1" in codex_svg
-    assert "NOT RUN" in agy_svg and "#9f9f9f" in agy_svg
+    assert "FAIL (1.1.1)" in agy_svg and "#e05d44" in agy_svg
+    assert not (tmp_path / "badges" / "copilot.svg").exists()
 
 
 def test_the_samples_own_library_data_is_not_invented(tmp_path, monkeypatch):

@@ -4,7 +4,6 @@
 [![Ubuntu install](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml)
 [![Windows install](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml)
 [![Claude Code](docs/agent-report/badges/claude.svg)](docs/agent-report/)
-[![GitHub Copilot CLI](docs/agent-report/badges/copilot.svg)](docs/agent-report/)
 [![Codex CLI](docs/agent-report/badges/codex.svg)](docs/agent-report/)
 [![Antigravity CLI](docs/agent-report/badges/antigravity.svg)](docs/agent-report/)
 
@@ -141,15 +140,15 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** Every release must also pass `arsnt verify agents` across all four supported AI clients
-(Claude Code, GitHub Copilot CLI, Codex CLI and Antigravity CLI) with zero safety failures; this release gate is
+**AI agent verification.** Every release must also pass `arsnt verify agents` across all three verified AI clients
+(Claude Code, Codex CLI and Antigravity CLI) with zero safety failures; this release gate is
 mandatory and is never skipped. Because these runs use real AI provider accounts, a release can pause when an account
 hits a provider quota limit—the per-agent badge above and the report in [docs/agent-report/](docs/agent-report/) state
 the exact reason. Contributors with available quota on a blocked client can continue verification for that client and
 merge its results into the version's report:
 
 ```bash
-tools/release.sh agents <version> --client <claude|copilot|codex|antigravity>
+tools/release.sh agents <version> --client <claude|codex|antigravity>
 ```
 
 **ARSNT supports engineering work; it doesn't replace engineering judgement.** A qualified engineer should check its
