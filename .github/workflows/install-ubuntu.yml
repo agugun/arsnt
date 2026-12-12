@@ -1,0 +1,104 @@
+# Ubuntu 24.04 installation check (#140, #318): builds the apt package and signed repositories (current + next),
+# then installs via get.sh in a clean ubuntu:24.04 container, checks doctor/setup/fluid model, upgrades, and removes.
+name: Ubuntu install
+
+on:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "arsnt/launcher.py"
+      - "arsnt/wsl.py"
+      - "arsnt/viewer.py"
+      - "arsnt/core/files.py"
+      - "arsnt/setup.py"
+      - "arsnt/workspace.py"
+      - "arsnt/skills/**"
+      - "tools/deb/**"
+      - "tools/install.sh"
+      - "tools/get.sh"
+      - "tools/upgrade.sh"
+      - "tools/check_wheel.sh"
+      - "tools/arsnt"
+      - ".github/workflows/install-ubuntu.yml"
+      - ".github/workflows/release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "pyproject.toml"
+      - "arsnt/launcher.py"
+      - "arsnt/wsl.py"
+      - "arsnt/viewer.py"
+      - "arsnt/core/files.py"
+      - "arsnt/setup.py"
+      - "arsnt/workspace.py"
+      - "arsnt/skills/**"
+      - "tools/deb/**"
+      - "tools/install.sh"
+      - "tools/get.sh"
+      - "tools/upgrade.sh"
+      - "tools/check_wheel.sh"
+      - "tools/arsnt"
+      - ".github/workflows/install-ubuntu.yml"
+      - ".github/workflows/release.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-ubuntu-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  apt-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The package, two signed repositories (this version and a newer one)
+        run: |
+          python -m pip install -q build uv
+          command -v apt-ftparchive >/dev/null || sudo apt-get install -yq apt-utils
+          python -m build --wheel -o dist .
+          tools/deb/build_deb.sh dist/arsnt-*.whl repo
+          # the next version: the same package, its version raised (what apt upgrade moves to)
+          dpkg-deb -R repo/arsnt_*_amd64.deb /tmp/next
+          sed -i 's/^Version: .*/&+next1/' /tmp/next/DEBIAN/control
+          mkdir next && dpkg-deb --root-owner-group -Zxz -z1 -b /tmp/next next/ >/dev/null
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --passphrase '' --quick-gen-key "ARSNT CI throwaway <ci@example.invalid>" ed25519 sign never
+          export ARSNT_APT_KEY="$(gpg --batch --armor --export-secret-keys)"
+          tools/deb/make_repo.sh repo
+          tools/deb/make_repo.sh next
+          ls -la repo next
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apt-repos
+          path: |
+            repo/
+            next/
+          retention-days: 3
+
+  apt-in-ubuntu:
+    needs: apt-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apt-repos
+          path: /tmp/apt
+
+      - name: get.sh installs the package; doctor, setup, a fluid model; upgrade; remove
+        run: bash tools/deb/check_apt.sh /tmp/apt/repo /tmp/apt/next

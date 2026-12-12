@@ -1,6 +1,8 @@
 # ARSNT — A Reservoir Simulation ageNT
 
 [![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
+[![Ubuntu install](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml)
+[![Windows install](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml)
 [![Claude Code](docs/agent-report/badges/claude.svg)](docs/agent-report/)
 [![GitHub Copilot CLI](docs/agent-report/badges/copilot.svg)](docs/agent-report/)
 [![Codex CLI](docs/agent-report/badges/codex.svg)](docs/agent-report/)
