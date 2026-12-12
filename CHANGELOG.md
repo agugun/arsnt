@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Installation CI badges:** extract Ubuntu (`install-ubuntu.yml`) and Windows/WSL2 (`install-windows.yml`) installation checks into dedicated GitHub Actions workflows and show their live badges in `README.md`. (#318)
 - **Documentation publication:** preserve literal pipe characters in rendered command-reference table cells; add a rendering regression test. (#313)
 - **Open-source readiness:** align public onboarding, privacy and review claims, contributor and security guidance, roadmap and verification instructions; add software citation metadata and reproducibility/data licensing guidance. (#311)
 - **Documentation governance:** establish shared contributor instructions in AGENTS.md for guide ownership, impact analysis, revision-safe edits, evidence and maintainer review; align Claude, issue and PR instructions. (#309)

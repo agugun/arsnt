@@ -1,6 +1,8 @@
 # ARSNT — A Reservoir Simulation ageNT
 
 [![tests](https://github.com/agugun/arsnt/actions/workflows/tests.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/tests.yml)
+[![Ubuntu install](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-ubuntu.yml)
+[![Windows install](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml/badge.svg)](https://github.com/agugun/arsnt/actions/workflows/install-windows.yml)
 
 **For reservoir engineers, developers and researchers:** ARSNT is an open-source workflow platform for
 black-oil reservoir simulation with OPM Flow. It takes field inputs or an existing supported deck through
