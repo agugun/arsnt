@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **ARSNT Studio contract:** `arsnt contract --json` declares what Studio may rely on (a contract revision, the schema, the commands, JSON fields and exit codes it uses, the tables and columns it reads) and the workspace database's state, read only, with the recovery for a pending upgrade or a newer, missing or unreadable database. `review open --json` prints the workbench link as one JSON line, and `results open --json` gives every target's result as JSON; an unknown study or deck now answers like the other targets. `schema_by` is the release that last upgraded the schema, so it is reported, not compared (`docs/studio-contract.md`). (#325)
+
 ## 1.1.1 (2026-12-12)
 
 - **Agent verification:** remove GitHub Copilot CLI from the default agent verification release gate and `README.md` badges for now (keeping `arsnt setup --client copilot` and explicit `--client copilot` support intact). (#321)

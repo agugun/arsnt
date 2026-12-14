@@ -1,0 +1,54 @@
+# The Core–Studio contract
+
+ARSNT Studio reads an ARSNT workspace's database and runs `arsnt` commands. What it may rely on is declared in
+[`arsnt/contract.py`](../arsnt/contract.py) and printed by `arsnt contract --json` (#325):
+
+| Field | Meaning |
+| --- | --- |
+| `arsnt` | The package version, e.g. `1.2.0`. For display; don't compare it. |
+| `contract` | The contract revision, an integer. It changes only when something below changes in a way a caller would notice. |
+| `schema` | The database schema this Core uses (`PRAGMA user_version`). |
+| `commands` | The commands Studio runs: arguments, the JSON fields it can count on, exit codes. |
+| `review_api` | The review workbench's local API (`review open --json` gives its URL and token). |
+| `reads` | The tables and columns Studio reads directly. |
+| `workspace` | With a workspace config: its database's `schema`, `schema_by`, `pending` migrations, `state` and `message`. |
+
+## What Studio checks
+
+1. `contract` is a revision Studio supports. Studio doesn't parse `arsnt --version` (a development checkout prints
+   `arsnt 1.2.0 (main, 3 commits after v1.2.0, abc1234)`).
+2. `workspace.state` is `current`. Otherwise Studio stops before running any command and shows `workspace.message`.
+   That message is the recovery:
+
+   | State | Meaning | Recovery (in the message) |
+   | --- | --- | --- |
+   | `current` | The database's schema is this Core's schema. | — |
+   | `upgrade` | An earlier schema or pending migrations. | Core upgrades it the next time it opens it, after a backup; `arsnt study list` does it now. |
+   | `newer` | Upgraded by a later ARSNT. | Install that release, or restore the backup made before the upgrade. |
+   | `missing` | No database at the configured path. | `arsnt init-db`, or `arsnt setup` for a new workspace. |
+   | `unsupported` | Made before ARSNT 0.3. | A fresh database; rebuild the studies. |
+   | `unreadable` | Not an SQLite database, or locked or unreadable. | Check the file, its permissions, and other programs. |
+
+`arsnt contract` only reads: it never creates, upgrades or locks the database for writing. It exits 0 with no
+workspace or a current one, and 2 otherwise.
+
+**`schema_by` is reported, never compared.** It is the release that last *migrated* the schema, not the release that
+runs it. A release with no migration (1.1.1) leaves it alone, so a 1.1.0 workspace upgraded to 1.1.1 keeps
+`schema_by = 1.1.0`, while a new 1.1.1 workspace records `1.1.1`. Both are schema 24, the same database.
+
+## Supported pairs
+
+| Studio | Core | Contract | Schema |
+| --- | --- | --- | --- |
+| 0.1.0.dev0 (before agugun/arsnt-studio#2) | 1.1.0 only | — (version strings) | 24 |
+| 1.2.0 (planned, not yet tested) | 1.2.0 | 1 | 24 |
+
+Recorded results for each pair (SPE1, SPE9, fresh and upgraded workspaces) are linked from #325 and #323.
+
+## Changing the contract
+
+- **Adding** a command, option, JSON field, table or column: no bump. Callers ignore what they don't know.
+- **Renaming or removing** anything listed, or changing an exit code's meaning: bump `CONTRACT`, add the row above,
+  and open the matching Studio issue. `tests/test_contract.py` fails when a column in `reads` or a command in
+  `commands` goes missing.
+- A new migration changes `schema`, not `contract`. Studio follows Core's schema through `workspace.state`.

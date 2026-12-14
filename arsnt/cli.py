@@ -708,11 +708,16 @@ def cmd_geo_review(args):
     srv = make_server(app, args.port)
     link = url(srv, app)
     k = app.kind
-    print(f"{k.capitalize()} review workbench for {k} version {args.version_id}:\n  {link}\n"
-          "The link holds this session's review token: comments are written as you "
-          f"({app.reviewer._reviewer()}). Keep it to yourself. Ctrl-C stops it."
-          + ("" if app.can_decide else "\nStarted without a terminal: approve and reject in your terminal, not the app."),
-          flush=True)
+    if getattr(args, "json", False):    # one line, then the server: what a program reads (#325)
+        import json
+        print(json.dumps({"url": link, "port": srv.server_address[1], "kind": k, "version_id": args.version_id,
+                          "can_decide": app.can_decide}), flush=True)
+    else:
+        print(f"{k.capitalize()} review workbench for {k} version {args.version_id}:\n  {link}\n"
+              "The link holds this session's review token: comments are written as you "
+              f"({app.reviewer._reviewer()}). Keep it to yourself. Ctrl-C stops it."
+              + ("" if app.can_decide else "\nStarted without a terminal: approve and reject in your terminal, "
+                 "not the app."), flush=True)
     if not args.no_open:
         webbrowser.open(link)
     try:
@@ -1292,12 +1297,20 @@ def _complete_data_task(con, name: str, m: dict) -> None:
 
 def cmd_results(args):
     """Results viewer: open a run in ResInsight (grid, properties over time, summary vectors)."""
+    import json
     from .viewer import open_in_resinsight
     cfg = cfgmod.load(args.config)
     if args.init and args.deck is None:
         raise SystemExit("--init needs --deck <deck id>")
-    r = open_in_resinsight(cfg, run_id=args.run, study=args.study, case=args.case, geo=args.geo,
-                           deck=args.deck if args.init or args.deck is not None else None, dry_run=args.dry_run)
+    from .core.errors import ToolError
+    try:
+        r = open_in_resinsight(cfg, run_id=args.run, study=args.study, case=args.case, geo=args.geo,
+                               deck=args.deck if args.init or args.deck is not None else None, dry_run=args.dry_run)
+    except ToolError as e:      # an unknown study or deck: the same answer as the other targets (#325)
+        r = {"ok": False, "spoken_summary": f"Nothing to open: {e.message}."}
+    if getattr(args, "json", False):
+        print(json.dumps(r, indent=2, default=str))
+        raise SystemExit(0 if r["ok"] else 2)
     print(r["spoken_summary"])
     if args.dry_run and r.get("command"):
         print(" ".join(r["command"]))
@@ -1540,6 +1553,24 @@ def cmd_workspace(args):
         raise SystemExit(f"FAIL {e.message}") from None
     except ValueError as e:                          # an unknown --client
         raise SystemExit(f"FAIL {e}") from None
+
+
+def cmd_contract(args):
+    """What ARSNT Studio may rely on (#325): the contract revision, the schema, the commands and tables it uses,
+    and the workspace database's state, read only."""
+    import json
+    from .contract import describe
+    path = cfgmod.find_path(args.config)
+    if args.config and path is None:
+        raise SystemExit(f"{args.config}: no such config file")
+    r = describe(cfgmod.load(path) if path else None, path)
+    ws = r["workspace"]
+    if args.json:
+        print(json.dumps(r, indent=2, default=str))
+    else:
+        print(f"ARSNT {r['arsnt']}: contract {r['contract']}, schema {r['schema']}")
+        print(f"  workspace: {ws['config']}: {ws['message']}" if ws else "  no workspace (no arsnt.toml found)")
+    raise SystemExit(0 if ws is None or ws["state"] == "current" else 2)
 
 
 def cmd_backup(args):
@@ -1826,6 +1857,10 @@ def main(argv=None):
     x.add_argument("--out", help="the folder for the archive (default: ~/.local/share/arsnt/backups)")
     x.add_argument("--files", action="store_true", help="also the file store (without the views: remade when opened)")
     x.set_defaults(fn=cmd_backup)
+    x = sub.add_parser("contract", help="what ARSNT Studio may rely on: contract revision, schema, commands, and the "
+                                        "workspace database's state (read only)")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(fn=cmd_contract)
     x = sub.add_parser("clean", help="list (and with --yes remove) failed runs' files, older unapproved imports, views")
     x.add_argument("--runs", action="store_true", help="only the output folders of failed runs")
     x.add_argument("--imports", action="store_true", help="only older imports none of whose models are approved")
@@ -1999,6 +2034,8 @@ def main(argv=None):
     x.add_argument("version_id", type=int)
     x.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free one)")
     x.add_argument("--no-open", action="store_true", help="print the link only (e.g. for the Claude desktop browser pane)")
+    x.add_argument("--json", action="store_true", help="print the link as one JSON line (url, port, kind, version_id, "
+                                                       "can_decide), for a program such as ARSNT Studio")
     x.set_defaults(fn=cmd_geo_review)
     x = rv.add_parser("comment", help="comment on a model version; the modeler answers it in its next version")
     x.add_argument("kind", choices=list(MODEL_KINDS))
@@ -2232,6 +2269,7 @@ def main(argv=None):
     x.add_argument("--deck", type=int, help="a deck id: its initialisation view (the dynamic model at time zero)")
     x.add_argument("--init", action="store_true", help="with --deck: the initialisation view (the default for --deck)")
     x.add_argument("--dry-run", action="store_true", help="print the command, don't start ResInsight")
+    x.add_argument("--json", action="store_true", help="the result as JSON (ok, command, case, pid, spoken_summary)")
     x.set_defaults(fn=cmd_results)
     gm = sub.add_parser("geo", help="geo modeler").add_subparsers(dest="gcmd", required=True)
     x = gm.add_parser("build", help="build a corner-point geo model from tops, logs and a spec")
