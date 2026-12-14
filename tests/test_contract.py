@@ -158,3 +158,11 @@ def test_review_open_refuses_an_unknown_version(cfg, tmp_path, capsys):
     code, out, _ = _run(capsys, "--config", str(_toml(cfg, tmp_path)), "review", "open", "geo", "999", "--no-open",
                         "--json")
     assert code == "geo version 999 not found" and out == ""
+
+
+def test_results_open_declares_a_dry_run_that_builds_nothing():
+    """Studio may look a view up without building it (#332): the option and the built field are declared."""
+    from arsnt.contract import COMMANDS
+    entry = COMMANDS["results open"]
+    assert "[--dry-run]" in entry["args"]
+    assert "nothing is built" in entry["exit"]["0"] and "built false" in entry["exit"]["2"]
