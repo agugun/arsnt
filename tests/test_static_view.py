@@ -75,3 +75,37 @@ def test_res_built_later_brings_its_regions(cfg):
     build_static_view(cfg, con, g["version_id"])                # someone remade it without the res model
     current_case(cfg, con, g["version_id"])                     # opening it brings the res model back in
     assert view_res(cfg, con, g["version_id"]) == r["version_id"]
+
+
+def test_dry_run_builds_no_static_view(cfg, tmp_path, monkeypatch):
+    """results open --dry-run on a geo version: not made yet, or out of date after a res build, is said and left
+    alone; a current view is reported as it is (#332)."""
+    from dataclasses import replace
+
+    from arsnt.geo.static_view import view_res
+    from arsnt.viewer import open_in_resinsight
+    viewer = tmp_path / "resinsight"
+    viewer.write_text("#!/bin/sh\n")
+    viewer.chmod(0o755)
+    monkeypatch.setenv("DISPLAY", ":0")
+    c = replace(cfg, resinsight_bin=str(viewer))
+    con = db.connect(c.database)
+    g = hm.build_geo(c)
+    folder = static_case(c, con, g["version_id"])
+    if folder is not None:
+        shutil.rmtree(folder.parent)
+    files = lambda: {p: p.stat().st_mtime_ns for p in c.file_store.rglob("*")}  # noqa: E731
+    before = files()
+    r = open_in_resinsight(c, geo=g["version_id"], dry_run=True)
+    assert (r["ok"], r["built"]) == (False, False) and "isn't made yet" in r["spoken_summary"], r
+    assert files() == before and static_case(c, con, g["version_id"]) is None
+    build_static_view(c, con, g["version_id"])
+    r = open_in_resinsight(c, geo=g["version_id"], dry_run=True)
+    assert r["ok"] and r["built"] is True and r["case"] == str(static_case(c, con, g["version_id"]))
+    res = hm.build_res(c, g["version_id"])                       # the res pipeline remakes the view with it
+    build_static_view(c, con, g["version_id"])                   # remade without it: out of date now
+    assert view_res(c, con, g["version_id"]) is None and latest_res_on(con, g["version_id"]) == res["version_id"]
+    before = files()
+    r = open_in_resinsight(c, geo=g["version_id"], dry_run=True)
+    assert (r["ok"], r["built"]) == (False, False) and "out of date" in r["spoken_summary"]
+    assert f"res version {res['version_id']}" in r["spoken_summary"] and files() == before

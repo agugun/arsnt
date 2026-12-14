@@ -67,10 +67,12 @@ COMMANDS = {
                     "json": ["url", "port", "kind", "version_id", "can_decide"],
                     "exit": {"0": "stopped (the JSON line comes first, then the server runs until stopped)",
                              "1": "refused, the reason on stderr"}},
-    "results open": {"args": "--study NAME | --run ID | --deck ID --init | --geo ID [--json]",
+    "results open": {"args": "--study NAME | --run ID | --deck ID --init | --geo ID [--dry-run] [--json]",
                      "json": ["ok", "spoken_summary"],
-                     "exit": {"0": "ResInsight started (ok true: command, case, pid)",
-                              "2": "nothing to open, or no ResInsight or display (ok false)"}},
+                     "exit": {"0": "ResInsight started (ok true: command, case, pid); with --dry-run nothing starts "
+                                   "and nothing is built (ok true: command, case; built true for --deck/--geo)",
+                              "2": "nothing to open, or no ResInsight or display (ok false); with --dry-run, a "
+                                   "--deck/--geo view not made yet or out of date (ok false, built false)"}},
 }
 # The review workbench's local API (review open's url), every call with the session token from its fragment.
 REVIEW_API = ["GET /api/meta", "GET /api/comments", "GET /api/diff", "POST /api/view", "POST /api/locate",

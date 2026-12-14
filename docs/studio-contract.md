@@ -36,6 +36,17 @@ workspace or a current one, and 2 otherwise.
 runs it. A release with no migration (1.1.1) leaves it alone, so a 1.1.0 workspace upgraded to 1.1.1 keeps
 `schema_by = 1.1.0`, while a new 1.1.1 workspace records `1.1.1`. Both are schema 24, the same database.
 
+## Looking a view up without building it
+
+`results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
+or a geo version's static view (`--geo ID`):
+
+- **Made and current:** `ok` true, `built` true, and its `case`.
+- **Not made yet, or out of date:** `ok` false, `built` false, exit 2. A static view is out of date when it doesn't
+  include the res model now on its geo version.
+
+Opening the view without `--dry-run` builds it, as before.
+
 ## Supported pairs
 
 | Studio | Core | Contract | Schema |
