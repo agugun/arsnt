@@ -1,0 +1,127 @@
+"""What ARSNT Studio (and any other program driving ARSNT) may rely on: `arsnt contract --json` (#325).
+
+Studio checks `contract` and the database's schema instead of matching version strings. `schema_by` is only the
+release that last upgraded the schema (a release with no migration leaves it as it was), so it is reported, never
+compared. Bump CONTRACT when anything listed here changes in a way a caller would notice: a command, an option, a JSON
+field or exit code, or a column in READS renamed or removed. Adding fields, commands or tables doesn't bump it.
+"""
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from . import __version__
+from .core import db
+
+CONTRACT = 1
+
+# The tables and columns Studio's read-only board reads directly (each one is checked on a fresh database by
+# tests/test_contract.py). {kind}_models and {kind}_model_versions are there for every model kind.
+_MODEL_TABLES = {f"{k}_models": ["id", "name"] for k in ("fluid", "geo", "res", "well")} | {
+    f"{k}_model_versions": ["id", f"{k}_model_id", "version", "status", "qc_report_file_id"]
+    for k in ("fluid", "geo", "res", "well")}
+READS = {
+    "arsnt_meta": ["key", "value"],
+    "studies": ["id", "name", "status", "folder", "requirement", "spec_json"],
+    "study_tasks": ["id", "study_id", "task", "status", "depends_on", "note", "result_json"],
+    "study_requests": ["id", "study_id", "from_task", "to_task", "kind", "message", "status", "resolution",
+                       "created_at", "resolved_at"],
+    "study_events": ["id", "study_id", "at", "task", "event", "actor", "detail"],
+    "review_feedback": ["id", "model_kind", "model_name", "version_id", "item", "comment", "severity", "status",
+                        "reviewer", "created_at", "response"],
+    "review_messages": ["id", "feedback_id", "author", "author_role", "kind", "body", "created_at"],
+    "decks": ["id", "name", "status", "deck_file_id", "fluid_version_id", "geo_version_id", "res_version_id",
+              "well_version_id"],
+    "files": ["id", "path", "sha256", "size_bytes"],
+    "runs": ["id", "deck_id", "status", "out_dir", "log_path", "smspec_path"],
+    "init_reviews": ["deck_id"],
+    "hm_studies": ["id", "study", "deck_id"],
+    "hm_proposals": ["hm_id", "confirm_run_id"],
+    "scenarios": ["study_id", "deck_id"],
+    **_MODEL_TABLES,
+}
+
+_DONE = {"0": "done", "1": "refused or failed, the reason on stderr"}
+# The commands Studio runs: their arguments, whether they print JSON (and the fields it can count on), exit codes.
+COMMANDS = {
+    "contract": {"args": "[--json]", "json": ["arsnt", "contract", "schema", "workspace"],
+                 "exit": {"0": "no workspace, or its database is current",
+                          "2": "the workspace's database needs attention (workspace.state, workspace.message)"}},
+    "data show": {"args": "<study> --json", "json": ["ready", "issues", "datasets", "all_ready"],
+                  "exit": {"0": "every modeler ready", "2": "not every modeler ready (still a valid result)"}},
+    "data check": {"args": "<study> --json", "json": ["ready", "issues", "datasets", "all_ready", "loaded"],
+                   "exit": {"0": "every modeler ready", "2": "not every modeler ready (still a valid result)"}},
+    "data load": {"args": "<study> --complete", "json": None, "exit": _DONE},
+    "study build": {"args": "<fluid|geo|res|well|deck> <study> --complete", "json": None, "exit": _DONE},
+    "study run": {"args": "<study>", "json": None, "exit": _DONE},
+    "study report": {"args": "<study>", "json": None, "exit": _DONE},
+    "study task": {"args": "<study> <task> reopen", "json": None, "exit": _DONE},
+    "review comment": {"args": "<kind> <version_id> <text> [--item ITEM] [--severity change|question|note]",
+                       "json": None, "exit": _DONE},
+    "review thread": {"args": "<feedback_id> --reply <text>", "json": None, "exit": _DONE},
+    "review approve": {"args": "<kind> <version_id> [--comment TEXT]", "json": None, "exit": _DONE},
+    "review reject": {"args": "<kind> <version_id> --comment TEXT", "json": None, "exit": _DONE},
+    "review accept-init": {"args": "<deck_id> [--comment TEXT]", "json": None, "exit": _DONE},
+    "review reject-init": {"args": "<deck_id> --comment TEXT", "json": None, "exit": _DONE},
+    "review open": {"args": "<kind> <version_id> --no-open --port 0 --json",
+                    "json": ["url", "port", "kind", "version_id", "can_decide"],
+                    "exit": {"0": "stopped (the JSON line comes first, then the server runs until stopped)",
+                             "1": "refused, the reason on stderr"}},
+    "results open": {"args": "--study NAME | --run ID | --deck ID --init | --geo ID [--json]",
+                     "json": ["ok", "spoken_summary"],
+                     "exit": {"0": "ResInsight started (ok true: command, case, pid)",
+                              "2": "nothing to open, or no ResInsight or display (ok false)"}},
+}
+# The review workbench's local API (review open's url), every call with the session token from its fragment.
+REVIEW_API = ["GET /api/meta", "GET /api/comments", "GET /api/diff", "POST /api/view", "POST /api/locate",
+              "POST /api/comments", "POST /api/messages", "POST /api/decide"]
+
+
+def database_state(path: Path, config: Path | None = None) -> dict:
+    """The database's schema as Studio needs to know it, read only: never upgraded, never created."""
+    path = Path(path)
+    s = {"database": str(path), "schema": None, "schema_by": None, "pending": [], "state": "", "message": ""}
+    on = f" --config {config}" if config else ""
+    if not path.is_file():
+        s.update(state="missing", message=f"No database at {path}: run `arsnt{on} init-db`, or `arsnt setup` for "
+                                          "a new workspace.")
+        return s
+    try:
+        con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+        try:
+            con.execute("PRAGMA query_only = ON")
+            have = con.execute("PRAGMA user_version").fetchone()[0]
+            s.update(schema=have, schema_by=db._meta(con, "schema_by"), pending=db.pending(con))
+            old = (con.execute("SELECT 1 FROM sqlite_master WHERE name = 'decks'").fetchone() and
+                   not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'res_model_versions'").fetchone())
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        s.update(state="unreadable", message=f"Couldn't read {path}: {e}. Check that it is an ARSNT database on a "
+                                             "local disk, readable by you, and not locked by another program.")
+        return s
+    if old:
+        s.update(state="unsupported", message=f"{path} was created before ARSNT 0.3 and can't be upgraded: move it "
+                                              f"aside and run `arsnt{on} init-db`, then rebuild the studies.")
+    elif have > db.schema_version():
+        by = s["schema_by"] or "a later release"
+        s.update(state="newer", message=f"{path} was upgraded by ARSNT {by} (schema {have}); this is ARSNT "
+                                        f"{__version__} (schema {db.schema_version()}). Install ARSNT {by} or "
+                                        "later, or restore the backup made before that upgrade "
+                                        "(in ~/.local/share/arsnt/backups).")
+    elif s["pending"] or have < db.schema_version():
+        s.update(state="upgrade", message=f"{path} is at schema {have}; ARSNT {__version__} upgrades it to schema "
+                                          f"{db.schema_version()} the next time it opens it, backing it up first. "
+                                          f"To do it now: `arsnt{on} study list`.")
+    else:
+        s.update(state="current", message=f"{path} is at schema {have}, the schema of ARSNT {__version__}.")
+    return s
+
+
+def describe(cfg=None, config: Path | None = None) -> dict:
+    """The contract, and with a workspace's config, the state of its database."""
+    from .cli import _version_line
+    return {"arsnt": __version__, "version_line": _version_line(), "contract": CONTRACT,
+            "schema": db.schema_version(), "commands": COMMANDS, "review_api": REVIEW_API, "reads": READS,
+            "workspace": None if cfg is None else {"config": str(config) if config else None,
+                                                   **database_state(cfg.database, config)}}
