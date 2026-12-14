@@ -83,8 +83,19 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
+    return _store_deck(con, st, imp, deck_path, folder, write=write)
+
+
+def _store_deck(con, st: dict, imp: dict, deck_path: Path, folder: Path, *, write: bool, extract: dict | None = None,
+                label: str | None = None, extra_issues: list[tuple] | None = None) -> dict:
+    """The importer's result (or a deck-extract package's, arsnt.data.deck_extract) into the study's data, replacing
+    what was loaded before: its tables, its grid and array files in `folder`, and the issues the deck raises.
+    extract: the package's provenance, kept with the source file and the coverage (#329)."""
     from .load import STUDY_TABLES
     sid = st["id"]
+    label = label or deck_path.name
+    if extract:
+        imp["coverage"]["extract"] = extract
     con.execute("BEGIN IMMEDIATE")
     try:
         for t in STUDY_TABLES:
@@ -92,10 +103,11 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
         src_fid = filesmod.register_file(con, deck_path, "deck", "source deck (study data)")
         sha = con.execute("SELECT sha256 FROM files WHERE id = ?", (src_fid,)).fetchone()[0]
         stt = deck_path.stat()
+        meta = {"coverage": imp["coverage"]["counts"], "grid": imp["grid"], **({"extract": extract} if extract else {})}
         con.execute("INSERT INTO data_files(study_id, file_id, format, category, path, original, sha256, size_bytes, "
                     "mtime, meta_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (sid, src_fid, "deck", "decks", str(deck_path), deck_path.name, sha, stt.st_size, stt.st_mtime,
-                     _dumps({"coverage": imp["coverage"]["counts"], "grid": imp["grid"]})))
+                     _dumps(meta)))
         rows = 0
         for kind in KINDS:
             for tbl, recs in imp[kind]["tables"].items():
@@ -103,7 +115,7 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
                                 [(sid, kind, tbl, i, _dumps(r)) for i, r in enumerate(recs or [])])
                 rows += len(recs or [])
         con.execute("INSERT INTO data_sources(study_id, file_id, path, label, dataset, rows) VALUES (?,?,?,?,?,?)",
-                    (sid, src_fid, str(deck_path), deck_path.name, "deck", rows))
+                    (sid, src_fid, str(deck_path), label, "deck", rows))
         # arrays and the grid stay files: catalogue each, and point the geo header and properties at them
         ids = {}
         all_props = imp["geo"]["props"] + imp["res"]["props"]
@@ -116,7 +128,7 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
             ids[str(p)] = con.execute(
                 "INSERT INTO data_files(study_id, file_id, format, category, path, original, sha256, size_bytes, "
                 "mtime) VALUES (?,?,?,?,?,?,?,?,?)",
-                (sid, fid, "include", "deck", str(p), f"{deck_path.name}: {p.name}", sha, s.st_size,
+                (sid, fid, "include", "deck", str(p), f"{label}: {p.name}", sha, s.st_size,
                  s.st_mtime)).lastrowid
         headers = {k: dict(imp[k]["header"]) for k in KINDS}
         grid_file = headers["geo"].pop("grid_file", None)
@@ -153,6 +165,7 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
         if sp.get("start_date") and sp["start_date"] != spec["start_date"]:
             issues.append(("data", "warning", "period", f"the study period comes from the deck: {spec['start_date']} "
                                                         f"to {spec['end_date']} (the study said {sp['start_date']})"))
+        issues += extra_issues or []
         con.executemany("INSERT INTO data_issues(study_id, modeler, severity, item, message) VALUES (?,?,?,?,?)",
                         [(sid, *i) for i in issues])
         summary = store.inventory(con, sid)
@@ -166,17 +179,20 @@ def load_deck(con, name: str, deck_path: str | Path, *, write: bool = True) -> d
         shutil.rmtree(folder, ignore_errors=True)
     else:
         studies._event(con, sid, "data", "loaded", {"deck": str(deck_path), "rows": rows,
-                                                    "coverage": imp["coverage"]["counts"]}, "data")
+                                                    "coverage": imp["coverage"]["counts"],
+                                                    **({"extract": extract} if extract else {})}, "data")
         studies.set_period(con, sid, imp["spec"]["start_date"], imp["spec"]["end_date"], "data",
-                           why=f"read from {deck_path.name}")     # the study's period is the deck's (#90)
+                           why=f"read from {label}")     # the study's period is the deck's (#90)
     summary["loaded"] = write
     summary["deck"] = {"source": str(deck_path), "grid": imp["grid"], "coverage": imp["coverage"]["counts"],
                        "schedule_mode": imp["coverage"]["schedule_mode"], "start_date": imp["spec"]["start_date"],
                        "end_date": imp["spec"]["end_date"], "rows": rows,
                        "tables": {k: {t: len(r or []) for t, r in imp[k]["tables"].items() if r} for k in KINDS}}
     g = imp["grid"]
+    if extract:
+        summary["deck"]["extract"] = extract
     summary["spoken_summary"] = (
-        f"Read {deck_path.name}: grid {g['nx']} by {g['ny']} by {g['nz']} ({g['nactive']} active), "
+        f"Read {label}: grid {g['nx']} by {g['ny']} by {g['nz']} ({g['nactive']} active), "
         f"{len(imp['well']['tables']['wells'])} wells, {rows} table rows; schedule "
         f"{imp['coverage']['schedule_mode']}." + ("" if write else " (check only: nothing was written)"))
     return summary
@@ -379,6 +395,11 @@ def build_model(cfg, con, study: str, kind: str, model_name: str, *, geo_version
         h["geo_version_id"] = geo_version_id
     assumptions = [f"taken as given from {Path(info['source_path']).name}: tables, grid and cell arrays unchanged "
                    f"(the reverse of a deck can't recover raw lab data, logs or tops)"]
+    x = info["coverage"].get("extract")
+    if x:      # read through a deck-extract package (#329)
+        assumptions.append(f"read from the deck-extract package {x['package']} (exported by ARSNT {x['exported_by']} "
+                           f"from study {x['exported_from_study']}); source deck {x['source_name']}, SHA-256 "
+                           f"{x['source_sha256']}")
     if kind == "well" and info["coverage"]["schedule_mode"] == "verbatim":
         assumptions.append("schedule carried verbatim by the deck builder: "
                            + "; ".join(info["coverage"]["schedule_reasons"][:3]))
@@ -439,6 +460,10 @@ def compare_with_source(cfg, con, study: str, on_progress=None, deck_only: bool 
     from ..sim.runner import run_deck
     st = studies.status(con, study)
     info = deck_info(con, study)
+    x = info["coverage"].get("extract")
+    if x and not x.get("source_included"):
+        raise ToolError(INVALID_INPUT, f"study {study}'s data came from {x['package']} without its source deck: "
+                                       f"export it again with its source (no --no-source) to compare")
     res = {t["task"]: t["result"] for t in st["tasks"]}
     src = Path(info["source_path"])
     deck_id = (res.get("deck") or {}).get("deck_id")
