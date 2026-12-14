@@ -6,6 +6,7 @@
 [![Claude Code](docs/agent-report/badges/claude.svg)](docs/agent-report/)
 [![Codex CLI](docs/agent-report/badges/codex.svg)](docs/agent-report/)
 [![Antigravity CLI](docs/agent-report/badges/antigravity.svg)](docs/agent-report/)
+[![M8ven Score](https://m8ven.ai/badge/mcp/agugun-arsnt-6d4wzz?v=ac73c2348b4b3c342a8093caf98e5169)](https://m8ven.ai/mcp/agugun-arsnt-6d4wzz?s=readme)
 
 **For reservoir engineers, developers and researchers:** ARSNT is an open-source workflow platform for
 black-oil reservoir simulation with OPM Flow. It takes field inputs or an existing supported deck through
