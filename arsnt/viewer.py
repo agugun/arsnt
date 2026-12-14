@@ -38,13 +38,42 @@ def _egrid(path: Path) -> Path | None:
     return cand if cand.exists() else None
 
 
+class NotBuilt(Exception):
+    """find_case(build=False): the view isn't made yet, or is out of date; opening it would build it (#332)."""
+
+
 def find_case(cfg, run_id: int | None = None, study: str | None = None, case: str | None = None,
-              geo: int | None = None, deck: int | None = None) -> tuple[Path | None, str]:
+              geo: int | None = None, deck: int | None = None, *, build: bool = True) -> tuple[Path | None, str]:
     """The EGRID to open, and a short description of where it came from. geo: a geo version's static view (an
-    OPM Flow dry run of its static model), made now if it isn't there yet."""
+    OPM Flow dry run of its static model), made now if it isn't there yet. build=False makes nothing: a view that
+    isn't made yet, or is out of date, raises NotBuilt."""
     if case:
         return _egrid(Path(case)), f"case {case}"
     con = db.connect(cfg.database)
+    if not build and geo is not None:
+        from .core.errors import ToolError
+        from .geo.static_view import latest_res_on, static_case, view_res
+        try:
+            egrid = static_case(cfg, con, geo)
+        except ToolError as e:
+            return None, f"geo version {geo}: {e} (database {cfg.database})"
+        if egrid is None:
+            raise NotBuilt(f"the static view of geo version {geo} isn't made yet")
+        want = latest_res_on(con, geo)
+        if view_res(cfg, con, geo) != want:
+            raise NotBuilt(f"the static view of geo version {geo} is out of date: it doesn't include res version "
+                           f"{want}")
+        return egrid, f"static view of geo version {geo}"
+    if not build and deck is not None:
+        from .core.errors import ToolError
+        from .deck.init_view import init_case
+        try:
+            egrid = init_case(cfg, con, deck)
+        except ToolError as e:
+            return None, f"deck {deck}: {e} (database {cfg.database})"
+        if egrid is None:
+            raise NotBuilt(f"the initialisation view of deck {deck} isn't made yet")
+        return egrid, f"initialisation view of deck {deck} (time zero)"
     if geo is not None:
         from .core.errors import ToolError
         from .geo.static_view import current_case
@@ -115,7 +144,14 @@ def resinsight_bin(cfg) -> str | None:
 def open_in_resinsight(cfg, *, run_id: int | None = None, study: str | None = None, case: str | None = None,
                        geo: int | None = None, deck: int | None = None,
                        dry_run: bool = False) -> dict:
-    egrid, where = find_case(cfg, run_id, study, case, geo, deck)
+    """dry_run: start nothing and build nothing (#332); for a deck or geo view, "built" says whether it is made and
+    current."""
+    view = deck is not None or geo is not None
+    try:
+        egrid, where = find_case(cfg, run_id, study, case, geo, deck, build=not dry_run)
+    except NotBuilt as e:
+        return {"ok": False, "built": False,
+                "spoken_summary": f"Not made yet: {e}. Opening it (without --dry-run) builds it."}
     if egrid is None:
         return {"ok": False, "spoken_summary": f"Nothing to open: {where}."}
     exe = resinsight_bin(cfg)
@@ -135,7 +171,8 @@ def open_in_resinsight(cfg, *, run_id: int | None = None, study: str | None = No
     say = (f"Opening {where} in ResInsight: {egrid.name}"
            + (", with its summary vectors." if has_summary else " (no summary file next to it)."))
     if dry_run:
-        return {"ok": True, "command": cmd, "case": str(egrid), "summary": has_summary, "spoken_summary": say}
+        return {"ok": True, "command": cmd, "case": str(egrid), "summary": has_summary, "spoken_summary": say,
+                **({"built": True} if view else {})}
     log = egrid.parent / "resinsight.log"
     with open(log, "w") as fh:   # detached: ResInsight stays open after this returns
         p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=env, start_new_session=True,

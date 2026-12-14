@@ -48,3 +48,42 @@ def test_results_open_and_mcp(cfg):
     assert {"init_view"} <= set(TOOLS["deck"]) & set(TOOLS["run"]) & set(TOOLS["view"]) & set(TOOLS["reviewer"])
     r = wrap(DataService("run", cfg), "init_view")(deck_id=d["deck_id"])
     assert r["ok"] and r["in_place"]["FOIP"] > 0, r
+
+
+def _files(root):
+    return {p: p.stat().st_mtime_ns for p in root.rglob("*")}
+
+
+def test_dry_run_builds_no_init_view(cfg, tmp_path, monkeypatch, capsys):
+    """results open --dry-run looks, never builds: a deck without its view says so, and nothing is written (#332)."""
+    import json
+    from dataclasses import replace
+
+    from arsnt.cli import main
+    from arsnt.deck.init_view import folder_of
+    from arsnt.viewer import open_in_resinsight
+    viewer = tmp_path / "resinsight"
+    viewer.write_text("#!/bin/sh\n")
+    viewer.chmod(0o755)
+    monkeypatch.setenv("DISPLAY", ":0")
+    d = hello_deck(cfg)
+    c = replace(cfg, resinsight_bin=str(viewer))
+    con = db.connect(c.database)
+    folder = folder_of(c, con, d["deck_id"])
+    shutil.rmtree(folder)
+    before = _files(c.file_store)
+    r = open_in_resinsight(c, deck=d["deck_id"], dry_run=True)
+    assert (r["ok"], r["built"]) == (False, False) and "isn't made yet" in r["spoken_summary"], r
+    assert "without --dry-run" in r["spoken_summary"]
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{c.database}"\nfile_store = "{c.file_store}"\n'
+                    f'[viewer]\nresinsight_bin = "{viewer}"\n')
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exit_:
+        main(["--config", str(toml), "results", "open", "--deck", str(d["deck_id"]), "--init", "--dry-run", "--json"])
+    assert exit_.value.code == 2 and json.loads(capsys.readouterr().out)["built"] is False
+    assert _files(c.file_store) == before and not folder.exists()           # nothing built, nothing written
+    build_init_view(c, con, d["deck_id"])
+    r = open_in_resinsight(c, deck=d["deck_id"], dry_run=True)
+    assert r["ok"] and r["built"] is True and r["case"] == str(init_case(c, con, d["deck_id"])) and "pid" not in r
+    assert open_in_resinsight(c, deck=999, dry_run=True)["spoken_summary"].startswith("Nothing to open: deck 999")
