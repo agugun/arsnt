@@ -503,6 +503,10 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
     write=False only reports (arsnt data check): everything is rolled back. Returns the summary."""
     st = studies._study(con, name)
     inbox = Path(st["folder"]) / "inbox"
+    from . import deck_extract
+    pkgs = deck_extract.find(inbox)
+    if pkgs:        # a deck's data exported from another study (#329): loaded as that deck, alone
+        return deck_extract.load_inbox(con, name, inbox, pkgs, write=write)
     geo_spec = geo_spec if geo_spec is not None else st["spec"].get("geo")
     f = survey_inbox(inbox)
     L = _Loader(con, st, inbox, write)

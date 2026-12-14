@@ -1221,6 +1221,11 @@ def cmd_data(args):
             if args.complete and not args.check:
                 _complete_data_task(con, args.name, m)
             raise SystemExit(0 if m["all_ready"] else 2)
+        if args.dcmd == "export-deck":
+            from .data.deck_extract import export_deck
+            r = export_deck(con, args.name, args.folder, with_source=not args.no_source)
+            print(json.dumps(r, indent=2, default=str) if args.json else r["spoken_summary"])
+            return
         if args.dcmd == "from-study":
             from .data.deck_source import copy_input
             m = copy_input(con, args.name, args.source, write=not args.check)
@@ -2241,7 +2246,9 @@ def main(argv=None):
                    ("show", "what is loaded; with a dataset, its rows (logs: per-curve statistics; files: catalog)"),
                    ("verify", "check the filed originals are still the files that were loaded"),
                    ("from-deck", "reverse: read an existing deck into the study's data, so the study rebuilds it"),
-                   ("from-study", "take the input another study read from a deck (no new read of the deck)")):
+                   ("from-study", "take the input another study read from a deck (no new read of the deck)"),
+                   ("export-deck", "write the data the study read from a deck as a package for another workspace's "
+                                   "inbox (arsnt data load reads it there)")):
         x = da.add_parser(n_, help=h_)
         x.add_argument("name")
         if n_ in ("load", "from-deck"):
@@ -2250,6 +2257,10 @@ def main(argv=None):
         if n_ == "from-deck":
             x.add_argument("deck", help="the .DATA file (absolute, or relative to the study inbox)")
             x.add_argument("--check", action="store_true", help="report only, write nothing")
+        if n_ == "export-deck":
+            x.add_argument("folder", help="where to write <study>.deck-extract/")
+            x.add_argument("--no-source", action="store_true",
+                           help="leave out the source deck and its includes (then study compare can't run it)")
         if n_ == "from-study":
             x.add_argument("source", help="the study whose input to take")
             x.add_argument("--check", action="store_true", help="report only, write nothing")
