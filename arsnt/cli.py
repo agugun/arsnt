@@ -307,7 +307,6 @@ def cmd_review(args):
         return
     if args.rcmd == "list":
         import json
-        from .deck.init_review import next_step
         w = rv.list_pending_reviews()                # model versions, and decks whose initial state waits (#347)
         versions = []
         for p in w["pending"]:
@@ -321,9 +320,9 @@ def cmd_review(args):
         for p in w["decks"]:
             if p["since"]:           # accepted, but the run gate refuses it (#345)
                 print(f"  deck  id={p['id']:<4} {p['name']}: initial state accepted by {p['was']}, but since then "
-                      f"{p['since']}: waiting again: {next_step(p['id'], p['since'])}")
+                      f"{p['since']}: waiting again: {p['next']}")
             else:
-                print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting (arsnt review accept-init {p['id']})")
+                print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting: {p['next']}")
         print("No model version is waiting for review." if w["decks"] and not versions else w["spoken_summary"])
         for p in versions:
             print(f"  {p['kind']:5} id={p['version_id']:<4} {p['model_name']} v{p['version']}  report: {p['qc_report']}")
