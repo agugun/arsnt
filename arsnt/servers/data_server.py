@@ -136,11 +136,17 @@ class DataService:
         if accept_validator_errors and self.profile != "import":
             raise ToolError(FORBIDDEN, "only the import profile may submit with validator findings")
         h = models.submit_for_review(self.con, kind, version_id, qc_report_file_id, metrics, accept_validator_errors)
-        if (self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]
-                and qc_report_file_id and not models.open_change_comments(self.con, kind, version_id)):
-            # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible
-            h = models.decide(self.con, kind, version_id, "approved", AUTO_REVIEWER, qc_report_file_id,
-                              "auto-approved: [study] auto_approve = true and the validator passed")
+        auto = None
+        if self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]:
+            # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible.
+            # Core's rules hold here too: a version with an open change comment stays waiting for a person (#336)
+            try:
+                auto = models.decide(self.con, kind, version_id, "approved", AUTO_REVIEWER, qc_report_file_id,
+                                     "auto-approved: [study] auto_approve = true and the validator passed")
+            except ToolError:
+                auto = None
+        if auto:
+            h = auto
             self._audit("auto_approve", {"kind": kind, "version_id": version_id}, "ok")
             return {"ok": True, "header": h, "auto_approved": True,
                     "spoken_summary": f"{kind} {h['model_name']} version {h['version']} passed its validator and was "
@@ -783,11 +789,9 @@ class DataService:
         OPM Flow without wells for one 1e-4 day step. Returns the fluids in place (field and per FIPNUM region), the
         initial pressure range and checks against the res model's contacts (water below the OWC, no free gas below
         the GOC). Open it with `arsnt results open --deck <deck_id> --init`. Never changes the deck."""
-        from ..deck.init_review import _view, latest
+        from ..deck.init_review import latest
         from ..deck.init_view import build_init_view
-        v = build_init_view(self.cfg, self.con, deck_id)
-        if v.get("ok", True):
-            v["view_sha256"] = _view(self.cfg, self.con, deck_id)[1]   # pass it to accept/reject_init_view (#336)
+        v = build_init_view(self.cfg, self.con, deck_id)    # view_sha256: of the view returned, for accept (#336)
         r = latest(self.con, deck_id)
         v["init_review"] = ({"decision": r["decision"], "reviewer": r["reviewer"], "at": r["decided_at"],
                              "comment": r["comment"]} if r else {"decision": "waiting"})
@@ -814,17 +818,23 @@ class DataService:
         say = f"{kind} {r['model_name']} version {r['version']}: {nwarn} warning(s)" + (f"; {top}." if top else ".")
         return {"ok": True, **r, "spoken_summary": say}
 
-    def approve(self, kind: str, version_id: int, qc_report_file_id: int, comment: str | None = None) -> dict:
-        """Approve a qc_ready version. qc_report_file_id must be the report you reviewed (get_qc_report): a version
-        whose report changed since, or with an open change comment, is refused."""
-        h = models.decide(self.con, kind, version_id, "approved", self._reviewer(), qc_report_file_id, comment)
+    def approve(self, kind: str, version_id: int, qc_report_file_id: int, comment: str | None = None,
+                qc_ready_at: str | None = None) -> dict:
+        """Approve a qc_ready version. qc_report_file_id must be the report you reviewed (get_qc_report), and
+        qc_ready_at its submission time from there: a version whose report changed or that was resubmitted since,
+        or with an open change comment, is refused."""
+        h = models.decide(self.con, kind, version_id, "approved", self._reviewer(), qc_report_file_id, comment,
+                          qc_ready_at)
         return {"ok": True, "header": h, "spoken_summary": f"Approved {kind} {h['model_name']} version {h['version']}."}
 
-    def reject(self, kind: str, version_id: int, qc_report_file_id: int, comment: str) -> dict:
-        """Reject a qc_ready version with a comment explaining why. qc_report_file_id must be the report you
-        reviewed (get_qc_report)."""
-        h = models.decide(self.con, kind, version_id, "rejected", self._reviewer(), qc_report_file_id, comment)
-        review.add_comment(self.con, kind, version_id, comment, self._reviewer(), "rejected", "change")
+    def reject(self, kind: str, version_id: int, qc_report_file_id: int, comment: str,
+               qc_ready_at: str | None = None) -> dict:
+        """Reject a qc_ready version with a comment explaining why. qc_report_file_id and qc_ready_at: as for
+        approve."""
+        with db.atomic(self.con):      # the rejection and the comment to the modeler, both or neither
+            h = models.decide(self.con, kind, version_id, "rejected", self._reviewer(), qc_report_file_id, comment,
+                              qc_ready_at)
+            review.add_comment(self.con, kind, version_id, comment, self._reviewer(), "rejected", "change")
         return {"ok": True, "header": h, "spoken_summary": f"Rejected {kind} {h['model_name']} version {h['version']}."}
 
     def accept_init_view(self, deck_id: int, comment: str | None = None, view_sha256: str | None = None) -> dict:

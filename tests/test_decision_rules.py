@@ -4,6 +4,7 @@ QC report the reviewer was shown; approval waits for every change comment to be 
 import argparse
 import json
 import shutil
+from pathlib import Path
 from dataclasses import replace
 
 import pytest
@@ -49,7 +50,7 @@ def test_reviewer_server_decides_on_the_report_shown(cfg, qc_file):
     assert r["ok"] and r["header"]["status"] == "approved"
 
 
-def test_no_report_no_decision(cfg, qc_file):
+def test_a_decision_names_its_report(cfg, qc_file):
     fl = DataService("fluid", cfg)
     vid = build_fluid(fl)
     r = wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=None)
@@ -60,6 +61,32 @@ def test_no_report_no_decision(cfg, qc_file):
         r = wrap(rv, tool)(kind="fluid", version_id=vid, qc_report_file_id=None, **kw)
         assert not r["ok"] and "which QC report" in r["message"]
     assert approvals(cfg) == 0
+
+
+def test_resubmitted_with_the_same_report_is_another_submission(cfg, qc_file):
+    import time
+    fl, vid, fid = waiting(cfg, qc_file)
+    con = db.connect(cfg.database)
+    shown = models.header(con, "fluid", vid)["qc_ready_at"]
+    time.sleep(1.1)                              # qc_ready_at is stamped to the second
+    assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+    assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]   # same report
+    rv = DataService("reviewer", cfg)
+    r = wrap(rv, "approve")(kind="fluid", version_id=vid, qc_report_file_id=fid, qc_ready_at=shown)
+    assert not r["ok"] and "resubmitted since you looked" in r["message"] and approvals(cfg) == 0
+    now = models.header(con, "fluid", vid)["qc_ready_at"]
+    assert wrap(rv, "approve")(kind="fluid", version_id=vid, qc_report_file_id=fid, qc_ready_at=now)["ok"]
+
+
+def test_rejection_and_its_comment_are_one_write(cfg, qc_file, monkeypatch):
+    _, vid, fid = waiting(cfg, qc_file)
+
+    def broken(*_a, **_k):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(review, "add_comment", broken)
+    with pytest.raises(RuntimeError):
+        DataService("reviewer", cfg).reject(kind="fluid", version_id=vid, qc_report_file_id=fid, comment="Psat high")
+    assert approvals(cfg) == 0 and models.header(db.connect(cfg.database), "fluid", vid)["status"] == "qc_ready"
 
 
 def test_open_change_comment_blocks_approval_only(cfg, qc_file):
@@ -135,6 +162,14 @@ def test_workbench_decides_on_the_report_its_page_showed(cfg, qc_file):
         return st, json.loads(out)
     st, r = decide(qc_report_file_id=fid)
     assert st == 400 and "changed since you looked" in r["message"]
+    st, _, out = app.handle("GET", f"/qc?version_id={vid}&file_id={fid}", {"host": ""})   # the page's report frame
+    assert st == 400 and b"reload the page" in out
+    st, _, out = app.handle("GET", f"/api/meta?version_id={vid}", {"host": ""})            # reloaded: the new one
+    m = json.loads(out)
+    st, _, rep = app.handle("GET", f"/qc?version_id={vid}&file_id={m['decision']['qc_report_file_id']}", {"host": ""})
+    assert st == 200 and rep == b"<html>qc, run again</html>" and m["decision"]["qc_report_file_id"] != fid
+    page = (Path(__file__).parents[1] / "arsnt/geo/review_static/index.html").read_text()
+    assert "qc_report_file_id: S.reportId, qc_ready_at: S.readyAt" in page and "file_id=${S.reportId" in page
     assert approvals(cfg) == 0
     st, r = decide()                         # a caller that sends no report decides on the version's report now
     assert st == 200 and r["header"]["status"] == "approved"
@@ -147,9 +182,16 @@ def test_initial_state_decided_on_the_view_shown(cfg, monkeypatch, capsys):
     from tests.test_init_view import hello_deck
     d = hello_deck(cfg)
     con = db.connect(cfg.database)
+    from arsnt.core.files import sha256_of
     shown = wrap(DataService("run", cfg), "init_view")(deck_id=d["deck_id"])["view_sha256"]
-    assert shown == ir._view(cfg, con, d["deck_id"])[1]
     view = folder_of(cfg, con, d["deck_id"]) / "init_view.json"
+    assert shown == ir._view(cfg, con, d["deck_id"])[1] == sha256_of(view)
+    built = json.loads(view.read_text())
+    a = ir.auto_accept(replace(cfg, auto_approve=True), con, d["deck_id"], {**built, "view_sha256": "0" * 64})
+    assert a == {"auto": False, "reason": "the initialisation view changed after its checks were read"}
+    with db.atomic(con):                         # a caller that holds a transaction (#336)
+        with pytest.raises(Exception, match="changed since you looked"):
+            ir.accept(cfg, con, d["deck_id"], "tester", view_sha256="0" * 64)
 
     def meanwhile(_prompt):          # the view is made again while the reviewer types the word
         view.write_text(json.dumps({**json.loads(view.read_text()), "remade": True}))

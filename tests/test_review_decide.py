@@ -35,9 +35,10 @@ def test_approve_and_reject_in_the_workbench(cfg, tmp_path):
 
     app = ReviewApp(cfg, v1, token="T", can_decide=True)
     st, m = get(app, f"/api/meta?version_id={v1}")
-    qc_id = DataService("reviewer", cfg).get_qc_report(kind="geo", version_id=v1)["qc_report"]["id"]
+    qc = DataService("reviewer", cfg).get_qc_report(kind="geo", version_id=v1)
     assert m["decision"] == {"can_decide": True, "status": "qc_ready", "confirm_text": "FieldG_Geo v1",
-                             "qc_report_file_id": qc_id, "blockers": [], "open_other": []}
+                             "qc_report_file_id": qc["qc_report"]["id"], "qc_ready_at": qc["qc_ready_at"],
+                             "blockers": [], "open_other": []}
     # the token, the typed confirmation
     assert post(app, "/api/decide", {"action": "approve", "confirm": "FieldG_Geo v1"}, token="no")[0] == 403
     st, r = post(app, "/api/decide", {"action": "approve", "confirm": "FieldG_Geo v2"})

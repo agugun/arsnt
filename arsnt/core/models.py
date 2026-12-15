@@ -9,10 +9,9 @@ import difflib
 import json
 import re
 import sqlite3
-from contextlib import nullcontext
 
 from .. import validators
-from .db import transaction
+from .db import atomic, transaction
 from .errors import AMBIGUOUS, DB_RULE, FORBIDDEN, INVALID_INPUT, NOT_FOUND, VALIDATION_FAILED, ToolError
 
 KINDS = {
@@ -233,21 +232,20 @@ def open_change_comments(con, kind: str, version_id: int) -> list[int]:
 
 
 def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_report_file_id: int,
-           comment: str | None = None) -> dict:
+           comment: str | None = None, qc_ready_at: str | None = None) -> dict:
     """Record a person's decision on a qc_ready version. Every path (the terminal, the review workbench, the
     reviewer server) comes here, so the rules are kept once (#336), checked and recorded in one transaction:
-    qc_report_file_id is the report the reviewer was shown, and must still be the version's; approval needs no
-    open change comment."""
+    qc_report_file_id is the report the reviewer was shown, and must still be the version's; qc_ready_at, when
+    given, is when the version they were shown was submitted (a version taken back to draft, changed and resubmitted
+    with the same report is another submission); approval needs no open change comment. The schema keeps every
+    qc_ready version with a report."""
     if decision not in ("approved", "rejected"):
         raise ToolError(INVALID_INPUT, "decision must be 'approved' or 'rejected'")
     if decision == "rejected" and not (comment or "").strip():
         raise ToolError(INVALID_INPUT, "a rejection needs a comment")
-    with (nullcontext(con) if con.in_transaction else transaction(con)):
+    with atomic(con):
         h = _require_status(con, kind, version_id, {"qc_ready"})
         name = f"{kind} {h['model_name']} v{h['version']}"
-        if not h["qc_report_file_id"]:
-            raise ToolError(INVALID_INPUT, f"{name} has no QC report to decide on: return it to draft and resubmit "
-                                           "it with its QC report")
         if not qc_report_file_id:
             raise ToolError(INVALID_INPUT, f"say which QC report of {name} you decided on (qc_report_file_id "
                                            f"{h['qc_report_file_id']} is its report)")
@@ -255,6 +253,10 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
             raise ToolError(INVALID_INPUT, f"{name}'s QC report changed since you looked at it (now file "
                                            f"{h['qc_report_file_id']}, you were shown file {qc_report_file_id}): "
                                            "look at the new report, then decide; nothing was recorded")
+        if qc_ready_at and qc_ready_at != h["qc_ready_at"]:
+            raise ToolError(INVALID_INPUT, f"{name} was resubmitted since you looked at it (at {h['qc_ready_at']}, "
+                                           f"you were shown the one submitted at {qc_ready_at}): look at it again, "
+                                           "then decide; nothing was recorded")
         blockers = open_change_comments(con, kind, version_id) if decision == "approved" else []
         if blockers:
             raise ToolError(INVALID_INPUT, f"open change comment(s) on {name}: "

@@ -605,3 +605,13 @@ def transaction(con: sqlite3.Connection):
         raise
     else:
         con.execute("COMMIT")
+
+
+@contextmanager
+def atomic(con: sqlite3.Connection):
+    """One transaction for a check and its write (#336): a new one, or the caller's if it already holds one."""
+    if con.in_transaction:
+        yield con
+    else:
+        with transaction(con):
+            yield con

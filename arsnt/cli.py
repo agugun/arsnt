@@ -351,7 +351,8 @@ def cmd_review(args):
         return
     decide = rv.reject if args.rcmd == "reject" else rv.approve
     try:
-        r = decide(kind=args.kind, version_id=args.version_id, qc_report_file_id=rid, comment=args.comment)
+        r = decide(kind=args.kind, version_id=args.version_id, qc_report_file_id=rid, comment=args.comment,
+                   qc_ready_at=q["qc_ready_at"])
     except ToolError as e:
         raise SystemExit(f"{e}. Nothing was recorded.")
     print(r["spoken_summary"])

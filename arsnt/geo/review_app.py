@@ -63,10 +63,14 @@ class ReviewApp:
 
     # ------------------------------------------------------------ data
     def data(self, vid: int) -> dict:
-        if vid not in self._cache:
-            self._cache[vid] = self.V.load_version(self.cfg, self.con, vid)
-        d = self._cache[vid]
-        d["header"]["status"] = models.header(self.con, self.kind, vid)["status"]   # the only thing that changes
+        # a version changes only by going back to draft and being resubmitted: a new QC report or submission time
+        # loads it again, so the findings shown are the decided report's (#336)
+        h = models.header(self.con, self.kind, vid)
+        key = (h["qc_report_file_id"], h["qc_ready_at"])
+        if vid not in self._cache or self._cache[vid][0] != key:
+            self._cache[vid] = (key, self.V.load_version(self.cfg, self.con, vid))
+        d = self._cache[vid][1]
+        d["header"]["status"] = h["status"]
         return d
 
     def _pins(self, vid: int) -> list[dict]:
@@ -79,6 +83,8 @@ class ReviewApp:
         versions = self.versions(h["model_name"])
         qc = self.reviewer.get_qc_report(kind=self.kind, version_id=vid)
         rep = (qc.get("qc_report") or {}) if qc.get("ok") else {}
+        if rep.get("id") != self._cache[vid][0][0]:      # resubmitted between the two reads: show it once loaded
+            raise ToolError(INVALID_INPUT, "this version was resubmitted while it was loading: reload the page")
         changeable = self.kind in props.KINDS
         from ..reviews import KINDS as THREADS
         out = {**self.V.meta(d), "kind": self.kind, "spec": d.get("spec") or {}, "can_propose": changeable,
@@ -87,6 +93,8 @@ class ReviewApp:
                "versions": versions,
                "qc_report": rep.get("path")}
         out["decision"] = self.decision_state(vid)
+        if (out["decision"]["qc_report_file_id"], out["decision"]["qc_ready_at"]) != self._cache[vid][0]:
+            raise ToolError(INVALID_INPUT, "this version was resubmitted while it was loading: reload the page")
         if h["status"] == "qc_ready":
             out["review_commands"] = [f"arsnt review approve {self.kind} {vid}",
                                       f"arsnt review reject {self.kind} {vid} --comment \"...\""]
@@ -97,7 +105,7 @@ class ReviewApp:
         h = models.header(self.con, self.kind, vid)
         open_ = rv.list_feedback(self.con, kind=self.kind, version_id=vid, status="open")
         return {"can_decide": self.can_decide, "status": h["status"], "confirm_text": f"{h['model_name']} v{h['version']}",
-                "qc_report_file_id": h["qc_report_file_id"],
+                "qc_report_file_id": h["qc_report_file_id"], "qc_ready_at": h["qc_ready_at"],
                 "blockers": [f["id"] for f in open_ if f["severity"] == "change"],
                 "open_other": [f["id"] for f in open_ if f["severity"] != "change"]}
 
@@ -119,6 +127,7 @@ class ReviewApp:
         # is open. A caller that sends none decides on the version's report as it is now.
         rid = body.get("qc_report_file_id") or st["qc_report_file_id"]
         r = self._write(action, kind=self.kind, version_id=vid, qc_report_file_id=rid,
+                        qc_ready_at=body.get("qc_ready_at") or None,
                         comment=(body.get("comment") or "").strip() or None)
         return {"header": {k: r["header"][k] for k in ("status", "version")}, "spoken_summary": r["spoken_summary"]}
 
@@ -266,7 +275,11 @@ class ReviewApp:
             if method == "GET" and u.path == "/qc":
                 vid = int(q.get("version_id", self.version_id))
                 qc = self.reviewer.get_qc_report(kind=self.kind, version_id=vid)
-                p = Path(((qc.get("qc_report") or {}) if qc.get("ok") else {}).get("path") or "")
+                rep = (qc.get("qc_report") or {}) if qc.get("ok") else {}
+                if q.get("file_id") and int(q["file_id"]) != rep.get("id"):     # the page's report, or none (#336)
+                    raise ToolError(INVALID_INPUT, "this version's QC report changed since the page loaded: "
+                                                   "reload the page")
+                p = Path(rep.get("path") or "")
                 if not p.is_file():
                     raise ToolError(NOT_FOUND, f"{self.kind} version {vid} has no QC report file")
                 return 200, "text/html; charset=utf-8", p.read_bytes()

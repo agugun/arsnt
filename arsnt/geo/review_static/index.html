@@ -194,7 +194,8 @@ function dark() { return matchMedia("(prefers-color-scheme: dark)").matches; }
 async function loadMeta() {
   const m = await api(`/api/meta?version_id=${S.vid}`);
   S.meta = m;
-  S.reportId = (m.decision || {}).qc_report_file_id;   // the report this page shows is the one decided on (#336)
+  // the report and submission this page shows are the ones decided on (#336)
+  S.reportId = (m.decision || {}).qc_report_file_id; S.readyAt = (m.decision || {}).qc_ready_at;
   document.title = `${m.kind[0].toUpperCase() + m.kind.slice(1)} review: ${m.model_name} v${m.version}`;
   $("title").textContent = `${m.model_name} v${m.version}`;
   $("status").textContent = m.status;
@@ -441,7 +442,7 @@ function selectGeneric(anchor, label, describe, view) {
 
 // ---------------------------------------------------------------- the QC report tab and the review steps
 function findings() {
-  const fs = S.meta.findings, src = `/qc?version_id=${S.vid}`;
+  const fs = S.meta.findings, src = `/qc?version_id=${S.vid}&file_id=${S.reportId || ""}`;
   S.qcSeen.add(S.vid);
   $("findings").innerHTML = fs.length ? fs.map((f, n) => `<li data-n="${n}"><span class="badge ${esc(f.status)}">${esc(f.status)}</span>
     <b>${esc(f.area)}</b>: ${esc(f.check)} <span class="msg">${esc(f.detail)}</span></li>`).join("") : "<li>No QC findings recorded.</li>";
@@ -735,10 +736,12 @@ function renderDecision(dec) {
   if (sig === S.decSig) return;            // unchanged: keep what is being typed
   S.decSig = sig;
   const typed = ($("dconfirm") || {}).value || "", why = ($("dwhy") || {}).value || "";
+  const stale = dec.qc_report_file_id !== S.reportId || dec.qc_ready_at !== S.readyAt;    // (#336)
   el.style.display = "block";
   el.innerHTML = `<h2 style="margin-top:0">Decision on ${esc(dec.confirm_text)}</h2>
     ${dec.blockers.length ? `<div class="block">Open change comment(s) ${dec.blockers.map(i => `<button class="link" data-c="${i}">#${i}</button>`).join(" ")}: answered first, or reject.</div>` : ""}
     ${dec.open_other.length ? `<div class="warnq">Still open (questions or notes): ${dec.open_other.map(i => `<button class="link" data-c="${i}">#${i}</button>`).join(" ")}</div>` : ""}
+    ${stale ? `<div class="block">This version was resubmitted since the page loaded: reload the page to see what you decide on.</div>` : ""}
     <div class="msg">Decided on this version's <button class="link" id="dqc">QC report</button>.</div>
     <input id="dconfirm" placeholder="Type ${esc(dec.confirm_text)} to confirm" autocomplete="off" value="${esc(typed)}">
     <input id="dwhy" placeholder="Comment (needed to reject)" value="${esc(why)}">
@@ -746,8 +749,8 @@ function renderDecision(dec) {
     <span class="msg" id="dmsg"></span></div>`;
   const sync = () => {
     const ok = $("dconfirm").value.trim() === dec.confirm_text;
-    $("dapprove").disabled = !ok || dec.blockers.length > 0;
-    $("dreject").disabled = !ok || !$("dwhy").value.trim();
+    $("dapprove").disabled = stale || !ok || dec.blockers.length > 0;
+    $("dreject").disabled = stale || !ok || !$("dwhy").value.trim();
   };
   $("dconfirm").oninput = sync; $("dwhy").oninput = sync; sync();
   $("dqc").onclick = () => openTab("findings");
@@ -755,7 +758,7 @@ function renderDecision(dec) {
   const go = async action => {
     try {
       const r = await api("/api/decide", { version_id: S.vid, action, confirm: $("dconfirm").value, comment: $("dwhy").value,
-                                         qc_report_file_id: S.reportId });
+                                         qc_report_file_id: S.reportId, qc_ready_at: S.readyAt });
       $("dmsg").textContent = r.spoken_summary;
       S.decSig = "";
       await loadMeta(); tabs(); await loadComments(true);

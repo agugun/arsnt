@@ -18,12 +18,12 @@ Import round trips (deck_import verify) are exempt: they compare a rebuilt deck 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 from ..core import review
-from ..core.db import transaction
+from ..core.db import atomic
 from ..core.errors import INVALID_INPUT, ToolError
-from ..core.files import sha256_of
 
 AUTO_REVIEWER = "auto (approval disabled)"
 VERIFY_REVIEWER = "arsnt verify (reference match)"
@@ -38,7 +38,8 @@ def _view(cfg, con, deck_id: int) -> tuple[dict, str]:
         raise ToolError(INVALID_INPUT, f"deck {deck_id} has no initialisation view (it failed, or was never made): "
                                        f"make it with arsnt deck init {deck_id}, and fix the deck if Flow "
                                        "can't initialise it")
-    return json.loads(p.read_text()), sha256_of(p)
+    raw = p.read_bytes()             # one read: the view shown and its sha256 are of the same bytes (#336)
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
 
 def latest(con, deck_id: int) -> dict | None:
@@ -73,13 +74,16 @@ def require(con, deck_id: int) -> None:
 
 
 def _record(con, deck_id, decision, reviewer, comment, view, sha):
-    if state(con, deck_id) != "waiting":
-        r = latest(con, deck_id)
-        raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
-                                       f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
-    con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
-                "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
-    return latest(con, deck_id)
+    """Record a decision on the view read (view, sha): the waiting check and the insert in one transaction (#336),
+    whoever decides (a person, auto_accept, carry_over, reference_accept)."""
+    with atomic(con):
+        if state(con, deck_id) != "waiting":
+            r = latest(con, deck_id)
+            raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
+                                           f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
+        con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
+                    "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
+        return latest(con, deck_id)
 
 
 def summary_lines(view: dict) -> list[str]:
@@ -106,8 +110,7 @@ def accept(cfg, con, deck_id: int, reviewer: str, comment: str | None = None,
     """view_sha256: the sha256 of the init_view.json the reviewer was shown; refused if the view changed since."""
     view, sha = _view(cfg, con, deck_id)
     _shown(deck_id, sha, view_sha256)
-    with transaction(con):
-        r = _record(con, deck_id, "accepted", reviewer, comment, view, sha)
+    r = _record(con, deck_id, "accepted", reviewer, comment, view, sha)
     return {"ok": True, "review": r, "spoken_summary": f"Initial state of deck {deck_id} accepted: it can run."}
 
 
@@ -120,7 +123,7 @@ def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",
     view, sha = _view(cfg, con, deck_id)
     _shown(deck_id, sha, view_sha256)
     d = con.execute(f"SELECT {to}_version_id AS vid FROM decks WHERE id = ?", (deck_id,)).fetchone()
-    with transaction(con):
+    with atomic(con):                # the rejection and the comment to the modeler, both or neither
         r = _record(con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
         fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
                                 "initial state", "change")
@@ -200,5 +203,7 @@ def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:
     if bad:
         return {"auto": False, "reason": "; ".join(c["check"] for c in bad)}
     v, sha = _view(cfg, con, deck_id)
+    if view.get("view_sha256") and view["view_sha256"] != sha:     # made again since its checks were read (#336)
+        return {"auto": False, "reason": "the initialisation view changed after its checks were read"}
     _record(con, deck_id, "accepted", AUTO_REVIEWER, "every initialisation check passes", v, sha)
     return {"auto": True}
