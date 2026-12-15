@@ -142,6 +142,9 @@ class SimService:
         except ToolError as e:           # what the run was given isn't what was accepted (#343): nothing started
             self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (e.message, rid))
             raise
+        except Exception as e:           # anything else before Flow started: the run isn't left queued (#343 review)
+            self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (f"{type(e).__name__}: {e}", rid))
+            raise
         smspec = out / (Path(d["data_path"]).stem + ".SMSPEC")
         self.con.execute("UPDATE runs SET status='running', engine=?, out_dir=?, pid=?, log_path=?, smspec_path=?, "
                          "started_at=? WHERE id=?", (engine, str(out), proc.pid, str(log), str(smspec), _now(), rid))

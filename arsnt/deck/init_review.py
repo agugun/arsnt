@@ -280,23 +280,28 @@ def given(cfg, con, deck_id: int, deck_copy: Path, options) -> None:
     reaches through the links prepare made to the files beside the deck, and the Flow options it passes are compared
     with the accepted view's record. Raises NOT_ACCEPTED, and the run doesn't start.
 
-    An acceptance from before #341 records nothing it was made from: nothing to compare (require compares its
-    results). Flow reads the includes through the links as it starts, within seconds of this check: a file replaced
-    in between isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
+    The decision read is the one that stands now: one recorded since require (a rejection) refuses the run. An
+    acceptance from before #341 records nothing it was made from: nothing to compare (require compares its results).
+    Flow reads the includes through the links as it starts, within seconds of this check: a file replaced in between
+    isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
     from .init_view import inputs, sha256_of
     r = latest(con, deck_id)
-    made = (json.loads(r["view_json"] or "{}") or {}).get("made_from") if r and r["decision"] == "accepted" else None
+    if r is None or r["decision"] != "accepted":
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state is no longer accepted: it was "
+                                      f"{r['decision'] if r else 'undecided'} since the gate checked it; nothing was "
+                                      f"run. See it with arsnt review list")
+    made = (json.loads(r["view_json"] or "{}") or {}).get("made_from")
     if not made:
         return
     copy = Path(deck_copy)
-    run_dir = copy.parent
     off = []
-    if sha256_of(copy) != made.get("deck_sha256"):
-        off.append("its deck file")
-    # what prepare put in the run folder: the deck's copy, and the links (an earlier run's own files, its run.log,
-    # are not the deck's)
-    got = {k: v for k, v in inputs(copy).items()
-           if "/" in k or k == copy.name or (run_dir / k).is_symlink()}
+    try:                                 # the deck's copy and what prepare's links reach, nothing else (#343 review)
+        if sha256_of(copy) != made.get("deck_sha256"):
+            off.append("its deck file")
+        got = inputs(copy, links_only=True)
+    except OSError as e:
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a file its run reads can't be read "
+                                      f"({Path(e.filename).name if e.filename else e}); nothing was run") from e
     was = made.get("inputs") or {}
     files = sorted(k for k in set(was) | set(got) if k != copy.name and was.get(k) != got.get(k))
     if files:

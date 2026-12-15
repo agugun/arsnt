@@ -4,6 +4,7 @@ Each run works on a copy of the deck in its own folder, so outputs never mix.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -34,22 +35,56 @@ def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow", options=()) 
 OUTPUTS = (".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT")   # not linked into a run
 
 
+LOCK = ".arsnt-run.lock"     # in a run's folder: held from preparing it until Flow ends (#343 review)
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
 def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
-    """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve."""
+    """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve. In a
+    reused folder, whatever holds a sibling's name but isn't the link to it (a file or link an earlier run left), and
+    a link to what is no longer beside the deck, are replaced or removed: the run reads the deck's files only (#343
+    review). Only prepare makes links in a run's folder."""
     src, out_dir = Path(deck_path).resolve(), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / src.name
+    if dst.is_symlink() or dst.is_dir():     # copy2 would write through a link
+        _remove(dst)
     shutil.copy2(src, dst)
-    for sib in src.parent.iterdir():
-        link = out_dir / sib.name
-        if sib == src or sib.resolve() == out_dir.resolve() or link.exists() or link.is_symlink() or sib.suffix.upper() in (
-                OUTPUTS):
+    wanted = {sib.name: sib for sib in src.parent.iterdir()
+              if sib != src and sib.resolve() != out_dir.resolve() and sib.suffix.upper() not in OUTPUTS}
+    for e in out_dir.iterdir():
+        if e.is_symlink() and e.name not in wanted:
+            e.unlink()
+    for name, sib in wanted.items():
+        link = out_dir / name
+        if link.is_symlink() and os.readlink(link) == str(sib):
             continue
+        if link.is_symlink() or link.exists():
+            _remove(link)
         try:
             link.symlink_to(sib)
         except OSError:
             pass
     return dst
+
+
+def _lock(out_dir: Path) -> int:
+    """Lock a run's folder (#343 review): a second run in it would copy its deck over the one checked, or mix its
+    output with the first's. The lock goes to Flow with its file descriptor, and holds until Flow ends."""
+    import fcntl
+    fd = os.open(out_dir / LOCK, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise RuntimeError(f"another run is using {out_dir}: wait for it to end, then run again") from None
+    return fd
 
 
 def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
@@ -58,19 +93,23 @@ def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
     path). check(deck_copy, options): called once the run's folder is prepared and before Flow starts; it raises to
     refuse the run (the initialisation gate on what the run is given, init_review.given, #343)."""
     out_dir = Path(out_dir)
-    deck = prepare(deck_path, out_dir)
-    if check is not None:
-        check(deck, list(options))
-    cmd, engine = command(deck, out_dir, flow_bin, options)
-    log = out_dir / "run.log"
-    fh = open(log, "w")
-    env = None
-    if threads:
-        import os
-        env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
-        if engine == "flow":
-            cmd.append(f"--threads-per-process={threads}")
-    proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=out_dir, env=env)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lock = _lock(out_dir)
+    try:
+        deck = prepare(deck_path, out_dir)
+        cmd, engine = command(deck, out_dir, flow_bin, options)
+        if check is not None:                # the options Flow is given: the Python bindings take none
+            check(deck, cmd[3:] if engine == "flow" else [])
+        log = out_dir / "run.log"
+        fh = open(log, "w")
+        env = None
+        if threads:
+            env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
+            if engine == "flow":
+                cmd.append(f"--threads-per-process={threads}")
+        proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=out_dir, env=env, pass_fds=(lock,))
+    finally:
+        os.close(lock)                       # Flow holds it from here
     return proc, engine, log
 
 

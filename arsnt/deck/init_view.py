@@ -63,27 +63,38 @@ def case_files(folder: Path) -> dict[str, str | None]:
             for x in CASE_FILES}
 
 
-def _input_files(deck_path: Path):
-    """Every file a run can read beside its deck file: the deck's folder, linked into each run
-    (sim.runner.prepare), but for simulation output. (path relative to the folder, path)."""
+def _input_files(deck_path: Path, links_only: bool = False):
+    """Every file a run can read beside its deck file: the deck's folder, linked into each run (sim.runner.prepare).
+    (path relative to the folder, path). Every path a run can take is walked: a folder reached under two names is
+    walked under each (Flow can read through either), a link back to a folder it is in isn't (a loop). Simulation
+    output is left out at the top of the folder only, as prepare leaves it unlinked (#343 review).
+    links_only: in a run's folder, only the deck file's copy and the links prepare made (an earlier run's own files
+    there, its run.log, aren't the deck's, and aren't read)."""
     from ..sim.runner import OUTPUTS
-    root = Path(deck_path).resolve().parent
-    seen = set()
-    for top, dirs, names in os.walk(root, followlinks=True):
-        real = os.path.realpath(top)
-        if real in seen:                     # a folder linked twice, or a link loop
-            dirs[:] = []
-            continue
-        seen.add(real)
-        for n in names:
-            p = Path(top) / n
-            if p.suffix.upper() not in OUTPUTS and p.is_file():
-                yield p.relative_to(root).as_posix(), p
+    deck = Path(deck_path).resolve()
+
+    def walk(folder: Path, rel: str, above: frozenset):
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            p = folder / e.name
+            if not rel and e.name != deck.name and (Path(e.name).suffix.upper() in OUTPUTS
+                                                     or links_only and not e.is_symlink()):
+                continue
+            if e.is_dir():
+                real = os.path.realpath(p)
+                if real not in above:
+                    yield from walk(p, f"{rel}{e.name}/", above | {real})
+            elif e.is_file():
+                yield f"{rel}{e.name}", p
+    yield from walk(deck.parent, "", frozenset({str(deck.parent)}))
 
 
-def inputs(deck_path: Path) -> dict[str, str]:
+def inputs(deck_path: Path, links_only: bool = False) -> dict[str, str]:
     """The sha256 of every file a run can read beside its deck file, by path relative to the folder."""
-    return dict(sorted((rel, sha256_of(p)) for rel, p in _input_files(deck_path)))
+    return dict(sorted((rel, sha256_of(p)) for rel, p in _input_files(deck_path, links_only)))
 
 
 def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
