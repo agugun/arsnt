@@ -388,3 +388,91 @@ def test_the_study_and_scenario_runs_keep_the_gates_code(cfg, monkeypatch):
     with contextlib.redirect_stdout(out), pytest.raises(SystemExit) as e:
         cli.main(["--config", str(toml), "study", "run", "S"])
     assert e.value.code == 2 and out.getvalue().rstrip().endswith("[INIT_NOT_ACCEPTED]") and started == []
+
+
+# ---------------------------------------------------------------- #347: what offers a run follows the gate
+
+def test_study_status_shows_the_run_waiting_while_the_gate_refuses(cfg):
+    from arsnt.cli import main
+    con, deck, folder = _accepted(cfg)
+    studies.init_study(con, cfg.studies_dir, "GATE", "init gate", actor="t")
+    for t in ("data", "fluid", "geo", "res", "well"):
+        con.execute("UPDATE study_tasks SET status = 'done' WHERE task = ?", (t,))
+    con.execute("UPDATE study_tasks SET status = 'in_progress' WHERE task = 'deck'")
+    studies.complete_task(con, "GATE", "deck", {"deck_id": deck}, cfg=cfg)
+    run = lambda st: next(t for t in st["tasks"] if t["task"] == "run")       # noqa: E731
+    assert run(studies.status(con, "GATE", cfg))["status"] == "ready"
+    (folder / "init_view.json").write_text("{}")                         # made again, not accepted
+    st = studies.status(con, "GATE", cfg)
+    assert run(st)["status"] == "waiting" and "made again" in run(st)["note"]
+    assert "run" not in [n["task"] for n in st["next"]] and "the run waits: deck" in st["spoken_summary"]
+    assert run(studies.status(con, "GATE"))["status"] == "ready"         # without the workspace: the stored status
+    from arsnt.servers.data_server import DataService, wrap
+    st = wrap(DataService("run", cfg), "study_status")(name="GATE")
+    assert run(st)["status"] == "waiting"
+    import contextlib
+    import io
+    toml = cfg.database.parent / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        main(["--config", str(toml), "study", "status", "GATE"])
+    assert "the run waits: deck" in out.getvalue() and "waiting" in next(
+        line for line in out.getvalue().splitlines() if line.strip().startswith("run "))
+    # the run task doesn't start while the gate refuses (#347 review), for the agent or the terminal
+    r = wrap(DataService("run", cfg), "start_task")(name="GATE")
+    assert not r["ok"] and "run can't start: deck" in r["message"]
+    assert next(t for t in studies.status(con, "GATE")["tasks"] if t["task"] == "run")["status"] == "ready"
+    # doctor: the run agent's task, waiting
+    from arsnt.doctor import _work
+    t = next(t for t in _work(con, "run-agent", cfg)[0]["tasks"] if t["study"] == "GATE")
+    assert t["status"] == "waiting" and "made again" in t["note"]
+    from arsnt.reports.study_report import build
+    doc = build(cfg, con, "GATE")
+    tasks_line = next(b[1][0] for b in doc.blocks if b[0] == "p" and str(b[1][0]).startswith("Tasks: "))
+    assert "run waiting" in tasks_line and "run ready" not in tasks_line
+
+
+def test_the_reviewer_lists_and_studio_reads_the_waiting_decks(cfg, capsys, tmp_path):
+    from arsnt.cli import main
+    from arsnt.contract import COMMANDS
+    from arsnt.servers.data_server import DataService, wrap
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    r = wrap(DataService("reviewer", cfg), "list_pending_reviews")()
+    assert [x["id"] for x in r["decks"]] == [d["deck_id"]] and r["decks"][0]["since"] is None
+    assert r["decks"][0]["was"] is None
+    from arsnt.deck.init_view import folder_of
+    view = folder_of(cfg, con, d["deck_id"]) / "init_view.json"
+    kept = view.read_bytes()
+    view.unlink()                                                       # no view: accept-init can't work yet
+    assert ir.what_next(cfg, con, d["deck_id"]).startswith(f"make deck {d['deck_id']}'s initialisation view")
+    view.write_bytes(kept)
+    assert ir.what_next(cfg, con, d["deck_id"]).startswith(f"accept deck {d['deck_id']}'s initial state")
+    assert "deck HELLO's initial state" in r["spoken_summary"]
+    ir.accept(cfg, con, d["deck_id"], "tester")
+    assert wrap(DataService("reviewer", cfg), "list_pending_reviews")()["spoken_summary"] == \
+        "Nothing is waiting for review."
+    from arsnt.deck.init_view import folder_of
+    (folder_of(cfg, con, d["deck_id"]) / "init_view.json").write_text("{}")
+    r = wrap(DataService("reviewer", cfg), "list_pending_reviews")()
+    assert "deck HELLO's initial state again (its initialisation view was made again" in r["spoken_summary"]
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    capsys.readouterr()
+    main(["--config", str(toml), "review", "list", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert set(out) == set(COMMANDS["review list"]["json"]) and out["versions"] == []
+    from arsnt.core import models
+    from tests.test_decision_rules import waiting
+    qc = cfg.file_store / "qc" / "report.html"
+    qc.parent.mkdir(parents=True, exist_ok=True)
+    qc.write_text("<html>qc</html>")
+    _, vid, fid = waiting(cfg, qc)                                       # a version waiting too
+    main(["--config", str(toml), "review", "list", "--json"])
+    v = json.loads(capsys.readouterr().out)["versions"]
+    submitted = models.header(con, "fluid", vid)["qc_ready_at"]
+    assert [(x["kind"], x["version_id"], x["qc_ready_at"]) for x in v] == [("fluid", vid, submitted)] and submitted
+    assert v[0]["qc_report"] and v[0]["model_name"] and v[0]["version"]
+    assert out["decks"][0]["id"] == d["deck_id"] and out["decks"][0]["was"] == "tester"
+    assert "made again" in out["decks"][0]["since"]

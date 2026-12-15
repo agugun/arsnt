@@ -69,7 +69,7 @@ def pending(cfg, con) -> list[dict]:
     """Validated decks whose initial state waits for a decision, newest first: those with none yet, and (#345) those
     accepted on what is no longer the deck's, which the run gate refuses: `since` says why, `was` who accepted it.
     cfg None: only those with no decision (whether an acceptance is still the deck's needs its files)."""
-    rows = [{**dict(r), "since": None} for r in con.execute(
+    rows = [{**dict(r), "since": None, "was": None} for r in con.execute(
         "SELECT d.id, d.name, d.created_at FROM decks d WHERE d.status = 'validated' AND NOT EXISTS "
         "(SELECT 1 FROM init_reviews r WHERE r.deck_id = d.id)")]
     if cfg is not None:
@@ -163,6 +163,31 @@ def next_step(deck_id: int, why: str) -> str:
         return f"look at it and accept it again (arsnt review accept-init {deck_id})"
     return (f"make its initialisation view again (arsnt deck init {deck_id}), then look at it and accept it "
             f"(arsnt review accept-init {deck_id})")
+
+
+def what_next(cfg, con, deck_id: int) -> str | None:
+    """None when the run gate lets the deck run; else what its initial state needs first, in a line (#347): for the
+    status that offers a run (a study's, a scenario's) and the lists of what waits."""
+    r = latest(con, deck_id)
+    if r is None:
+        from .init_view import folder_of
+        try:
+            made = (folder_of(cfg, con, deck_id) / "init_view.json").is_file()
+        except ToolError:
+            made = False
+        if not made:                                 # accept-init needs the view (#347 review)
+            return (f"make deck {deck_id}'s initialisation view (arsnt deck init {deck_id}; fix the deck if Flow can't "
+                    f"initialise it), then accept its initial state (arsnt review accept-init {deck_id})")
+        return f"accept deck {deck_id}'s initial state (arsnt review accept-init {deck_id})"
+    if r["decision"] == "rejected":
+        return f"deck {deck_id}'s initial state was rejected ({r['comment']}): rebuild the deck after the fix"
+    try:
+        why = _stale(cfg, con, deck_id, r)
+    except Exception as e:  # noqa: BLE001  the gate refuses what can't be checked: say so, never fail the status
+        why = f"it can't be checked ({type(e).__name__}: {e})"
+    if why is None:
+        return None
+    return f"deck {deck_id}'s initial state was accepted, but since then {why}: {next_step(deck_id, why)}"
 
 
 def _again(deck_id: int, why: str) -> str:

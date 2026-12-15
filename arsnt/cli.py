@@ -306,21 +306,27 @@ def cmd_review(args):
                   f"{', ' + f['label'] if f['item'] else ''}) {f['comment']}{ans}"[:300])
         return
     if args.rcmd == "list":
-        from .deck.init_review import pending as init_pending
+        import json
         from .deck.init_review import next_step
-        decks = init_pending(cfg, rv.con)
-        for p in decks:
+        w = rv.list_pending_reviews()                # model versions, and decks whose initial state waits (#347)
+        versions = []
+        for p in w["pending"]:
+            q = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])
+            from .core.models import header
+            versions.append({**p, "qc_ready_at": header(rv.con, p["kind"], p["version_id"]).get("qc_ready_at"),
+                             "qc_report": (q["qc_report"] or {}).get("path")})
+        if args.json:                                # Studio's (the contract's "review list")
+            print(json.dumps({"versions": versions, "decks": w["decks"]}, indent=2, default=str))
+            return
+        for p in w["decks"]:
             if p["since"]:           # accepted, but the run gate refuses it (#345)
                 print(f"  deck  id={p['id']:<4} {p['name']}: initial state accepted by {p['was']}, but since then "
                       f"{p['since']}: waiting again: {next_step(p['id'], p['since'])}")
             else:
                 print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting (arsnt review accept-init {p['id']})")
-        models_waiting = rv.list_pending_reviews()
-        print("No model version is waiting for review." if decks and not models_waiting["pending"]
-              else models_waiting["spoken_summary"])
-        for p in rv.list_pending_reviews()["pending"]:
-            q = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])
-            print(f"  {p['kind']:5} id={p['version_id']:<4} {p['model_name']} v{p['version']}  report: {(q['qc_report'] or {}).get('path')}")
+        print("No model version is waiting for review." if w["decks"] and not versions else w["spoken_summary"])
+        for p in versions:
+            print(f"  {p['kind']:5} id={p['version_id']:<4} {p['model_name']} v{p['version']}  report: {p['qc_report']}")
         return
     if args.rcmd in ("accept-init", "reject-init"):
         return _init_review(cfg, rv, args)
@@ -891,7 +897,7 @@ def cmd_study(args):
                   "so the well tables follow it; built models keep their wells until rebuilt.")
             return
         if args.scmd == "status":
-            st = studies.status(con, args.name)
+            st = studies.status(con, args.name, cfg)      # the run as the gate sees it (#347)
             if args.json:
                 print(json.dumps(st, indent=2, default=str))
                 return
@@ -920,7 +926,7 @@ def cmd_study(args):
                 print(f"{args.task} is ready again" + (f"; waiting for it again: {', '.join(st['waiting_again'])}"
                                                        if st["waiting_again"] else ""))
                 return
-            t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser()) if args.action == "start" else
+            t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser(), cfg=cfg) if args.action == "start" else
                  studies.complete_task(con, args.name, args.task, res, actor=getpass.getuser(),
                                        auto_approve=cfg.auto_approve, cfg=cfg))
             print(json.dumps(t, indent=2, default=str)[:3000])
@@ -990,7 +996,7 @@ def _study_run(cfg, con, name, timeout_s=3600):
         require(cfg, con, int(deck_id))         # before the task is started: a refused run starts nothing (#345)
     except ToolError as e:
         return {"ok": False, "spoken_summary": e.message, "code": e.code}
-    studies.start_task(con, name, "run", actor=getpass.getuser())
+    studies.start_task(con, name, "run", actor=getpass.getuser(), cfg=cfg)
     sim = SimService(cfg)
     r = swrap(sim, "run_simulation")(deck_id=int(deck_id), note=f"study {name}")
     if not r.get("ok", True) or "run_id" not in r:      # the gate's code kept (#345)
@@ -1021,7 +1027,7 @@ def cmd_scenario(args):
             r = sc.create(cfg, con, args.study, args.name, end_date=args.end, data=args.data,
                           description=args.description, actor=getpass.getuser())
         elif args.ccmd == "list":
-            r = sc.list_scenarios(con, args.study)
+            r = sc.list_scenarios(cfg, con, args.study)
             if not args.json:
                 for x in r["scenarios"]:
                     print(f"  {x['name']:<16} {x['status']:<6} to {x['end_date']}  well {x['well']} ({x['well_status']})"
@@ -2067,7 +2073,10 @@ def main(argv=None):
     x.add_argument("path")
     x.set_defaults(fn=cmd_model_notebook)
     rv = sub.add_parser("review", help="human review (approve / reject)").add_subparsers(dest="rcmd", required=True)
-    rv.add_parser("list", help="what is waiting for review").set_defaults(fn=cmd_review)
+    x = rv.add_parser("list", help="what is waiting for review: model versions, and decks whose initial state waits")
+    x.add_argument("--json", action="store_true", help="as JSON: versions and decks (each deck's since: why it waits "
+                                                       "again, null for no decision yet)")
+    x.set_defaults(fn=cmd_review)
     for name in ("approve", "reject"):
         x = rv.add_parser(name)
         x.add_argument("kind", choices=list(MODEL_KINDS))

@@ -328,7 +328,7 @@ def _report_dates(spec: dict, end: str) -> list[str] | None:
 def build(cfg, con, study: str, name: str) -> dict:
     """The scenario's deck: the base deck's spec with its well version and end date."""
     from ..deck.build import build_deck
-    from ..deck.init_review import state
+    from ..deck.init_review import what_next
     sc = _scenario(con, study, name)
     w = _well_label(con, sc["well_version_id"])
     if w["status"] != "approved":
@@ -336,7 +336,7 @@ def build(cfg, con, study: str, name: str) -> dict:
                                        f"first (arsnt review approve well {sc['well_version_id']})")
     base = _deck(con, sc["base_deck_id"])
     spec = {k: v for k, v in base["spec"].items() if k != "years"}
-    spec.update(name=f"{base['name']}_{name}", requirement=f"forecast scenario {name} of study {study}",
+    spec.update(name=f"{base['name']}_{name}", requirement=f"forecast scenario {name} of study {study}", study=study,
                 well=sc["well_version_id"], end_date=sc["end_date"], fluid=base["fluid_version_id"],
                 geo=base["geo_version_id"], res=base["res_version_id"])
     if spec.get("schedule_mode") == "verbatim":     # after the source's schedule: the scenario's (deck.render)
@@ -353,7 +353,7 @@ def build(cfg, con, study: str, name: str) -> dict:
             spec["report_dates"] = rd
     r = build_deck(spec, cfg, carry=True)      # carried over from the base deck before auto_approve (#269)
     say = r["spoken_summary"]
-    status = "failed" if not r["ok"] else ("ready" if state(con, r["deck_id"]) == "accepted" else "draft")
+    status = "failed" if not r["ok"] else ("ready" if what_next(cfg, con, r["deck_id"]) is None else "draft")
     _set(con, sc["id"], deck_id=r["deck_id"], status=status, note=None if r["ok"] else "deck failed its OPM check")
     return {**r, "status": status, "spoken_summary": say}
 
@@ -374,23 +374,26 @@ def start(cfg, con, run_simulation, study: str, name: str) -> dict:
     if not r.get("ok") or "run_id" not in r:      # the gate's code kept (#345)
         return {"ok": False, "spoken_summary": r.get("message", "the run didn't start"),
                 **({"code": r["code"]} if r.get("code") else {})}
-    _set(con, sc["id"], run_id=r["run_id"], status=sc["status"] if sc["status"] != "failed" else "ready", note=None)
+    _set(con, sc["id"], run_id=r["run_id"], status="ready", note=None)     # it passed the gate (#347 review)
     studies._event(con, studies._study(con, study)["id"], "forecast", "scenario run",
                    {"scenario": name, "run_id": r["run_id"], "deck_id": sc["deck_id"]}, None)
     return {"ok": True, "run_id": r["run_id"], "deck_id": sc["deck_id"],
             "spoken_summary": f"Started scenario {name}: run {r['run_id']} of deck {sc['deck_id']}, from the start."}
 
 
-def refresh(con, sc: dict) -> dict:
-    """A scenario's status from its deck and run: draft -> ready once its initial state is accepted; run once its
-    run's results are stored, failed if the run failed."""
-    from ..deck.init_review import state
+def refresh(cfg, con, sc: dict) -> dict:
+    """A scenario's status from its deck and run: draft -> ready while the run gate lets its deck run (its initial
+    state accepted, and still the deck's: #347), back to draft when it no longer does; run once its run's results are
+    stored, failed if the run failed."""
+    from ..deck.init_review import what_next
     new = sc["status"]
     if sc["run_id"]:
         r = con.execute("SELECT status FROM runs WHERE id = ?", (sc["run_id"],)).fetchone()
         new = {"stored": "run", "failed": "failed"}.get(r["status"] if r else "failed", new)
-    elif sc["status"] == "draft" and sc["deck_id"] and state(con, sc["deck_id"]) == "accepted":
-        new = "ready"
+    elif sc["status"] in ("draft", "ready") and sc["deck_id"]:
+        waits = what_next(cfg, con, sc["deck_id"])       # once per refresh: it reads the deck's files
+        new = "ready" if waits is None else "draft"
+        sc = {**sc, "waits": waits}
     if new != sc["status"]:
         _set(con, sc["id"], status=new, note="run failed" if new == "failed" else None)
         sc = {**sc, "status": new, "note": "run failed" if new == "failed" else None}
@@ -408,7 +411,7 @@ def run(cfg, con, study: str, name: str, *, timeout_s: int = 3600, on_start=None
     if on_start:
         on_start(r["run_id"], r["deck_id"])
     w = swrap(sim, "wait")(run_id=r["run_id"], timeout_s=int(timeout_s))
-    sc = refresh(con, _scenario(con, study, name))
+    sc = refresh(cfg, con, _scenario(con, study, name))
     if sc["status"] == "run":
         return {**r, "spoken_summary": f"Scenario {name} ran (run {r['run_id']}) and its results are stored. "
                                        + (w.get("spoken_summary") or "")}
@@ -419,18 +422,20 @@ def run(cfg, con, study: str, name: str, *, timeout_s: int = 3600, on_start=None
                                                 f"arsnt runs watch {r['run_id']}, then arsnt runs store {r['run_id']}."}
 
 
-def list_scenarios(con, study: str) -> dict:
+def list_scenarios(cfg, con, study: str) -> dict:
+    from ..deck.init_review import what_next
     sid = studies._study(con, study)["id"]
     rows = []
     for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id", (sid,)).fetchall():
-        r = refresh(con, dict(r))
+        r = refresh(cfg, con, dict(r))
         w = _well_label(con, r["well_version_id"])
         nxt = {"draft": (f"approve well {r['well_version_id']}" if w["status"] != "approved" else
-                         f"accept deck {r['deck_id']}'s initial state" if r["deck_id"] else "run it"),
+                         r.get("waits") or "run it"),
                "ready": "running: arsnt runs watch " + str(r["run_id"]) if r["run_id"] else "run it",
                "run": "compare it", "failed": r["note"] or "see its deck or run"}[r["status"]]
         rows.append({**r, "well": w["model"], "well_status": w["status"], "next": nxt})
-    say = (f"Study {study} has {len(rows)} scenario(s): " + "; ".join(f"{r['name']} {r['status']}" for r in rows) + "."
+    say = (f"Study {study} has {len(rows)} scenario(s): " + "; ".join(
+        f"{r['name']} {r['status']}" + (f" (next: {r['next']})" if r["status"] == "draft" else "") for r in rows) + "."
            if rows else f"Study {study} has no scenarios yet.")
     return {"ok": True, "scenarios": rows, "spoken_summary": say}
 
@@ -470,16 +475,18 @@ def compare(cfg, con, study: str, names: list[str] | None = None, *, timeout: in
     from ..core.files import register_file
     from ..notebooks import runner
     s = studies._study(con, study)
-    rows = [refresh(con, dict(r)) for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id",
-                                                        (s["id"],)).fetchall()]
+    rows = [dict(r) for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id", (s["id"],))]
     if names:
         missing = sorted(set(names) - {r["name"] for r in rows})
         if missing:
             raise ToolError(NOT_FOUND, f"study {study} has no scenario {', '.join(missing)}")
         rows = [r for r in rows if r["name"] in names]
-    not_run = [r["name"] for r in rows if r["status"] != "run"]
+    rows = [refresh(cfg, con, r) for r in rows]        # only those compared: their deck's files are read (#347 review)
+    not_run = [r for r in rows if r["status"] != "run"]
     if names and not_run:
-        raise ToolError(INVALID_INPUT, f"not run yet: {', '.join(not_run)} (arsnt scenario run {study} <name>)")
+        raise ToolError(INVALID_INPUT, "not run yet: " + "; ".join(
+            r["name"] + (f" ({r['waits']})" if r.get("waits") else f" (arsnt scenario run {study} {r['name']})")
+            for r in not_run))
     rows = [r for r in rows if r["status"] == "run"]
     if not rows:
         raise ToolError(INVALID_INPUT, f"study {study} has no scenario that has run yet: run one first "
