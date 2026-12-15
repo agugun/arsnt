@@ -22,7 +22,7 @@ def approve_hello(cfg):
 def accept_hello_init(cfg):
     from arsnt.deck.init_review import accept, pending
     con = DataService("reviewer", cfg).con
-    for p in pending(con):
+    for p in pending(cfg, con):
         if p["name"] == "HELLO":
             accept(cfg, con, p["id"], "tester")
 

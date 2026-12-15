@@ -98,3 +98,29 @@ def test_cli_exit_code(ws, capsys):
         main(["--config", str(ws / "arsnt.toml"), "doctor"])
     assert e2.value.code == 1 and "[FAIL] deck-builder" in capsys.readouterr().out
     assert e.value.code in (0, 1)   # 0 unless an environment prerequisite (java, flow) is missing here
+
+
+def test_the_work_listed_is_checked_with_the_workspace(ws, monkeypatch):
+    """Doctor gives _work the workspace's config, so decks accepted on what is no longer theirs are listed (#345)."""
+    import arsnt.doctor as doctor
+    seen, work = [], doctor._work
+    monkeypatch.setattr(doctor, "_work", lambda con, name, cfg=None, cache=None: seen.append(cfg) or
+                        work(con, name, cfg, cache))
+    report(ws)
+    assert seen and all(c is not None and str(c.database).startswith(str(ws)) for c in seen)
+
+
+
+def test_the_waiting_decks_are_read_once_and_shown(ws, monkeypatch):
+    """Doctor reads the waiting decks once for the agents that see them, and --verbose shows each and why (#345)."""
+    import arsnt.deck.init_review as ir
+    calls = []
+    rows = [{"id": 7, "name": "SPE9", "created_at": "", "since": "its deck file changed", "was": "tester"},
+            {"id": 6, "name": "SPE1", "created_at": "", "since": None}]
+    monkeypatch.setattr(ir, "pending", lambda cfg, con: calls.append(cfg) or rows)
+    r = report(ws)
+    assert len(calls) == 1 and agent(r, "run-agent")["work"]["waiting_init"] == rows == \
+        agent(r, "deck-builder")["work"]["waiting_init"]
+    v = format_report(r, verbose=True)
+    assert "deck SPE9 (id 7): initial state accepted by tester, but since then its deck file changed" in v
+    assert "deck SPE1 (id 6): initial state waiting" in v
