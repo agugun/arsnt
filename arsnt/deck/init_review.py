@@ -121,13 +121,13 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     while the view on disk has the same results, as before #341 (made again since, the view also records what it was
     made from). A decision is never recorded on such a view: it is made again first.
 
-    now: (the run file, the Flow options) as the caller read them once (_stamp), so every check of one decision uses
-    the same values (#349 review); otherwise read here."""
+    now: (the run file, the Flow options, the view's folder) as the caller read them once (_stamp), so every check
+    of one decision uses the same values (#349 review); otherwise read here."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
     from .init_view import case_files, folder_of, inputs, sha256_of
     try:
-        folder = folder_of(cfg, con, deck_id)
+        folder = now[2] if now else folder_of(cfg, con, deck_id)
         raw = (folder / "init_view.json").read_bytes()
     except ToolError as e:
         return e.message
@@ -137,10 +137,10 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     if hashlib.sha256(raw).hexdigest() != sha:
         if made is None and before_341 and view is not None:
             try:
-                now = json.loads(raw)
+                on_disk = json.loads(raw)
             except ValueError:
                 return GONE
-            if isinstance(now, dict) and {k: v for k, v in now.items() if k != "made_from"} == view:
+            if isinstance(on_disk, dict) and {k: v for k, v in on_disk.items() if k != "made_from"} == view:
                 return None
         return REMADE
     if made is None:
@@ -243,11 +243,12 @@ def require(cfg, con, deck_id: int) -> None:
 
 def _stamp(cfg, con, deck_id: int) -> tuple:
     """What not_the_decks reads, read cheaply (#349): the file runs start from (its row) and its size and time, those
-    of the files beside it, the study's Flow options, and the view and its case files in the view's folder. Its run
-    file and options are the values every check of the decision uses (now=(stamp[0], stamp[3]))."""
+    of the files beside it, the study's Flow options, and the view and its selected case's files in the view's
+    folder, as case_files hashes them. Its run file, options and folder are the values every check of the decision
+    uses (now=(stamp[0], stamp[3], stamp[5]))."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import CASE_FILES, folder_of, stamps
+    from .init_view import CASE_FILES, case_stem, folder_of, stamps
 
     def st(p, follow=True):
         try:
@@ -261,11 +262,14 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     except OSError:
         beside = None
     folder = folder_of(cfg, con, deck_id)
-    # only what the checks read (#349 review: not its run.log): the view, and its case files, whose links are
-    # followed as case_files hashes where they point
-    view = {p.name: (st(p, False), st(p)) for p in sorted(folder.iterdir())
-            if p.name == "init_view.json" or p.suffix.lstrip(".").upper() in CASE_FILES} if folder.is_dir() else None
-    return (f, f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view)
+    # only what the checks read (#349 review): the view, and the selected case's files (not run.log, not another
+    # case's), their links followed as case_files hashes where they point
+    view = None
+    if folder.is_dir():
+        stem = case_stem(folder)
+        names = ["init_view.json"] + ([f"{stem}.{x}" for x in CASE_FILES] if stem else [])
+        view = {n: (st(folder / n, False), st(folder / n)) for n in names}
+    return (f, f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view, folder)
 
 
 def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
@@ -275,13 +279,19 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
     from .init_view import folder_of
     stamp = _stamp(cfg, con, deck_id)    # before every check, the standing decision's too (#349 review)
     r = latest(con, deck_id)
-    now = (stamp[0], stamp[3])           # the run file and options every check uses (#349 review)
+    now = (stamp[0], stamp[3], stamp[5])  # the run file, options and view folder every check uses (#349 review)
     if r is not None and (r["decision"] != "accepted" or _stale(cfg, con, deck_id, r, now) is None):
         raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
                                        f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
     why = not_the_decks(cfg, con, deck_id, view, sha, now=now) if stamp[0] else "the deck has no file to run from"
     if why is None and _stamp(cfg, con, deck_id) != stamp:
         why = "its files or Flow options changed while they were checked"
+    if why is None and r is not None and _stale(cfg, con, deck_id, r, now) is None:
+        # the standing acceptance looked out of date only while it was checked (a file moved aside and back): it
+        # stands (#349 review). One that changes twice within a check isn't seen: a rejection is then recorded over
+        # it, and runs wait for a new decision.
+        raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already accepted by {r['reviewer']} at "
+                                       f"{r['decided_at']}; it is the deck's again; nothing was recorded")
     if why:
         raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {why}: look at it again"
                                        + ("" if why == REMADE else f" after making it again (arsnt deck init "

@@ -544,7 +544,7 @@ def test_a_rejection_recorded_while_an_acceptance_is_checked_stands(cfg, monkeyp
 
 @pytest.mark.parametrize("change", ["include", "same size", "flow options"])
 def test_a_change_after_the_files_were_hashed_records_nothing(cfg, monkeypatch, change):
-    """_ready hashes the deck's files outside the transaction; inside it, their stamps are compared (#349)."""
+    """_ready hashes the deck's files; they are rescanned just before the write transaction (#349)."""
     import os
     from arsnt.core import models, studies as st
     d = _hello_deck(cfg)
@@ -653,11 +653,15 @@ def test_the_run_file_is_compared_under_the_write_lock(cfg, monkeypatch, decide)
     d = _hello_deck(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
+    from contextlib import contextmanager
     atomic, run_file = ir.atomic, models.run_file
 
-    def another_registered_first(c):                                    # after the rescan, before the write
-        monkeypatch.setattr(models, "run_file", lambda con, d: {**run_file(con, d), "id": 999})
-        return atomic(c)
+    @contextmanager
+    def another_registered_first(c):                                    # once the write transaction has begun
+        with atomic(c):
+            assert c.in_transaction
+            monkeypatch.setattr(models, "run_file", lambda con, d: {**run_file(con, d), "id": 999})
+            yield
     monkeypatch.setattr(ir, "atomic", another_registered_first)
     with pytest.raises(ToolError, match="files or Flow options changed"):
         ir.accept(cfg, con, deck, "tester") if decide == "accept" else ir.reject(cfg, con, deck, "tester", "x")
@@ -758,3 +762,63 @@ def test_a_rejection_after_the_files_changed_records_nothing(cfg, monkeypatch):
     with pytest.raises(ToolError, match="files or Flow options changed"):
         ir.reject(cfg, con, deck, "tester", "wrong contact")
     assert ir.latest(con, deck) is None
+
+
+def _switch_during_the_standing_check(monkeypatch, change, restore, *, first_only=False):
+    """change() while _stale checks the standing acceptance, restore() right after: a transient state."""
+    stale, calls = ir._stale, []
+
+    def checked(*a, **k):
+        calls.append(1)
+        if first_only and len(calls) > 1:
+            return stale(*a, **k)
+        change()
+        try:
+            return stale(*a, **k)
+        finally:
+            restore()
+    monkeypatch.setattr(ir, "_stale", checked)
+
+
+def test_a_run_file_switched_only_while_the_acceptance_is_checked_changes_nothing(cfg, monkeypatch):
+    """The view's folder is the one read with the first stamp (#349 review): no other run-file lookup."""
+    from arsnt.core import models
+    con, deck, folder = _accepted(cfg)
+    run_file, missing = models.run_file, [False]
+    monkeypatch.setattr(models, "run_file", lambda c, d: {**run_file(c, d), "path": "/gone/HELLO.DATA"}
+                        if missing[0] else run_file(c, d))
+    _switch_during_the_standing_check(monkeypatch, lambda: missing.__setitem__(0, True),
+                                      lambda: missing.__setitem__(0, False))
+    with pytest.raises(ToolError, match="already accepted"):
+        ir.reject(cfg, con, deck, "tester", "wrong contact")
+    assert ir.latest(con, deck)["decision"] == "accepted"
+
+
+def test_a_view_moved_aside_while_the_acceptance_is_checked_changes_nothing(cfg, monkeypatch):
+    """An acceptance that looked out of date is checked again after the second stamp (#349 review)."""
+    con, deck, folder = _accepted(cfg)
+    view, aside = folder / "init_view.json", folder / "init_view.aside"
+    _switch_during_the_standing_check(monkeypatch, lambda: view.rename(aside), lambda: aside.rename(view),
+                                      first_only=True)
+    with pytest.raises(ToolError, match="it is the deck's again; nothing was recorded"):
+        ir.reject(cfg, con, deck, "tester", "wrong contact")
+    assert ir.latest(con, deck)["decision"] == "accepted"
+
+
+def test_another_case_in_the_view_folder_doesnt_refuse_a_decidable_deck(cfg, monkeypatch):
+    """The stamp holds the selected case's files, as case_files hashes them (#349 review)."""
+    from arsnt.deck.init_view import folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    other = folder_of(cfg, con, deck) / "BACKUP.INIT"
+    other.write_bytes(b"x")
+    check = ir.not_the_decks
+
+    def grows(*a, **k):
+        with open(other, "ab") as fh:
+            fh.write(b"x")
+        return check(*a, **k)
+    monkeypatch.setattr(ir, "not_the_decks", grows)
+    assert _row(cfg, con, deck)["decidable"] is True
+    assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"

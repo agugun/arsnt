@@ -87,8 +87,8 @@ def inputs(deck_path: Path) -> dict[str, str]:
 
 
 def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
-    """The size and modification time of the files inputs() hashes: cheap enough to read again inside a decision's
-    transaction, to see one changed since they were hashed (#349)."""
+    """The size and modification time of the files inputs() hashes: cheap enough to read again just before a
+    decision's transaction, to see one changed since they were hashed (#349)."""
     out = {}
     for rel, p in _input_files(deck_path):
         st = p.stat()
