@@ -52,7 +52,7 @@ def test_views_and_clicks(cfg, geo):
     st, m = call(app, "GET", "/api/meta")
     assert st == 200 and m["wells"] == ["A", "B", "C", "D"] and m["grid"] == [10, 10, 5]
     assert m["zones"] == [{"zone": "TopRes", "first": 1, "last": 3}, {"zone": "MidRes", "first": 4, "last": 5}]
-    assert m["findings"] and m["review_commands"][0] == f"arsnt review approve geo {geo}"
+    assert m["findings"] and m["review_commands"][0].startswith(f"arsnt review approve geo {geo} --qc-report {m['decision']['qc_report_file_id']} --submitted '{m['decision']['qc_ready_at']}'")
     # the review runs in steps (1 QC report, 2 discuss, 3 decide); the report is the first tab, inside the page
     assert m["qc_report"]
     st, ctype, page = app.handle("GET", "/", {"host": ""})

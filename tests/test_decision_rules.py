@@ -145,8 +145,45 @@ def test_the_cli_takes_the_options_and_the_contract_declares_them(monkeypatch):
     cli.main(["review", "accept-init", "4", "--view-sha256", "cd"])
     assert (seen[0].qc_report, seen[0].submitted) == (23, "2026-12-15 10:00:00.123")
     assert [a.view_sha256 for a in seen[1:]] == ["ab", "cd"]
-    assert "--qc-report" in COMMANDS["review approve"]["args"] and "--view-sha256" in COMMANDS["review accept-init"]["args"]
-    assert "qc_ready_at" in READS["fluid_model_versions"]
+    for cmd, options in (("review approve", ("--qc-report", "--submitted")), ("review reject", ("--qc-report", "--submitted")),
+                         ("review accept-init", ("--view-sha256",)), ("review reject-init", ("--view-sha256",))):
+        assert all(o in COMMANDS[cmd]["args"] for o in options), cmd
+    assert all("qc_ready_at" in READS[f"{k}_model_versions"] for k in ("fluid", "geo", "res", "well"))
+    for argv in (["review", "approve", "fluid", "3", "--submitted="], ["review", "accept-init", "4", "--view-sha256", " "]):
+        with pytest.raises(SystemExit) as e:                # given but empty would skip the check: refused
+            cli.main(argv)
+        assert e.value.code == 2
+    assert len(seen) == 3
+
+
+def test_submissions_in_the_same_instant_are_still_two(cfg, qc_file, monkeypatch):
+    from datetime import datetime
+    fl, vid, fid = waiting(cfg, qc_file)
+    con = db.connect(cfg.database)
+    first = models.header(con, "fluid", vid)["qc_ready_at"]
+    frozen = datetime.fromisoformat(first)
+    for clock in (frozen, datetime(2020, 1, 1)):            # the clock hasn't moved, or went back
+        monkeypatch.setattr(models, "_now", lambda c=clock: c)
+        before = models.header(con, "fluid", vid)["qc_ready_at"]
+        assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+        assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]
+        assert models.header(con, "fluid", vid)["qc_ready_at"] > before
+    r = wrap(DataService("reviewer", cfg), "reject")(kind="fluid", version_id=vid, qc_report_file_id=fid,
+                                                     comment="Psat high", qc_ready_at=first)
+    assert not r["ok"] and "resubmitted since you looked" in r["message"] and approvals(cfg) == 0
+
+
+def test_terminal_with_the_options_refuses_a_change_while_the_word_is_typed(cfg, qc_file, monkeypatch, capsys):
+    fl, vid, fid = waiting(cfg, qc_file)
+    shown = models.header(db.connect(cfg.database), "fluid", vid)["qc_ready_at"]
+
+    def meanwhile(_prompt):
+        assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+        assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]
+        return "reject"
+    with pytest.raises(SystemExit, match="Nothing was recorded"):
+        _cli(cfg, monkeypatch, "reject", vid, meanwhile, comment="Psat high", qc_report=fid, submitted=shown)
+    assert approvals(cfg) == 0
 
 
 def test_terminal_refuses_before_asking_while_a_change_comment_is_open(cfg, qc_file, monkeypatch):
@@ -182,7 +219,11 @@ def test_workbench_decides_on_the_report_its_page_showed(cfg, qc_file):
     fl, vid, fid = waiting(cfg, qc_file)
     app = ReviewApp(cfg, vid, token="T", kind="fluid", can_decide=True)
     st, _, out = app.handle("GET", f"/api/meta?version_id={vid}", {"host": ""})
-    assert json.loads(out)["decision"]["qc_report_file_id"] == fid
+    m = json.loads(out)
+    assert m["decision"]["qc_report_file_id"] == fid
+    shown = f"--qc-report {fid} --submitted '{m['decision']['qc_ready_at']}'"     # the terminal handoff (#339)
+    assert m["review_commands"] == [f"arsnt review approve fluid {vid} {shown}",
+                                    f'arsnt review reject fluid {vid} {shown} --comment "..."']
     new_report(cfg, fl, vid)
 
     def decide(**body):

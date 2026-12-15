@@ -47,7 +47,7 @@ def test_res_loop(cfg, res_v1):
     st, m = get(app, f"/api/meta?version_id={res_v1}")
     assert st == 200 and m["kind"] == "res" and m["can_preview"] and m["can_propose"]
     assert {"kr", "regions", "contacts", "contact_section"} <= set(m["views"]) and m["satnums"] == [1, 2]
-    assert m["review_commands"][0] == f"arsnt review approve res {res_v1}"
+    assert m["review_commands"][0].startswith(f"arsnt review approve res {res_v1} --qc-report ")
     for spec in ({"fig": "kr"}, {"fig": "kr", "satnum": 2}, {"fig": "regions", "kw": "SATNUM", "layer": 4},
                  {"fig": "contacts"}, {"fig": "contact_section", "kw": "EQLNUM", "along": "y", "index": 2}):
         st, r = post(app, "/api/view", {"spec": spec})
