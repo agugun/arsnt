@@ -580,14 +580,19 @@ def test_a_change_while_the_files_are_hashed_records_nothing(cfg, monkeypatch):
     d = _hello_deck(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
-    inc = Path(models.run_file(con, deck)["path"]).parent / "PORO.INC"
-    check = ir.not_the_decks
+    from arsnt.deck import init_view
+    deck_file = Path(models.run_file(con, deck)["path"])
+    inc = deck_file.parent / "PORO.INC"
+    inc.write_text("PORO\n 0.2 /\n")                                   # a file beside the deck, in its view
+    init_view.build_init_view(cfg, con, deck)
+    sha256_of = init_view.sha256_of
 
-    def changed_while_hashed(*a, **k):
-        out = check(*a, **k)
-        inc.write_text("PORO\n 0.3 /\n")                               # after its hash, before the second stamp
+    def changed_while_hashed(path):                                      # just after its own hash
+        out = sha256_of(path)
+        if Path(path).name == inc.name and "0.2" in inc.read_text():
+            inc.write_text("PORO\n 0.3 /\n")
         return out
-    monkeypatch.setattr(ir, "not_the_decks", changed_while_hashed)
+    monkeypatch.setattr(init_view, "sha256_of", changed_while_hashed)
     with pytest.raises(ToolError, match="changed while they were checked"):
         ir.accept(cfg, con, deck, "tester")
     assert ir.latest(con, deck) is None
@@ -822,3 +827,13 @@ def test_another_case_in_the_view_folder_doesnt_refuse_a_decidable_deck(cfg, mon
     monkeypatch.setattr(ir, "not_the_decks", grows)
     assert _row(cfg, con, deck)["decidable"] is True
     assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"
+
+
+def test_a_view_check_without_a_status_is_shown_not_a_crash(cfg):
+    """decidable says a decision would be recorded; the terminal shows the view it decides on (#349 review)."""
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    view, _ = ir._view(cfg, con, d["deck_id"])
+    view["checks"] = [{"check": "water below the OWC"}, {"status": "pass"}]
+    lines = ir.summary_lines(view)
+    assert "[no status] water below the OWC" in lines and "[pass] a check" in lines

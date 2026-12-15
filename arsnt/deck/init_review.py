@@ -288,8 +288,8 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
         why = "its files or Flow options changed while they were checked"
     if why is None and r is not None and _stale(cfg, con, deck_id, r, now) is None:
         # the standing acceptance looked out of date only while it was checked (a file moved aside and back): it
-        # stands (#349 review). One that changes twice within a check isn't seen: a rejection is then recorded over
-        # it, and runs wait for a new decision.
+        # stands (#349 review). Files or records changed during both checks and put back aren't seen: a rejection
+        # is then recorded over it, and the deck doesn't run until it is rebuilt and decided again.
         raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already accepted by {r['reviewer']} at "
                                        f"{r['decided_at']}; it is the deck's again; nothing was recorded")
     if why:
@@ -361,7 +361,8 @@ def summary_lines(view: dict) -> list[str]:
            f"{ip.get('FPR', 0):,.1f} {u.get('FPR', '')}"]
     if len(view.get("regions") or []) > 1:
         out.append(f"{len(view['regions'])} fluid-in-place regions")
-    out += [f"[{c['status']}] {c['check']}" + (f": {c['detail']}" if c.get("detail") else "")
+    out += [f"[{c.get('status', 'no status')}] {c.get('check', 'a check')}"      # a damaged view still shows (#349 review)
+            + (f": {c['detail']}" if c.get("detail") else "")
             for c in view.get("checks") or []]
     return out
 
@@ -470,9 +471,9 @@ def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:
     """With [study] auto_approve, accept when every check passes or is n/a; else leave it for a person."""
     if not getattr(cfg, "auto_approve", False) or not view:
         return None
-    bad = [c for c in view.get("checks") or [] if c["status"] not in ("pass", "n/a")]
+    bad = [c for c in view.get("checks") or [] if c.get("status") not in ("pass", "n/a")]
     if bad:
-        return {"auto": False, "reason": "; ".join(c["check"] for c in bad)}
+        return {"auto": False, "reason": "; ".join(c.get("check", "a check without a status") for c in bad)}
     v, sha = _view(cfg, con, deck_id)
     if view.get("view_sha256") != sha:     # made again since its checks were read (#336), or no digest to tell
         return {"auto": False, "reason": "the initialisation view changed after its checks were read"}
