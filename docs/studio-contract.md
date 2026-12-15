@@ -52,10 +52,14 @@ declares `review list` (step 3). Otherwise it keeps reading the tables.
   - With no decision yet, `since` and `was` are null.
   - For an acceptance that is no longer the deck's (#341), `since` says what changed and `was` who accepted it. The
     run gate refuses such a deck until it is accepted again.
-  - `decidable` (#349) is true when `accept-init` and `reject-init` would record a decision now: the deck's view
-    exists and is made from the deck as it is now. When it's false, Core refuses the decision. `next` says what to
-    do, in a line: make the view (again) first, or look at it and decide. Offer the decision only when `decidable`
-    is true; `since` is for the person, not for deciding that.
+  - `decidable` (#349) is true when `accept-init` and `reject-init` would record a decision as the list was made:
+    no decision stands, and the deck's view exists and is made from the deck as it is now. When it's false, Core
+    refuses the decision. `next` says what to do, in a line: make the view (again) first, or look at it and decide.
+    Offer the decision only when `decidable` is true; `since` is for the person, not for deciding that.
+  - `decidable` holds when the list is made. The decision itself is checked again, and also needs the view's
+    `--view-sha256` (and, to reject, a comment). Core can still refuse it if the deck changed in between.
+  - A row without `decidable` and `next` is from a Core before #349: offer the decision, and show Core's refusal if
+    there is one.
 
 ## Looking a view up without building it
 

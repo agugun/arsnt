@@ -340,8 +340,10 @@ def test_a_stale_acceptance_is_listed_as_waiting(cfg, capsys, tmp_path):
     main(["--config", str(toml), "review", "list"])
     out = capsys.readouterr().out
     assert f"id={deck}" in out and "accepted by tester, but since then files its runs read changed (PORO.INC)" in out
-    assert (f"waiting again: make its initialisation view again (arsnt deck init {deck}), then look at it and accept "
-            f"it (arsnt review accept-init {deck})") in out                  # accept-init alone would refuse
+    assert (f"waiting again: make its initialisation view again (arsnt deck init {deck}): files its runs read changed "
+            f"(PORO.INC); then look at it") in out and f"(arsnt review accept-init {deck})" in out
+    # accept-init alone would refuse: the same step decidable gives (#349)
+    assert p[0]["decidable"] is False and p[0]["next"] in out
     assert "No model version is waiting for review." in out and "Nothing is waiting" not in out
 
 
@@ -589,3 +591,88 @@ def test_a_change_while_the_files_are_hashed_records_nothing(cfg, monkeypatch):
     with pytest.raises(ToolError, match="changed while they were checked"):
         ir.accept(cfg, con, deck, "tester")
     assert ir.latest(con, deck) is None
+
+
+def test_a_linked_case_files_target_changed_after_the_check_records_nothing(cfg, monkeypatch):
+    """case_files hashes where a link points: the stamp follows a case file's link too (#349 review)."""
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    from arsnt.deck.init_view import folder_of
+    unrst = next(folder_of(cfg, con, deck).glob("*.UNRST"))
+    target = cfg.file_store / "elsewhere.UNRST"
+    target.write_bytes(unrst.read_bytes())
+    unrst.unlink()
+    unrst.symlink_to(target)                                            # the same bytes, through a link
+    ready = ir._ready
+
+    def target_changed(*a):
+        out = ready(*a)
+        target.write_bytes(target.read_bytes() + b"\0")
+        return out
+    monkeypatch.setattr(ir, "_ready", target_changed)
+    with pytest.raises(ToolError, match="files or Flow options changed"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck) is None
+
+
+def test_options_put_back_while_a_standing_acceptance_is_checked_record_nothing(cfg, monkeypatch):
+    """The stamp is taken before the standing decision is checked (#349 review): a rejection never lands on an
+    acceptance that is the deck's again by then."""
+    from arsnt.core import studies as st
+    con, deck, folder = _accepted(cfg)
+    opts = [["--x"]]
+    monkeypatch.setattr(st, "deck_flow_options", lambda con, d: opts[0])
+    stale = ir._stale
+
+    def put_back(*a, **k):
+        out = stale(*a, **k)
+        opts[0] = []                                                    # as accepted, once the check saw it changed
+        return out
+    monkeypatch.setattr(ir, "_stale", put_back)
+    with pytest.raises(ToolError, match="changed while they were checked"):
+        ir.reject(cfg, con, deck, "tester", "wrong contact")
+    assert ir.latest(con, deck)["decision"] == "accepted"
+
+
+def test_no_folder_is_walked_under_the_write_lock_and_the_options_are_read_there(cfg, monkeypatch):
+    """The files are rescanned before the write transaction; inside it, the Flow options are compared (#349 review)."""
+    from arsnt.core import studies as st
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    stamp = ir._stamp
+    locked = []
+    monkeypatch.setattr(ir, "_stamp", lambda *a: locked.append(con.in_transaction) or stamp(*a))
+    atomic = ir.atomic
+    opts = [[]]
+    monkeypatch.setattr(st, "deck_flow_options", lambda con, d: opts[0])
+
+    def options_changed_on_entry(c):
+        opts[0] = ["--x"]                                              # after the rescan, before the write
+        return atomic(c)
+    monkeypatch.setattr(ir, "atomic", options_changed_on_entry)
+    with pytest.raises(ToolError, match="files or Flow options changed"):
+        ir.accept(cfg, con, deck, "tester")
+    assert locked and not any(locked) and ir.latest(con, deck) is None
+    monkeypatch.setattr(ir, "atomic", atomic)
+    opts[0] = []
+    assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"
+    assert locked and not any(locked)
+
+
+def test_a_remade_view_that_is_decidable_is_recorded_and_status_follows_the_options(cfg, monkeypatch):
+    from arsnt.core import studies as st
+    con, deck, folder = _accepted(cfg)
+    view = json.loads((folder / "init_view.json").read_text())
+    view["in_place"]["FOIP"] *= 1.5
+    (folder / "init_view.json").write_text(json.dumps(view))
+    with monkeypatch.context() as m:
+        m.setattr(st, "deck_flow_options", lambda con, d: ["--x"])       # then the options changed (#349)
+        assert ir.what_next(cfg, con, deck).startswith(f"deck {deck}'s initial state was accepted, but since then "
+                                                       f"{ir.REMADE}: make its initialisation view again (arsnt "
+                                                       f"deck init {deck}): its study's Flow options changed")
+    r = _row(cfg, con, deck)
+    assert r["decidable"] is True and "look at it" in ir.what_next(cfg, con, deck)
+    assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"   # what decidable promised
+    ir.require(cfg, con, deck)

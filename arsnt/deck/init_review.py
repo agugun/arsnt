@@ -183,14 +183,6 @@ def decided(cfg, con, deck_id: int) -> dict | None:
     return None if r is None or _stale(cfg, con, deck_id, r) else r
 
 
-def next_step(deck_id: int, why: str) -> str:
-    """For a deck whose acceptance is no longer its own: what to do (#345 review)."""
-    if why == REMADE:
-        return f"look at it and accept it again (arsnt review accept-init {deck_id})"
-    return (f"make its initialisation view again (arsnt deck init {deck_id}), then look at it and accept it "
-            f"(arsnt review accept-init {deck_id})")
-
-
 def what_next(cfg, con, deck_id: int) -> str | None:
     """None when the run gate lets the deck run; else what its initial state needs first, in a line (#347): for the
     status that offers a run (a study's, a scenario's) and the lists of what waits."""
@@ -216,7 +208,8 @@ def what_next(cfg, con, deck_id: int) -> str | None:
         why = f"it can't be checked ({type(e).__name__}: {e})"
     if why is None:
         return None
-    return f"deck {deck_id}'s initial state was accepted, but since then {why}: {next_step(deck_id, why)}"
+    ok, step = decision_now(cfg, con, deck_id)     # the step Core would take a decision on (#349 review)
+    return f"deck {deck_id}'s initial state was accepted, but since then {why}: {step}"
 
 
 def _again(deck_id: int, why: str) -> str:
@@ -247,7 +240,7 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     files beside it, the study's Flow options, and the files in the view's folder (the view and its case files)."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import folder_of, stamps
+    from .init_view import CASE_FILES, folder_of, stamps
 
     def st(p, follow=True):
         try:
@@ -261,8 +254,10 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     except OSError:
         beside = None
     folder = folder_of(cfg, con, deck_id)
-    # its own files: the links its init run made to the files beside the deck are those in `beside`
-    view = {p.name: st(p, False) for p in sorted(folder.iterdir())} if folder.is_dir() else None
+    # its own files: the links its init run made to the files beside the deck are those in `beside`; a case file
+    # (case_files hashes where a link points) is followed too (#349 review)
+    view = {p.name: (st(p, False), st(p) if p.suffix.lstrip(".").upper() in CASE_FILES else None)
+            for p in sorted(folder.iterdir())} if folder.is_dir() else None
     return (f and f["id"], f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view)
 
 
@@ -271,11 +266,11 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
     the view is still the deck's. Returns the latest decision's id (read once: the one checked, #349), the view's
     file, and the deck's stamp (_stamp) while it was hashed, for _record to see all three unchanged."""
     from .init_view import folder_of
+    stamp = _stamp(cfg, con, deck_id)    # before every check, the standing decision's too (#349 review)
     r = latest(con, deck_id)
     if r is not None and (r["decision"] != "accepted" or _stale(cfg, con, deck_id, r) is None):
         raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
                                        f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
-    stamp = _stamp(cfg, con, deck_id)
     why = not_the_decks(cfg, con, deck_id, view, sha)
     if why is None and _stamp(cfg, con, deck_id) != stamp:
         why = "its files or Flow options changed while they were checked"
@@ -290,25 +285,35 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
 def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha, ready=None):
     """Record a decision on the view read (view, sha), whoever decides (a person, auto_accept, carry_over,
     reference_accept). _ready checks it first (ready: its result, when the caller ran it before its own transaction);
-    then, in one transaction (#336), no decision was recorded since, the view is still the one decided on (#341), and
-    the deck's files and Flow options are as _ready hashed them (#349)."""
+    then the deck's files are rescanned as _ready saw them (#349), and in one transaction (#336): no decision was
+    recorded since, the view is still the one decided on (#341), and the Flow options are those checked (#349). A
+    file can still change between the rescan and the write, as after it: the run gate (require) refuses the deck
+    then. An edit that keeps a file's size and modification time is seen only by the gate's hashing."""
+    from ..core.studies import deck_flow_options
     last, path, stamp = ready or _ready(cfg, con, deck_id, view, sha)
+    changed = (f"deck {deck_id}: since you looked at it, its files or Flow options changed: make its "
+               f"initialisation view again (arsnt deck init {deck_id}), look at it, then decide; nothing was recorded")
+    remade = (f"deck {deck_id}: since you looked at it, {REMADE}: look at it again, then decide; nothing was "
+              "recorded")
+
+    def same_view():
+        try:
+            return hashlib.sha256(path.read_bytes()).hexdigest() == sha
+        except OSError:
+            return False
+    if not same_view():
+        raise ToolError(INVALID_INPUT, remade)
+    if _stamp(cfg, con, deck_id) != stamp:     # the files rescanned just before the write, not under its lock
+        raise ToolError(INVALID_INPUT, changed)
     with atomic(con):
         r = latest(con, deck_id)
         if (r["id"] if r else None) != last:
             raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was {r['decision']} by {r['reviewer']} "
                                            "meanwhile; nothing was recorded")
-        try:
-            same = hashlib.sha256(path.read_bytes()).hexdigest() == sha
-        except OSError:
-            same = False
-        if not same:
-            raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {REMADE}: look at it again, "
-                                           "then decide; nothing was recorded")
-        if _stamp(cfg, con, deck_id) != stamp:     # changed after _ready hashed them (#349)
-            raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, its files or Flow options "
-                                           f"changed: make its initialisation view again (arsnt deck init {deck_id}), "
-                                           "look at it, then decide; nothing was recorded")
+        if not same_view():
+            raise ToolError(INVALID_INPUT, remade)
+        if list(deck_flow_options(con, deck_id)) != stamp[3]:     # the options, read under the write lock
+            raise ToolError(INVALID_INPUT, changed)
         con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                     "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
         return latest(con, deck_id)
