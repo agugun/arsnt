@@ -307,8 +307,12 @@ def cmd_review(args):
         return
     if args.rcmd == "list":
         from .deck.init_review import pending as init_pending
-        for p in init_pending(rv.con):
-            print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting (arsnt review accept-init {p['id']})")
+        for p in init_pending(cfg, rv.con):
+            if p["since"]:           # accepted, but the run gate refuses it (#345)
+                print(f"  deck  id={p['id']:<4} {p['name']}: initial state accepted by {p['was']}, but since then "
+                      f"{p['since']}: waiting again (arsnt review accept-init {p['id']})")
+            else:
+                print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting (arsnt review accept-init {p['id']})")
         print(rv.list_pending_reviews()["spoken_summary"])
         for p in rv.list_pending_reviews()["pending"]:
             q = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])
@@ -979,8 +983,9 @@ def _study_run(cfg, con, name, timeout_s=3600):
     studies.start_task(con, name, "run", actor=getpass.getuser())
     sim = SimService(cfg)
     r = swrap(sim, "run_simulation")(deck_id=int(deck_id), note=f"study {name}")
-    if not r.get("ok", True) or "run_id" not in r:
-        return {"ok": False, "spoken_summary": r.get("message", "the run didn't start")}
+    if not r.get("ok", True) or "run_id" not in r:      # the gate's code kept (#345)
+        return {"ok": False, "spoken_summary": r.get("message", "the run didn't start"),
+                **({"code": r["code"]} if r.get("code") else {})}
     print(f"run {r['run_id']} started (deck {deck_id}); follow it with `arsnt runs watch {r['run_id']}`",
           file=sys.stderr)
     w = swrap(sim, "wait")(run_id=r["run_id"], timeout_s=int(timeout_s))

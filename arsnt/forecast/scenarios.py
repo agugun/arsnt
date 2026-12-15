@@ -371,8 +371,9 @@ def start(cfg, con, run_simulation, study: str, name: str) -> dict:
         r = run_simulation(deck_id=int(sc["deck_id"]), note=f"study {study}, scenario {name}")
     except ToolError as e:
         r = e.to_dict()
-    if not r.get("ok") or "run_id" not in r:
-        return {"ok": False, "spoken_summary": r.get("message", "the run didn't start")}
+    if not r.get("ok") or "run_id" not in r:      # the gate's code kept (#345)
+        return {"ok": False, "spoken_summary": r.get("message", "the run didn't start"),
+                **({"code": r["code"]} if r.get("code") else {})}
     _set(con, sc["id"], run_id=r["run_id"], status=sc["status"] if sc["status"] != "failed" else "ready", note=None)
     studies._event(con, studies._study(con, study)["id"], "forecast", "scenario run",
                    {"scenario": name, "run_id": r["run_id"], "deck_id": sc["deck_id"]}, None)

@@ -24,13 +24,13 @@ def test_full_run_waits_for_acceptance(cfg):
     d = _hello_deck(cfg)
     con = db.connect(cfg.database)
     assert d["init_review"] == "waiting" and "accept-init" in d["spoken_summary"]
-    assert ir.pending(con)[0]["id"] == d["deck_id"]
+    assert ir.pending(cfg, con)[0]["id"] == d["deck_id"]
     r = wrap(SimService(cfg), "run_simulation")(deck_id=d["deck_id"])
     assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "accept-init" in r["message"]
 
     a = ir.accept(cfg, con, d["deck_id"], "tester")
     assert a["review"]["decision"] == "accepted" and a["review"]["init_view_sha256"]
-    assert ir.pending(con) == [] and ir.state(con, d["deck_id"]) == "accepted"
+    assert ir.pending(cfg, con) == [] and ir.state(con, d["deck_id"]) == "accepted"
     with pytest.raises(ToolError, match="already accepted"):
         ir.accept(cfg, con, d["deck_id"], "someone else")
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
@@ -320,3 +320,40 @@ def test_the_reviewer_server_and_verify_see_a_stale_acceptance(cfg):
     assert "accepts it again" in v["spoken_summary"]
     r = ir.reference_accept(replace(cfg, verify_workspace=True), con, deck, {})
     assert r == {"accepted": False, "say": "not accepted: no reference off the reference"}
+
+
+# ---------------------------------------------------------------- #345: a stale acceptance is listed as waiting
+
+def test_a_stale_acceptance_is_listed_as_waiting(cfg, capsys, tmp_path):
+    from arsnt.cli import main
+    from arsnt.core import models
+    from arsnt.doctor import _work
+    con, deck, folder = _accepted(cfg)
+    assert ir.pending(cfg, con) == []                                   # accepted, and still the deck's
+    Path(models.run_file(con, deck)["path"]).with_name("PORO.INC").write_text("PORO\n 0.2 /\n")
+    p = ir.pending(cfg, con)
+    assert [(x["id"], x["was"]) for x in p] == [(deck, "tester")] and "files its runs read changed" in p[0]["since"]
+    assert ir.pending(None, con) == []                                  # without the files, only no decision
+    assert _work(con, "run-agent", cfg)[0]["waiting_init"] == p         # what doctor shows the agents
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    main(["--config", str(toml), "review", "list"])
+    out = capsys.readouterr().out
+    assert f"id={deck}" in out and "accepted by tester, but since then files its runs read changed (PORO.INC)" in out
+    assert f"waiting again (arsnt review accept-init {deck})" in out
+
+
+def test_the_study_and_scenario_runs_keep_the_gates_code(cfg, monkeypatch):
+    from arsnt import cli
+    from arsnt.forecast import scenarios as sc
+    from arsnt.servers import sim_server
+    con, deck, folder = _accepted(cfg)
+    (folder / "init_view.json").write_text("{}")                        # made again, not accepted
+    monkeypatch.setattr(sc, "_scenario", lambda con, study, name: {"id": 1, "deck_id": deck, "status": "ready",
+                                                                     "run_id": None})
+    r = sc.start(cfg, con, sim_server.wrap(sim_server.SimService(cfg), "run_simulation"), "S", "base")
+    assert r["code"] == ir.NOT_ACCEPTED and "made again" in r["spoken_summary"]
+    monkeypatch.setattr(studies, "status", lambda con, name: {"tasks": [{"task": "deck", "result": {"deck_id": deck}}]})
+    monkeypatch.setattr(studies, "start_task", lambda *a, **k: None)
+    r = cli._study_run(cfg, con, "S")
+    assert r["code"] == ir.NOT_ACCEPTED and "made again" in r["spoken_summary"]

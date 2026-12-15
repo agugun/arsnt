@@ -12,6 +12,7 @@ a copy of the view it was made on (init_view.json and its sha256).
                    the fluids in place and pressure match the versioned reference within its tolerance
     carry_over     a forecast scenario's deck: accepted as on a deck with the same fluid, geo and res, when the fluids
                    in place are the same (#149)
+    pending(...)   decks waiting: no decision yet, or accepted on what is no longer the deck's (#345)
     require(...)   the full run (run_simulation, arsnt run) and the study's deck task refuse a deck not accepted,
                    or accepted on what is no longer the deck's: its view made again with other results, its deck
                    file replaced or changed, its initial-state case files changed (#341). A new decision can then
@@ -64,11 +65,21 @@ def state(con, deck_id: int) -> str:
     return r["decision"] if r else "waiting"
 
 
-def pending(con) -> list[dict]:
-    """Validated decks whose initial state has no decision yet, newest first."""
-    rows = con.execute("SELECT d.id, d.name, d.created_at FROM decks d WHERE d.status = 'validated' AND NOT EXISTS "
-                       "(SELECT 1 FROM init_reviews r WHERE r.deck_id = d.id) ORDER BY d.id DESC").fetchall()
-    return [dict(r) for r in rows]
+def pending(cfg, con) -> list[dict]:
+    """Validated decks whose initial state waits for a decision, newest first: those with none yet, and (#345) those
+    accepted on what is no longer the deck's, which the run gate refuses: `since` says why, `was` who accepted it.
+    cfg None: only those with no decision (whether an acceptance is still the deck's needs its files)."""
+    rows = [{**dict(r), "since": None} for r in con.execute(
+        "SELECT d.id, d.name, d.created_at FROM decks d WHERE d.status = 'validated' AND NOT EXISTS "
+        "(SELECT 1 FROM init_reviews r WHERE r.deck_id = d.id)")]
+    if cfg is not None:
+        for d in con.execute("SELECT d.id, d.name, d.created_at FROM decks d WHERE d.status = 'validated' AND EXISTS "
+                             "(SELECT 1 FROM init_reviews r WHERE r.deck_id = d.id)").fetchall():
+            r = latest(con, d["id"])
+            why = _stale(cfg, con, d["id"], r)
+            if why:
+                rows.append({**dict(d), "since": why, "was": r["reviewer"]})
+    return sorted(rows, key=lambda r: -r["id"])
 
 
 def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: bool = False) -> str | None:

@@ -95,7 +95,7 @@ def _activity(con, profile: str) -> tuple[dict, list[dict]]:
     return act, checks
 
 
-def _work(con, name: str) -> tuple[dict, list[dict]]:
+def _work(con, name: str, cfg=None) -> tuple[dict, list[dict]]:
     from .core.studies import AGENT
     tasks = [t for t, a in AGENT.items() if a == name]
     work: dict = {"tasks": [], "requests": [], "waiting_review": [], "runs": [], "waiting_init": []}
@@ -115,7 +115,7 @@ def _work(con, name: str) -> tuple[dict, list[dict]]:
     if name in ("deck-builder", "run-agent"):   # decks whose initial state waits for a person (the full run waits too)
         from .deck.init_review import pending
         try:
-            work["waiting_init"] = pending(con)
+            work["waiting_init"] = pending(cfg, con)      # and those accepted no longer the deck's (#345)
         except Exception:  # noqa: BLE001  a database from before the gate
             work["waiting_init"] = []
     if name == "run-agent":
@@ -217,7 +217,7 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False, clien
         activity, work = {}, {}
         if con is not None:
             activity, c1 = _activity(con, profile)
-            work, c2 = _work(con, name)
+            work, c2 = _work(con, name, cfg)
             checks += c1 + c2
         agents.append({"agent": name, "profile": profile, "description": desc, "status": _worst(checks),
                        "checks": checks, "activity": activity, "work": work})

@@ -98,3 +98,12 @@ def test_cli_exit_code(ws, capsys):
         main(["--config", str(ws / "arsnt.toml"), "doctor"])
     assert e2.value.code == 1 and "[FAIL] deck-builder" in capsys.readouterr().out
     assert e.value.code in (0, 1)   # 0 unless an environment prerequisite (java, flow) is missing here
+
+
+def test_the_work_listed_is_checked_with_the_workspace(ws, monkeypatch):
+    """Doctor gives _work the workspace's config, so decks accepted on what is no longer theirs are listed (#345)."""
+    import arsnt.doctor as doctor
+    seen, work = [], doctor._work
+    monkeypatch.setattr(doctor, "_work", lambda con, name, cfg=None: seen.append(cfg) or work(con, name, cfg))
+    report(ws)
+    assert seen and all(c is not None and str(c.database).startswith(str(ws)) for c in seen)
