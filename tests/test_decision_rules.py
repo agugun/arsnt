@@ -64,11 +64,10 @@ def test_a_decision_names_its_report(cfg, qc_file):
 
 
 def test_resubmitted_with_the_same_report_is_another_submission(cfg, qc_file):
-    import time
     fl, vid, fid = waiting(cfg, qc_file)
     con = db.connect(cfg.database)
     shown = models.header(con, "fluid", vid)["qc_ready_at"]
-    time.sleep(1.1)                              # qc_ready_at is stamped to the second
+    assert "." in shown                          # stamped to the millisecond: no wait needed (#339)
     assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
     assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]   # same report
     rv = DataService("reviewer", cfg)
@@ -113,11 +112,78 @@ def test_auto_approve_leaves_a_version_with_a_change_comment_waiting(cfg, qc_fil
     assert approvals(cfg) == 0
 
 
-def _cli(cfg, monkeypatch, rcmd, vid, answer, comment=None):
+def _cli(cfg, monkeypatch, rcmd, vid, answer, comment=None, **shown):
     monkeypatch.setattr(cli.cfgmod, "load", lambda _path: cfg)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", answer)
-    cli.cmd_review(argparse.Namespace(config=None, rcmd=rcmd, kind="fluid", version_id=vid, comment=comment))
+    cli.cmd_review(argparse.Namespace(config=None, rcmd=rcmd, kind="fluid", version_id=vid, comment=comment, **shown))
+
+
+def test_terminal_refuses_what_it_was_not_shown(cfg, qc_file, monkeypatch, capsys):
+    """A program that ran the command for the engineer (ARSNT Studio) says what it showed (#339)."""
+    fl, vid, fid = waiting(cfg, qc_file)
+    shown = models.header(db.connect(cfg.database), "fluid", vid)["qc_ready_at"]
+    never = lambda *_: pytest.fail("must not ask")                                      # noqa: E731
+    with pytest.raises(SystemExit, match="QC report changed since you were shown it"):
+        _cli(cfg, monkeypatch, "approve", vid, never, qc_report=fid + 1, submitted=shown)
+    assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+    assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]   # same report
+    with pytest.raises(SystemExit, match="resubmitted since you were shown it"):
+        _cli(cfg, monkeypatch, "reject", vid, never, comment="Psat high", qc_report=fid, submitted=shown)
+    assert approvals(cfg) == 0
+    now = models.header(db.connect(cfg.database), "fluid", vid)["qc_ready_at"]
+    _cli(cfg, monkeypatch, "approve", vid, lambda *_: "approve", qc_report=fid, submitted=now)
+    assert "Approved fluid FieldA_Oil version 1" in capsys.readouterr().out
+
+
+def test_the_cli_takes_the_options_and_the_contract_declares_them(monkeypatch):
+    from arsnt.contract import COMMANDS, READS
+    seen = []
+    monkeypatch.setattr(cli, "cmd_review", seen.append)
+    cli.main(["review", "approve", "fluid", "3", "--qc-report", "23", "--submitted", "2026-12-15 10:00:00.123"])
+    cli.main(["review", "reject-init", "4", "--comment", "x", "--view-sha256", "ab"])
+    cli.main(["review", "accept-init", "4", "--view-sha256", "cd"])
+    assert (seen[0].qc_report, seen[0].submitted) == (23, "2026-12-15 10:00:00.123")
+    assert [a.view_sha256 for a in seen[1:]] == ["ab", "cd"]
+    for cmd, options in (("review approve", ("--qc-report", "--submitted")), ("review reject", ("--qc-report", "--submitted")),
+                         ("review accept-init", ("--view-sha256",)), ("review reject-init", ("--view-sha256",))):
+        assert all(o in COMMANDS[cmd]["args"] for o in options), cmd
+    assert all("qc_ready_at" in READS[f"{k}_model_versions"] for k in ("fluid", "geo", "res", "well"))
+    for argv in (["review", "approve", "fluid", "3", "--submitted="], ["review", "accept-init", "4", "--view-sha256", " "]):
+        with pytest.raises(SystemExit) as e:                # given but empty would skip the check: refused
+            cli.main(argv)
+        assert e.value.code == 2
+    assert len(seen) == 3
+
+
+def test_submissions_in_the_same_instant_are_still_two(cfg, qc_file, monkeypatch):
+    from datetime import datetime
+    fl, vid, fid = waiting(cfg, qc_file)
+    con = db.connect(cfg.database)
+    first = models.header(con, "fluid", vid)["qc_ready_at"]
+    frozen = datetime.fromisoformat(first)
+    for clock in (frozen, datetime(2020, 1, 1)):            # the clock hasn't moved, or went back
+        monkeypatch.setattr(models, "_now", lambda c=clock: c)
+        before = models.header(con, "fluid", vid)["qc_ready_at"]
+        assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+        assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]
+        assert models.header(con, "fluid", vid)["qc_ready_at"] > before
+    r = wrap(DataService("reviewer", cfg), "reject")(kind="fluid", version_id=vid, qc_report_file_id=fid,
+                                                     comment="Psat high", qc_ready_at=first)
+    assert not r["ok"] and "resubmitted since you looked" in r["message"] and approvals(cfg) == 0
+
+
+def test_terminal_with_the_options_refuses_a_change_while_the_word_is_typed(cfg, qc_file, monkeypatch, capsys):
+    fl, vid, fid = waiting(cfg, qc_file)
+    shown = models.header(db.connect(cfg.database), "fluid", vid)["qc_ready_at"]
+
+    def meanwhile(_prompt):
+        assert wrap(fl, "return_to_draft")(kind="fluid", version_id=vid)["ok"]
+        assert wrap(fl, "submit_for_review")(kind="fluid", version_id=vid, qc_report_file_id=fid)["ok"]
+        return "reject"
+    with pytest.raises(SystemExit, match="Nothing was recorded"):
+        _cli(cfg, monkeypatch, "reject", vid, meanwhile, comment="Psat high", qc_report=fid, submitted=shown)
+    assert approvals(cfg) == 0
 
 
 def test_terminal_refuses_before_asking_while_a_change_comment_is_open(cfg, qc_file, monkeypatch):
@@ -153,7 +219,11 @@ def test_workbench_decides_on_the_report_its_page_showed(cfg, qc_file):
     fl, vid, fid = waiting(cfg, qc_file)
     app = ReviewApp(cfg, vid, token="T", kind="fluid", can_decide=True)
     st, _, out = app.handle("GET", f"/api/meta?version_id={vid}", {"host": ""})
-    assert json.loads(out)["decision"]["qc_report_file_id"] == fid
+    m = json.loads(out)
+    assert m["decision"]["qc_report_file_id"] == fid
+    shown = f"--qc-report {fid} --submitted '{m['decision']['qc_ready_at']}'"     # the terminal handoff (#339)
+    assert m["review_commands"] == [f"arsnt review approve fluid {vid} {shown}",
+                                    f'arsnt review reject fluid {vid} {shown} --comment "..."']
     new_report(cfg, fl, vid)
 
     def decide(**body):
@@ -202,6 +272,10 @@ def test_initial_state_decided_on_the_view_shown(cfg, monkeypatch, capsys):
     with pytest.raises(SystemExit, match="changed since you looked"):
         cli.cmd_review(argparse.Namespace(config=None, rcmd="accept-init", deck_id=d["deck_id"], comment=None,
                                           to="res"))
+    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not ask"))
+    with pytest.raises(SystemExit, match="changed since you were shown it"):       # what a program showed (#339)
+        cli.cmd_review(argparse.Namespace(config=None, rcmd="reject-init", deck_id=d["deck_id"], comment="OWC",
+                                          to="res", view_sha256=shown))
     assert ir.state(con, d["deck_id"]) == "waiting"
     rv = DataService("reviewer", cfg)
     r = wrap(rv, "reject_init_view")(deck_id=d["deck_id"], comment="OWC too deep", view_sha256=shown)

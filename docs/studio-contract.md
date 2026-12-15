@@ -28,6 +28,10 @@ ARSNT Studio reads an ARSNT workspace's database and runs `arsnt` commands. What
    | `missing` | No database at the configured path. | `arsnt init-db`, or `arsnt setup` for a new workspace. |
    | `unsupported` | Made before ARSNT 0.3. | A fresh database; rebuild the studies. |
    | `unreadable` | Not an SQLite database, or locked or unreadable. | Check the file, its permissions, and other programs. |
+3. **An added option or field is used only once it is declared.** Additions don't bump `contract`, so a Core from
+   before an addition answers with the same revision. Before passing an option, Studio checks that the command's
+   `args` in `commands` name it, and otherwise keeps to what it did before. For example, `--qc-report` and
+   `--submitted` on `review approve`/`reject`, and `--view-sha256` on `accept-init`/`reject-init` (#339).
 
 `arsnt contract` only reads: it never creates, upgrades or locks the database for writing. It exits 0 with no
 workspace or a current one, and 2 otherwise.

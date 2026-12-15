@@ -96,8 +96,11 @@ class ReviewApp:
         if (out["decision"]["qc_report_file_id"], out["decision"]["qc_ready_at"]) != self._cache[vid][0]:
             raise ToolError(INVALID_INPUT, "this version was resubmitted while it was loading: reload the page")
         if h["status"] == "qc_ready":
-            out["review_commands"] = [f"arsnt review approve {self.kind} {vid}",
-                                      f"arsnt review reject {self.kind} {vid} --comment \"...\""]
+            # with the report and submission this page shows: the terminal refuses if they changed (#339)
+            shown = (f"--qc-report {out['decision']['qc_report_file_id']} "
+                     f"--submitted '{out['decision']['qc_ready_at']}'")
+            out["review_commands"] = [f"arsnt review approve {self.kind} {vid} {shown}",
+                                      f"arsnt review reject {self.kind} {vid} {shown} --comment \"...\""]
         return out
 
     # ------------------------------------------------------------ approve / reject (design decision 1)

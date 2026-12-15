@@ -336,6 +336,16 @@ def cmd_review(args):
     if not rid:
         raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} has no QC report to decide on; nothing to "
                          "confirm.")
+    # what a program such as ARSNT Studio showed the engineer, when it says (#339): refused before asking
+    shown_report, shown_at = getattr(args, "qc_report", None), getattr(args, "submitted", None)
+    if shown_report is not None and shown_report != rid:
+        raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']}'s QC report changed since you were shown it "
+                         f"(now file {rid}, you were shown file {shown_report}): look at the new report, then decide; "
+                         "nothing was recorded.")
+    if shown_at is not None and shown_at != q["qc_ready_at"]:
+        raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} was resubmitted since you were shown it (at "
+                         f"{q['qc_ready_at']}, you were shown the one submitted at {shown_at}): look at it again, then "
+                         "decide; nothing was recorded.")
     if args.rcmd == "approve":
         from .core.models import open_change_comments
         if blockers := open_change_comments(rv.con, args.kind, args.version_id):
@@ -368,6 +378,9 @@ def _init_review(cfg, rv, args, accept: bool | None = None) -> None:
         view, shown = ir._view(cfg, rv.con, args.deck_id)     # the view shown is the one decided on (#336)
     except ToolError as e:
         raise SystemExit(str(e))
+    if getattr(args, "view_sha256", None) is not None and args.view_sha256 != shown:     # what a program showed (#339)
+        raise SystemExit(f"deck {args.deck_id}'s initialisation view changed since you were shown it: look at it "
+                         "again, then decide; nothing was recorded.")
     if ir.state(rv.con, args.deck_id) != "waiting":
         r = ir.latest(rv.con, args.deck_id)
         raise SystemExit(f"deck {args.deck_id}'s initial state was already {r['decision']} by {r['reviewer']}; "
@@ -1852,6 +1865,13 @@ def _hidden_parser(sub, name: str) -> argparse.ArgumentParser:
     return sub.add_parser(name)
 
 
+def _given(text: str) -> str:
+    """An option that says what the engineer was shown can't be empty: an empty one would skip the check (#339)."""
+    if not text.strip():
+        raise argparse.ArgumentTypeError("empty: give what you were shown, or leave the option out")
+    return text.strip()
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["mode"]:
@@ -2037,6 +2057,11 @@ def main(argv=None):
         x.add_argument("kind", choices=list(MODEL_KINDS))
         x.add_argument("version_id", type=int)
         x.add_argument("--comment", required=name == "reject")
+        x.add_argument("--qc-report", type=int, metavar="FILE_ID",
+                       help="the QC report you were shown (its file id); refused if the version has another (#339)")
+        x.add_argument("--submitted", metavar="QC_READY_AT", type=_given,
+                       help="when the version you were shown was submitted (its qc_ready_at); refused if it was "
+                            "resubmitted since (#339)")
         x.set_defaults(fn=cmd_review)
     x = rv.add_parser("open", help="open a model version in the review workbench: its QC report, comments with the "
                                    "modeler, and (from a terminal) approve or reject")
@@ -2076,12 +2101,16 @@ def main(argv=None):
     x = rv.add_parser("accept-init", help="accept a deck's initial state (the initialisation view) so it can run")
     x.add_argument("deck_id", type=int)
     x.add_argument("--comment")
+    x.add_argument("--view-sha256", metavar="SHA256", type=_given,
+                   help="the initialisation view you were shown (its sha256); refused if it was made again (#339)")
     x.set_defaults(fn=cmd_review)
     x = rv.add_parser("reject-init", help="reject a deck's initial state; the comment goes to the model concerned")
     x.add_argument("deck_id", type=int)
     x.add_argument("--comment", required=True, help="what is wrong, e.g. 'oil below the OWC in EQLNUM 2'")
     x.add_argument("--to", default="res", choices=["fluid", "geo", "res", "well"],
                    help="the model the comment is for (default res: contacts, SCAL, regions)")
+    x.add_argument("--view-sha256", metavar="SHA256", type=_given,
+                   help="the initialisation view you were shown (its sha256); refused if it was made again (#339)")
     x.set_defaults(fn=cmd_review)
     dk = sub.add_parser("deck", help="deck builder").add_subparsers(dest="dcmd", required=True)
     x = dk.add_parser("build", help="build a deck from a JSON spec")

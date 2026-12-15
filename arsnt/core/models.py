@@ -9,6 +9,7 @@ import difflib
 import json
 import re
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from .. import validators
 from .db import atomic, transaction
@@ -198,10 +199,31 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
     qc = {"validator": {"errors": len(result["errors"]), "error_list": result["errors"], "warnings": result["warnings"],
                         "accepted_as_imported": bool(result["errors"])}, "metrics": metrics or {}}
     with transaction(con):
+        # the submission's identity (#339): later than this version's previous submission, whatever the clock says,
+        # so a resubmission with the same report is always another submission. qc_json keeps the previous time
+        # through a return to draft, which clears qc_ready_at; the schema's own stamp is the fallback
+        prev = (header(con, kind, version_id)["qc_json"] or {}).get("submitted_at")
+        qc["submitted_at"] = submitted = submission_time(prev)
         _db(con.execute, f"UPDATE {k['versions']} SET qc_json = ?, qc_report_file_id = ? WHERE id = ?",
             (json.dumps(qc), qc_report_file_id, version_id))
-        _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready' WHERE id = ?", (version_id,))
+        _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready', qc_ready_at = ? WHERE id = ?",
+            (submitted, version_id))
     return header(con, kind, version_id)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def submission_time(prev: str | None = None) -> str:
+    """Now, in UTC to the microsecond as SQLite writes datetimes ('2026-12-15 10:00:00.123456'), and always later
+    than prev (a version's previous submission), even when the clock hasn't moved or went back (#339)."""
+    t = _now().replace(tzinfo=None)
+    if prev:
+        last = datetime.fromisoformat(prev)
+        if t <= last:
+            t = last + timedelta(microseconds=1)
+    return t.strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 def return_to_draft(con, kind: str, version_id: int) -> dict:
