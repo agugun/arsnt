@@ -476,3 +476,116 @@ def test_the_reviewer_lists_and_studio_reads_the_waiting_decks(cfg, capsys, tmp_
     assert v[0]["qc_report"] and v[0]["model_name"] and v[0]["version"]
     assert out["decks"][0]["id"] == d["deck_id"] and out["decks"][0]["was"] == "tester"
     assert "made again" in out["decks"][0]["since"]
+    assert out["decks"][0]["decidable"] is False                         # "{}" records nothing it was made from
+    assert f"make its initialisation view again (arsnt deck init {d['deck_id']})" in out["decks"][0]["next"]
+
+
+def _row(cfg, con, deck):
+    return next(r for r in ir.pending(cfg, con) if r["id"] == deck)
+
+
+def test_each_waiting_deck_says_whether_a_decision_would_be_recorded(cfg, monkeypatch):
+    """decidable and next (#349): by the checks _ready makes, so a client offers only what Core records."""
+    from arsnt.core import studies as st
+    from arsnt.deck.init_view import folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    view = folder_of(cfg, con, deck) / "init_view.json"
+    r = _row(cfg, con, deck)
+    assert r["decidable"] is True and f"arsnt review accept-init {deck}" in r["next"]          # no decision yet
+    with monkeypatch.context() as m:
+        m.setattr(st, "deck_flow_options", lambda con, d: ["--x"])     # its view no longer made from the deck
+        assert _row(cfg, con, deck)["decidable"] is False
+        assert ir.what_next(cfg, con, deck).startswith(f"deck {deck}'s initial state waits for a decision: make "
+                                                       f"its initialisation view again (arsnt deck init {deck})")
+    kept = view.read_bytes()
+    view.unlink()
+    r = _row(cfg, con, deck)
+    assert r["decidable"] is False and r["next"].startswith(f"make its initialisation view (arsnt deck init {deck}")
+    view.write_bytes(kept)
+    ir.accept(cfg, con, deck, "tester")
+    remade = json.loads(kept)
+    remade["in_place"]["FOIP"] *= 1.5                                   # made again with other results
+    view.write_text(json.dumps(remade))
+    r = _row(cfg, con, deck)
+    assert r["since"] == ir.REMADE and r["decidable"] is True               # Core records a decision on it
+    monkeypatch.setattr(st, "deck_flow_options", lambda con, d: ["--ignore-keywords=SWATINIT"])
+    r = _row(cfg, con, deck)                                            # then the options changed (Codex, #74)
+    assert r["since"] == ir.REMADE and r["decidable"] is False
+    assert "Flow options changed" in r["next"] and f"arsnt deck init {deck}" in r["next"]
+    with pytest.raises(ToolError, match="Flow options changed"):         # as Core refuses it
+        ir.accept(cfg, con, deck, "tester")
+
+
+def test_a_rejection_recorded_while_an_acceptance_is_checked_stands(cfg, monkeypatch):
+    """The decision _ready checks is the baseline _record compares (#349): another recorded meanwhile is refused."""
+    con, deck, folder = _accepted(cfg)
+    view = json.loads((folder / "init_view.json").read_text())
+    view["in_place"]["FOIP"] *= 1.5
+    (folder / "init_view.json").write_text(json.dumps(view))            # the acceptance no longer the deck's
+    other = db.connect(cfg.database)
+    check = ir.not_the_decks
+
+    def rejected_meanwhile(*a, **k):
+        out = check(*a, **k)
+        if not k.get("before_341"):                                     # the check of the view decided on
+            other.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, "
+                          "view_json) VALUES (?, 'rejected', 'someone else', 'wrong contact', 'x', '{}')", (deck,))
+            other.commit()
+        return out
+    monkeypatch.setattr(ir, "not_the_decks", rejected_meanwhile)
+    with pytest.raises(ToolError, match="rejected by someone else meanwhile; nothing was recorded"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck)["decision"] == "rejected"
+
+
+@pytest.mark.parametrize("change", ["include", "same size", "flow options"])
+def test_a_change_after_the_files_were_hashed_records_nothing(cfg, monkeypatch, change):
+    """_ready hashes the deck's files outside the transaction; inside it, their stamps are compared (#349)."""
+    import os
+    from arsnt.core import models, studies as st
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    deck_file = Path(models.run_file(con, deck)["path"])
+    inc = deck_file.parent / "PORO.INC"
+    if change == "same size":                                           # a file beside the deck, in its view
+        from arsnt.deck.init_view import build_init_view
+        inc.write_text("PORO\n 0.2 /\n")
+        build_init_view(cfg, con, deck)
+    ready = ir._ready
+
+    def changed_after_the_check(*a):
+        out = ready(*a)
+        if change == "include":
+            inc.write_text("PORO\n 0.3 /\n")
+        elif change == "same size":                                   # an edit that keeps the size: its time differs
+            t = inc.stat().st_mtime_ns
+            inc.write_text("PORO\n 0.3 /\n")
+            os.utime(inc, ns=(t + 10**9, t + 10**9))
+        else:
+            monkeypatch.setattr(st, "deck_flow_options", lambda con, d: ["--ignore-keywords=SWATINIT"])
+        return out
+    monkeypatch.setattr(ir, "_ready", changed_after_the_check)
+    with pytest.raises(ToolError, match="files or Flow options changed: make its initialisation view again"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck) is None
+
+
+def test_a_change_while_the_files_are_hashed_records_nothing(cfg, monkeypatch):
+    from arsnt.core import models
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    inc = Path(models.run_file(con, deck)["path"]).parent / "PORO.INC"
+    check = ir.not_the_decks
+
+    def changed_while_hashed(*a, **k):
+        out = check(*a, **k)
+        inc.write_text("PORO\n 0.3 /\n")                               # after its hash, before the second stamp
+        return out
+    monkeypatch.setattr(ir, "not_the_decks", changed_while_hashed)
+    with pytest.raises(ToolError, match="changed while they were checked"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck) is None

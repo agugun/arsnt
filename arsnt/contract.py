@@ -67,7 +67,8 @@ COMMANDS = {
     "review accept-init": {"args": "<deck_id> [--comment TEXT] [--view-sha256 SHA256]", "json": None, "exit": _DONE},
     "review reject-init": {"args": "<deck_id> --comment TEXT [--view-sha256 SHA256]", "json": None, "exit": _DONE},
     # what waits for review (#347; docs/studio-contract.md): versions {kind, version_id, model_name, version,
-    # qc_ready_at, qc_report}, decks {id, name, created_at, since, was}: since and was null with no decision yet
+    # qc_ready_at, qc_report}, decks {id, name, created_at, since, was, decidable, next}: since and was null with no
+    # decision yet; decidable whether a decision would be recorded now, next what to do (#349)
     "review list": {"args": "--json", "json": ["versions", "decks"], "exit": {"0": "done"}},
     "review open": {"args": "<kind> <version_id> --no-open --port 0 --json",
                     "json": ["url", "port", "kind", "version_id", "can_decide"],

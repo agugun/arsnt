@@ -48,11 +48,14 @@ declares `review list` (step 3). Otherwise it keeps reading the tables.
 - **`versions`:** model versions waiting for review: `kind`, `version_id`, `model_name`, `version`, `qc_ready_at`
   and `qc_report` (the report's path, or null).
 - **`decks`:** validated decks whose initial state waits for a person, newest first: `id`, `name`, `created_at`,
-  `since` and `was`.
+  `since`, `was`, `decidable` and `next`.
   - With no decision yet, `since` and `was` are null.
   - For an acceptance that is no longer the deck's (#341), `since` says what changed and `was` who accepted it. The
-    run gate refuses such a deck until it is accepted again, after its view is made again unless only the view's
-    results changed.
+    run gate refuses such a deck until it is accepted again.
+  - `decidable` (#349) is true when `accept-init` and `reject-init` would record a decision now: the deck's view
+    exists and is made from the deck as it is now. When it's false, Core refuses the decision. `next` says what to
+    do, in a line: make the view (again) first, or look at it and decide. Offer the decision only when `decidable`
+    is true; `since` is for the person, not for deciding that.
 
 ## Looking a view up without building it
 

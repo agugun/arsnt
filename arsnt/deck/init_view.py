@@ -63,12 +63,12 @@ def case_files(folder: Path) -> dict[str, str | None]:
             for x in CASE_FILES}
 
 
-def inputs(deck_path: Path) -> dict[str, str]:
-    """The sha256 of every file a run can read beside its deck file: the deck's folder, linked into each run
-    (sim.runner.prepare), but for simulation output. By path, relative to the folder."""
+def _input_files(deck_path: Path):
+    """Every file a run can read beside its deck file: the deck's folder, linked into each run
+    (sim.runner.prepare), but for simulation output. (path relative to the folder, path)."""
     from ..sim.runner import OUTPUTS
     root = Path(deck_path).resolve().parent
-    out, seen = {}, set()
+    seen = set()
     for top, dirs, names in os.walk(root, followlinks=True):
         real = os.path.realpath(top)
         if real in seen:                     # a folder linked twice, or a link loop
@@ -78,7 +78,21 @@ def inputs(deck_path: Path) -> dict[str, str]:
         for n in names:
             p = Path(top) / n
             if p.suffix.upper() not in OUTPUTS and p.is_file():
-                out[p.relative_to(root).as_posix()] = sha256_of(p)
+                yield p.relative_to(root).as_posix(), p
+
+
+def inputs(deck_path: Path) -> dict[str, str]:
+    """The sha256 of every file a run can read beside its deck file, by path relative to the folder."""
+    return dict(sorted((rel, sha256_of(p)) for rel, p in _input_files(deck_path)))
+
+
+def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
+    """The size and modification time of the files inputs() hashes: cheap enough to read again inside a decision's
+    transaction, to see one changed since they were hashed (#349)."""
+    out = {}
+    for rel, p in _input_files(deck_path):
+        st = p.stat()
+        out[rel] = (st.st_size, st.st_mtime_ns)
     return dict(sorted(out.items()))
 
 
