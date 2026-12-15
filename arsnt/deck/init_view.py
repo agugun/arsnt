@@ -12,6 +12,7 @@ the GOC hold no free gas.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -209,7 +210,9 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "in_place": s["in_place"], "units": s["units"], "regions": s["regions"],
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
                "hydrocarbon_pv_fraction": hc, "checks": found}
-    (out / "init_view.json").write_text(json.dumps(summary, indent=1))
+    text = json.dumps(summary, indent=1)
+    (out / "init_view.json").write_text(text)
+    sha = hashlib.sha256(text.encode()).hexdigest()   # of this view, as written: accept/reject check it (#336)
     ip, u = s["in_place"], s["units"]
     warn = [c for c in found if c["status"] == "warn"]
     say = (f"Deck {d['name']} initialises: oil in place {ip.get('FOIP', 0):,.0f} {u.get('FOIP', '')}, gas "
@@ -218,7 +221,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
            (f", {len(s['regions'])} fluid-in-place regions" if len(s["regions"]) > 1 else "") + ". " +
            (f"{len(warn)} check(s) to look at: " + "; ".join(c['check'] for c in warn) + ". " if warn else "") +
            f"Open it in ResInsight with: arsnt results open --deck {deck_id} --init.")
-    return {"ok": True, **summary, "folder": str(out), "init_deck": str(deck),
+    return {"ok": True, **summary, "view_sha256": sha, "folder": str(out), "init_deck": str(deck),
             "egrid": str(out / f"{s['stem']}.EGRID"), "spoken_summary": say}
 
 

@@ -330,11 +330,18 @@ def cmd_review(args):
     if q["status"] != "qc_ready":   # decided already (or still a draft): nothing to confirm
         raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} (id {args.version_id}) is already "
                          f"{q['status']}; nothing to do. Run `arsnt review list` to see what is waiting.")
-    targets = [(args.kind, {"version_id": args.version_id})]
-    for kind, m in targets:
-        q = rv.get_qc_report(kind=kind, version_id=m["version_id"])
-        print(f"{args.rcmd}: {kind} {q['model_name']} v{q['version']} "
-              f"(QC report {q['qc_ready_at']}, {(q['qc_report'] or {}).get('path')})")
+    rid = (q["qc_report"] or {}).get("id")      # the report shown here is the one decided on (#336)
+    print(f"{args.rcmd}: {args.kind} {q['model_name']} v{q['version']} "
+          f"(QC report {q['qc_ready_at']}, {(q['qc_report'] or {}).get('path')})")
+    if not rid:
+        raise SystemExit(f"{args.kind} {q['model_name']} v{q['version']} has no QC report to decide on; nothing to "
+                         "confirm.")
+    if args.rcmd == "approve":
+        from .core.models import open_change_comments
+        if blockers := open_change_comments(rv.con, args.kind, args.version_id):
+            raise SystemExit(f"open change comment(s) on {args.kind} {q['model_name']} v{q['version']}: "
+                             + ", ".join(f"#{i}" for i in blockers) + "; they are answered first (or reject the "
+                             "version). See them with `arsnt review feedback`.")
     import sys
     if not sys.stdin.isatty():
         raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
@@ -342,15 +349,13 @@ def cmd_review(args):
     if input(f"Type '{word}' to confirm: ").strip().lower() != word:
         print("Cancelled.")
         return
-    for kind, m in targets:
-        q = rv.get_qc_report(kind=kind, version_id=m["version_id"])
-        rid = (q["qc_report"] or {}).get("id")
-        if args.rcmd == "reject":
-            r = rv.reject(kind=kind, version_id=m["version_id"], qc_report_file_id=rid, comment=args.comment)
-        else:
-            r = rv.approve(kind=kind, version_id=m["version_id"], qc_report_file_id=rid,
-                           comment=args.comment)
-        print(r["spoken_summary"])
+    decide = rv.reject if args.rcmd == "reject" else rv.approve
+    try:
+        r = decide(kind=args.kind, version_id=args.version_id, qc_report_file_id=rid, comment=args.comment,
+                   qc_ready_at=q["qc_ready_at"])
+    except ToolError as e:
+        raise SystemExit(f"{e}. Nothing was recorded.")
+    print(r["spoken_summary"])
 
 
 def _init_review(cfg, rv, args, accept: bool | None = None) -> None:
@@ -360,7 +365,7 @@ def _init_review(cfg, rv, args, accept: bool | None = None) -> None:
     from .deck import init_review as ir
     accept = (args.rcmd == "accept-init") if accept is None else accept
     try:
-        view, _ = ir._view(cfg, rv.con, args.deck_id)
+        view, shown = ir._view(cfg, rv.con, args.deck_id)     # the view shown is the one decided on (#336)
     except ToolError as e:
         raise SystemExit(str(e))
     if ir.state(rv.con, args.deck_id) != "waiting":
@@ -379,8 +384,8 @@ def _init_review(cfg, rv, args, accept: bool | None = None) -> None:
         print("Cancelled.")
         return
     try:
-        r = (ir.accept(cfg, rv.con, args.deck_id, rv._reviewer(), args.comment) if accept else
-             ir.reject(cfg, rv.con, args.deck_id, rv._reviewer(), args.comment, args.to))
+        r = (ir.accept(cfg, rv.con, args.deck_id, rv._reviewer(), args.comment, view_sha256=shown) if accept else
+             ir.reject(cfg, rv.con, args.deck_id, rv._reviewer(), args.comment, args.to, view_sha256=shown))
     except ToolError as e:
         raise SystemExit(str(e))
     print(r["spoken_summary"])
