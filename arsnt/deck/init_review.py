@@ -111,14 +111,18 @@ def decision_now(cfg, con, deck_id: int) -> tuple[bool, str]:
     return True, decide
 
 
-def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: bool = False) -> str | None:
+def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: bool = False,
+                  now: tuple | None = None) -> str | None:
     """Why a view (as decided on: its content and sha256) is no longer the deck's, or None (#341): the view on disk
     is another, or what the view records it was made from differs from the deck now: the file runs start from (which
     file, its bytes), the files a run reads beside it, the study's Flow options, the initial-state case files.
 
     before_341: an acceptance from before #341, whose view records nothing it was made from. It is still the deck's
     while the view on disk has the same results, as before #341 (made again since, the view also records what it was
-    made from). A decision is never recorded on such a view: it is made again first."""
+    made from). A decision is never recorded on such a view: it is made again first.
+
+    now: (the run file, the Flow options) as the caller read them once (_stamp), so every check of one decision uses
+    the same values (#349 review); otherwise read here."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
     from .init_view import case_files, folder_of, inputs, sha256_of
@@ -141,7 +145,7 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
         return REMADE
     if made is None:
         return None if before_341 else OLD
-    f = run_file(con, deck_id)
+    f = now[0] if now else run_file(con, deck_id)
     if f["id"] != made.get("deck_file_id"):
         return f"the file it runs from was replaced (file {made.get('deck_file_id')}, now file {f['id']})"
     try:
@@ -154,7 +158,7 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
     if off:
         return f"files its runs read changed ({', '.join(off[:5])}{', …' if len(off) > 5 else ''})"
-    opts = deck_flow_options(con, deck_id)
+    opts = now[1] if now else deck_flow_options(con, deck_id)
     if list(opts) != list(made.get("flow_options") or []):
         return f"its study's Flow options changed ({' '.join(made.get('flow_options') or []) or 'none'} -> " \
                f"{' '.join(opts) or 'none'})"
@@ -169,11 +173,13 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     return None
 
 
-def _stale(cfg, con, deck_id: int, r: dict | None) -> str | None:
-    """Why an acceptance r is no longer the deck's, or None (also for no decision, or a rejection)."""
+def _stale(cfg, con, deck_id: int, r: dict | None, now: tuple | None = None) -> str | None:
+    """Why an acceptance r is no longer the deck's, or None (also for no decision, or a rejection). now: as for
+    not_the_decks."""
     if not r or r["decision"] != "accepted":
         return None
-    return not_the_decks(cfg, con, deck_id, json.loads(r["view_json"]), r["init_view_sha256"], before_341=True)
+    return not_the_decks(cfg, con, deck_id, json.loads(r["view_json"]), r["init_view_sha256"], before_341=True,
+                         now=now)
 
 
 def decided(cfg, con, deck_id: int) -> dict | None:
@@ -236,8 +242,9 @@ def require(cfg, con, deck_id: int) -> None:
 
 
 def _stamp(cfg, con, deck_id: int) -> tuple:
-    """What not_the_decks hashes, read cheaply (#349): the file runs start from and its size and time, those of the
-    files beside it, the study's Flow options, and the files in the view's folder (the view and its case files)."""
+    """What not_the_decks reads, read cheaply (#349): the file runs start from (its row) and its size and time, those
+    of the files beside it, the study's Flow options, and the view and its case files in the view's folder. Its run
+    file and options are the values every check of the decision uses (now=(stamp[0], stamp[3]))."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
     from .init_view import CASE_FILES, folder_of, stamps
@@ -254,11 +261,11 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     except OSError:
         beside = None
     folder = folder_of(cfg, con, deck_id)
-    # its own files: the links its init run made to the files beside the deck are those in `beside`; a case file
-    # (case_files hashes where a link points) is followed too (#349 review)
-    view = {p.name: (st(p, False), st(p) if p.suffix.lstrip(".").upper() in CASE_FILES else None)
-            for p in sorted(folder.iterdir())} if folder.is_dir() else None
-    return (f and f["id"], f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view)
+    # only what the checks read (#349 review: not its run.log): the view, and its case files, whose links are
+    # followed as case_files hashes where they point
+    view = {p.name: (st(p, False), st(p)) for p in sorted(folder.iterdir())
+            if p.name == "init_view.json" or p.suffix.lstrip(".").upper() in CASE_FILES} if folder.is_dir() else None
+    return (f, f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view)
 
 
 def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
@@ -268,10 +275,11 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
     from .init_view import folder_of
     stamp = _stamp(cfg, con, deck_id)    # before every check, the standing decision's too (#349 review)
     r = latest(con, deck_id)
-    if r is not None and (r["decision"] != "accepted" or _stale(cfg, con, deck_id, r) is None):
+    now = (stamp[0], stamp[3])           # the run file and options every check uses (#349 review)
+    if r is not None and (r["decision"] != "accepted" or _stale(cfg, con, deck_id, r, now) is None):
         raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
                                        f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
-    why = not_the_decks(cfg, con, deck_id, view, sha)
+    why = not_the_decks(cfg, con, deck_id, view, sha, now=now) if stamp[0] else "the deck has no file to run from"
     if why is None and _stamp(cfg, con, deck_id) != stamp:
         why = "its files or Flow options changed while they were checked"
     if why:
@@ -282,38 +290,55 @@ def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:
     return (r["id"] if r else None), folder_of(cfg, con, deck_id) / "init_view.json", stamp
 
 
-def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha, ready=None):
+def _same_view(path: Path, sha: str) -> bool:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest() == sha
+    except OSError:
+        return False
+
+
+def _remade(deck_id: int) -> str:
+    return f"deck {deck_id}: since you looked at it, {REMADE}: look at it again, then decide; nothing was recorded"
+
+
+def _changed(deck_id: int) -> str:
+    return (f"deck {deck_id}: since you looked at it, its files or Flow options changed: make its initialisation view "
+            f"again (arsnt deck init {deck_id}), look at it, then decide; nothing was recorded")
+
+
+def _rescan(cfg, con, deck_id: int, sha: str, ready: tuple) -> None:
+    """Just before a decision's transaction, never under its lock (#349 review): the view, and the deck's files as
+    _ready saw them."""
+    _, path, stamp = ready
+    if not _same_view(path, sha):
+        raise ToolError(INVALID_INPUT, _remade(deck_id))
+    if _stamp(cfg, con, deck_id) != stamp:
+        raise ToolError(INVALID_INPUT, _changed(deck_id))
+
+
+def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha, ready=None, rescanned=False):
     """Record a decision on the view read (view, sha), whoever decides (a person, auto_accept, carry_over,
     reference_accept). _ready checks it first (ready: its result, when the caller ran it before its own transaction);
-    then the deck's files are rescanned as _ready saw them (#349), and in one transaction (#336): no decision was
-    recorded since, the view is still the one decided on (#341), and the Flow options are those checked (#349). A
-    file can still change between the rescan and the write, as after it: the run gate (require) refuses the deck
-    then. An edit that keeps a file's size and modification time is seen only by the gate's hashing."""
-    from ..core.studies import deck_flow_options
-    last, path, stamp = ready or _ready(cfg, con, deck_id, view, sha)
-    changed = (f"deck {deck_id}: since you looked at it, its files or Flow options changed: make its "
-               f"initialisation view again (arsnt deck init {deck_id}), look at it, then decide; nothing was recorded")
-    remade = (f"deck {deck_id}: since you looked at it, {REMADE}: look at it again, then decide; nothing was "
-              "recorded")
-
-    def same_view():
-        try:
-            return hashlib.sha256(path.read_bytes()).hexdigest() == sha
-        except OSError:
-            return False
-    if not same_view():
-        raise ToolError(INVALID_INPUT, remade)
-    if _stamp(cfg, con, deck_id) != stamp:     # the files rescanned just before the write, not under its lock
-        raise ToolError(INVALID_INPUT, changed)
+    then the deck's files are rescanned as _ready saw them (_rescan, #349; rescanned: the caller did, before its own
+    transaction), and in one transaction (#336): no decision was recorded since, the view is still the one decided
+    on (#341), and the file runs start from and the Flow options are those checked (#349). A file can still change
+    between the rescan and the write, as after it: the run gate (require) refuses the deck while it differs from
+    what was accepted. An edit that keeps a file's size and modification time is seen only by the gate's hashing."""
+    from ..core import models, studies
+    ready = ready or _ready(cfg, con, deck_id, view, sha)
+    last, path, stamp = ready
+    if not rescanned:
+        _rescan(cfg, con, deck_id, sha, ready)
     with atomic(con):
         r = latest(con, deck_id)
         if (r["id"] if r else None) != last:
             raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was {r['decision']} by {r['reviewer']} "
                                            "meanwhile; nothing was recorded")
-        if not same_view():
-            raise ToolError(INVALID_INPUT, remade)
-        if list(deck_flow_options(con, deck_id)) != stamp[3]:     # the options, read under the write lock
-            raise ToolError(INVALID_INPUT, changed)
+        if not _same_view(path, sha):
+            raise ToolError(INVALID_INPUT, _remade(deck_id))
+        # what the database says, read under the write lock: the file runs start from and the options (#349 review)
+        if models.run_file(con, deck_id) != stamp[0] or list(studies.deck_flow_options(con, deck_id)) != stamp[3]:
+            raise ToolError(INVALID_INPUT, _changed(deck_id))
         con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                     "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
         return latest(con, deck_id)
@@ -357,8 +382,9 @@ def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",
     _shown(deck_id, sha, view_sha256)
     d = con.execute(f"SELECT {to}_version_id AS vid FROM decks WHERE id = ?", (deck_id,)).fetchone()
     ready = _ready(cfg, con, deck_id, view, sha)     # the files hashed before the transaction
+    _rescan(cfg, con, deck_id, sha, ready)           # and rescanned, before it too (#349 review)
     with atomic(con):                # the rejection and the comment to the modeler, both or neither
-        r = _record(cfg, con, deck_id, "rejected", reviewer, comment.strip(), view, sha, ready)
+        r = _record(cfg, con, deck_id, "rejected", reviewer, comment.strip(), view, sha, ready, rescanned=True)
         fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
                                 "initial state", "change")
     return {"ok": True, "review": r, "feedback": fb,

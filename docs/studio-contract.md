@@ -31,7 +31,9 @@ ARSNT Studio reads an ARSNT workspace's database and runs `arsnt` commands. What
 3. **An added option or field is used only once it is declared.** Additions don't bump `contract`, so a Core from
    before an addition answers with the same revision. Before passing an option, Studio checks that the command's
    `args` in `commands` name it, and otherwise keeps to what it did before. For example, `--qc-report` and
-   `--submitted` on `review approve`/`reject`, and `--view-sha256` on `accept-init`/`reject-init` (#339).
+   `--submitted` on `review approve`/`reject`, and `--view-sha256` on `accept-init`/`reject-init` (#339). A field
+   added to the rows of a declared JSON key (`decks`' `decidable` and `next`, #349) isn't in `commands`: Studio
+   detects it in the row, and treats a row without it as before the addition.
 
 `arsnt contract` only reads: it never creates, upgrades or locks the database for writing. It exits 0 with no
 workspace or a current one, and 2 otherwise.
@@ -51,15 +53,16 @@ declares `review list` (step 3). Otherwise it keeps reading the tables.
   `since`, `was`, `decidable` and `next`.
   - With no decision yet, `since` and `was` are null.
   - For an acceptance that is no longer the deck's (#341), `since` says what changed and `was` who accepted it. The
-    run gate refuses such a deck until it is accepted again.
+    run gate refuses such a deck while it differs from what was accepted: until it is decided again, or put back.
   - `decidable` (#349) is true when `accept-init` and `reject-init` would record a decision as the list was made:
     no decision stands, and the deck's view exists and is made from the deck as it is now. When it's false, Core
     refuses the decision. `next` says what to do, in a line: make the view (again) first, or look at it and decide.
     Offer the decision only when `decidable` is true; `since` is for the person, not for deciding that.
-  - `decidable` holds when the list is made. The decision itself is checked again, and also needs the view's
-    `--view-sha256` (and, to reject, a comment). Core can still refuse it if the deck changed in between.
-  - A row without `decidable` and `next` is from a Core before #349: offer the decision, and show Core's refusal if
-    there is one.
+  - `decidable` holds when the list is made, for the files the checks read. The decision itself is checked again,
+    so Core can still refuse it if the deck changed in between. Studio passes the view's `--view-sha256` (optional
+    at the terminal, which shows the view it decides on), and a rejection needs a comment.
+  - A row without `decidable` and `next` is from a Core before #349 (step 3): offer the decision, and show Core's
+    refusal if there is one.
 
 ## Looking a view up without building it
 

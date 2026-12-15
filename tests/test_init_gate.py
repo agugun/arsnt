@@ -630,9 +630,72 @@ def test_options_put_back_while_a_standing_acceptance_is_checked_record_nothing(
         opts[0] = []                                                    # as accepted, once the check saw it changed
         return out
     monkeypatch.setattr(ir, "_stale", put_back)
-    with pytest.raises(ToolError, match="changed while they were checked"):
+    with pytest.raises(ToolError, match="nothing was recorded"):    # checked on the options read with the stamp
         ir.reject(cfg, con, deck, "tester", "wrong contact")
     assert ir.latest(con, deck)["decision"] == "accepted"
+
+
+def test_options_changed_only_while_the_acceptance_is_checked_change_nothing(cfg, monkeypatch):
+    """Every check of a decision uses the options read once with the stamp (#349 review): options that differ only
+    while the standing acceptance is checked never make it look stale."""
+    from arsnt.core import studies as st
+    con, deck, folder = _accepted(cfg)
+    reads = iter([[], ["--x"]])                                         # changed for the second read only
+    monkeypatch.setattr(st, "deck_flow_options", lambda con, d: next(reads, []))
+    with pytest.raises(ToolError, match="already accepted"):
+        ir.reject(cfg, con, deck, "tester", "wrong contact")
+    assert ir.latest(con, deck)["decision"] == "accepted"
+
+
+@pytest.mark.parametrize("decide", ["accept", "reject"])
+def test_the_run_file_is_compared_under_the_write_lock(cfg, monkeypatch, decide):
+    from arsnt.core import models
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    atomic, run_file = ir.atomic, models.run_file
+
+    def another_registered_first(c):                                    # after the rescan, before the write
+        monkeypatch.setattr(models, "run_file", lambda con, d: {**run_file(con, d), "id": 999})
+        return atomic(c)
+    monkeypatch.setattr(ir, "atomic", another_registered_first)
+    with pytest.raises(ToolError, match="files or Flow options changed"):
+        ir.accept(cfg, con, deck, "tester") if decide == "accept" else ir.reject(cfg, con, deck, "tester", "x")
+    assert ir.latest(con, deck) is None
+
+
+def test_a_growing_run_log_doesnt_refuse_a_decidable_deck(cfg, monkeypatch):
+    """The stamp holds only what the checks read: the view and its case files, not run.log (#349 review)."""
+    from arsnt.deck.init_view import folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    log = folder_of(cfg, con, deck) / "run.log"
+    check = ir.not_the_decks
+
+    def log_grows(*a, **k):
+        with open(log, "a") as fh:
+            fh.write("more\n")
+        return check(*a, **k)
+    monkeypatch.setattr(ir, "not_the_decks", log_grows)
+    assert _row(cfg, con, deck)["decidable"] is True
+    assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"
+
+
+@pytest.mark.parametrize("decide", ["accept", "reject"])
+def test_no_folder_is_walked_under_the_write_lock(cfg, monkeypatch, decide):
+    from arsnt.core import studies as st
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    stamp, options = ir._stamp, st.deck_flow_options
+    walked, read = [], []
+    monkeypatch.setattr(ir, "_stamp", lambda *a: walked.append(con.in_transaction) or stamp(*a))
+    monkeypatch.setattr(st, "deck_flow_options", lambda c, i: read.append(con.in_transaction) or options(c, i))
+    r = ir.accept(cfg, con, deck, "tester") if decide == "accept" else ir.reject(cfg, con, deck, "tester", "x")
+    assert r["review"]["decision"] == ("accepted" if decide == "accept" else "rejected")
+    assert walked and not any(walked)                                   # every rescan before the transaction
+    assert any(read)                                                    # the options read again under its lock
 
 
 def test_no_folder_is_walked_under_the_write_lock_and_the_options_are_read_there(cfg, monkeypatch):
@@ -676,3 +739,22 @@ def test_a_remade_view_that_is_decidable_is_recorded_and_status_follows_the_opti
     assert r["decidable"] is True and "look at it" in ir.what_next(cfg, con, deck)
     assert ir.accept(cfg, con, deck, "tester")["review"]["decision"] == "accepted"   # what decidable promised
     ir.require(cfg, con, deck)
+
+
+def test_a_rejection_after_the_files_changed_records_nothing(cfg, monkeypatch):
+    """reject() rescans the deck's files before its own transaction (#349 review), as accept() does."""
+    from arsnt.core import models
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    inc = Path(models.run_file(con, deck)["path"]).parent / "PORO.INC"
+    ready = ir._ready
+
+    def changed_after_the_check(*a):
+        out = ready(*a)
+        inc.write_text("PORO\n 0.3 /\n")
+        return out
+    monkeypatch.setattr(ir, "_ready", changed_after_the_check)
+    with pytest.raises(ToolError, match="files or Flow options changed"):
+        ir.reject(cfg, con, deck, "tester", "wrong contact")
+    assert ir.latest(con, deck) is None
