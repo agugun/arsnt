@@ -165,6 +165,23 @@ def next_step(deck_id: int, why: str) -> str:
             f"(arsnt review accept-init {deck_id})")
 
 
+def what_next(cfg, con, deck_id: int) -> str | None:
+    """None when the run gate lets the deck run; else what its initial state needs first, in a line (#347): for the
+    status that offers a run (a study's, a scenario's) and the lists of what waits."""
+    r = latest(con, deck_id)
+    if r is None:
+        return f"accept deck {deck_id}'s initial state (arsnt review accept-init {deck_id})"
+    if r["decision"] == "rejected":
+        return f"deck {deck_id}'s initial state was rejected ({r['comment']}): rebuild the deck after the fix"
+    try:
+        why = _stale(cfg, con, deck_id, r)
+    except Exception as e:  # noqa: BLE001  the gate refuses what can't be checked: say so, never fail the status
+        why = f"it can't be checked ({type(e).__name__}: {e})"
+    if why is None:
+        return None
+    return f"deck {deck_id}'s initial state was accepted, but since then {why}: {next_step(deck_id, why)}"
+
+
 def _again(deck_id: int, why: str) -> str:
     """What to do about a view no longer the deck's: look at the one made again, or make it again first."""
     return "" if why == REMADE else f"make its initialisation view again (arsnt deck init {deck_id}), "

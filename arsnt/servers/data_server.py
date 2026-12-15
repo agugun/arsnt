@@ -199,7 +199,7 @@ class DataService:
 
     def study_status(self, name: str) -> dict:
         """A study's tasks (waiting, ready, in_progress, blocked, done, failed), open requests, and what is next."""
-        return {"ok": True, **studies.status(self.con, name)}
+        return {"ok": True, **studies.status(self.con, name, self.cfg)}
 
     def list_studies(self) -> dict:
         """All studies with how many of their tasks are done."""
@@ -810,11 +810,15 @@ class DataService:
 
     # ------------------------------------------------------------ reviewer (human only)
     def list_pending_reviews(self) -> dict:
-        """List model versions waiting for review."""
+        """List model versions waiting for review, and decks whose initial state waits for a person (no decision yet,
+        or accepted on what is no longer the deck's: since says why)."""
+        from ..deck.init_review import pending
         p = models.list_pending(self.con)
-        say = ("Nothing is waiting for review." if not p else
-               f"{len(p)} waiting: " + "; ".join(f"{r['kind']} {r['model_name']} version {r['version']}" for r in p) + ".")
-        return {"ok": True, "pending": p, "spoken_summary": say}
+        decks = pending(self.cfg, self.con)          # #347
+        bits = [f"{r['kind']} {r['model_name']} version {r['version']}" for r in p]
+        bits += [f"deck {d['name']}'s initial state" + (f" again ({d['since']})" if d["since"] else "") for d in decks]
+        say = "Nothing is waiting for review." if not bits else f"{len(bits)} waiting: " + "; ".join(bits) + "."
+        return {"ok": True, "pending": p, "decks": decks, "spoken_summary": say}
 
     def get_qc_report(self, kind: str, version_id: int) -> dict:
         """Get a version's QC report file, validator warnings, metrics and assumptions."""

@@ -310,7 +310,7 @@ class SimService:
     def scenario_list(self, study: str) -> dict:
         """The study's scenarios: status (draft, ready, run, failed), well version, deck, run, and what is next."""
         from ..forecast import scenarios
-        return scenarios.list_scenarios(self.con, study)
+        return scenarios.list_scenarios(self.cfg, self.con, study)
 
     def scenario_build(self, study: str, name: str) -> dict:
         """Build a scenario's deck once its well version is approved (the base deck's spec, its wells and end date)."""

@@ -52,7 +52,7 @@ def test_a_base_case_runs_on_and_is_compared(cfg, hello_study):
     assert spec["end_date"] == "2033-01-01" and spec["well"] == r["well"]["version_id"]
     run = sc.run(cfg, con, "Hello", "base", timeout_s=300)
     assert run["ok"], run
-    rows = sc.list_scenarios(con, "Hello")["scenarios"]
+    rows = sc.list_scenarios(cfg, con, "Hello")["scenarios"]
     assert [(x["name"], x["status"], x["next"]) for x in rows] == [("base", "run", "compare it")]
     last = con.execute("SELECT MAX(time_days) FROM results WHERE run_id = ?", (run["run_id"],)).fetchone()[0]
     assert last > 365 * 6.5                                                           # past the base's 2031 end
@@ -232,3 +232,23 @@ def test_a_scenario_after_a_verbatim_schedule(cfg, hello_study, tmp_path):
     assert tail.index("2031") < tail.index("'NEWP' 5 5 1 3") and "'PROD1' 'OPEN' 'ORAT' 400" in tail
     run = sc.run(cfg, con, "Hello", "infill", timeout_s=300)
     assert run["ok"], run
+
+
+def test_a_scenario_is_ready_only_while_its_deck_can_run(cfg, hello_study):
+    """A scenario's status follows the run gate (#347): back to draft, with what its deck needs, once its accepted
+    initial state is no longer the deck's; ready again once it is."""
+    from pathlib import Path
+
+    from arsnt.deck import init_review as ir
+    con = hello_study
+    r = sc.create(cfg, con, "Hello", "gated", end_date="2032-01-01")
+    assert r["status"] == "ready"
+    inc = Path(models.run_file(con, r["deck_id"])["path"]).with_name("EXTRA.INC")
+    inc.write_text("-- read by runs\n")
+    row = next(x for x in sc.list_scenarios(cfg, con, "Hello")["scenarios"] if x["name"] == "gated")
+    assert row["status"] == "draft" and "files its runs read changed (EXTRA.INC)" in row["next"]
+    assert f"arsnt deck init {r['deck_id']}" in row["next"]
+    assert ir.what_next(cfg, con, r["deck_id"]) in row["next"]
+    inc.unlink()
+    row = next(x for x in sc.list_scenarios(cfg, con, "Hello")["scenarios"] if x["name"] == "gated")
+    assert (row["status"], row["next"]) == ("ready", "run it")

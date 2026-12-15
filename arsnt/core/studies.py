@@ -303,10 +303,21 @@ def init_study(con, studies_dir: Path, name: str, requirement: str, actor: str |
     return status(con, name)
 
 
-def status(con, name: str) -> dict:
+def status(con, name: str, cfg=None) -> dict:
+    """cfg (the workspace's, for status shown to a person or agent): a run task that is ready only by its dependencies
+    shows as waiting while the run gate refuses the study's deck, with what it needs (#347)."""
     s = _study(con, name)
     have = {r["task"] for r in con.execute("SELECT task FROM study_tasks WHERE study_id = ?", (s["id"],))}
     tasks = [_task(con, s["id"], t) for t in TASKS if t in have]    # studies from before 'match' lack it
+    gate = None
+    if cfg is not None:
+        run = next((t for t in tasks if t["task"] == "run" and t["status"] == "ready"), None)
+        deck = next((t["result"] or {} for t in tasks if t["task"] == "deck"), {}).get("deck_id")
+        if run and deck:
+            from ..deck.init_review import what_next
+            gate = what_next(cfg, con, int(deck))
+            if gate:
+                run.update(status="waiting", note=gate)
     reqs = [dict(r) for r in con.execute("SELECT * FROM study_requests WHERE study_id = ? ORDER BY id", (s["id"],))]
     open_reqs = [r for r in reqs if r["status"] == "open"]
     ready = [t["task"] for t in tasks if t["status"] == "ready"]
@@ -326,6 +337,8 @@ def status(con, name: str) -> dict:
         if ready:
             bits.append("ready: " + ", ".join(f"{t} ({AGENT[t]}{', optional' if t in OPTIONAL else ''})"
                                               for t in ready))
+        if gate:
+            bits.append(f"the run waits: {gate}")
         if open_reqs:
             bits.append(f"{len(open_reqs)} open request(s)")
         blocked = [t for t, v in by.items() if v == "blocked"]

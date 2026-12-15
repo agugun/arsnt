@@ -381,16 +381,17 @@ def start(cfg, con, run_simulation, study: str, name: str) -> dict:
             "spoken_summary": f"Started scenario {name}: run {r['run_id']} of deck {sc['deck_id']}, from the start."}
 
 
-def refresh(con, sc: dict) -> dict:
-    """A scenario's status from its deck and run: draft -> ready once its initial state is accepted; run once its
-    run's results are stored, failed if the run failed."""
-    from ..deck.init_review import state
+def refresh(cfg, con, sc: dict) -> dict:
+    """A scenario's status from its deck and run: draft -> ready while the run gate lets its deck run (its initial
+    state accepted, and still the deck's: #347), back to draft when it no longer does; run once its run's results are
+    stored, failed if the run failed."""
+    from ..deck.init_review import what_next
     new = sc["status"]
     if sc["run_id"]:
         r = con.execute("SELECT status FROM runs WHERE id = ?", (sc["run_id"],)).fetchone()
         new = {"stored": "run", "failed": "failed"}.get(r["status"] if r else "failed", new)
-    elif sc["status"] == "draft" and sc["deck_id"] and state(con, sc["deck_id"]) == "accepted":
-        new = "ready"
+    elif sc["status"] in ("draft", "ready") and sc["deck_id"]:
+        new = "ready" if what_next(cfg, con, sc["deck_id"]) is None else "draft"
     if new != sc["status"]:
         _set(con, sc["id"], status=new, note="run failed" if new == "failed" else None)
         sc = {**sc, "status": new, "note": "run failed" if new == "failed" else None}
@@ -408,7 +409,7 @@ def run(cfg, con, study: str, name: str, *, timeout_s: int = 3600, on_start=None
     if on_start:
         on_start(r["run_id"], r["deck_id"])
     w = swrap(sim, "wait")(run_id=r["run_id"], timeout_s=int(timeout_s))
-    sc = refresh(con, _scenario(con, study, name))
+    sc = refresh(cfg, con, _scenario(con, study, name))
     if sc["status"] == "run":
         return {**r, "spoken_summary": f"Scenario {name} ran (run {r['run_id']}) and its results are stored. "
                                        + (w.get("spoken_summary") or "")}
@@ -419,14 +420,15 @@ def run(cfg, con, study: str, name: str, *, timeout_s: int = 3600, on_start=None
                                                 f"arsnt runs watch {r['run_id']}, then arsnt runs store {r['run_id']}."}
 
 
-def list_scenarios(con, study: str) -> dict:
+def list_scenarios(cfg, con, study: str) -> dict:
+    from ..deck.init_review import what_next
     sid = studies._study(con, study)["id"]
     rows = []
     for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id", (sid,)).fetchall():
-        r = refresh(con, dict(r))
+        r = refresh(cfg, con, dict(r))
         w = _well_label(con, r["well_version_id"])
         nxt = {"draft": (f"approve well {r['well_version_id']}" if w["status"] != "approved" else
-                         f"accept deck {r['deck_id']}'s initial state" if r["deck_id"] else "run it"),
+                         (what_next(cfg, con, r["deck_id"]) or "run it") if r["deck_id"] else "run it"),
                "ready": "running: arsnt runs watch " + str(r["run_id"]) if r["run_id"] else "run it",
                "run": "compare it", "failed": r["note"] or "see its deck or run"}[r["status"]]
         rows.append({**r, "well": w["model"], "well_status": w["status"], "next": nxt})
@@ -470,7 +472,7 @@ def compare(cfg, con, study: str, names: list[str] | None = None, *, timeout: in
     from ..core.files import register_file
     from ..notebooks import runner
     s = studies._study(con, study)
-    rows = [refresh(con, dict(r)) for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id",
+    rows = [refresh(cfg, con, dict(r)) for r in con.execute("SELECT * FROM scenarios WHERE study_id = ? ORDER BY id",
                                                         (s["id"],)).fetchall()]
     if names:
         missing = sorted(set(names) - {r["name"] for r in rows})
