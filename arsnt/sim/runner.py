@@ -53,11 +53,14 @@ def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
 
 
 def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
-          threads: int | None = None, options=()) -> tuple[subprocess.Popen, str, Path]:
+          threads: int | None = None, options=(), check=None) -> tuple[subprocess.Popen, str, Path]:
     """Start a run in the background (threads: OpenMP threads, default Flow's own). Returns (process, engine, log
-    path)."""
+    path). check(deck_copy, options): called once the run's folder is prepared and before Flow starts; it raises to
+    refuse the run (the initialisation gate on what the run is given, init_review.given, #343)."""
     out_dir = Path(out_dir)
     deck = prepare(deck_path, out_dir)
+    if check is not None:
+        check(deck, list(options))
     cmd, engine = command(deck, out_dir, flow_bin, options)
     log = out_dir / "run.log"
     fh = open(log, "w")
@@ -145,12 +148,13 @@ def progress_line(p: dict) -> str:
 
 
 def run_deck(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow", timeout: int = 3600,
-             on_progress=None, poll_s: float = 2.0, options=()) -> dict:
-    """Run to completion (blocking). on_progress(progress_dict) is called whenever the log moves on."""
+             on_progress=None, poll_s: float = 2.0, options=(), check=None) -> dict:
+    """Run to completion (blocking). on_progress(progress_dict) is called whenever the log moves on. check: as for
+    start (it raises, and nothing runs)."""
     out_dir = Path(out_dir)
     t0 = time.time()
     try:
-        proc, engine, log = start(deck_path, out_dir, flow_bin, options=options)
+        proc, engine, log = start(deck_path, out_dir, flow_bin, options=options, check=check)
     except RuntimeError as e:
         return {"ok": False, "engine": None, "message": str(e)}
     if on_progress is None:

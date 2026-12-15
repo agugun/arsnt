@@ -18,6 +18,8 @@ a copy of the view it was made on (init_view.json and its sha256).
                    or accepted on what is no longer the deck's: its view made again with other results, its deck
                    file replaced or changed, its initial-state case files changed (#341). A new decision can then
                    be recorded on the view as it is now.
+    given(...)     what the run is given, once its folder is prepared: the copy of the deck file, the files beside
+                   it and the Flow options, against what the accepted view was made from (#343)
 
 Import round trips (deck_import verify) are exempt: they compare a rebuilt deck with its source, not a forecast.
 """
@@ -270,6 +272,42 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
         names = ["init_view.json"] + ([f"{stem}.{x}" for x in CASE_FILES] if stem else [])
         view = {n: (st(folder / n, False), st(folder / n)) for n in names}
     return (f, f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view, folder)
+
+
+def given(cfg, con, deck_id: int, deck_copy: Path, options) -> None:
+    """The run of a deck is given what its accepted initial state was made from (#343): called by the run once its
+    folder is prepared (runner.start's check), after require. The run folder's copy of the deck file, the files it
+    reaches through the links prepare made to the files beside the deck, and the Flow options it passes are compared
+    with the accepted view's record. Raises NOT_ACCEPTED, and the run doesn't start.
+
+    An acceptance from before #341 records nothing it was made from: nothing to compare (require compares its
+    results). Flow reads the includes through the links as it starts, within seconds of this check: a file replaced
+    in between isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
+    from .init_view import inputs, sha256_of
+    r = latest(con, deck_id)
+    made = (json.loads(r["view_json"] or "{}") or {}).get("made_from") if r and r["decision"] == "accepted" else None
+    if not made:
+        return
+    copy = Path(deck_copy)
+    run_dir = copy.parent
+    off = []
+    if sha256_of(copy) != made.get("deck_sha256"):
+        off.append("its deck file")
+    # what prepare put in the run folder: the deck's copy, and the links (an earlier run's own files, its run.log,
+    # are not the deck's)
+    got = {k: v for k, v in inputs(copy).items()
+           if "/" in k or k == copy.name or (run_dir / k).is_symlink()}
+    was = made.get("inputs") or {}
+    files = sorted(k for k in set(was) | set(got) if k != copy.name and was.get(k) != got.get(k))
+    if files:
+        off.append(f"files it reads ({', '.join(files[:5])}{', …' if len(files) > 5 else ''})")
+    if list(options) != list(made.get("flow_options") or []):
+        off.append(f"its Flow options ({' '.join(made.get('flow_options') or []) or 'none'} accepted, "
+                   f"{' '.join(options) or 'none'} given)")
+    if off:
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: what its run was given isn't what its initial state was "
+                                      f"accepted on: {'; '.join(off)} changed since the gate checked them; nothing "
+                                      f"was run. See what changed (arsnt review list), then run it again")
 
 
 def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:

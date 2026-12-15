@@ -132,11 +132,16 @@ class SimService:
         out = self.cfg.file_store / "runs" / f"run{rid}_{d['name']}"
         try:
             from ..core.studies import deck_flow_options
+            from ..deck.init_review import given
             proc, engine, log = runner.start(d["data_path"], out, self.cfg.flow_bin,
-                                             options=deck_flow_options(self.con, deck_id))
+                                             options=deck_flow_options(self.con, deck_id),
+                                             check=lambda copy, opts: given(self.cfg, self.con, deck_id, copy, opts))
         except RuntimeError as e:
             self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (str(e), rid))
             raise ToolError(INVALID_INPUT, str(e)) from e
+        except ToolError as e:           # what the run was given isn't what was accepted (#343): nothing started
+            self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (e.message, rid))
+            raise
         smspec = out / (Path(d["data_path"]).stem + ".SMSPEC")
         self.con.execute("UPDATE runs SET status='running', engine=?, out_dir=?, pid=?, log_path=?, smspec_path=?, "
                          "started_at=? WHERE id=?", (engine, str(out), proc.pid, str(log), str(smspec), _now(), rid))

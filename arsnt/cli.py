@@ -612,7 +612,13 @@ def cmd_run(args):
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
     from .core.studies import deck_flow_options
-    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(), options=deck_flow_options(rv.con, d["id"]))
+    from .deck.init_review import given
+    try:
+        r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(),
+                     options=deck_flow_options(rv.con, d["id"]),
+                     check=lambda copy, opts: given(cfg, rv.con, d["id"], copy, opts))     # #343
+    except ToolError as e:
+        raise SystemExit(str(e))
     if r["ok"]:
         r["summary"] = {k: v["last"] for k, v in summary_values(r["smspec"], ["FOPR", "FPR", "FWCT", "FOPT"]).items()
                         if isinstance(v, dict)}
