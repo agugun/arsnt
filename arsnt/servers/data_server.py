@@ -216,7 +216,7 @@ class DataService:
         {"deck_id"}, run agent {"run_id"}, data manager {} once the data is loaded and ready (it records what was
         loaded). Unlocks the next tasks."""
         st = studies.complete_task(self.con, name, self._my_task(), result, actor=self.profile,
-                                   auto_approve=self.cfg.auto_approve)
+                                   auto_approve=self.cfg.auto_approve, cfg=self.cfg)
         nxt = ", ".join(f"{n} ({studies.AGENT[n]})" for n in st["unlocked"])
         st["spoken_summary"] = f"{self._my_task()} done in study {name}." + (f" Now ready: {nxt}." if nxt else "")
         return {"ok": True, **st}
@@ -798,6 +798,14 @@ class DataService:
         if not r:
             v["spoken_summary"] += (" Its initial state is waiting for a person to accept it before the full run "
                                     f"(arsnt review accept-init {deck_id}).")
+        else:
+            from ..deck.init_review import _stale
+            why = _stale(self.cfg, self.con, deck_id, r)
+            if why:                  # accepted, but not this: the run gate refuses it (#341 review)
+                v["init_review"] = {**v["init_review"], "decision": "waiting", "was": "accepted", "since": why}
+                v["spoken_summary"] += (f" Its initial state was accepted by {r['reviewer']}, but since then {why}: a "
+                                        "person accepts it again before the full run (arsnt review accept-init "
+                                        f"{deck_id}).")
         return v
 
     # ------------------------------------------------------------ reviewer (human only)

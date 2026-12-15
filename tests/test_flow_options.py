@@ -77,6 +77,13 @@ def test_a_run_of_the_study_s_deck_gets_them_and_flow_takes_them(cfg, hello_deck
         return popen(cmd, *a, **k)
     monkeypatch.setattr(runner.subprocess, "Popen", spy)
     sim = SimService(cfg)
+    a = swrap(sim, "run_simulation")(deck_id=hello_deck)     # accepted before the options: looked at again (#341)
+    assert not a["ok"] and "Flow options changed (none -> " in a["message"] and "arsnt deck init" in a["message"]
+    from arsnt.deck import init_review as ir
+    from arsnt.deck.init_view import build_init_view
+    assert build_init_view(cfg, con, hello_deck)["made_from"]["flow_options"] == [SATFUNC]
+    ir.accept(cfg, con, hello_deck, "tester")
+    seen.clear()
     a = swrap(sim, "run_simulation")(deck_id=hello_deck)
     assert a["ok"], a
     done = swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)

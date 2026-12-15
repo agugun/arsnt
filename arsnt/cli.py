@@ -381,8 +381,8 @@ def _init_review(cfg, rv, args, accept: bool | None = None) -> None:
     if getattr(args, "view_sha256", None) is not None and args.view_sha256 != shown:     # what a program showed (#339)
         raise SystemExit(f"deck {args.deck_id}'s initialisation view changed since you were shown it: look at it "
                          "again, then decide; nothing was recorded.")
-    if ir.state(rv.con, args.deck_id) != "waiting":
-        r = ir.latest(rv.con, args.deck_id)
+    r = ir.decided(cfg, rv.con, args.deck_id)     # none, or an acceptance no longer the deck's (#341)
+    if r:
         raise SystemExit(f"deck {args.deck_id}'s initial state was already {r['decision']} by {r['reviewer']}; "
                          "nothing to do.")
     print(f"Initial state of deck {args.deck_id} ({view.get('deck')}):")
@@ -590,10 +590,11 @@ def cmd_run(args):
     from .core.errors import ToolError
     from .deck.init_review import require
     try:
-        require(rv.con, d["id"])
+        require(cfg, rv.con, d["id"])
     except ToolError as e:
         raise SystemExit(str(e))
-    path = next(f["path"] for f in deck["files"] if f["role"] == "DATA")
+    from .core.models import run_file
+    path = run_file(rv.con, d["id"])["path"]                  # the file the gate checked (#341)
     out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
@@ -913,7 +914,7 @@ def cmd_study(args):
                 return
             t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser()) if args.action == "start" else
                  studies.complete_task(con, args.name, args.task, res, actor=getpass.getuser(),
-                                       auto_approve=cfg.auto_approve))
+                                       auto_approve=cfg.auto_approve, cfg=cfg))
             print(json.dumps(t, indent=2, default=str)[:3000])
             return
         if args.scmd == "run":
@@ -955,7 +956,7 @@ def cmd_study(args):
                              f"'{{\"version_id\": {r['version_id']}}}'`")
             else:
                 studies.complete_task(con, args.name, args.what, {key: r[key]}, actor=getpass.getuser(),
-                                      auto_approve=cfg.auto_approve)
+                                      auto_approve=cfg.auto_approve, cfg=cfg)
                 r["task"] = f"{args.what} task completed"
     except ToolError as e:
         r = e.to_dict()
