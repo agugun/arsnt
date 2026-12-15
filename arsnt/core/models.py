@@ -200,7 +200,10 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
     with transaction(con):
         _db(con.execute, f"UPDATE {k['versions']} SET qc_json = ?, qc_report_file_id = ? WHERE id = ?",
             (json.dumps(qc), qc_report_file_id, version_id))
-        _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready' WHERE id = ?", (version_id,))
+        # stamped to the millisecond (#339): a resubmission with the same report is another submission, even
+        # within a second; the schema's own stamp (to the second) is the fallback for older code
+        _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready', "
+                         "qc_ready_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?", (version_id,))
     return header(con, kind, version_id)
 
 
