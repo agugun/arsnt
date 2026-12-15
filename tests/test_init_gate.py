@@ -156,24 +156,54 @@ def test_a_changed_initial_state_with_the_same_summary_stops_the_run(cfg):
         ir.accept(cfg, con, deck, "tester")
 
 
-def test_a_replaced_or_changed_deck_file_stops_the_run(cfg):
+def test_a_replaced_or_changed_deck_file_stops_the_run(cfg, tmp_path):
     from arsnt.core import models
     from arsnt.core.files import register_file
+    from arsnt.servers.sim_server import SimService
     con, deck, folder = _accepted(cfg)
-    path = Path(con.execute("SELECT f.path FROM decks d JOIN files f ON f.id = d.deck_file_id WHERE d.id = ?",
-                            (deck,)).fetchone()[0])
+    run = models.run_file(con, deck)
+    assert SimService(cfg)._deck(deck)["data_path"] == run["path"]     # the run starts from the file checked
+    path = Path(run["path"])
     before = path.read_bytes()
     path.write_bytes(before + b"\n-- a change\n")                       # changed bytes, the same file
     with pytest.raises(ToolError, match="its deck file changed"):
         ir.require(cfg, con, deck)
     path.write_bytes(before)
     ir.require(cfg, con, deck)                                          # the same bytes again: it runs
-    other = path.with_name("OTHER.DATA")
+    # another main file that runs don't start from (#341 review): the run, and so the gate, are unchanged
+    elsewhere = tmp_path / "x" / "OTHER.DATA"
+    elsewhere.parent.mkdir()
+    elsewhere.write_bytes(before + b"\n-- not run\n")
+    models.add_deck_file(con, deck, register_file(con, elsewhere, "deck"), "DATA2", main=True)
+    assert SimService(cfg)._deck(deck)["data_path"] == run["path"]
+    from arsnt.deck.init_view import _deck_row
+    assert _deck_row(con, deck)["path"] == run["path"]                  # and the view is made from it
+    ir.require(cfg, con, deck)
+    # the file runs start from replaced, even by the same bytes
+    other = tmp_path / "y" / path.name
+    other.parent.mkdir()
     other.write_bytes(before)
-    old_id = con.execute("SELECT deck_file_id FROM decks WHERE id = ?", (deck,)).fetchone()[0]
     fid = register_file(con, other, "deck")
-    models.add_deck_file(con, deck, fid, "DATA2", main=True)            # replaced, even by the same bytes
-    with pytest.raises(ToolError, match=rf"deck file was replaced \(file {old_id}, now file {fid}\)"):
+    con.execute("DELETE FROM deck_files WHERE deck_id = ? AND role = 'DATA'", (deck,))
+    models.add_deck_file(con, deck, fid, "DATA", main=True)
+    assert SimService(cfg)._deck(deck)["data_path"] == str(other)
+    with pytest.raises(ToolError, match=rf"file it runs from was replaced \(file {run['id']}, now file {fid}\)"):
+        ir.require(cfg, con, deck)
+
+
+def test_an_include_or_flow_options_changed_stop_the_run(cfg, monkeypatch):
+    from arsnt.core import models, studies as st
+    con, deck, folder = _accepted(cfg)
+    inc = Path(models.run_file(con, deck)["path"]).parent / "include" / "PORO.INC"
+    inc.parent.mkdir()
+    inc.write_text("PORO\n 0.2 /\n")                                   # a file runs can read beside the deck
+    with pytest.raises(ToolError, match=r"files its runs read changed \(include/PORO.INC\)"):
+        ir.require(cfg, con, deck)
+    inc.unlink(); inc.parent.rmdir()
+    (inc.parent.parent / "RUN.PRT").write_text("output")                # simulation output isn't an input
+    ir.require(cfg, con, deck)
+    monkeypatch.setattr(st, "deck_flow_options", lambda con, d: ["--ignore-keywords=SWATINIT"])
+    with pytest.raises(ToolError, match=r"Flow options changed \(none -> --ignore-keywords=SWATINIT\)"):
         ir.require(cfg, con, deck)
 
 
@@ -226,5 +256,67 @@ def test_an_acceptance_from_before_records_only_its_view(cfg):
     with pytest.raises(ToolError, match="made again"):
         ir.require(cfg, con, deck)
     p.write_text("{")                                                # unreadable: not the view accepted
-    with pytest.raises(ToolError, match="made again"):
+    with pytest.raises(ToolError, match="can't be read: make its initialisation view again"):
         ir.require(cfg, con, deck)
+    with pytest.raises(ToolError, match="can't be read: make it with arsnt deck init"):
+        ir.accept(cfg, con, deck, "tester")
+    p.write_text(text)                          # a decision is never recorded on a view from before: made again first
+    assert ir.not_the_decks(cfg, con, deck, view, hashlib.sha256(text.encode()).hexdigest()) == ir.OLD
+
+
+def test_the_check_inside_the_transaction(cfg, monkeypatch):
+    """_ready hashes the files before the transaction; inside it, the view is compared again (#341 review)."""
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    from arsnt.deck.init_view import folder_of
+    p = folder_of(cfg, con, d["deck_id"]) / "init_view.json"
+    ready = ir._ready
+
+    def remade_after_the_check(*a):
+        out = ready(*a)
+        p.write_text(p.read_text().replace('"deck_id"', '"deck_id" ', 1))
+        return out
+    monkeypatch.setattr(ir, "_ready", remade_after_the_check)
+    with pytest.raises(ToolError, match="made again.*nothing was recorded"):
+        ir.accept(cfg, con, d["deck_id"], "tester")
+    assert ir.latest(con, d["deck_id"]) is None
+
+
+def test_the_viewer_opens_the_case_the_gate_checks(cfg):
+    from arsnt.deck.init_view import case_stem, init_case
+    con, deck, folder = _accepted(cfg)
+    (folder / "A.EGRID").write_bytes(b"unrelated")
+    assert init_case(cfg, con, deck).name == f"{case_stem(folder)}.EGRID" and case_stem(folder).startswith("INIT_")
+    from arsnt.deck.init_view import case_files
+    gone = next(folder.glob("INIT_*.INIT"))
+    gone.unlink()                                                       # a case file missing: a change
+    assert case_files(folder)[gone.name] is None                        # recorded as missing, never left out
+    with pytest.raises(ToolError, match=r"initial-state files changed \(INIT_.*\.INIT\)"):
+        ir.require(cfg, con, deck)
+
+
+def test_auto_accept_gets_the_digest_of_the_view_it_checked(cfg):
+    from arsnt.deck.init_view import after_build
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    iv = after_build(cfg, con, d["deck_id"])["init_view"]
+    assert len(iv["view_sha256"]) == 64
+    auto = replace(cfg, auto_approve=True)
+    assert ir.auto_accept(auto, con, d["deck_id"], {**iv, "view_sha256": "0" * 64}) == \
+        {"auto": False, "reason": "the initialisation view changed after its checks were read"}
+    no_digest = {k: v for k, v in iv.items() if k != "view_sha256"}
+    assert ir.auto_accept(auto, con, d["deck_id"], no_digest)["auto"] is False     # nothing to tell it's this view
+    assert ir.auto_accept(auto, con, d["deck_id"], iv) == {"auto": True}
+
+
+def test_the_reviewer_server_and_verify_see_a_stale_acceptance(cfg):
+    from arsnt.core import models
+    from arsnt.servers.data_server import DataService, wrap
+    con, deck, folder = _accepted(cfg)
+    inc = Path(models.run_file(con, deck)["path"]).parent / "EXTRA.INC"
+    inc.write_text("-- read by runs\n")
+    v = wrap(DataService("run", cfg), "init_view")(deck_id=deck)        # made again: it records the new file
+    assert v["init_review"]["decision"] == "waiting" and v["init_review"]["was"] == "accepted"
+    assert "accepts it again" in v["spoken_summary"]
+    r = ir.reference_accept(replace(cfg, verify_workspace=True), con, deck, {})
+    assert r == {"accepted": False, "say": "not accepted: no reference off the reference"}

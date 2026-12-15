@@ -7,9 +7,10 @@ region. Nothing flows: no well is opened and the one step is 1e-4 day. The view 
 
     <file_store>/init_views/<deck>_deck<id>/INIT_<DECK>.DATA  (+ .EGRID .INIT .UNRST .SMSPEC, run.log, init_view.json)
 
-The view records what it was made from (#341): the deck's main file (its ID and sha256) and the sha256 of each
-initial-state case file (EGRID, INIT, UNRST; OPM Flow writes them byte for byte the same for the same deck). The
-initialisation gate (init_review.require) runs a deck only while these are still the ones accepted.
+The view records what it was made from (#341): the file a run starts from (its ID and sha256), the sha256 of every
+file a run can read beside it (the deck's folder, linked into each run: its includes), the study's Flow options, and
+the sha256 of each initial-state case file (EGRID, INIT, UNRST; OPM Flow writes them byte for byte the same for the
+same deck). The initialisation gate (init_review.require) runs a deck only while these are still the ones accepted.
 
 Checks, when the deck's res model has contacts: cells clearly below the OWC hold water only, and cells clearly below
 the GOC hold no free gas.
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,13 +48,38 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def case_files(folder: Path) -> dict[str, str]:
-    """The sha256 of each initial-state case file in a view's folder, by name."""
+def case_stem(folder: Path) -> str | None:
+    """The initialisation case in a view's folder: the stem of its restart file (the viewer and the gate both)."""
     unrst = sorted(folder.glob("*.UNRST")) if folder.is_dir() else []
-    if not unrst:
+    return unrst[0].stem if unrst else None
+
+
+def case_files(folder: Path) -> dict[str, str | None]:
+    """The sha256 of each initial-state case file in a view's folder, by name; None for one missing."""
+    stem = case_stem(folder)
+    if stem is None:
         return {}
-    stem = unrst[0].stem
-    return {f"{stem}.{x}": sha256_of(folder / f"{stem}.{x}") for x in CASE_FILES if (folder / f"{stem}.{x}").is_file()}
+    return {f"{stem}.{x}": sha256_of(folder / f"{stem}.{x}") if (folder / f"{stem}.{x}").is_file() else None
+            for x in CASE_FILES}
+
+
+def inputs(deck_path: Path) -> dict[str, str]:
+    """The sha256 of every file a run can read beside its deck file: the deck's folder, linked into each run
+    (sim.runner.prepare), but for simulation output. By path, relative to the folder."""
+    from ..sim.runner import OUTPUTS
+    root = Path(deck_path).resolve().parent
+    out, seen = {}, set()
+    for top, dirs, names in os.walk(root, followlinks=True):
+        real = os.path.realpath(top)
+        if real in seen:                     # a folder linked twice, or a link loop
+            dirs[:] = []
+            continue
+        seen.add(real)
+        for n in names:
+            p = Path(top) / n
+            if p.suffix.upper() not in OUTPUTS and p.is_file():
+                out[p.relative_to(root).as_posix()] = sha256_of(p)
+    return dict(sorted(out.items()))
 
 
 def _section_index(lines: list[str], name: str) -> int | None:
@@ -192,13 +219,14 @@ def checks(s: dict, contacts: list[dict], swof: list[dict] | None = None) -> lis
 
 
 def _deck_row(con, deck_id: int) -> dict:
-    r = con.execute("SELECT d.*, f.path FROM decks d LEFT JOIN files f ON f.id = d.deck_file_id WHERE d.id = ?",
-                    (deck_id,)).fetchone()
+    from ..core.models import run_file
+    r = con.execute("SELECT * FROM decks WHERE id = ?", (deck_id,)).fetchone()
     if not r:
         raise ToolError(NOT_FOUND, f"deck {deck_id} not found")
-    if not r["path"] or not Path(r["path"]).is_file():
+    f = run_file(con, deck_id) or {}                 # the file runs start from (#341)
+    if not f.get("path") or not Path(f["path"]).is_file():
         raise ToolError(NOT_FOUND, f"deck {deck_id} has no deck file on disk")
-    return dict(r)
+    return {**dict(r), "path": f["path"], "run_file_id": f["id"]}
 
 
 def folder_of(cfg, con, deck_id: int) -> Path:
@@ -217,8 +245,9 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
         check_flow_memory(int(g["nx"]) * int(g["ny"]) * int(g["nz"]), "The initialisation view",
                           f"Make it where there is more memory (arsnt deck init {deck_id}).")
     from ..core.studies import deck_flow_options
-    deck_sha = sha256_of(Path(d["path"]))       # the deck file as run (#341)
-    deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, deck_flow_options(con, deck_id))
+    options = deck_flow_options(con, deck_id)
+    deck_sha, read = sha256_of(Path(d["path"])), inputs(Path(d["path"]))      # the deck as run (#341)
+    deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, options)
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
                                              (d["res_version_id"],))] if d.get("res_version_id") else []
@@ -235,7 +264,8 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "in_place": s["in_place"], "units": s["units"], "regions": s["regions"],
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
                "hydrocarbon_pv_fraction": hc, "checks": found,
-               "made_from": {"deck_file_id": d["deck_file_id"], "deck_sha256": deck_sha, "case": case_files(out)}}
+               "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
+                             "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
     (out / "init_view.json").write_text(text)
     sha = hashlib.sha256(text.encode()).hexdigest()   # of this view, as written: accept/reject check it (#336)
@@ -254,14 +284,16 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
 def init_case(cfg, con, deck_id: int) -> Path | None:
     """The EGRID of a deck's initialisation view, if it has been made."""
     f = folder_of(cfg, con, deck_id)
-    return next(iter(sorted(f.glob("*.EGRID"))), None) if f.is_dir() else None
+    stem = case_stem(f)                              # the case the gate checks (#341)
+    return f / f"{stem}.EGRID" if stem and (f / f"{stem}.EGRID").is_file() else None
 
 
 def after_build(cfg, con, deck_id: int) -> dict:
     """Make the initialisation view right after a deck build; never fails the build."""
     try:
         v = build_init_view(cfg, con, deck_id)
-        return {"init_view": {k: v[k] for k in ("folder", "in_place", "units", "checks", "hydrocarbon_pv_fraction")},
+        return {"init_view": {k: v[k] for k in ("folder", "in_place", "units", "checks", "hydrocarbon_pv_fraction",
+                                                "view_sha256")},     # auto_accept compares it (#336, #341 review)
                 "init_view_say": " " + v["spoken_summary"]}
     except Exception as e:  # noqa: BLE001
         msg = getattr(e, "message", None) or f"{type(e).__name__}: {e}"

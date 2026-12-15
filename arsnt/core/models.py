@@ -365,6 +365,16 @@ def add_deck_file(con, deck_id: int, file_id: int, role: str, main: bool = False
     return get_deck(con, deck_id)
 
 
+def run_file(con, deck_id: int) -> dict | None:
+    """The file a run of the deck starts from (its role DATA file, the first registered), or the deck's main file if it
+    has none: the one runs, the initialisation view and its gate all use (#341)."""
+    r = con.execute("SELECT f.id, f.path FROM deck_files df JOIN files f ON f.id = df.file_id "
+                    "WHERE df.deck_id = ? AND df.role = 'DATA' ORDER BY df.rowid LIMIT 1", (deck_id,)).fetchone()
+    r = r or con.execute("SELECT f.id, f.path FROM decks d JOIN files f ON f.id = d.deck_file_id WHERE d.id = ?",
+                         (deck_id,)).fetchone()
+    return dict(r) if r else None
+
+
 def set_deck_status(con, deck_id: int, status: str, validation_log: str | None = None) -> dict:
     _db(con.execute, "UPDATE decks SET status = ?, validation_log = COALESCE(?, validation_log) WHERE id = ?",
         (status, validation_log, deck_id))

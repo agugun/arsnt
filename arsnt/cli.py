@@ -593,7 +593,8 @@ def cmd_run(args):
         require(cfg, rv.con, d["id"])
     except ToolError as e:
         raise SystemExit(str(e))
-    path = next(f["path"] for f in deck["files"] if f["role"] == "DATA")
+    from .core.models import run_file
+    path = run_file(rv.con, d["id"])["path"]                  # the file the gate checked (#341)
     out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)

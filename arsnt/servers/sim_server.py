@@ -51,7 +51,7 @@ class SimService:
         d = models.get_deck(self.con, deck_id)
         if d["status"] != "validated":
             raise ToolError(INVALID_INPUT, f"deck {d['name']} is {d['status']}; only validated decks can run")
-        d["data_path"] = next((f["path"] for f in d["files"] if f["role"] == "DATA"), None)
+        d["data_path"] = (models.run_file(self.con, deck_id) or {}).get("path")     # as the gate checks (#341)
         if not d["data_path"]:
             raise ToolError(NOT_FOUND, f"deck {deck_id} has no DATA file")
         return d

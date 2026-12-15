@@ -34,17 +34,23 @@ VERIFY_REVIEWER = "arsnt verify (reference match)"
 NOT_ACCEPTED = "INIT_NOT_ACCEPTED"
 KINDS = ("fluid", "geo", "res", "well")
 REMADE = "its initialisation view was made again, with other results"
+GONE = "its initialisation view is gone, or can't be read"
+OLD = "its initialisation view was made before ARSNT recorded what a view is made from"
 
 
 def _view(cfg, con, deck_id: int) -> tuple[dict, str]:
     from .init_view import folder_of
     p = folder_of(cfg, con, deck_id) / "init_view.json"
-    if not p.is_file():
+    again = f"make it with arsnt deck init {deck_id}, and fix the deck if Flow can't initialise it"
+    try:
+        raw = p.read_bytes()         # one read: the view shown and its sha256 are of the same bytes (#336)
+        view = json.loads(raw)
+    except FileNotFoundError:
         raise ToolError(INVALID_INPUT, f"deck {deck_id} has no initialisation view (it failed, or was never made): "
-                                       f"make it with arsnt deck init {deck_id}, and fix the deck if Flow "
-                                       "can't initialise it")
-    raw = p.read_bytes()             # one read: the view shown and its sha256 are of the same bytes (#336)
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+                                       f"{again}") from None
+    except (OSError, ValueError):
+        raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initialisation view can't be read: {again}") from None
+    return view, hashlib.sha256(raw).hexdigest()
 
 
 def latest(con, deck_id: int) -> dict | None:
@@ -65,38 +71,53 @@ def pending(con) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str) -> str | None:
+def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: bool = False) -> str | None:
     """Why a view (as decided on: its content and sha256) is no longer the deck's, or None (#341): the view on disk
-    is another, or what the view records it was made from (the deck's main file and its bytes, the initial-state
-    case files) differs from the deck now. A view made before #341 records nothing it was made from: it is still the
-    deck's while the view on disk has the same results (made again since, the view also records what it was made
-    from, which the old one can't be compared with), as before #341."""
-    from .init_view import case_files, folder_of, sha256_of
+    is another, or what the view records it was made from differs from the deck now: the file runs start from (which
+    file, its bytes), the files a run reads beside it, the study's Flow options, the initial-state case files.
+
+    before_341: an acceptance from before #341, whose view records nothing it was made from. It is still the deck's
+    while the view on disk has the same results, as before #341 (made again since, the view also records what it was
+    made from). A decision is never recorded on such a view: it is made again first."""
+    from ..core.models import run_file
+    from ..core.studies import deck_flow_options
+    from .init_view import case_files, folder_of, inputs, sha256_of
     try:
         folder = folder_of(cfg, con, deck_id)
+        raw = (folder / "init_view.json").read_bytes()
     except ToolError as e:
         return e.message
-    p = folder / "init_view.json"
-    if not p.is_file():
-        return "its initialisation view is gone"
+    except OSError:
+        return GONE
     made = (view or {}).get("made_from")
-    if sha256_of(p) != sha:
-        if made is None and view is not None:            # accepted before #341: the results compared
+    if hashlib.sha256(raw).hexdigest() != sha:
+        if made is None and before_341 and view is not None:
             try:
-                now = json.loads(p.read_bytes())
+                now = json.loads(raw)
             except ValueError:
-                return REMADE
+                return GONE
             if isinstance(now, dict) and {k: v for k, v in now.items() if k != "made_from"} == view:
                 return None
         return REMADE
     if made is None:
-        return None
-    d = con.execute("SELECT d.deck_file_id, f.path FROM decks d LEFT JOIN files f ON f.id = d.deck_file_id "
-                    "WHERE d.id = ?", (deck_id,)).fetchone()
-    if d["deck_file_id"] != made.get("deck_file_id"):
-        return f"its deck file was replaced (file {made.get('deck_file_id')}, now file {d['deck_file_id']})"
-    if sha256_of(Path(d["path"])) != made.get("deck_sha256"):
-        return "its deck file changed"
+        return None if before_341 else OLD
+    f = run_file(con, deck_id)
+    if f["id"] != made.get("deck_file_id"):
+        return f"the file it runs from was replaced (file {made.get('deck_file_id')}, now file {f['id']})"
+    try:
+        if sha256_of(Path(f["path"])) != made.get("deck_sha256"):
+            return "its deck file changed"
+        now_in = inputs(Path(f["path"]))
+    except OSError:
+        return "its deck file is gone"
+    was_in = made.get("inputs") or {}
+    off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
+    if off:
+        return f"files its runs read changed ({', '.join(off[:5])}{', …' if len(off) > 5 else ''})"
+    opts = deck_flow_options(con, deck_id)
+    if list(opts) != list(made.get("flow_options") or []):
+        return f"its study's Flow options changed ({' '.join(made.get('flow_options') or []) or 'none'} -> " \
+               f"{' '.join(opts) or 'none'})"
     was, now = made.get("case") or {}, case_files(folder)
     off = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
     if off:
@@ -108,7 +129,7 @@ def _stale(cfg, con, deck_id: int, r: dict | None) -> str | None:
     """Why an acceptance r is no longer the deck's, or None (also for no decision, or a rejection)."""
     if not r or r["decision"] != "accepted":
         return None
-    return not_the_decks(cfg, con, deck_id, json.loads(r["view_json"]), r["init_view_sha256"])
+    return not_the_decks(cfg, con, deck_id, json.loads(r["view_json"]), r["init_view_sha256"], before_341=True)
 
 
 def decided(cfg, con, deck_id: int) -> dict | None:
@@ -118,42 +139,64 @@ def decided(cfg, con, deck_id: int) -> dict | None:
     return None if r is None or _stale(cfg, con, deck_id, r) else r
 
 
+def _again(deck_id: int, why: str) -> str:
+    """What to do about a view no longer the deck's: look at the one made again, or make it again first."""
+    return "" if why == REMADE else f"make its initialisation view again (arsnt deck init {deck_id}), "
+
+
 def require(cfg, con, deck_id: int) -> None:
-    s = state(con, deck_id)
-    if s == "accepted":
-        r = latest(con, deck_id)
-        why = _stale(cfg, con, deck_id, r)
-        if why is None:
-            return
-        again = "" if why == REMADE else f"make its initialisation view again (arsnt deck init {deck_id}), "
-        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state was accepted by {r['reviewer']} at "
-                                      f"{r['decided_at']}, but since then {why}: {again}look at it (arsnt results open "
-                                      f"--deck {deck_id} --init) and accept it again with arsnt review accept-init "
-                                      f"{deck_id}, or reject it with a comment")
-    if s == "rejected":
-        r = latest(con, deck_id)
+    r = latest(con, deck_id)             # one read: the decision checked is the one that stands (#341 review)
+    if r is None:
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state hasn't been accepted yet: look at it "
+                                      f"(arsnt results open --deck {deck_id} --init) and accept it with "
+                                      f"arsnt review accept-init {deck_id}, or reject it with a comment")
+    if r["decision"] == "rejected":
         raise ToolError(NOT_ACCEPTED, f"the initial state of deck {deck_id} was rejected by {r['reviewer']} "
                                       f"({r['comment']}): rebuild the deck after the fix")
-    raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state hasn't been accepted yet: look at it "
-                                  f"(arsnt results open --deck {deck_id} --init) and accept it with "
-                                  f"arsnt review accept-init {deck_id}, or reject it with a comment")
+    why = _stale(cfg, con, deck_id, r)
+    if why is None:
+        return
+    raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state was accepted by {r['reviewer']} at "
+                                  f"{r['decided_at']}, but since then {why}: {_again(deck_id, why)}look at it "
+                                  f"(arsnt results open --deck {deck_id} --init) and accept it again with arsnt "
+                                  f"review accept-init {deck_id}, or reject it with a comment")
 
 
-def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha):
+def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path]:
+    """Before a decision's transaction (#341 review: hashing the deck's files holds no lock): no decision stands, and
+    the view is still the deck's. Returns the latest decision's id, and the view's file, for _record to see unchanged."""
+    from .init_view import folder_of
+    r = decided(cfg, con, deck_id)
+    if r:
+        raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
+                                       f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
+    why = not_the_decks(cfg, con, deck_id, view, sha)
+    if why:
+        raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {why}: look at it again"
+                                       + ("" if why == REMADE else f" after making it again (arsnt deck init "
+                                                                     f"{deck_id})")
+                                       + ", then decide; nothing was recorded")
+    last = latest(con, deck_id)
+    return (last["id"] if last else None), folder_of(cfg, con, deck_id) / "init_view.json"
+
+
+def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha, ready=None):
     """Record a decision on the view read (view, sha), whoever decides (a person, auto_accept, carry_over,
-    reference_accept). In one transaction (#336): no decision stands yet, and the view is still the deck's, the one on
-    disk and of the deck's file as it is now (#341)."""
+    reference_accept). _ready checks it first (ready: its result, when the caller ran it before its own transaction);
+    then, in one transaction (#336), no decision was recorded since and the view is still the one decided on (#341)."""
+    last, path = ready or _ready(cfg, con, deck_id, view, sha)
     with atomic(con):
-        r = decided(cfg, con, deck_id)
-        if r:
-            raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
-                                           f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
-        why = not_the_decks(cfg, con, deck_id, view, sha)
-        if why:
-            raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {why}: look at it again"
-                                           + ("" if why == REMADE else f" after making it again (arsnt deck init "
-                                                                         f"{deck_id})")
-                                           + ", then decide; nothing was recorded")
+        r = latest(con, deck_id)
+        if (r["id"] if r else None) != last:
+            raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was {r['decision']} by {r['reviewer']} "
+                                           "meanwhile; nothing was recorded")
+        try:
+            same = hashlib.sha256(path.read_bytes()).hexdigest() == sha
+        except OSError:
+            same = False
+        if not same:
+            raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {REMADE}: look at it again, "
+                                           "then decide; nothing was recorded")
         con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                     "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
         return latest(con, deck_id)
@@ -196,8 +239,9 @@ def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",
     view, sha = _view(cfg, con, deck_id)
     _shown(deck_id, sha, view_sha256)
     d = con.execute(f"SELECT {to}_version_id AS vid FROM decks WHERE id = ?", (deck_id,)).fetchone()
+    ready = _ready(cfg, con, deck_id, view, sha)     # the files hashed before the transaction
     with atomic(con):                # the rejection and the comment to the modeler, both or neither
-        r = _record(cfg, con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
+        r = _record(cfg, con, deck_id, "rejected", reviewer, comment.strip(), view, sha, ready)
         fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
                                 "initial state", "change")
     return {"ok": True, "review": r, "feedback": fb,
@@ -254,8 +298,9 @@ def reference_accept(cfg, con, deck_id: int, refs: dict) -> dict:
     if not getattr(cfg, "verify_workspace", False):
         raise ToolError(INVALID_INPUT, "an initial state is accepted on a reference match only in a workspace arsnt "
                                        "verify made for itself: accept it yourself (arsnt review accept-init)")
-    if state(con, deck_id) != "waiting":
-        return {"accepted": state(con, deck_id) == "accepted", "say": f"deck {deck_id}: {state(con, deck_id)}"}
+    standing = decided(cfg, con, deck_id)          # not an acceptance no longer the deck's (#341 review)
+    if standing:
+        return {"accepted": standing["decision"] == "accepted", "say": f"deck {deck_id}: {standing['decision']}"}
     view, sha = _view(cfg, con, deck_id)
     got = view.get("in_place") or {}
     keys = [k for k in IN_PLACE if f"init_{k.lower()}" in refs]
@@ -276,7 +321,7 @@ def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:
     if bad:
         return {"auto": False, "reason": "; ".join(c["check"] for c in bad)}
     v, sha = _view(cfg, con, deck_id)
-    if view.get("view_sha256") and view["view_sha256"] != sha:     # made again since its checks were read (#336)
+    if view.get("view_sha256") != sha:     # made again since its checks were read (#336), or no digest to tell
         return {"auto": False, "reason": "the initialisation view changed after its checks were read"}
     _record(cfg, con, deck_id, "accepted", AUTO_REVIEWER, "every initialisation check passes", v, sha)
     return {"auto": True}

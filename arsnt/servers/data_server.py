@@ -798,6 +798,14 @@ class DataService:
         if not r:
             v["spoken_summary"] += (" Its initial state is waiting for a person to accept it before the full run "
                                     f"(arsnt review accept-init {deck_id}).")
+        else:
+            from ..deck.init_review import _stale
+            why = _stale(self.cfg, self.con, deck_id, r)
+            if why:                  # accepted, but not this: the run gate refuses it (#341 review)
+                v["init_review"] = {**v["init_review"], "decision": "waiting", "was": "accepted", "since": why}
+                v["spoken_summary"] += (f" Its initial state was accepted by {r['reviewer']}, but since then {why}: a "
+                                        "person accepts it again before the full run (arsnt review accept-init "
+                                        f"{deck_id}).")
         return v
 
     # ------------------------------------------------------------ reviewer (human only)

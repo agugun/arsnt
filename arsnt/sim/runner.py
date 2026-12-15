@@ -31,6 +31,9 @@ def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow", options=()) 
     return [sys.executable, "-c", _PY_RUN, str(deck_path)], "opm.simulators (Python)"
 
 
+OUTPUTS = (".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT")   # not linked into a run
+
+
 def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
     """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve."""
     src, out_dir = Path(deck_path).resolve(), Path(out_dir)
@@ -40,7 +43,7 @@ def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
     for sib in src.parent.iterdir():
         link = out_dir / sib.name
         if sib == src or sib.resolve() == out_dir.resolve() or link.exists() or link.is_symlink() or sib.suffix.upper() in (
-                ".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT"):
+                OUTPUTS):
             continue
         try:
             link.symlink_to(sib)
