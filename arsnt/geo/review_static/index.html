@@ -194,6 +194,7 @@ function dark() { return matchMedia("(prefers-color-scheme: dark)").matches; }
 async function loadMeta() {
   const m = await api(`/api/meta?version_id=${S.vid}`);
   S.meta = m;
+  S.reportId = (m.decision || {}).qc_report_file_id;   // the report this page shows is the one decided on (#336)
   document.title = `${m.kind[0].toUpperCase() + m.kind.slice(1)} review: ${m.model_name} v${m.version}`;
   $("title").textContent = `${m.model_name} v${m.version}`;
   $("status").textContent = m.status;
@@ -753,7 +754,8 @@ function renderDecision(dec) {
   el.querySelectorAll("button[data-c]").forEach(b => b.onclick = () => highlight(+b.dataset.c));
   const go = async action => {
     try {
-      const r = await api("/api/decide", { version_id: S.vid, action, confirm: $("dconfirm").value, comment: $("dwhy").value });
+      const r = await api("/api/decide", { version_id: S.vid, action, confirm: $("dconfirm").value, comment: $("dwhy").value,
+                                         qc_report_file_id: S.reportId });
       $("dmsg").textContent = r.spoken_summary;
       S.decSig = "";
       await loadMeta(); tabs(); await loadComments(true);

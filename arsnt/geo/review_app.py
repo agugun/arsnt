@@ -97,6 +97,7 @@ class ReviewApp:
         h = models.header(self.con, self.kind, vid)
         open_ = rv.list_feedback(self.con, kind=self.kind, version_id=vid, status="open")
         return {"can_decide": self.can_decide, "status": h["status"], "confirm_text": f"{h['model_name']} v{h['version']}",
+                "qc_report_file_id": h["qc_report_file_id"],
                 "blockers": [f["id"] for f in open_ if f["severity"] == "change"],
                 "open_other": [f["id"] for f in open_ if f["severity"] != "change"]}
 
@@ -114,14 +115,9 @@ class ReviewApp:
                                            "not waiting for review")
         if (body.get("confirm") or "").strip() != st["confirm_text"]:
             raise ToolError(INVALID_INPUT, f"type {st['confirm_text']!r} to confirm")
-        if action == "approve" and st["blockers"]:
-            raise ToolError(INVALID_INPUT, "open change comment(s) on this version: "
-                                           + ", ".join(f"#{i}" for i in st["blockers"])
-                            + "; they are answered first (or reject the version)")
-        qc = self._write("get_qc_report", kind=self.kind, version_id=vid)
-        rid = (qc.get("qc_report") or {}).get("id")
-        if not rid:
-            raise ToolError(NOT_FOUND, "this version has no QC report to decide on")
+        # the report the page showed (#336); Core refuses if it's no longer the version's, or if a change comment
+        # is open. A caller that sends none decides on the version's report as it is now.
+        rid = body.get("qc_report_file_id") or st["qc_report_file_id"]
         r = self._write(action, kind=self.kind, version_id=vid, qc_report_file_id=rid,
                         comment=(body.get("comment") or "").strip() or None)
         return {"header": {k: r["header"][k] for k in ("status", "version")}, "spoken_summary": r["spoken_summary"]}

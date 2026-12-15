@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 
 from ..core import review
+from ..core.db import transaction
 from ..core.errors import INVALID_INPUT, ToolError
 from ..core.files import sha256_of
 
@@ -93,22 +94,36 @@ def summary_lines(view: dict) -> list[str]:
     return out
 
 
-def accept(cfg, con, deck_id: int, reviewer: str, comment: str | None = None) -> dict:
+def _shown(deck_id: int, sha: str, shown_sha256: str | None) -> None:
+    """The view decided on must be the one the reviewer was shown (#336): its sha256, when the caller gives it."""
+    if shown_sha256 and shown_sha256 != sha:
+        raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initialisation view changed since you looked at it: look "
+                                       "at it again, then decide; nothing was recorded")
+
+
+def accept(cfg, con, deck_id: int, reviewer: str, comment: str | None = None,
+           view_sha256: str | None = None) -> dict:
+    """view_sha256: the sha256 of the init_view.json the reviewer was shown; refused if the view changed since."""
     view, sha = _view(cfg, con, deck_id)
-    r = _record(con, deck_id, "accepted", reviewer, comment, view, sha)
+    _shown(deck_id, sha, view_sha256)
+    with transaction(con):
+        r = _record(con, deck_id, "accepted", reviewer, comment, view, sha)
     return {"ok": True, "review": r, "spoken_summary": f"Initial state of deck {deck_id} accepted: it can run."}
 
 
-def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res") -> dict:
+def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",
+           view_sha256: str | None = None) -> dict:
     if not (comment or "").strip():
         raise ToolError(INVALID_INPUT, "a rejection needs a comment saying what is wrong")
     if to not in KINDS:
         raise ToolError(INVALID_INPUT, f"--to must be one of {KINDS}: the model the comment is for")
     view, sha = _view(cfg, con, deck_id)
+    _shown(deck_id, sha, view_sha256)
     d = con.execute(f"SELECT {to}_version_id AS vid FROM decks WHERE id = ?", (deck_id,)).fetchone()
-    r = _record(con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
-    fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
-                            "initial state", "change")
+    with transaction(con):
+        r = _record(con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
+        fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
+                                "initial state", "change")
     return {"ok": True, "review": r, "feedback": fb,
             "spoken_summary": f"Initial state of deck {deck_id} rejected; the comment went to {to} "
                               f"{fb['model_name']} v{fb['version']}."}

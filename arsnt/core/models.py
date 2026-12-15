@@ -9,6 +9,7 @@ import difflib
 import json
 import re
 import sqlite3
+from contextlib import nullcontext
 
 from .. import validators
 from .db import transaction
@@ -225,15 +226,43 @@ def get_qc_report(con, kind: str, version_id: int) -> dict:
             "qc_ready_at": h["qc_ready_at"], "qc_report": f, "qc": h["qc_json"], "assumptions": h["assumptions_json"]}
 
 
+def open_change_comments(con, kind: str, version_id: int) -> list[int]:
+    """Open change comments on a version: while any is open, the version can't be approved (#336)."""
+    return [r[0] for r in con.execute("SELECT id FROM review_feedback WHERE model_kind = ? AND version_id = ? AND "
+                                      "status = 'open' AND severity = 'change' ORDER BY id", (kind, version_id))]
+
+
 def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_report_file_id: int,
            comment: str | None = None) -> dict:
+    """Record a person's decision on a qc_ready version. Every path (the terminal, the review workbench, the
+    reviewer server) comes here, so the rules are kept once (#336), checked and recorded in one transaction:
+    qc_report_file_id is the report the reviewer was shown, and must still be the version's; approval needs no
+    open change comment."""
     if decision not in ("approved", "rejected"):
         raise ToolError(INVALID_INPUT, "decision must be 'approved' or 'rejected'")
     if decision == "rejected" and not (comment or "").strip():
         raise ToolError(INVALID_INPUT, "a rejection needs a comment")
-    _require_status(con, kind, version_id, {"qc_ready"})
-    _db(con.execute, "INSERT INTO approvals(model_kind, version_id, decision, reviewer, comment, qc_report_file_id) "
-                     "VALUES (?,?,?,?,?,?)", (kind, version_id, decision, reviewer, comment, qc_report_file_id))
+    with (nullcontext(con) if con.in_transaction else transaction(con)):
+        h = _require_status(con, kind, version_id, {"qc_ready"})
+        name = f"{kind} {h['model_name']} v{h['version']}"
+        if not h["qc_report_file_id"]:
+            raise ToolError(INVALID_INPUT, f"{name} has no QC report to decide on: return it to draft and resubmit "
+                                           "it with its QC report")
+        if not qc_report_file_id:
+            raise ToolError(INVALID_INPUT, f"say which QC report of {name} you decided on (qc_report_file_id "
+                                           f"{h['qc_report_file_id']} is its report)")
+        if int(qc_report_file_id) != h["qc_report_file_id"]:
+            raise ToolError(INVALID_INPUT, f"{name}'s QC report changed since you looked at it (now file "
+                                           f"{h['qc_report_file_id']}, you were shown file {qc_report_file_id}): "
+                                           "look at the new report, then decide; nothing was recorded")
+        blockers = open_change_comments(con, kind, version_id) if decision == "approved" else []
+        if blockers:
+            raise ToolError(INVALID_INPUT, f"open change comment(s) on {name}: "
+                                           + ", ".join(f"#{i}" for i in blockers)
+                            + "; they are answered first (or reject the version)")
+        _db(con.execute, "INSERT INTO approvals(model_kind, version_id, decision, reviewer, comment, "
+                         "qc_report_file_id) VALUES (?,?,?,?,?,?)",
+            (kind, version_id, decision, reviewer, comment, qc_report_file_id))
     return header(con, kind, version_id)
 
 

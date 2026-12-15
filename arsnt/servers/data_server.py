@@ -136,7 +136,8 @@ class DataService:
         if accept_validator_errors and self.profile != "import":
             raise ToolError(FORBIDDEN, "only the import profile may submit with validator findings")
         h = models.submit_for_review(self.con, kind, version_id, qc_report_file_id, metrics, accept_validator_errors)
-        if self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]:
+        if (self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]
+                and qc_report_file_id and not models.open_change_comments(self.con, kind, version_id)):
             # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible
             h = models.decide(self.con, kind, version_id, "approved", AUTO_REVIEWER, qc_report_file_id,
                               "auto-approved: [study] auto_approve = true and the validator passed")
@@ -782,9 +783,11 @@ class DataService:
         OPM Flow without wells for one 1e-4 day step. Returns the fluids in place (field and per FIPNUM region), the
         initial pressure range and checks against the res model's contacts (water below the OWC, no free gas below
         the GOC). Open it with `arsnt results open --deck <deck_id> --init`. Never changes the deck."""
-        from ..deck.init_review import latest
+        from ..deck.init_review import _view, latest
         from ..deck.init_view import build_init_view
         v = build_init_view(self.cfg, self.con, deck_id)
+        if v.get("ok", True):
+            v["view_sha256"] = _view(self.cfg, self.con, deck_id)[1]   # pass it to accept/reject_init_view (#336)
         r = latest(self.con, deck_id)
         v["init_review"] = ({"decision": r["decision"], "reviewer": r["reviewer"], "at": r["decided_at"],
                              "comment": r["comment"]} if r else {"decision": "waiting"})
@@ -812,27 +815,31 @@ class DataService:
         return {"ok": True, **r, "spoken_summary": say}
 
     def approve(self, kind: str, version_id: int, qc_report_file_id: int, comment: str | None = None) -> dict:
-        """Approve a qc_ready version. qc_report_file_id must be the report you reviewed."""
+        """Approve a qc_ready version. qc_report_file_id must be the report you reviewed (get_qc_report): a version
+        whose report changed since, or with an open change comment, is refused."""
         h = models.decide(self.con, kind, version_id, "approved", self._reviewer(), qc_report_file_id, comment)
         return {"ok": True, "header": h, "spoken_summary": f"Approved {kind} {h['model_name']} version {h['version']}."}
 
     def reject(self, kind: str, version_id: int, qc_report_file_id: int, comment: str) -> dict:
-        """Reject a qc_ready version with a comment explaining why."""
+        """Reject a qc_ready version with a comment explaining why. qc_report_file_id must be the report you
+        reviewed (get_qc_report)."""
         h = models.decide(self.con, kind, version_id, "rejected", self._reviewer(), qc_report_file_id, comment)
         review.add_comment(self.con, kind, version_id, comment, self._reviewer(), "rejected", "change")
         return {"ok": True, "header": h, "spoken_summary": f"Rejected {kind} {h['model_name']} version {h['version']}."}
 
-    def accept_init_view(self, deck_id: int, comment: str | None = None) -> dict:
+    def accept_init_view(self, deck_id: int, comment: str | None = None, view_sha256: str | None = None) -> dict:
         """Accept a deck's initial state (its initialisation view) so its full run can start. Look at it first:
-        init_view(deck_id), or `arsnt results open --deck <id> --init`."""
+        init_view(deck_id), or `arsnt results open --deck <id> --init`. view_sha256: the sha256 of the view you
+        looked at; refused if the view changed since."""
         from ..deck.init_review import accept
-        return accept(self.cfg, self.con, deck_id, self._reviewer(), comment)
+        return accept(self.cfg, self.con, deck_id, self._reviewer(), comment, view_sha256)
 
-    def reject_init_view(self, deck_id: int, comment: str, to: str = "res") -> dict:
+    def reject_init_view(self, deck_id: int, comment: str, to: str = "res", view_sha256: str | None = None) -> dict:
         """Reject a deck's initial state with a comment; it is also filed as review feedback on the deck's model
-        named by `to` (fluid, geo, res or well; default res: contacts, SCAL, regions)."""
+        named by `to` (fluid, geo, res or well; default res: contacts, SCAL, regions). view_sha256: as for
+        accept_init_view."""
         from ..deck.init_review import reject
-        return reject(self.cfg, self.con, deck_id, self._reviewer(), comment, to)
+        return reject(self.cfg, self.con, deck_id, self._reviewer(), comment, to, view_sha256)
 
     def _reviewer(self) -> str:
         return (os.environ.get("ARSNT_REVIEWER") or os.environ.get("OPMAGENT_REVIEWER") or getpass.getuser())
