@@ -340,7 +340,28 @@ def test_a_stale_acceptance_is_listed_as_waiting(cfg, capsys, tmp_path):
     main(["--config", str(toml), "review", "list"])
     out = capsys.readouterr().out
     assert f"id={deck}" in out and "accepted by tester, but since then files its runs read changed (PORO.INC)" in out
-    assert f"waiting again (arsnt review accept-init {deck})" in out
+    assert (f"waiting again: make its initialisation view again (arsnt deck init {deck}), then look at it and accept "
+            f"it (arsnt review accept-init {deck})") in out                  # accept-init alone would refuse
+    assert "No model version is waiting for review." in out and "Nothing is waiting" not in out
+
+
+def test_a_deck_that_cant_be_checked_never_hides_the_list(cfg, monkeypatch):
+    import os
+    con, deck, folder = _accepted(cfg)
+    init = next(folder.glob("INIT_*.INIT"))
+    os.chmod(init, 0)                                                   # a case file that can't be read
+    try:
+        if os.access(init, os.R_OK):
+            pytest.skip("running as a user who reads any file")
+        assert ir.pending(cfg, con)[0]["since"] == "its initial-state files can't be read"
+    finally:
+        os.chmod(init, 0o644)
+
+    def broken(*a):
+        raise FileNotFoundError("gone meanwhile")
+    monkeypatch.setattr(ir, "_stale", broken)
+    p = ir.pending(cfg, con)
+    assert [x["id"] for x in p] == [deck] and p[0]["since"].startswith("it can't be checked (FileNotFoundError")
 
 
 def test_the_study_and_scenario_runs_keep_the_gates_code(cfg, monkeypatch):
@@ -354,6 +375,16 @@ def test_the_study_and_scenario_runs_keep_the_gates_code(cfg, monkeypatch):
     r = sc.start(cfg, con, sim_server.wrap(sim_server.SimService(cfg), "run_simulation"), "S", "base")
     assert r["code"] == ir.NOT_ACCEPTED and "made again" in r["spoken_summary"]
     monkeypatch.setattr(studies, "status", lambda con, name: {"tasks": [{"task": "deck", "result": {"deck_id": deck}}]})
-    monkeypatch.setattr(studies, "start_task", lambda *a, **k: None)
+    started = []
+    monkeypatch.setattr(studies, "start_task", lambda *a, **k: started.append(a))
     r = cli._study_run(cfg, con, "S")
     assert r["code"] == ir.NOT_ACCEPTED and "made again" in r["spoken_summary"]
+    assert started == []                                                # refused before the run task starts
+    toml = cfg.database.parent / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    import contextlib
+    import io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), pytest.raises(SystemExit) as e:
+        cli.main(["--config", str(toml), "study", "run", "S"])
+    assert e.value.code == 2 and out.getvalue().rstrip().endswith("[INIT_NOT_ACCEPTED]") and started == []

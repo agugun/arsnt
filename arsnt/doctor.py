@@ -95,7 +95,7 @@ def _activity(con, profile: str) -> tuple[dict, list[dict]]:
     return act, checks
 
 
-def _work(con, name: str, cfg=None) -> tuple[dict, list[dict]]:
+def _work(con, name: str, cfg=None, cache: dict | None = None) -> tuple[dict, list[dict]]:
     from .core.studies import AGENT
     tasks = [t for t, a in AGENT.items() if a == name]
     work: dict = {"tasks": [], "requests": [], "waiting_review": [], "runs": [], "waiting_init": []}
@@ -115,7 +115,10 @@ def _work(con, name: str, cfg=None) -> tuple[dict, list[dict]]:
     if name in ("deck-builder", "run-agent"):   # decks whose initial state waits for a person (the full run waits too)
         from .deck.init_review import pending
         try:
-            work["waiting_init"] = pending(cfg, con)      # and those accepted no longer the deck's (#345)
+            cache = {} if cache is None else cache
+            if "waiting_init" not in cache:     # once per report: it reads the decks' files (#345 review)
+                cache["waiting_init"] = pending(cfg, con)      # and those accepted no longer the deck's (#345)
+            work["waiting_init"] = cache["waiting_init"]
         except Exception:  # noqa: BLE001  a database from before the gate
             work["waiting_init"] = []
     if name == "run-agent":
@@ -160,7 +163,7 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False, clien
         from .core import db
         con = db.connect(cfg.database)
     tool_cache: dict[str, set[str] | Exception] = {}
-    agents = []
+    agents, cache = [], {}          # cache: what more than one agent reads, read once (#345 review)
     for name, (profile, _extra, desc) in AGENTS.items():
         checks = []
         f = ws / ".claude" / "agents" / f"{name}.md"
@@ -217,7 +220,7 @@ def agents_report(ws: Path, cfg, repo_skills: Path, *, deep: bool = False, clien
         activity, work = {}, {}
         if con is not None:
             activity, c1 = _activity(con, profile)
-            work, c2 = _work(con, name, cfg)
+            work, c2 = _work(con, name, cfg, cache)
             checks += c1 + c2
         agents.append({"agent": name, "profile": profile, "description": desc, "status": _worst(checks),
                        "checks": checks, "activity": activity, "work": work})
@@ -271,6 +274,9 @@ def format_report(r: dict, verbose: bool = False) -> str:
                 out.append(f"           request {q['id']} from {q['from_task']} ({q['study']}): {q['message'][:80]}")
             for m in (a.get("work") or {}).get("waiting_review", []):
                 out.append(f"           review {m['model_name']} v{m['version']} (id {m['version_id']})")
+            for d in (a.get("work") or {}).get("waiting_init", []):
+                out.append(f"           deck {d['name']} (id {d['id']}): initial state "
+                           + (f"accepted by {d['was']}, but since then {d['since']}" if d.get("since") else "waiting"))
             for x in (a.get("work") or {}).get("runs", []):
                 out.append(f"           run {x['id']} {x['deck']} since {x['started_at']} (process {x['process']})")
     for c in r["checks"]:

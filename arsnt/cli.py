@@ -307,13 +307,17 @@ def cmd_review(args):
         return
     if args.rcmd == "list":
         from .deck.init_review import pending as init_pending
-        for p in init_pending(cfg, rv.con):
+        from .deck.init_review import next_step
+        decks = init_pending(cfg, rv.con)
+        for p in decks:
             if p["since"]:           # accepted, but the run gate refuses it (#345)
                 print(f"  deck  id={p['id']:<4} {p['name']}: initial state accepted by {p['was']}, but since then "
-                      f"{p['since']}: waiting again (arsnt review accept-init {p['id']})")
+                      f"{p['since']}: waiting again: {next_step(p['id'], p['since'])}")
             else:
                 print(f"  deck  id={p['id']:<4} {p['name']}: initial state waiting (arsnt review accept-init {p['id']})")
-        print(rv.list_pending_reviews()["spoken_summary"])
+        models_waiting = rv.list_pending_reviews()
+        print("No model version is waiting for review." if decks and not models_waiting["pending"]
+              else models_waiting["spoken_summary"])
         for p in rv.list_pending_reviews()["pending"]:
             q = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])
             print(f"  {p['kind']:5} id={p['version_id']:<4} {p['model_name']} v{p['version']}  report: {(q['qc_report'] or {}).get('path')}")
@@ -923,7 +927,7 @@ def cmd_study(args):
             return
         if args.scmd == "run":
             r = _study_run(cfg, con, args.name, args.timeout)
-            print(r["spoken_summary"])
+            print(r["spoken_summary"] + (f" [{r['code']}]" if r.get("code") else ""))     # the gate's code (#345)
             raise SystemExit(0 if r["ok"] else 2)
         if args.scmd == "report":
             from .reports import study_report
@@ -980,6 +984,12 @@ def _study_run(cfg, con, name, timeout_s=3600):
     deck_id = ({t["task"]: t["result"] for t in st["tasks"]}.get("deck") or {}).get("deck_id")
     if not deck_id:
         return {"ok": False, "spoken_summary": f"Study {name} has no deck yet: the deck task isn't done."}
+    from .core.errors import ToolError
+    from .deck.init_review import require
+    try:
+        require(cfg, con, int(deck_id))         # before the task is started: a refused run starts nothing (#345)
+    except ToolError as e:
+        return {"ok": False, "spoken_summary": e.message, "code": e.code}
     studies.start_task(con, name, "run", actor=getpass.getuser())
     sim = SimService(cfg)
     r = swrap(sim, "run_simulation")(deck_id=int(deck_id), note=f"study {name}")

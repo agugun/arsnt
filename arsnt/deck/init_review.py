@@ -76,7 +76,10 @@ def pending(cfg, con) -> list[dict]:
         for d in con.execute("SELECT d.id, d.name, d.created_at FROM decks d WHERE d.status = 'validated' AND EXISTS "
                              "(SELECT 1 FROM init_reviews r WHERE r.deck_id = d.id)").fetchall():
             r = latest(con, d["id"])
-            why = _stale(cfg, con, d["id"], r)
+            try:
+                why = _stale(cfg, con, d["id"], r)
+            except Exception as e:  # noqa: BLE001  one deck that can't be checked never hides the others (#345 review)
+                why = f"it can't be checked ({type(e).__name__}: {e})"
             if why:
                 rows.append({**dict(d), "since": why, "was": r["reviewer"]})
     return sorted(rows, key=lambda r: -r["id"])
@@ -129,7 +132,11 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     if list(opts) != list(made.get("flow_options") or []):
         return f"its study's Flow options changed ({' '.join(made.get('flow_options') or []) or 'none'} -> " \
                f"{' '.join(opts) or 'none'})"
-    was, now = made.get("case") or {}, case_files(folder)
+    try:
+        now = case_files(folder)
+    except OSError:
+        return "its initial-state files can't be read"
+    was = made.get("case") or {}
     off = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
     if off:
         return f"its initial-state files changed ({', '.join(off)})"
@@ -148,6 +155,14 @@ def decided(cfg, con, deck_id: int) -> dict | None:
     longer the deck's (#341). None: a decision can be recorded."""
     r = latest(con, deck_id)
     return None if r is None or _stale(cfg, con, deck_id, r) else r
+
+
+def next_step(deck_id: int, why: str) -> str:
+    """For a deck whose acceptance is no longer its own: what to do (#345 review)."""
+    if why == REMADE:
+        return f"look at it and accept it again (arsnt review accept-init {deck_id})"
+    return (f"make its initialisation view again (arsnt deck init {deck_id}), then look at it and accept it "
+            f"(arsnt review accept-init {deck_id})")
 
 
 def _again(deck_id: int, why: str) -> str:
