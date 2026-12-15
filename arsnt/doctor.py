@@ -105,6 +105,14 @@ def _work(con, name: str, cfg=None, cache: dict | None = None) -> tuple[dict, li
             f"SELECT s.name AS study, t.task, t.status, t.updated_at FROM study_tasks t JOIN studies s ON s.id = "
             f"t.study_id WHERE s.status = 'active' AND t.task IN ({q}) AND t.status IN "
             f"('ready','in_progress','blocked','failed') ORDER BY t.updated_at", tasks)]
+        if cfg is not None and "run" in tasks:        # a run the gate refuses isn't ready (#347 review)
+            from .core.studies import run_waits
+            for t in work["tasks"]:
+                if t["task"] == "run" and t["status"] == "ready":
+                    sid = con.execute("SELECT id FROM studies WHERE name = ?", (t["study"],)).fetchone()[0]
+                    gate = run_waits(cfg, con, sid)
+                    if gate:
+                        t.update(status="waiting", note=gate)
         work["requests"] = [dict(r) for r in con.execute(
             f"SELECT s.name AS study, r.id, r.from_task, r.kind, r.message FROM study_requests r JOIN studies s "
             f"ON s.id = r.study_id WHERE r.status = 'open' AND r.to_task IN ({q})", tasks)]
@@ -269,7 +277,8 @@ def format_report(r: dict, verbose: bool = False) -> str:
                 out.append(f"         {mark[c['status']]} {c['check']}: {c['detail']}")
         if verbose:
             for t in (a.get("work") or {}).get("tasks", []):
-                out.append(f"           task {t['study']} {t['task']}: {t['status']} (since {t['updated_at']})")
+                out.append(f"           task {t['study']} {t['task']}: {t['status']} (since {t['updated_at']})"
+                           + (f": {t['note']}" if t.get("note") else ""))
             for q in (a.get("work") or {}).get("requests", []):
                 out.append(f"           request {q['id']} from {q['from_task']} ({q['study']}): {q['message'][:80]}")
             for m in (a.get("work") or {}).get("waiting_review", []):

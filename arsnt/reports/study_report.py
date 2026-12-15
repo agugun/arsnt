@@ -189,7 +189,7 @@ def _link(path: str | None, base: Path, text: str) -> Link | str:
 def build(cfg, con, study: str) -> Doc:
     import arsnt
     s = studies._study(con, study)
-    st = studies.status(con, study)
+    st = studies.status(con, study, cfg)          # the run as the gate sees it (#347)
     tasks = {t["task"]: t for t in st["tasks"]}
     spec = s["spec"]
     units = UNITS.get((spec.get("unit_system") or "METRIC").upper(), UNITS["METRIC"])
@@ -414,6 +414,9 @@ def build(cfg, con, study: str) -> Doc:
     # 8. forecast scenarios
     doc.h(2, "8 Forecast scenarios")
     scs = _rows(con, "SELECT * FROM scenarios WHERE study_id = ? ORDER BY id", s["id"]) if _has(con, "scenarios") else []
+    if scs:                                       # their status as the gate sees it (#347)
+        from ..forecast.scenarios import refresh
+        scs = [refresh(cfg, con, c) for c in scs]
     if not scs:
         doc.p("No forecast scenarios" + (" (the forecast task is optional)." if "forecast" in tasks else "."))
     else:

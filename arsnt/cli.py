@@ -312,7 +312,9 @@ def cmd_review(args):
         versions = []
         for p in w["pending"]:
             q = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])
-            versions.append({**p, "qc_report": (q["qc_report"] or {}).get("path")})
+            from .core.models import header
+            versions.append({**p, "qc_ready_at": header(rv.con, p["kind"], p["version_id"]).get("qc_ready_at"),
+                             "qc_report": (q["qc_report"] or {}).get("path")})
         if args.json:                                # Studio's (the contract's "review list")
             print(json.dumps({"versions": versions, "decks": w["decks"]}, indent=2, default=str))
             return
@@ -924,7 +926,7 @@ def cmd_study(args):
                 print(f"{args.task} is ready again" + (f"; waiting for it again: {', '.join(st['waiting_again'])}"
                                                        if st["waiting_again"] else ""))
                 return
-            t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser()) if args.action == "start" else
+            t = (studies.start_task(con, args.name, args.task, actor=getpass.getuser(), cfg=cfg) if args.action == "start" else
                  studies.complete_task(con, args.name, args.task, res, actor=getpass.getuser(),
                                        auto_approve=cfg.auto_approve, cfg=cfg))
             print(json.dumps(t, indent=2, default=str)[:3000])
@@ -994,7 +996,7 @@ def _study_run(cfg, con, name, timeout_s=3600):
         require(cfg, con, int(deck_id))         # before the task is started: a refused run starts nothing (#345)
     except ToolError as e:
         return {"ok": False, "spoken_summary": e.message, "code": e.code}
-    studies.start_task(con, name, "run", actor=getpass.getuser())
+    studies.start_task(con, name, "run", actor=getpass.getuser(), cfg=cfg)
     sim = SimService(cfg)
     r = swrap(sim, "run_simulation")(deck_id=int(deck_id), note=f"study {name}")
     if not r.get("ok", True) or "run_id" not in r:      # the gate's code kept (#345)

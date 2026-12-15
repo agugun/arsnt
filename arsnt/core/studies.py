@@ -252,9 +252,14 @@ def flow_options(spec: dict | None) -> list[str]:
 def deck_flow_options(con, deck_id: int) -> list[str]:
     """The Flow options of the study a deck is of (#267): the study whose deck it is (by name), or whose forecast
     scenario it is. A deck of no study runs with none."""
-    d = con.execute("SELECT name FROM decks WHERE id = ?", (deck_id,)).fetchone()
+    d = con.execute("SELECT name, spec_json FROM decks WHERE id = ?", (deck_id,)).fetchone()
     if not d:
         return []
+    of = (json.loads(d[1] or "{}") or {}).get("study")      # a scenario's deck names its study (#347 review)
+    if of:
+        r = con.execute("SELECT spec_json FROM studies WHERE name = ?", (of,)).fetchone()
+        if r:
+            return flow_options(json.loads(r[0] or "{}"))
     for sid, spec_json, name in con.execute("SELECT id, spec_json, name FROM studies"):
         spec = json.loads(spec_json or "{}") or {}
         if (spec.get("deck") or name) == d[0]:
@@ -303,6 +308,17 @@ def init_study(con, studies_dir: Path, name: str, requirement: str, actor: str |
     return status(con, name)
 
 
+def run_waits(cfg, con, study_id: int) -> str | None:
+    """What the study's deck needs before the run gate lets it run (init_review.what_next), or None: also when the
+    deck task has no deck yet (the run then waits for it anyway)."""
+    r = con.execute("SELECT result_json FROM study_tasks WHERE study_id = ? AND task = 'deck'", (study_id,)).fetchone()
+    deck = (json.loads(r[0] or "{}") or {}).get("deck_id") if r else None
+    if not deck:
+        return None
+    from ..deck.init_review import what_next
+    return what_next(cfg, con, int(deck))
+
+
 def status(con, name: str, cfg=None) -> dict:
     """cfg (the workspace's, for status shown to a person or agent): a run task that is ready only by its dependencies
     shows as waiting while the run gate refuses the study's deck, with what it needs (#347)."""
@@ -310,14 +326,11 @@ def status(con, name: str, cfg=None) -> dict:
     have = {r["task"] for r in con.execute("SELECT task FROM study_tasks WHERE study_id = ?", (s["id"],))}
     tasks = [_task(con, s["id"], t) for t in TASKS if t in have]    # studies from before 'match' lack it
     gate = None
-    if cfg is not None:
-        run = next((t for t in tasks if t["task"] == "run" and t["status"] == "ready"), None)
-        deck = next((t["result"] or {} for t in tasks if t["task"] == "deck"), {}).get("deck_id")
-        if run and deck:
-            from ..deck.init_review import what_next
-            gate = what_next(cfg, con, int(deck))
-            if gate:
-                run.update(status="waiting", note=gate)
+    run = next((t for t in tasks if t["task"] == "run" and t["status"] == "ready"), None)
+    if cfg is not None and run:
+        gate = run_waits(cfg, con, s["id"])
+        if gate:
+            run.update(status="waiting", note=gate)
     reqs = [dict(r) for r in con.execute("SELECT * FROM study_requests WHERE study_id = ? ORDER BY id", (s["id"],))]
     open_reqs = [r for r in reqs if r["status"] == "open"]
     ready = [t["task"] for t in tasks if t["status"] == "ready"]
@@ -364,7 +377,8 @@ def list_studies(con) -> list[dict]:
     return out
 
 
-def start_task(con, name: str, task: str, actor: str | None = None) -> dict:
+def start_task(con, name: str, task: str, actor: str | None = None, cfg=None) -> dict:
+    """cfg: the run task starts only while the run gate lets the study's deck run (#347 review)."""
     s = _study(con, name)
     t = _task(con, s["id"], task)
     if t["status"] == "in_progress":
@@ -373,6 +387,10 @@ def start_task(con, name: str, task: str, actor: str | None = None) -> dict:
         why = {"waiting": f"it waits for {t['depends_on']}", "blocked": "it has an open request",
                "done": "it is already done"}.get(t["status"], t["status"])
         raise ToolError(INVALID_INPUT, f"{task} can't start: {why}")
+    if task == "run" and cfg is not None:
+        gate = run_waits(cfg, con, s["id"])
+        if gate:
+            raise ToolError(INVALID_INPUT, f"run can't start: {gate}")
     _set(con, s["id"], task, "in_progress", actor=actor, event="started")
     return _task(con, s["id"], task)
 

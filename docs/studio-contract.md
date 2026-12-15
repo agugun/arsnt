@@ -40,6 +40,20 @@ workspace or a current one, and 2 otherwise.
 runs it. A release with no migration (1.1.1) leaves it alone, so a 1.1.0 workspace upgraded to 1.1.1 keeps
 `schema_by = 1.1.0`, while a new 1.1.1 workspace records `1.1.1`. Both are schema 24, the same database.
 
+## What waits for review
+
+`arsnt review list --json` (#347) prints `{"versions": [...], "decks": [...]}`. Studio uses it once `commands`
+declares `review list` (step 3). Otherwise it keeps reading the tables.
+
+- **`versions`:** model versions waiting for review: `kind`, `version_id`, `model_name`, `version`, `qc_ready_at`
+  and `qc_report` (the report's path, or null).
+- **`decks`:** validated decks whose initial state waits for a person, newest first: `id`, `name`, `created_at`,
+  `since` and `was`.
+  - With no decision yet, `since` and `was` are null.
+  - For an acceptance that is no longer the deck's (#341), `since` says what changed and `was` who accepted it. The
+    run gate refuses such a deck until it is accepted again, after its view is made again unless only the view's
+    results changed.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)

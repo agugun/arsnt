@@ -208,7 +208,7 @@ class DataService:
 
     def start_task(self, name: str) -> dict:
         """Start your own task in a study (it must be ready)."""
-        t = studies.start_task(self.con, name, self._my_task(), actor=self.profile)
+        t = studies.start_task(self.con, name, self._my_task(), actor=self.profile, cfg=self.cfg)
         return {"ok": True, "task": t, "spoken_summary": f"Started {t['task']} in study {name}."}
 
     def complete_task(self, name: str, result: dict | None = None) -> dict:
