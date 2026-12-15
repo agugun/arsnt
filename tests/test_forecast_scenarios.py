@@ -202,6 +202,7 @@ def test_carried_over_before_auto_approve(cfg, hello_study):
     r = sc.create(replace(cfg, auto_approve=True), con, "Hello", "auto", end_date="2032-01-01")
     assert r["status"] == "ready" and "carried over from deck" in r["spoken_summary"], r["spoken_summary"]
     assert ir.latest(con, r["deck_id"])["reviewer"].startswith(ir.CARRIED)
+    ir.require(cfg, con, r["deck_id"])          # a carried-over acceptance is the deck's own view: it runs (#341)
 
 
 def test_a_scenario_after_a_verbatim_schedule(cfg, hello_study, tmp_path):

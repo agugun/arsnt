@@ -7,6 +7,10 @@ region. Nothing flows: no well is opened and the one step is 1e-4 day. The view 
 
     <file_store>/init_views/<deck>_deck<id>/INIT_<DECK>.DATA  (+ .EGRID .INIT .UNRST .SMSPEC, run.log, init_view.json)
 
+The view records what it was made from (#341): the deck's main file (its ID and sha256) and the sha256 of each
+initial-state case file (EGRID, INIT, UNRST; OPM Flow writes them byte for byte the same for the same deck). The
+initialisation gate (init_review.require) runs a deck only while these are still the ones accepted.
+
 Checks, when the deck's res model has contacts: cells clearly below the OWC hold water only, and cells clearly below
 the GOC hold no free gas.
 """
@@ -29,6 +33,26 @@ REGION_VECTORS = ["ROIP", "RGIP", "RWIP", "RPR"]
 STEP_DAYS = 1e-4
 SW_TOL = 0.01         # below the OWC: water saturation within this of the table's maximum
 SGAS_NONE = 1e-3      # below the GOC: no more free gas than this
+
+
+CASE_FILES = ("EGRID", "INIT", "UNRST")      # the initial state the engineer looks at in ResInsight (#341)
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def case_files(folder: Path) -> dict[str, str]:
+    """The sha256 of each initial-state case file in a view's folder, by name."""
+    unrst = sorted(folder.glob("*.UNRST")) if folder.is_dir() else []
+    if not unrst:
+        return {}
+    stem = unrst[0].stem
+    return {f"{stem}.{x}": sha256_of(folder / f"{stem}.{x}") for x in CASE_FILES if (folder / f"{stem}.{x}").is_file()}
 
 
 def _section_index(lines: list[str], name: str) -> int | None:
@@ -193,6 +217,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
         check_flow_memory(int(g["nx"]) * int(g["ny"]) * int(g["nz"]), "The initialisation view",
                           f"Make it where there is more memory (arsnt deck init {deck_id}).")
     from ..core.studies import deck_flow_options
+    deck_sha = sha256_of(Path(d["path"]))       # the deck file as run (#341)
     deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, deck_flow_options(con, deck_id))
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
@@ -209,7 +234,8 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     summary = {"deck_id": deck_id, "deck": d["name"], "res_version_id": d.get("res_version_id"),
                "in_place": s["in_place"], "units": s["units"], "regions": s["regions"],
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
-               "hydrocarbon_pv_fraction": hc, "checks": found}
+               "hydrocarbon_pv_fraction": hc, "checks": found,
+               "made_from": {"deck_file_id": d["deck_file_id"], "deck_sha256": deck_sha, "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
     (out / "init_view.json").write_text(text)
     sha = hashlib.sha256(text.encode()).hexdigest()   # of this view, as written: accept/reject check it (#336)

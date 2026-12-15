@@ -216,7 +216,7 @@ class DataService:
         {"deck_id"}, run agent {"run_id"}, data manager {} once the data is loaded and ready (it records what was
         loaded). Unlocks the next tasks."""
         st = studies.complete_task(self.con, name, self._my_task(), result, actor=self.profile,
-                                   auto_approve=self.cfg.auto_approve)
+                                   auto_approve=self.cfg.auto_approve, cfg=self.cfg)
         nxt = ", ".join(f"{n} ({studies.AGENT[n]})" for n in st["unlocked"])
         st["spoken_summary"] = f"{self._my_task()} done in study {name}." + (f" Now ready: {nxt}." if nxt else "")
         return {"ok": True, **st}

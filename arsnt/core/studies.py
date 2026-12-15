@@ -392,7 +392,7 @@ def reopen_task(con, name: str, task: str, actor: str | None = None, why: str = 
     return out
 
 
-def _check_result(con, study: str, task: str, result: dict, auto_approve: bool) -> dict:
+def _check_result(con, study: str, task: str, result: dict, auto_approve: bool, cfg=None) -> dict:
     if task in MODEL_TASKS:
         vid = result.get("version_id")
         row = con.execute(f"SELECT v.status, v.version, m.name FROM {task}_model_versions v "
@@ -417,8 +417,10 @@ def _check_result(con, study: str, task: str, result: dict, auto_approve: bool) 
         d = con.execute("SELECT id, name, status FROM decks WHERE id = ?", (result.get("deck_id"),)).fetchone()
         if not d or d["status"] != "validated":
             raise ToolError(INVALID_INPUT, "deck result needs the deck_id of a validated deck")
+        if cfg is None:                # the gate reads the deck's view and files (#341)
+            raise ToolError(INVALID_INPUT, "completing the deck task needs the workspace's config")
         from ..deck.init_review import latest, require
-        require(con, d["id"])          # the initialisation gate: its initial state is accepted
+        require(cfg, con, d["id"])     # the initialisation gate: its initial state is accepted, and still the deck's
         r = latest(con, d["id"])
         return {"deck_id": d["id"], "deck": d["name"], "init_accepted_by": r["reviewer"]}
     if task == "match":
@@ -443,7 +445,7 @@ def _check_result(con, study: str, task: str, result: dict, auto_approve: bool) 
 
 
 def complete_task(con, name: str, task: str, result: dict | None = None, actor: str | None = None,
-                  auto_approve: bool = False) -> dict:
+                  auto_approve: bool = False, cfg=None) -> dict:
     """Mark a task done with its result; tasks whose dependencies are now all done become ready."""
     s = _study(con, name)
     t = _task(con, s["id"], task)
@@ -453,7 +455,7 @@ def complete_task(con, name: str, task: str, result: dict | None = None, actor: 
                          (s["id"], task)).fetchone()[0]
     if opened:
         raise ToolError(INVALID_INPUT, f"{task} still has {opened} open request(s) addressed to it: resolve them first")
-    res = _check_result(con, name, task, result or {}, auto_approve)
+    res = _check_result(con, name, task, result or {}, auto_approve, cfg)
     _set(con, s["id"], task, "done", note="", result=res, actor=actor, event="completed")    # a reopen's note is done
     unlocked = []
     for nxt, deps in DEPENDS.items():

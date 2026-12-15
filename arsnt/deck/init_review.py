@@ -12,7 +12,10 @@ a copy of the view it was made on (init_view.json and its sha256).
                    the fluids in place and pressure match the versioned reference within its tolerance
     carry_over     a forecast scenario's deck: accepted as on a deck with the same fluid, geo and res, when the fluids
                    in place are the same (#149)
-    require(...)   the full run (run_simulation, arsnt run) and the study's deck task refuse a deck not accepted
+    require(...)   the full run (run_simulation, arsnt run) and the study's deck task refuse a deck not accepted,
+                   or accepted on what is no longer the deck's: its view made again with other results, its deck
+                   file replaced or changed, its initial-state case files changed (#341). A new decision can then
+                   be recorded on the view as it is now.
 
 Import round trips (deck_import verify) are exempt: they compare a rebuilt deck with its source, not a forecast.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 from ..core import review
 from ..core.db import atomic
@@ -29,6 +33,7 @@ AUTO_REVIEWER = "auto (approval disabled)"
 VERIFY_REVIEWER = "arsnt verify (reference match)"
 NOT_ACCEPTED = "INIT_NOT_ACCEPTED"
 KINDS = ("fluid", "geo", "res", "well")
+REMADE = "its initialisation view was made again, with other results"
 
 
 def _view(cfg, con, deck_id: int) -> tuple[dict, str]:
@@ -60,10 +65,71 @@ def pending(con) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def require(con, deck_id: int) -> None:
+def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str) -> str | None:
+    """Why a view (as decided on: its content and sha256) is no longer the deck's, or None (#341): the view on disk
+    is another, or what the view records it was made from (the deck's main file and its bytes, the initial-state
+    case files) differs from the deck now. A view made before #341 records nothing it was made from: it is still the
+    deck's while the view on disk has the same results (made again since, the view also records what it was made
+    from, which the old one can't be compared with), as before #341."""
+    from .init_view import case_files, folder_of, sha256_of
+    try:
+        folder = folder_of(cfg, con, deck_id)
+    except ToolError as e:
+        return e.message
+    p = folder / "init_view.json"
+    if not p.is_file():
+        return "its initialisation view is gone"
+    made = (view or {}).get("made_from")
+    if sha256_of(p) != sha:
+        if made is None and view is not None:            # accepted before #341: the results compared
+            try:
+                now = json.loads(p.read_bytes())
+            except ValueError:
+                return REMADE
+            if isinstance(now, dict) and {k: v for k, v in now.items() if k != "made_from"} == view:
+                return None
+        return REMADE
+    if made is None:
+        return None
+    d = con.execute("SELECT d.deck_file_id, f.path FROM decks d LEFT JOIN files f ON f.id = d.deck_file_id "
+                    "WHERE d.id = ?", (deck_id,)).fetchone()
+    if d["deck_file_id"] != made.get("deck_file_id"):
+        return f"its deck file was replaced (file {made.get('deck_file_id')}, now file {d['deck_file_id']})"
+    if sha256_of(Path(d["path"])) != made.get("deck_sha256"):
+        return "its deck file changed"
+    was, now = made.get("case") or {}, case_files(folder)
+    off = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
+    if off:
+        return f"its initial-state files changed ({', '.join(off)})"
+    return None
+
+
+def _stale(cfg, con, deck_id: int, r: dict | None) -> str | None:
+    """Why an acceptance r is no longer the deck's, or None (also for no decision, or a rejection)."""
+    if not r or r["decision"] != "accepted":
+        return None
+    return not_the_decks(cfg, con, deck_id, json.loads(r["view_json"]), r["init_view_sha256"])
+
+
+def decided(cfg, con, deck_id: int) -> dict | None:
+    """The decision that stands, so no other can be recorded: the latest, unless it is an acceptance of what is no
+    longer the deck's (#341). None: a decision can be recorded."""
+    r = latest(con, deck_id)
+    return None if r is None or _stale(cfg, con, deck_id, r) else r
+
+
+def require(cfg, con, deck_id: int) -> None:
     s = state(con, deck_id)
     if s == "accepted":
-        return
+        r = latest(con, deck_id)
+        why = _stale(cfg, con, deck_id, r)
+        if why is None:
+            return
+        again = "" if why == REMADE else f"make its initialisation view again (arsnt deck init {deck_id}), "
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state was accepted by {r['reviewer']} at "
+                                      f"{r['decided_at']}, but since then {why}: {again}look at it (arsnt results open "
+                                      f"--deck {deck_id} --init) and accept it again with arsnt review accept-init "
+                                      f"{deck_id}, or reject it with a comment")
     if s == "rejected":
         r = latest(con, deck_id)
         raise ToolError(NOT_ACCEPTED, f"the initial state of deck {deck_id} was rejected by {r['reviewer']} "
@@ -73,14 +139,21 @@ def require(con, deck_id: int) -> None:
                                   f"arsnt review accept-init {deck_id}, or reject it with a comment")
 
 
-def _record(con, deck_id, decision, reviewer, comment, view, sha):
-    """Record a decision on the view read (view, sha): the waiting check and the insert in one transaction (#336),
-    whoever decides (a person, auto_accept, carry_over, reference_accept)."""
+def _record(cfg, con, deck_id, decision, reviewer, comment, view, sha):
+    """Record a decision on the view read (view, sha), whoever decides (a person, auto_accept, carry_over,
+    reference_accept). In one transaction (#336): no decision stands yet, and the view is still the deck's, the one on
+    disk and of the deck's file as it is now (#341)."""
     with atomic(con):
-        if state(con, deck_id) != "waiting":
-            r = latest(con, deck_id)
+        r = decided(cfg, con, deck_id)
+        if r:
             raise ToolError(INVALID_INPUT, f"deck {deck_id}'s initial state was already {r['decision']} by "
                                            f"{r['reviewer']} at {r['decided_at']}; rebuild the deck to review it again")
+        why = not_the_decks(cfg, con, deck_id, view, sha)
+        if why:
+            raise ToolError(INVALID_INPUT, f"deck {deck_id}: since you looked at it, {why}: look at it again"
+                                           + ("" if why == REMADE else f" after making it again (arsnt deck init "
+                                                                         f"{deck_id})")
+                                           + ", then decide; nothing was recorded")
         con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                     "VALUES (?,?,?,?,?,?)", (deck_id, decision, reviewer, comment, sha, json.dumps(view)))
         return latest(con, deck_id)
@@ -110,7 +183,7 @@ def accept(cfg, con, deck_id: int, reviewer: str, comment: str | None = None,
     """view_sha256: the sha256 of the init_view.json the reviewer was shown; refused if the view changed since."""
     view, sha = _view(cfg, con, deck_id)
     _shown(deck_id, sha, view_sha256)
-    r = _record(con, deck_id, "accepted", reviewer, comment, view, sha)
+    r = _record(cfg, con, deck_id, "accepted", reviewer, comment, view, sha)
     return {"ok": True, "review": r, "spoken_summary": f"Initial state of deck {deck_id} accepted: it can run."}
 
 
@@ -124,7 +197,7 @@ def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",
     _shown(deck_id, sha, view_sha256)
     d = con.execute(f"SELECT {to}_version_id AS vid FROM decks WHERE id = ?", (deck_id,)).fetchone()
     with atomic(con):                # the rejection and the comment to the modeler, both or neither
-        r = _record(con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
+        r = _record(cfg, con, deck_id, "rejected", reviewer, comment.strip(), view, sha)
         fb = review.add_comment(con, to, d["vid"], f"initial state of deck {deck_id}: {comment.strip()}", reviewer,
                                 "initial state", "change")
     return {"ok": True, "review": r, "feedback": fb,
@@ -164,7 +237,7 @@ def carry_over(cfg, con, deck_id: int, rel_tol: float = 1e-6) -> dict | None:
     if off:
         return {"carried": False, "say": f"Its initial state differs from deck {src['deck_id']}'s ({', '.join(off)}): "
                                          f"look at it and accept it yourself (arsnt review accept-init {deck_id})."}
-    _record(con, deck_id, "accepted", f"{CARRIED} {src['deck_id']}",
+    _record(cfg, con, deck_id, "accepted", f"{CARRIED} {src['deck_id']}",
             f"same fluid, geo and res as deck {src['deck_id']} (accepted by {src['reviewer']}), and the same fluids "
             "in place", view, sha)
     return {"carried": True, "from_deck": src["deck_id"],
@@ -189,7 +262,7 @@ def reference_accept(cfg, con, deck_id: int, refs: dict) -> dict:
     off = [k for k in keys if not within(got.get(k), refs[f"init_{k.lower()}"])]
     if not keys or off:
         return {"accepted": False, "say": f"not accepted: {', '.join(off) or 'no reference'} off the reference"}
-    _record(con, deck_id, "accepted", VERIFY_REVIEWER,
+    _record(cfg, con, deck_id, "accepted", VERIFY_REVIEWER,
             "fluids in place and pressure within the reference's tolerance: " + ", ".join(keys), view, sha)
     con.commit()
     return {"accepted": True, "say": f"deck {deck_id}: accepted on the reference match ({', '.join(keys)})"}
@@ -205,5 +278,5 @@ def auto_accept(cfg, con, deck_id: int, view: dict | None) -> dict | None:
     v, sha = _view(cfg, con, deck_id)
     if view.get("view_sha256") and view["view_sha256"] != sha:     # made again since its checks were read (#336)
         return {"auto": False, "reason": "the initialisation view changed after its checks were read"}
-    _record(con, deck_id, "accepted", AUTO_REVIEWER, "every initialisation check passes", v, sha)
+    _record(cfg, con, deck_id, "accepted", AUTO_REVIEWER, "every initialisation check passes", v, sha)
     return {"auto": True}
