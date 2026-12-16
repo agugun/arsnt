@@ -119,32 +119,6 @@ def spe1m_run(cfg, spe1m_deck):
 
 
 @pytest.fixture
-def hello_deck(cfg):
-    """The hello deck: its four demo models approved and its initial state accepted, as a person would."""
-    pytest.importorskip("opm.simulators")
-    from arsnt.deck.init_review import accept, state
-    from tests.hello_template import clone
-    deck = clone(cfg)["deck_id"]                 # built once per run, copied for this test
-    con = db.connect(cfg.database)
-    if state(con, deck) == "waiting":
-        accept(cfg, con, deck, "tester")
-    return deck
-
-
-@pytest.fixture
-def hello_run(cfg, hello_deck):
-    """A finished run of the hello deck (through the run agent's server)."""
-    from arsnt.servers.sim_server import SimService
-    from arsnt.servers.sim_server import wrap as swrap
-    sim = SimService(cfg)
-    a = swrap(sim, "run_simulation")(deck_id=hello_deck)
-    assert a["ok"], a
-    done = swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)
-    assert done["ok"], done
-    return a["run_id"]
-
-
-@pytest.fixture
 def qc_file(cfg):
     p = cfg.file_store / "qc" / "report.html"
     p.write_text("<html>qc</html>")

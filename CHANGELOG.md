@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+**Upgrade:** `arsnt hello` and `arsnt review approve-hello` are now unknown commands (argparse's usage message,
+exit code 2); 1.1.0 promised their message until 2.0.0 (#301), and this takes it back. `arsnt workspace create`
+no longer takes `--skip-hello`, nor `tools/create_workspace.sh` `SKIP_HELLO=1`: a launcher older than 1.1.0 that
+passes it fails, so update the launcher with ARSNT. A workspace last set up before 1.1.0 keeps its `hello` skill
+(`.claude/skills/hello`, `.agents/skills/hello`) and the `arsnt review approve-hello` deny rule until you delete them.
+
 - **A history match starts only from a deck whose initial state you accepted:** `hm setup` and starting a match (`hm base`, `sensitivity`, `optimise`, from the CLI or the agents' history-match server) ran the base deck's variants without the initialisation gate, so a match could start from a deck whose initial state was never accepted, or had changed since its acceptance. Both are now refused with `INIT_NOT_ACCEPTED` and what to do, as a run is. The variants themselves are experiments and aren't checked one by one (#344).
+- **Hello is gone from the tests and the code (step 3):** the hello test files and fixtures, and the upgrade shims
+  1.1.0 kept for it, are removed: the hidden `hello` and `review approve-hello` commands, `--skip-hello` and
+  `SKIP_HELLO`, the launcher's use of it, and the cleanup of the old hello skill and deny rule. The deck builder's
+  rules that only hello's tests checked (no demo and real data in one deck, a well pressure outside the PVT range,
+  the res model on the deck's geo) are checked on the models built from SPE1's numbers
+  (`tests/test_deck_build_rules.py`) (#356).
 - **Wells placed in a geo whose layers are an array:** a perforation given in measured depth was placed in the layers only where the geo header held one thickness for every layer, or the geo modeler's layer surfaces. A geo read from a deck, like SPE1's in the sample study, holds `DZ` (and maybe `TOPS`) as arrays: the deck build refused its perforations as outside the grid, the well QC marked its placement checks n/a, and the well workbench had no perforated-cells view. The three now share one source of layer depths (`arsnt/geo/layers.py`), which reads those arrays too (#369).
 - **The history-matching tests on SPE1 (step 2, second part):** they run on a deck built from SPE1's numbers with Corey SCAL (`tests/spe1_models.py`), against a new synthetic truth: PERMX x 0.5 in layer 1 and `krg_max` 0.5, the injected gas slowed twice over, in place of hello's PERMX and water Corey exponent. The sensitivity ranks those two first, tells SPE1's layers apart, and shows the water parameters doing next to nothing, as the OWC is below the grid; the optimiser recovers both within 5 % (#367).
 - **The tests start from SPE1, as users do (step 2, first part):** the tests that cloned hello's study, built its models or ran its demo now use the SPE1 study's deck and models: the importer's round trips, analytical aquifers, deck periods and tolerances, the modelers, QC notebooks and review workbenches. Tests that need fresh models of their own build them on SPE1's numbers (`tests/spe1_models.py`), in METRIC units and with equal layers until #368 and #369; the history-matching tests follow in the second part, under #367 (#370).
