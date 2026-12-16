@@ -4,8 +4,8 @@ the deck; these are made the way an engineer's are. In METRIC units: the fluid m
 a deck takes its units from its fluid model, so the other three are METRIC too. SPE1's numbers, converted:
 
 - geo: SPE1's 10 x 10 x 3 grid, 1000 x 1000 ft (304.8 m) cells from 8325 ft, porosity 0.3 and permeability 500,
-  50 and 200 mD by layer. Its three layers are equally thick, SPE1's 100 ft split evenly (10.16 m), not SPE1's 20,
-  30 and 50 ft: a header dz, as wells placed by measured depth need until #369;
+  50 and 200 mD by layer, its layers 20, 30 and 50 ft thick: a DZ array, as SPE1's deck gives it (wells placed by
+  measured depth find their layers in it since #369);
 - res: Corey SCAL, SPE1's rock (3e-6 1/psi at 14.7 psia) and contacts (4800 psia at 8400 ft, the OWC at 8450 ft,
   below the grid);
 - well: SPE1's producer PROD (10,10, layer 3, 20000 stb/d, 1000 psia) and gas injector INJ (1,1, layer 1,
@@ -28,8 +28,9 @@ from arsnt.servers.pvt_server import PVTService
 
 FLUID, GEO, RES, WELLS = "SPE1M_FLUID", "SPE1M_GEO", "SPE1M_RES", "SPE1M_WELLS"
 FT, PSI, STB, MSCF = 0.3048, 0.0689475729, 0.158987294928, 28.316846592   # m, bar, sm3, sm3
-GRID = dict(nx=10, ny=10, nz=3, dx=1000 * FT, dy=1000 * FT, dz=100 * FT / 3, tops=8325 * FT)
-LAYERS = {"PERMX": (500.0, 50.0, 200.0), "PERMY": (500.0, 50.0, 200.0), "PERMZ": (500.0, 50.0, 200.0)}
+GRID = dict(nx=10, ny=10, nz=3, dx=1000 * FT, dy=1000 * FT, dz=None, tops=8325 * FT)
+DZ = tuple(t * FT for t in (20, 30, 50))
+LAYERS = {"DZ": DZ, "PERMX": (500.0, 50.0, 200.0), "PERMY": (500.0, 50.0, 200.0), "PERMZ": (500.0, 50.0, 200.0)}
 PORO = 0.3
 DATUM_DEPTH, DATUM_P, OWC = 8400 * FT, 4800 * PSI, 8450 * FT
 START = "2015-01-01"
@@ -64,7 +65,7 @@ def build_geo(cfg, origin: str = "built", name: str = GEO) -> dict:
     D = lambda n, **k: _ok(dwrap(svc, n)(**k))  # noqa: E731
     v = D("create_version", kind="geo", model_name=name, origin=origin,
           header={"unit_system": "METRIC", "grid_type": "cartesian", **GRID, "user_description": "SPE1's grid",
-                  "assumptions_json": ["SPE1's permeability by layer; equal layers, SPE1's thickness split evenly"]})
+                  "assumptions_json": ["SPE1's layers: thickness and permeability by layer"]})
     vid = v["version_id"]
     folder = cfg.file_store / "models" / "geo" / f"{name}_v{v['version']}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -75,8 +76,8 @@ def build_geo(cfg, origin: str = "built", name: str = GEO) -> dict:
     D("write_tables", kind="geo", version_id=vid, table="geo_properties", rows=rows)
     val = D("run_validator", kind="geo", version_id=vid)
     m = svc.get_model(kind="geo", version_id=vid)
-    pv = GRID["nx"] * GRID["ny"] * GRID["nz"] * GRID["dx"] * GRID["dy"] * GRID["dz"] * PORO
-    metrics = {"grid": "10 x 10 x 3 cartesian, 304.8 x 304.8 x 10.16 m", "active cells": 300,
+    pv = GRID["nx"] * GRID["ny"] * GRID["dx"] * GRID["dy"] * sum(DZ) * PORO
+    metrics = {"grid": "10 x 10 x 3 cartesian, 304.8 x 304.8 m, layers 6.1, 9.1 and 15.2 m", "active cells": 300,
                "pore volume (rm3)": f"{pv:,.0f}"}
     rep = geo_report(cfg.file_store / "qc" / f"geo_{name}_v{v['version']}.html", model=m["header"], metrics=metrics,
                      assumptions=m["header"]["assumptions_json"], warnings=val["warnings"], swof=[], sgof=[])
