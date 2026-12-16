@@ -1464,6 +1464,7 @@ def _cmd_hm2(args, cfg, con):
         spec = _json_arg(args.params)
         ps = spec["parameters"] if isinstance(spec, dict) else spec
         obj = spec.get("objective") if isinstance(spec, dict) else None
+        jobs.check_base_deck(cfg, con, args.deck)
         r = jobs.setup(con, args.name, args.deck, ps, study=args.study, source=args.source,
                        truth_run_id=args.truth_run, objective=obj)
         print(r["read_back"])
@@ -1471,6 +1472,7 @@ def _cmd_hm2(args, cfg, con):
         return
     if c in ("base", "sensitivity"):
         h = jobs.get_hm(con, args.hm)
+        jobs.check_base_deck(cfg, con, h["deck_id"])
         job = jobs.create_job(con, h, c)
         print(f"job {job}: {len(jobs.plan(h, c))} case(s), {jobs.slots(cfg)} at a time")
         j = jobs.Runner(cfg, job, log=lambda m: print("  " + m)).run()
@@ -1504,6 +1506,7 @@ def _cmd_hm2(args, cfg, con):
         return out(jobs.case_detail(con, h["id"], args.case))
     if c == "optimise":
         h = jobs.get_hm(con, args.hm)
+        jobs.check_base_deck(cfg, con, h["deck_id"])
         job = jobs.create_job(con, h, "optimise", {"method": "lsq", "start": args.start,
                                                    "budget_runs": args.budget_runs, "budget_hours": args.budget_hours,
                                                    "target_misfit": args.target})

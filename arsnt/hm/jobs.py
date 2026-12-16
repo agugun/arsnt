@@ -71,6 +71,14 @@ def read_back(h: dict) -> str:
               f"(floor {s['water']['abs']:g}), BHP {s['bhp']['abs']:g}.")
 
 
+def check_base_deck(cfg, con, deck_id: int) -> None:
+    """The initialisation gate on a match's base deck (#344): a person accepted its initial state, and that decision
+    still matches the deck (init_review.require). Setting up a match and starting one check it; the variants built
+    from the base deck are experiments, not checked one by one."""
+    from ..deck.init_review import require
+    require(cfg, con, deck_id)
+
+
 def setup(con, name: str, deck_id: int, parameters: list[dict], *, study: str | None = None, source: str = "auto",
           truth_run_id: int | None = None, objective: dict | None = None) -> dict:
     """Check and store a setup. A name whose latest revision is frozen gets a new revision; one still in 'setup'
