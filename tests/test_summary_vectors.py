@@ -59,3 +59,17 @@ def test_the_added_vectors_arent_a_difference_from_the_source(cfg, spe1, spe1_de
     assert c["deck"]["passed"], c["spoken_summary"]
     sched = next(s for s in c["deck"]["sections"] if "output_only_differences" in s)
     assert {"FOPT", "FGPT", "FOIP"} <= set(sched["output_only_differences"]), sched
+
+
+def test_a_scenarios_new_wells_join_the_well_lists():
+    """A kept SUMMARY naming its wells one by one names a forecast scenario's new wells too (#363); one asking for all
+    wells or a pattern has them already, and field keywords name no wells."""
+    kept = [{"keyword": "WBHP", "raw_text": "WBHP\n  'INJ'\n  'PROD'\n/\n"},
+            {"keyword": "WOPR", "raw_text": "WOPR\n 'INJ' 'PROD' /\n"},
+            {"keyword": "WWCT", "raw_text": "WWCT\n/\n"},
+            {"keyword": "WGOR", "raw_text": "WGOR\n 'P*' /\n"},
+            {"keyword": "FOPR", "raw_text": "FOPR\n"}]
+    lines = summary_lines({"summary_passthrough": kept, "new_wells": ["NEWP"]})
+    assert lines[:5] == ["WBHP\n  'INJ'\n  'PROD'\n  'NEWP'\n/", "WOPR\n 'INJ' 'PROD'   'NEWP'\n/", "WWCT\n/",
+                         "WGOR\n 'P*' /", "FOPR"]
+    assert summary_lines({"summary_passthrough": kept})[:2] == ["WBHP\n  'INJ'\n  'PROD'\n/", "WOPR\n 'INJ' 'PROD' /"]
