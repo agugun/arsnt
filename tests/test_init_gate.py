@@ -238,8 +238,9 @@ def test_a_decision_on_a_view_replaced_while_it_waits_is_refused(cfg, monkeypatc
     assert ir.state(con, d["deck_id"]) == "waiting"
 
 
-def test_an_acceptance_from_before_records_only_its_view(cfg):
-    """A view made before #341 records nothing it was made from: the gate compares its sha256 only."""
+def test_an_acceptance_from_before_341_is_made_again_before_the_deck_runs(cfg):
+    """A view made before #341 records nothing it was made from, its includes outside the deck's folder neither: the
+    deck runs only once its view is made again and decided again (#352 review)."""
     con, deck, folder = _accepted(cfg)
     p = folder / "init_view.json"
     view = json.loads(p.read_text())
@@ -250,18 +251,9 @@ def test_an_acceptance_from_before_records_only_its_view(cfg):
     con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, init_view_sha256, view_json) "
                 "VALUES (?, 'accepted', 'before', ?, ?)", (deck, hashlib.sha256(text.encode()).hexdigest(), text))
     con.commit()
-    ir.require(cfg, con, deck)
-    p.write_text(json.dumps({**view, "made_from": {"deck_file_id": 1}}, indent=1))     # made again by this version
-    ir.require(cfg, con, deck)                                       # the same results: it still runs
-    p.write_text(json.dumps({**view, "in_place": {**view["in_place"], "FOIP": 1.0}}, indent=1))   # other results
-    with pytest.raises(ToolError, match="made again"):
+    with pytest.raises(ToolError, match="made before ARSNT recorded what a view is made from"):
         ir.require(cfg, con, deck)
-    p.write_text("{")                                                # unreadable: not the view accepted
-    with pytest.raises(ToolError, match="can't be read: make its initialisation view again"):
-        ir.require(cfg, con, deck)
-    with pytest.raises(ToolError, match="can't be read: make it with arsnt deck init"):
-        ir.accept(cfg, con, deck, "tester")
-    p.write_text(text)                          # a decision is never recorded on a view from before: made again first
+    assert [d["id"] for d in ir.pending(cfg, con)] == [deck]
     assert ir.not_the_decks(cfg, con, deck, view, hashlib.sha256(text.encode()).hexdigest()) == ir.OLD
 
 
@@ -1135,7 +1127,7 @@ def test_a_link_back_to_the_decks_folder_runs(cfg, monkeypatch):
     assert len(started) == 1
 
 
-def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
+def test_the_run_check_refuses_an_acceptance_from_before_341(cfg, tmp_path):
     con, deck, deck_file, inc = _with_include(cfg)
     copy = tmp_path / deck_file.name
     copy.write_text("anything")
@@ -1144,7 +1136,8 @@ def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
     view.pop("made_from")
     con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                 "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
-    ir.given(cfg, con, deck, deck_file, copy, ["--anything"])                       # nothing recorded to compare with
+    with pytest.raises(ToolError, match="made before ARSNT recorded"):
+        ir.given(cfg, con, deck, deck_file, copy, [])
 
 
 def test_any_error_before_flow_starts_marks_the_run_failed(cfg, monkeypatch):
@@ -1237,29 +1230,6 @@ def test_files_changed_while_the_view_is_made_make_no_view(cfg, monkeypatch):
     monkeypatch.setattr(init_view, "_run", changed_while_made)
     with pytest.raises(ToolError, match=r"changed while its initial state was made \(EXTRA.INC\)"):
         init_view.build_init_view(cfg, con, deck)
-
-
-def test_a_decision_recorded_during_the_check_of_an_old_acceptance_refuses_the_run(cfg, tmp_path, monkeypatch):
-    con, deck, deck_file, inc = _with_include(cfg)
-    copy = tmp_path / deck_file.name
-    copy.write_text("anything")
-    old = dict(ir.latest(con, deck))
-    view = json.loads(old["view_json"])
-    view.pop("made_from")
-    con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
-                "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
-    latest, calls = ir.latest, []
-
-    def then_rejected(c, d):
-        out = latest(c, d)
-        if not calls:
-            c.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
-                      "VALUES (?, 'rejected', 'someone', 'no', ?, ?)", (d, out["init_view_sha256"], out["view_json"]))
-        calls.append(1)
-        return out
-    monkeypatch.setattr(ir, "latest", then_rejected)
-    with pytest.raises(ToolError, match="recorded while its run was checked"):
-        ir.given(cfg, con, deck, deck_file, copy, [])
 
 
 def _with_outside_include(cfg, tmp_path, include_line=None, accept=True):
@@ -1372,3 +1342,96 @@ def test_an_include_outside_the_folder_changed_while_a_decision_is_checked_recor
     with pytest.raises(ToolError, match="changed while they were checked"):
         ir.accept(cfg, con, deck, "tester")
     assert ir.latest(con, deck) is None
+
+
+
+def _deck(tmp_path, text, name="D.DATA"):
+    deck = tmp_path / "deck" / name
+    deck.parent.mkdir(exist_ok=True)
+    deck.write_text(text)
+    return deck
+
+
+def test_include_paths_are_read_as_opm_reads_them(tmp_path):
+    """Keywords case ignored; a quoted path trimmed, its backslashes made slashes (#352 review)."""
+    from arsnt.deck.init_view import inputs
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    for n in ("A.INC", "B.INC", "C.INC"):
+        (shared / n).write_text(f"-- {n}\n")
+    deck = _deck(tmp_path, f"RUNSPEC\ninclude\n '{shared}/A.INC' /\nInclude -- the next one\n '  {shared}/B.INC  ' /\n"
+                           f"INCLUDE\n '{str(shared).replace('/', chr(92))}{chr(92)}C.INC' /\n")
+    got = inputs(deck)
+    assert {str(shared / n) for n in ("A.INC", "B.INC", "C.INC")} <= set(got)
+
+
+def test_paths_aliases_are_read_in_flows_order(tmp_path):
+    """An alias defined in an included file counts from there; unquoted records; the first definition is kept, its
+    name's case too (#352 review)."""
+    from arsnt.deck.init_view import inputs
+    one, two = tmp_path / "one", tmp_path / "two"
+    for d in (one, two):
+        d.mkdir()
+        (d / "PORO.INC").write_text(f"-- {d.name}\n")
+    deck = _deck(tmp_path, "RUNSPEC\nINCLUDE\n 'ALIASES.INC' /\nINCLUDE\n '$SHARED/PORO.INC' /\n"
+                           "INCLUDE\n '$shared/PORO.INC' /\n")
+    (deck.parent / "ALIASES.INC").write_text(f"PATHS\n SHARED '{one}' /\n 'SHARED' '{two}' -- not kept\n /\n"
+                                             f" shared '{two}' /\n/\n")
+    got = inputs(deck)
+    assert str(one / "PORO.INC") in got and str(two / "PORO.INC") in got
+
+
+def test_an_include_reaching_outside_through_a_link_is_recorded(tmp_path):
+    from arsnt.deck.init_view import inputs
+    (tmp_path / "shared" / "grid").mkdir(parents=True)
+    (tmp_path / "shared" / "PORO.INC").write_text("-- outside\n")
+    deck = _deck(tmp_path, "RUNSPEC\nINCLUDE\n 'grid/../PORO.INC' /\n")
+    (deck.parent / "grid").symlink_to(tmp_path / "shared" / "grid")
+    got = inputs(deck)
+    assert str(tmp_path / "shared" / "PORO.INC") in got
+
+
+def test_import_gdfile_and_restart_files_are_recorded(tmp_path):
+    from arsnt.deck.init_view import inputs
+    data = tmp_path / "data"
+    data.mkdir()
+    for n in ("PERM.bin", "GRID.EGRID", "BASE.UNRST", "BASE.SMSPEC", "BASE.X0004"):
+        (data / n).write_text(n)
+    deck = _deck(tmp_path, f"RUNSPEC\nGRID\nGDFILE\n '{data}/GRID' /\nIMPORT\n '{data}/PERM.bin' /\n"
+                           f"SOLUTION\nRESTART\n '{data}/BASE' 4 /\n")
+    got = inputs(deck)
+    assert {str(data / n) for n in ("PERM.bin", "GRID.EGRID", "BASE.UNRST", "BASE.SMSPEC", "BASE.X0004")} <= set(got)
+
+
+def test_end_and_skip_blocks_are_read_as_flow_reads_them(tmp_path):
+    """Nothing after END, nothing in a SKIP block; a file named ..grid.inc is in the deck's folder (#352 review)."""
+    from arsnt.deck.init_view import MISSING, OUTSIDE, inputs
+    deck = _deck(tmp_path, "RUNSPEC\nSKIP\nINCLUDE\n '/nowhere/SKIPPED.INC' /\nENDSKIP\nINCLUDE\n '..grid.inc' /\n"
+                           "END\nINCLUDE\n '/nowhere/AFTER_END.INC' /\n")
+    (deck.parent / "..grid.inc").write_text("-- beside the deck\n")
+    got = inputs(deck)
+    assert not any("nowhere" in k for k in got) and OUTSIDE not in got.values() and MISSING not in got.values()
+
+
+def test_a_missing_relative_include_is_recorded(tmp_path):
+    from arsnt.deck.init_view import MISSING, inputs
+    deck = _deck(tmp_path, "RUNSPEC\nSCHEDULE\nINCLUDE\n 'WELLS.INC' /\n")
+    assert inputs(deck)[str(deck.parent / "WELLS.INC")] == MISSING
+
+
+def test_one_file_is_recorded_once_and_files_in_the_folder_are_the_walks(tmp_path, monkeypatch):
+    """Two spellings of one outside file: one record. An absolute path into the deck's folder: the walk's. A file
+    naming no file-reading keyword (a grid) isn't read for keywords (#352 review)."""
+    from arsnt.deck import init_view
+    shared = tmp_path / "shared"
+    (shared / "sub").mkdir(parents=True)
+    (shared / "GRID.INC").write_text("COORD\n 1 2 3 /\n")
+    deck = _deck(tmp_path, f"RUNSPEC\nINCLUDE\n '{shared}/GRID.INC' /\nINCLUDE\n '{shared}/sub/../GRID.INC' /\n"
+                           f"INCLUDE\n '{tmp_path}/deck/PORO.INC' /\n")
+    (deck.parent / "PORO.INC").write_text("PORO\n 0.2 /\n")
+    read = []
+    events = init_view._events
+    monkeypatch.setattr(init_view, "_events", lambda f: read.append(Path(f).name) or events(f))
+    got = init_view.inputs(deck)
+    assert [k for k in got if k.startswith("/")] == [str(shared / "GRID.INC")]
+    assert "PORO.INC" in got and read == ["D.DATA"]

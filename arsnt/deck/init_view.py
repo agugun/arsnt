@@ -103,66 +103,185 @@ def _input_files(deck_path: Path):
             left = []
 
 
-_INCLUDE = re.compile(rb"^[ \t]*INCLUDE\b[^\n]*\n(?:[ \t]*(?:--[^\n]*)?\r?\n)*[ \t]*"
-                      rb"(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^\s/']+))", re.M)
-_PATHS = re.compile(rb"^[ \t]*PATHS\b[^\n]*\n(.*?)^[ \t]*/", re.M | re.S)
-_ALIAS = re.compile(rb"'([^'\n]+)'\s+'([^'\n]+)'")
-OUTSIDE = "outside the deck's folder by a relative path"     # what such an include is recorded as (#352)
+OUTSIDE = "outside the deck's folder by a relative path"     # what such a file is recorded as (#352)
 MISSING = "missing"
+_READERS = ("INCLUDE", "IMPORT", "GDFILE", "RESTART")    # the keywords whose record names a file Flow reads
+_WATCH = tuple(k.encode() for k in (*_READERS, "PATHS"))
+_KEYWORD = re.compile(r"[A-Za-z][A-Za-z0-9_+-]{0,7}")
+_SKIPS = ("SKIP", "SKIP100", "SKIP300")
+RESTART_FILES = ("UNRST", "SMSPEC", "UNSMRY", "EGRID", "INIT", "RSSPEC")
 
 
-def _scan(path: Path) -> tuple[list[tuple[bytes, bytes]], list[str]]:
-    """A file's PATHS aliases and INCLUDE paths, read through a memory map (an include can be a large grid file)."""
-    import mmap
+def _names_files(path: Path) -> bool:
+    """Whether a file names any keyword that reads a file (or PATHS), case ignored: read in chunks, so a large grid
+    file without one costs a pass at disk speed and nothing more (#352 review)."""
+    tail = b""
     with open(path, "rb") as fh:
-        if os.fstat(fh.fileno()).st_size == 0:
-            return [], []
-        with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as text:
-            aliases = [kv for m in _PATHS.finditer(text) for kv in _ALIAS.findall(m.group(1))]
-            names = [next(g for g in m.groups() if g).decode("latin-1") for m in _INCLUDE.finditer(text)]
-    return aliases, names
+        while block := fh.read(1 << 23):
+            chunk = (tail + block).upper()
+            if any(w in chunk for w in _WATCH):
+                return True
+            tail = chunk[-8:]
+    return False
 
 
-def _includes(deck_path: Path):
-    """The files the deck INCLUDEs that the walk of its folder (_input_files) doesn't reach, followed: an included
-    file's own includes too (#352). A path is read as Flow reads it: a relative one against the deck's folder (an
-    included file's too), a PATHS alias ($NAME) put in. Yields (its path, the file or None, what it is if not a file):
-    an absolute path as written, a relative one that leaves the deck's folder (a run reads it from its own folder,
-    so it can't be checked: OUTSIDE). Relative paths inside the folder are the walk's, and only followed."""
+def _tokens(line: str) -> list[tuple[str, bool]]:
+    """A line's tokens, its comment ('--' outside quotes) left out: (text, quoted); '/' ends a record."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        c = line[i]
+        if c.isspace():
+            i += 1
+        elif line.startswith("--", i):
+            break
+        elif c in "'\"":
+            k = line.find(c, i + 1)
+            k = n if k < 0 else k
+            out.append((line[i + 1:k], True))
+            i = k + 1
+        elif c == "/":
+            out.append(("/", False))
+            i += 1
+        else:
+            k = i
+            while k < n and not line[k].isspace() and line[k] not in "/'\"" and not line.startswith("--", k):
+                k += 1
+            out.append((line[i:k], False))
+            i = k
+    return out
+
+
+def _events(path: Path):
+    """A deck file's keywords and records, in order, as OPM reads them (#352 review): ("keyword", NAME) for a line
+    that holds one keyword alone (its first 8 characters, case ignored), ("record", [token, ...]) for each record
+    after a keyword that reads a file or PATHS (a record ends at '/', and an empty one ends PATHS). SKIP blocks are
+    left out; END is an event: Flow reads nothing after it."""
+    text = path.read_text(encoding="latin-1")
+    current, record, skipping = None, [], False
+    for line in text.splitlines():
+        toks = _tokens(line)
+        if not toks:
+            continue
+        if len(toks) == 1 and not toks[0][1] and _KEYWORD.fullmatch(toks[0][0]) and not record:
+            name = toks[0][0][:8].upper()
+            if skipping:
+                skipping = name != "ENDSKIP"
+                continue
+            if name in _SKIPS:
+                skipping, current = True, None
+                continue
+            if name == "END":
+                yield "keyword", name
+                return
+            current = name if name in (*_READERS, "PATHS") else None
+            if current:
+                yield "keyword", name
+            continue
+        if skipping or current is None:
+            continue
+        for text_, quoted in toks:
+            if text_ == "/" and not quoted:
+                if current != "PATHS":           # the keyword's one record
+                    yield "record", record
+                    current = None
+                elif record:                      # an alias
+                    yield "record", record
+                else:                             # an empty record ends PATHS
+                    current = None
+                record = []
+            else:
+                record.append(text_)
+
+
+def _refs(deck_path: Path):
+    """The files the deck reads that the walk of its folder (_input_files) doesn't hash (#352): what INCLUDE, IMPORT,
+    GDFILE and RESTART name, in the deck and every file it includes, followed in Flow's order. A path is read as OPM
+    reads it: trimmed, backslashes made slashes, a PATHS alias ($NAME, case kept, the first definition kept) put in,
+    a relative path against the deck's folder (an included file's too). Yields (key, the file or None, what it is if
+    not a file): the file's real path when it is outside the deck's folder (whatever path reached it), or a file the
+    walk leaves out (output, run.log at its top); a relative path that leaves the folder (a run reads it from its own
+    folder) as OUTSIDE; a missing file, under the path as written, as MISSING. Files inside the folder are the
+    walk's: they are only followed."""
+    from ..sim.runner import LOG, OUTPUTS
     deck = Path(deck_path).resolve()
     root = deck.parent
-    aliases, todo, seen = {}, [deck], set()
-    while todo:
-        f = todo.pop()
-        if str(f) in seen:
-            continue
-        seen.add(str(f))
-        found, names = _scan(f)
-        for k, v in found:
-            aliases[k.decode("latin-1").upper()] = v.decode("latin-1")
-        for name in names:
-            name = re.sub(r"\$(\w+)", lambda a: aliases.get(a.group(1).upper(), a.group(0)), name)
-            if os.path.isabs(name):
-                key, path = name, Path(name)
-            elif os.path.normpath(name).startswith(".."):
-                yield str(root / name), None, OUTSIDE
-                continue
-            else:
-                key, path = None, root / name
-            if key is not None:
-                if path.is_file():
-                    yield key, path, None
-                else:
-                    yield key, None, MISSING
-            if path.is_file():
-                todo.append(path)
+    aliases: dict[str, str] = {}
+    seen, open_ = set(), set()
+
+    def where(raw: str):
+        name = raw.strip().replace("\\", "/")
+        if "$" in name:
+            head, _, rest = name.partition("/")
+            if head.startswith("$") and head[1:] in aliases:
+                name = aliases[head[1:]] + ("/" + rest if rest else "")
+        return name
+
+    def record(name: str, path: Path, written: str):
+        """(key, path, what) for a file named, or None for one the walk hashes."""
+        if not os.path.isabs(name) and Path(os.path.normpath(name)).parts[:1] == ("..",):
+            return str(root / written), None, OUTSIDE
+        if not path.is_file():
+            return (name if os.path.isabs(name) else str(root / name)), None, MISSING
+        real = Path(os.path.realpath(path))
+        inside = real.is_relative_to(root) and not (real.parent == root and (
+            real.suffix.upper() in OUTPUTS or real.name == LOG))
+        return None if inside else (str(real), real, None)
+
+    def follow(f: Path):
+        key = os.path.realpath(f)
+        if key in open_:                            # an include of itself: Flow wouldn't end; read it once
+            return False
+        if f != deck and not _names_files(f):
+            return False
+        open_.add(key)
+        try:
+            kw = None
+            for kind, value in _events(f):
+                if kind == "keyword":
+                    if value == "END":
+                        return True
+                    kw = value
+                    continue
+                if kw == "PATHS":
+                    if len(value) >= 2:
+                        aliases.setdefault(value[0], value[1])
+                    continue
+                if not value:
+                    continue
+                name = where(value[0])
+                path = Path(name) if os.path.isabs(name) else root / name
+                found = []
+                if kw == "GDFILE" and not path.is_file() and Path(f"{path}.EGRID").is_file():
+                    path = Path(f"{path}.EGRID")
+                if kw == "RESTART":
+                    found = [Path(f"{path}.{x}") for x in RESTART_FILES if Path(f"{path}.{x}").is_file()]
+                    found += sorted(path.parent.glob(path.name + ".X[0-9][0-9][0-9][0-9]"))
+                    found += sorted(path.parent.glob(path.name + ".S[0-9][0-9][0-9][0-9]"))
+                    if not found:
+                        if str(path) not in seen:
+                            seen.add(str(path))
+                            yield str(path), None, MISSING
+                        continue
+                for one in found or [path]:
+                    rec = record(name if one == path else str(one), one, value[0])
+                    if rec is not None and rec[0] not in seen:
+                        seen.add(rec[0])
+                        yield rec
+                if kw == "INCLUDE" and path.is_file():
+                    ended = yield from follow(path)
+                    if ended:
+                        return True
+            return False
+        finally:
+            open_.discard(key)
+    yield from follow(deck)
 
 
 def inputs(deck_path: Path) -> dict[str, str]:
     """The sha256 of every file a run can read beside its deck file, by path relative to the folder, and the target
     of every link there (by its path and "/")."""
     out = {rel: target if p is None else sha256_of(p) for rel, p, target in _input_files(deck_path)}
-    out.update((key, what if p is None else sha256_of(p)) for key, p, what in _includes(deck_path))   # #352
+    out.update((key, what if p is None else sha256_of(p)) for key, p, what in _refs(deck_path))   # #352
     return dict(sorted(out.items()))
 
 
@@ -176,7 +295,7 @@ def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
         else:
             st = p.stat()
             out[rel] = (st.st_size, st.st_mtime_ns)
-    for key, p, what in _includes(deck_path):                       # the includes outside the folder (#352)
+    for key, p, what in _refs(deck_path):                       # the files it names outside the folder (#352)
         st = None if p is None else p.stat()
         out[key] = what if st is None else (st.st_size, st.st_mtime_ns)
     return dict(sorted(out.items()))

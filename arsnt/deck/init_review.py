@@ -119,9 +119,9 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     is another, or what the view records it was made from differs from the deck now: the file runs start from (which
     file, its bytes), the files a run reads beside it, the study's Flow options, the initial-state case files.
 
-    before_341: an acceptance from before #341, whose view records nothing it was made from. It is still the deck's
-    while the view on disk has the same results, as before #341 (made again since, the view also records what it was
-    made from). A decision is never recorded on such a view: it is made again first.
+    before_341: the check of a standing decision. A view that records nothing it was made from (made before #341)
+    is never the deck's: its includes outside the deck's folder were never recorded either (#352), so it is made
+    again, and decided again, before the deck runs.
 
     now: (the run file, the Flow options, the view's folder) as the caller read them once (_stamp), so every check
     of one decision uses the same values (#349 review); otherwise read here."""
@@ -137,16 +137,9 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
         return GONE
     made = (view or {}).get("made_from")
     if hashlib.sha256(raw).hexdigest() != sha:
-        if made is None and before_341 and view is not None:
-            try:
-                on_disk = json.loads(raw)
-            except ValueError:
-                return GONE
-            if isinstance(on_disk, dict) and {k: v for k, v in on_disk.items() if k != "made_from"} == view:
-                return None
         return REMADE
     if made is None:
-        return None if before_341 else OLD
+        return OLD
     f = now[0] if now else run_file(con, deck_id)
     if f["id"] != made.get("deck_file_id"):
         return f"the file it runs from was replaced (file {made.get('deck_file_id')}, now file {f['id']})"
@@ -323,18 +316,19 @@ def given(cfg, con, deck_id: int, deck: Path, deck_copy: Path, options) -> None:
     NOT_ACCEPTED, and the run doesn't start.
 
     The decision is read before the files are hashed and again after: one recorded meanwhile (a rejection) refuses
-    the run. An acceptance from before #341 records nothing it was made from: nothing to compare (require compares
-    its results). Flow reads the includes through the links as it starts, within seconds of this check: a file
-    replaced in between isn't seen here (copying every include into each run would close it, at the cost of disk
-    space)."""
+    the run. An acceptance from before #341 records nothing it was made from: refused (require refuses it first).
+    Flow reads the includes through the links as it starts, within seconds of this check: a file replaced in between
+    isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
     r = latest(con, deck_id)
     if r is None or r["decision"] != "accepted":
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state is no longer accepted: it was "
                                       f"{r['decision'] if r else 'undecided'} since the gate checked it; nothing was "
                                       f"run. See it with arsnt review list")
     made = (json.loads(r["view_json"] or "{}") or {}).get("made_from")
-    if made:
-        _given(deck_id, Path(deck), Path(deck_copy), options, made)
+    if not made:                         # nothing to compare: made again first (#352 review)
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: {OLD}; nothing was run. Make it again (arsnt deck init "
+                                      f"{deck_id}), then decide")
+    _given(deck_id, Path(deck), Path(deck_copy), options, made)
     now = latest(con, deck_id)
     if now is None or now["id"] != r["id"]:
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a decision on its initial state was recorded while its run "
