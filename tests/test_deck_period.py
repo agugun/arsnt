@@ -18,8 +18,8 @@ def period(con, name):
 
 def test_the_study_takes_the_deck_s_period_and_reads_it_back(cfg):
     pytest.importorskip("opm.io")
-    from tests.hello_template import clone
-    deck = clone(cfg)["path"]
+    from tests.spe1_template import DECK
+    deck = str(DECK)
     con = db.connect(cfg.database)
     for name in ("D1", "D2"):
         studies.init_study(con, cfg.studies_dir, name, "the deck's period", start_date="2000-01-01", years=5)

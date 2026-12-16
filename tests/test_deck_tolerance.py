@@ -13,8 +13,8 @@ pytest.importorskip("opm.io")
 
 
 def _deck(cfg, tmp_path, *edits) -> Path:
-    from tests.hello_template import clone
-    t = Path(clone(cfg)["path"]).read_text()
+    from tests.spe1_template import DECK
+    t = DECK.read_text()
     for a, b in edits:
         assert a in t, a
         t = t.replace(a, b, 1)
@@ -23,9 +23,8 @@ def _deck(cfg, tmp_path, *edits) -> Path:
     return p
 
 
-EXTRA_ROCK = ("ROCK\n 200 4.5e-05 /\n", "ROCK\n 200 4.5e-05 /\n 250 4.0e-05 / #2 a second region's\n")
-EXTRA_RSVD = ("RSVD\n 0 83.02710086\n 10000 83.02710086\n/\n",
-              "RSVD\n 0 83.02710086\n 10000 83.02710086\n/\n 0 80\n 10000 80\n/\n")
+EXTRA_ROCK = ("\t14.7 3E-6 /\n", "\t14.7 3E-6 /\n 250 4.0e-06 / #2 a second region's\n")
+EXTRA_RSVD = ("\n8450 1.270 /\n", "\n8450 1.270 /\n8300 1.2\n8450 1.2 /\n")
 
 
 def test_what_eclipse_accepts_is_tolerated_and_listed(cfg, tmp_path):
@@ -52,7 +51,7 @@ def test_data_from_deck_lists_what_was_tolerated(cfg, tmp_path):
 
 
 def test_any_other_refusal_is_a_message(cfg, tmp_path):
-    deck = _deck(cfg, tmp_path, ("EQUIL\n 2000 200", "EQUIL\n 2000 abc"))
+    deck = _deck(cfg, tmp_path, ("\t8400 4800 8450", "\t8400 abc 8450"))
     with pytest.raises(ImportError_, match=r"ECL\.DATA.*line \d+"):
         parse(deck)
     con = db.connect(cfg.database)
