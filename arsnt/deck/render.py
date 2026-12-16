@@ -6,6 +6,7 @@ include files; small tables are written inline.
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from datetime import date
 
@@ -28,7 +29,8 @@ def summary_lines(spec: dict) -> list[str]:
     out = []
     if spec.get("summary_passthrough"):
         asked = {str(item["keyword"]).upper() for item in spec["summary_passthrough"]}
-        out += [item["raw_text"].rstrip() for item in spec["summary_passthrough"]]
+        new = spec.get("new_wells") or []         # a forecast scenario's (#363)
+        out += [_with_wells(item, new).rstrip() for item in spec["summary_passthrough"]]
     else:
         wanted = spec.get("summary") or DEFAULT_SUMMARY
         asked = {v.upper() for v in wanted}
@@ -38,6 +40,22 @@ def summary_lines(spec: dict) -> list[str]:
         out.append("-- the field vectors ARSNT reads from a run (#362)")
         out += missing
     return out
+
+
+def _with_wells(item: dict, new: list[str]) -> str:
+    """A kept SUMMARY keyword's text, a forecast scenario's new wells added where it names its wells one by one (#363):
+    a well keyword ('W...') with a list of names. One that names none (all wells) or a pattern ('P*') has them already."""
+    raw = item["raw_text"]
+    if not new or not str(item["keyword"]).upper().startswith("W") or "/" not in raw:
+        return raw
+    head, _, body = raw.partition("\n")
+    end = body.rfind("/")
+    names = re.findall(r"'([^']*)'|(\S+)", re.sub(r"--[^\n]*", "", body[:end]))
+    names = [a or b for a, b in names]
+    if not names or any("*" in n for n in names):
+        return raw
+    add = [w for w in new if w not in names]
+    return raw if not add else head + "\n" + body[:end] + "".join(f"  '{w}'\n" for w in add) + body[end:]
 
 
 class RenderError(ValueError):
