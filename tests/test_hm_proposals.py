@@ -9,9 +9,10 @@ from arsnt.core.errors import ToolError
 from arsnt.hm import jobs, proposals
 from arsnt.hm import params as pm
 
-TRUTH = {"kx_L1": 0.5, "nw": 3.0}
+# on the deck from SPE1's numbers (tests/spe1_models.py): PERMX x 0.5 in layer 1 and krg_max 0.5
+TRUTH = {"kx_L1": 0.5, "krg": 0.5}
 PARAMS = [{"name": "kx_L1", "kind": "permx_mult", "target": {"layers": "1"}, "low": 0.25, "high": 4},
-          {"name": "nw", "kind": "corey_nw", "target": {"satnum": 1}, "low": 1.5, "high": 4}]
+          {"name": "krg", "kind": "krg_max", "target": {"satnum": 1}, "low": 0.3, "high": 1.0}]
 
 
 def _truth_run(cfg, con, deck_id, tmp_path) -> int:
@@ -27,7 +28,7 @@ def _truth_run(cfg, con, deck_id, tmp_path) -> int:
 
 def _study_at_match(cfg, con, name="HMS"):
     """A study whose tasks are done up to the run, with the match task in progress (the matcher's)."""
-    studies.init_study(con, cfg.studies_dir, name, "history match the hello box")
+    studies.init_study(con, cfg.studies_dir, name, "history match SPE1's models")
     sid = con.execute("SELECT id FROM studies WHERE name = ?", (name,)).fetchone()[0]
     con.execute("UPDATE study_tasks SET status = 'done' WHERE study_id = ? AND task NOT IN ('view', 'match')", (sid,))
     con.execute("UPDATE study_tasks SET status = 'in_progress' WHERE study_id = ? AND task = 'match'", (sid,))
@@ -44,7 +45,7 @@ def _approve(cfg, kind, vid):
 
 def _modelers_build(cfg, con, base_deck, values):
     """What the geo, res and well modelers do with the requests: new versions with exactly these values."""
-    from tests import hello_models as hm
+    from tests import spe1_models as sm
     from arsnt.res.pipeline import build_res_model
     from arsnt.servers.data_server import DataService
     from arsnt.servers.data_server import wrap as dwrap
@@ -52,24 +53,25 @@ def _modelers_build(cfg, con, base_deck, values):
     svc = DataService("geo", cfg)
     D = lambda n, **k: dwrap(svc, n)(**k)  # noqa: E731
     gh = base["geo"]["header"]
-    v = D("create_version", kind="geo", model_name="HELLO_GEO_HM", origin="demo",
+    v = D("create_version", kind="geo", model_name="SPE1M_GEO_HM", origin="built",
           header={k: gh[k] for k in ("unit_system", "grid_type", "nx", "ny", "nz", "dx", "dy", "dz", "tops")}
-          | {"user_description": "hello box, history matched", "assumptions_json": ["history match proposal"]})
+          | {"user_description": "SPE1's grid, history matched", "assumptions_json": ["history match proposal"]})
     assert v["ok"], v
     vid = v["version_id"]
-    folder = cfg.file_store / "models" / "geo" / "HELLO_GEO_HM"
+    folder = cfg.file_store / "models" / "geo" / "SPE1M_GEO_HM"
     folder.mkdir(parents=True, exist_ok=True)
     rows = []
     for p in base["geo"]["tables"]["geo_properties"]:
         kw = p["keyword"]
-        if kw in ("PERMX", "PERMY"):
-            a = pm.np.full(300, float(p["const_value"]))
+        if kw in ("PERMX", "PERMY"):           # by layer, from the base model's file
+            src = con.execute("SELECT path FROM files WHERE id = ?", (p["file_id"],)).fetchone()[0]
+            a = pm.read_array(src, 300).copy()
             a.reshape(3, 100)[0] *= values["kx_L1"]
             f = pm.write_array(folder / f"{kw}.INC", kw, a)
             fid = D("register_file", path=str(f), kind="property")["file_id"]
             rows.append({"keyword": kw, "file_id": fid})
         else:
-            rows.append({"keyword": kw, "const_value": p["const_value"]})
+            rows.append({"keyword": kw, "const_value": p["const_value"], "file_id": p["file_id"]})
     assert D("write_tables", kind="geo", version_id=vid, table="geo_properties", rows=rows)["ok"]
     D("run_validator", kind="geo", version_id=vid)
     rep = cfg.file_store / "qc" / "geo_hm.html"
@@ -78,10 +80,10 @@ def _modelers_build(cfg, con, base_deck, values):
     assert D("submit_for_review", kind="geo", version_id=vid, qc_report_file_id=rid)["ok"]
     _approve(cfg, "geo", vid)
     spec = json.loads(json.dumps(base["res"]["header"]["spec_json"]["res_spec"]))
-    spec["scal"]["nw"] = values["nw"]
-    r = build_res_model(cfg, spec=spec, name="HELLO_RES_HM", geo_version_id=vid, origin="demo")
+    spec["scal"]["krg_max"] = values["krg"]
+    r = build_res_model(cfg, spec=spec, name="SPE1M_RES_HM", geo_version_id=vid, origin="built")
     _approve(cfg, "res", r["version_id"])
-    w = hm.build_wells(cfg, vid)
+    w = sm.build_wells(cfg, vid, name="SPE1M_WELLS_HM")
     _approve(cfg, "well", w["version_id"])
     return {"fluid": base["deck"]["fluid_version_id"], "geo": vid, "res": r["version_id"], "well": w["version_id"]}
 
@@ -93,7 +95,7 @@ def _deck_and_run(cfg, con, base_deck, ids, name):
     from arsnt.servers.sim_server import wrap as swrap
     spec = pm.deck_models(con, base_deck)["deck"]["spec_json"]
     d = build_deck({**{k: spec[k] for k in ("start_date", "end_date", "report") if k in spec}, "name": name,
-                    "requirement": "history-matched hello", **ids}, cfg)
+                    "requirement": "SPE1's models, history matched", **ids}, cfg)
     assert d["ok"], d
     if state(con, d["deck_id"]) == "waiting":
         accept(cfg, con, d["deck_id"], "tester")
@@ -104,7 +106,7 @@ def _deck_and_run(cfg, con, base_deck, ids, name):
     return a["run_id"]
 
 
-def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypatch):
+def test_gate_recover_propose_accept_confirm(cfg, spe1m_deck, tmp_path, monkeypatch):
     """Phase 3 gate: both truth parameters recovered within 5 % and the misfit near 0; the proposal, accepted,
     becomes requests to geo and res; the deck built from the modelers' versions runs equal to the proposal."""
     from arsnt.servers.data_server import DataService, wrap as dwrap
@@ -114,9 +116,9 @@ def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypa
     svc = HMService(cfg)
     H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
     con = svc.con
-    truth = _truth_run(cfg, con, hello_deck, tmp_path)
+    truth = _truth_run(cfg, con, spe1m_deck, tmp_path)
     study = _study_at_match(cfg, con)
-    s = H("hm_setup", name="SYN", deck_id=hello_deck, parameters=PARAMS, source="run", truth_run_id=truth,
+    s = H("hm_setup", name="SYN", deck_id=spe1m_deck, parameters=PARAMS, source="run", truth_run_id=truth,
           study=study)
     assert s["ok"], s
 
@@ -124,7 +126,7 @@ def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypa
     assert o["ok"] and o["job"]["status"] == "done", o
     r = o["job"]["result"]
     assert r["best_values"]["kx_L1"] == pytest.approx(0.5, rel=0.05)
-    assert r["best_values"]["nw"] == pytest.approx(3.0, rel=0.05)
+    assert r["best_values"]["krg"] == pytest.approx(0.5, rel=0.05)
     assert r["best_misfit"] < 1e-3 < r["base_misfit"] and not r["at_bound"]
     assert r["cases_run"] <= 60, r
     # again: the search continues from the best case and reuses every case it needs
@@ -135,8 +137,8 @@ def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypa
 
     p = H("hm_propose", hm="SYN", note="synthetic truth")
     assert p["ok"], p
-    assert p["values"] == {"kx_L1": 0.5, "nw": 3.0}
-    assert p["changes"] == {"geo": ["PERMX and PERMY x 0.5 in layers 1"], "res": ["Corey nw 3 in SATNUM 1 (was 2)"]}
+    assert p["values"] == {"kx_L1": 0.5, "krg": 0.5}
+    assert p["changes"] == {"geo": ["PERMX and PERMY x 0.5 in layers 1"], "res": ["krg_max 0.5 in SATNUM 1 (was 0.8)"]}
     assert p["misfit"] < 1e-6 and p["report"]
     busy = H("hm_propose", hm="SYN")
     assert busy["ok"] is False and busy["code"] == "BUSY"
@@ -157,10 +159,10 @@ def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypa
     assert st["match"] == "blocked" and st["geo"] == "ready" and st["res"] == "ready"
 
     # the modelers build, the engineer approves, the deck is rebuilt and run
-    ids = _modelers_build(cfg, con, hello_deck, p["values"])
+    ids = _modelers_build(cfg, con, spe1m_deck, p["values"])
     for q in d["raised"]:
         studies.resolve_request(con, study, q["request_id"], f"new version with proposal {p['proposal_id']}")
-    run = _deck_and_run(cfg, con, hello_deck, ids, "HELLO_HM")
+    run = _deck_and_run(cfg, con, spe1m_deck, ids, "SPE1M_HM")
     with pytest.raises(ToolError, match="base deck"):
         proposals.confirm(con, p["proposal_id"], truth)
     c = H("hm_confirm", proposal_id=p["proposal_id"], run_id=run)
@@ -171,11 +173,11 @@ def test_gate_recover_propose_accept_confirm(cfg, hello_deck, tmp_path, monkeypa
     assert {t["task"]: t["status"] for t in done["tasks"]}["match"] == "done"
 
 
-def test_reject_needs_a_comment_and_reopens(cfg, hello_deck, tmp_path):
+def test_reject_needs_a_comment_and_reopens(cfg, spe1m_deck, tmp_path):
     cfg.hm_parallel = 4
     con = db.connect(cfg.database)
-    truth = _truth_run(cfg, con, hello_deck, tmp_path)
-    s = jobs.setup(con, "REJ", hello_deck, PARAMS, source="run", truth_run_id=truth)
+    truth = _truth_run(cfg, con, spe1m_deck, tmp_path)
+    s = jobs.setup(con, "REJ", spe1m_deck, PARAMS, source="run", truth_run_id=truth)
     jobs.Runner(cfg, jobs.create_job(con, jobs.get_hm(con, s["hm_id"]), "base")).run()
     p = proposals.propose(cfg, con, "REJ", case=0)       # the base case: nothing changes
     assert p["changes"] == {}
@@ -189,18 +191,18 @@ def test_reject_needs_a_comment_and_reopens(cfg, hello_deck, tmp_path):
         proposals.confirm(con, p2["proposal_id"], truth)
 
 
-def test_confirm_reports_a_difference(cfg, hello_deck, tmp_path):
-    """A rebuilt deck that isn't the proposal (here: the modelers used nw 2.5) is a finding, not a pass."""
+def test_confirm_reports_a_difference(cfg, spe1m_deck, tmp_path):
+    """A rebuilt deck that isn't the proposal (here: the modelers used krg_max 0.6) is a finding, not a pass."""
     cfg.hm_parallel = 4
     con = db.connect(cfg.database)
-    truth = _truth_run(cfg, con, hello_deck, tmp_path)
-    s = jobs.setup(con, "DIFF", hello_deck, PARAMS, source="run", truth_run_id=truth)
+    truth = _truth_run(cfg, con, spe1m_deck, tmp_path)
+    s = jobs.setup(con, "DIFF", spe1m_deck, PARAMS, source="run", truth_run_id=truth)
     h = jobs.get_hm(con, s["hm_id"])
     jobs.Runner(cfg, jobs.create_job(con, h, "base", {"values": TRUTH, "method": "proposal"})).run()
     p = proposals.propose(cfg, con, "DIFF")
     proposals.decide(con, p["proposal_id"], "accept", reviewer="eng")
-    ids = _modelers_build(cfg, con, hello_deck, {"kx_L1": 0.5, "nw": 2.5})
-    run = _deck_and_run(cfg, con, hello_deck, ids, "HELLO_OFF")
+    ids = _modelers_build(cfg, con, spe1m_deck, {"kx_L1": 0.5, "krg": 0.6})
+    run = _deck_and_run(cfg, con, spe1m_deck, ids, "SPE1M_OFF")
     c = proposals.confirm(con, p["proposal_id"], run)
     assert c["status"] == "differs" and c["differs"], c
     assert "differs" in c["spoken_summary"]
@@ -241,15 +243,15 @@ def test_old_database_gets_the_match_task(tmp_path):
     assert [t["task"] for t in st["tasks"]] == ["data", "match", "forecast"]
 
 
-def test_proposal_runs_even_when_the_deck_has_a_run(cfg, hello_run, tmp_path):
+def test_proposal_runs_even_when_the_deck_has_a_run(cfg, spe1m_run, tmp_path):
     """The base case takes the deck's own run; a proposal's case (other values) must run as a variant, not take
     the base run's results (found while capturing the user guide: misfit 1.2 = the base, not ~0)."""
     cfg.hm_parallel = 4
     con = db.connect(cfg.database)
-    deck = con.execute("SELECT deck_id FROM runs WHERE id = ?", (hello_run,)).fetchone()[0]
+    deck = con.execute("SELECT deck_id FROM runs WHERE id = ?", (spe1m_run,)).fetchone()[0]
     truth = _truth_run(cfg, con, deck, tmp_path)
     s = jobs.setup(con, "WITHRUN", deck, PARAMS, source="run", truth_run_id=truth)
-    assert s["base_run_id"] == hello_run
+    assert s["base_run_id"] == spe1m_run
     h = jobs.get_hm(con, s["hm_id"])
     jobs.Runner(cfg, jobs.create_job(con, h, "base")).run()
     jobs.Runner(cfg, jobs.create_job(con, h, "base", {"values": TRUTH, "method": "proposal"})).run()
@@ -257,4 +259,4 @@ def test_proposal_runs_even_when_the_deck_has_a_run(cfg, hello_run, tmp_path):
     assert p["values"] == TRUTH and p["misfit"] < 1e-6 < p["base_misfit"], p
     rows = {r["label"]: r for r in con.execute("SELECT label, run_id, misfit FROM hm_cases WHERE hm_id = ?",
                                                 (h["id"],))}
-    assert rows["base"]["run_id"] == hello_run and rows["proposal"]["run_id"] is None
+    assert rows["base"]["run_id"] == spe1m_run and rows["proposal"]["run_id"] is None
