@@ -1,4 +1,5 @@
 """History matching, phase 1: monthly series, observations, misfit, the HM server and report."""
+import json
 from datetime import datetime
 
 import numpy as np
@@ -126,3 +127,60 @@ def test_misfit_grows_with_error_and_report(cfg, spe1_run):
     assert rep["ok"] and rep["report_ok"], rep.get("report_error")
     html = open(rep["report"]).read()
     assert "History match report" in html and "PROD" in html
+
+
+# ---------------------------------------------------------------- #344: the initialisation gate on the base deck
+KX = [{"name": "kx_L1", "kind": "permx_mult", "target": {"layers": "1"}, "low": 0.25, "high": 4}]
+
+
+def _cli(cfg, *argv):
+    """arsnt with cfg's workspace: how it exited (a refusal exits with "CODE: message") and what it printed."""
+    import contextlib
+    import io
+    from arsnt.cli import main
+    toml = cfg.database.parent / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), pytest.raises(SystemExit) as e:
+        main(["--config", str(toml), *argv])
+    return e.value.code, out.getvalue()
+
+
+def test_a_match_on_a_deck_never_accepted_is_refused(cfg):
+    """Its initial state waits for a person: setting up a match on it is refused, by the server and the CLI."""
+    pytest.importorskip("opm.simulators")
+    from arsnt.deck import init_review as ir
+    from arsnt.servers.hm_server import HMService, wrap
+    from tests.spe1_models import clone
+    deck = clone(cfg)["deck_id"]
+    svc = HMService(cfg)
+    assert ir.state(svc.con, deck) == "waiting"
+    r = wrap(svc, "hm_setup")(name="NOINIT", deck_id=deck, parameters=KX)
+    assert r["ok"] is False and r["code"] == ir.NOT_ACCEPTED, r
+    assert "hasn't been accepted yet" in r["message"] and f"arsnt review accept-init {deck}" in r["message"]
+    code, out = _cli(cfg, "hm", "setup", "NOINIT", "--deck", str(deck), "--params", json.dumps(KX))
+    assert str(code).startswith("INIT_NOT_ACCEPTED: ") and "hasn't been accepted yet" in str(code), (code, out)
+    assert svc.con.execute("SELECT COUNT(*) FROM hm_studies").fetchone()[0] == 0
+
+
+def test_a_match_whose_deck_changed_since_its_acceptance_does_not_start(cfg, spe1m_run):
+    """Set up on an accepted deck; then its deck file changes. Base, sensitivity and optimisation are
+    refused, by the server and the CLI, and no job is created."""
+    from pathlib import Path
+    from arsnt.core import models
+    from arsnt.deck import init_review as ir
+    from arsnt.servers.hm_server import HMService, wrap
+    svc = HMService(cfg)
+    H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
+    deck = svc.con.execute("SELECT deck_id FROM runs WHERE id = ?", (spe1m_run,)).fetchone()[0]
+    s = H("hm_setup", name="STALE", deck_id=deck, parameters=KX, source="run", truth_run_id=spe1m_run)
+    assert s["ok"], s
+    data = Path(models.run_file(svc.con, deck)["path"])
+    data.write_text(data.read_text() + "-- changed\n")
+    for tool, k in (("hm_base", {}), ("hm_sensitivity", {"wait": True}), ("hm_optimise", {"wait": True})):
+        r = H(tool, hm="STALE", **k)
+        assert r["ok"] is False and r["code"] == ir.NOT_ACCEPTED and "since then" in r["message"], (tool, r)
+    for c in ("base", "sensitivity"):
+        code, out = _cli(cfg, "hm", c, "STALE")
+        assert str(code).startswith("INIT_NOT_ACCEPTED: ") and "since then" in str(code), (c, code, out)
+    assert svc.con.execute("SELECT COUNT(*) FROM hm_jobs").fetchone()[0] == 0

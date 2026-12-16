@@ -8,6 +8,7 @@ no longer takes `--skip-hello`, nor `tools/create_workspace.sh` `SKIP_HELLO=1`: 
 passes it fails, so update the launcher with ARSNT. A workspace last set up before 1.1.0 keeps its `hello` skill
 (`.claude/skills/hello`, `.agents/skills/hello`) and the `arsnt review approve-hello` deny rule until you delete them.
 
+- **A history match starts only from a deck whose initial state you accepted:** `hm setup` and starting a match (`hm base`, `sensitivity`, `optimise`, from the CLI or the agents' history-match server) ran the base deck's variants without the initialisation gate, so a match could start from a deck whose initial state was never accepted, or had changed since its acceptance. Both are now refused with `INIT_NOT_ACCEPTED` and what to do, as a run is. The variants themselves are experiments and aren't checked one by one (#344).
 - **The test models on SPE1's numbers have SPE1's layers:** `tests/spe1_models.py`'s geo had three equal layers, SPE1's 100 ft split evenly, because wells placed by measured depth needed a header `dz` until #369. It now has SPE1's 20, 30 and 50 ft as a `DZ` array, as SPE1's own geo does; the tests built on it pass unchanged (#375).
 - **Hello is gone from the tests and the code (step 3):** the hello test files and fixtures, and the upgrade shims
   1.1.0 kept for it, are removed: the hidden `hello` and `review approve-hello` commands, `--skip-hello` and

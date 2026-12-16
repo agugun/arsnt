@@ -83,6 +83,7 @@ class HMService:
         multiplier starts at 1, a value at the model's current value; multipliers default to a log scale.
         Returns a read_back: say it to the engineer and start nothing until they say yes. Ranges are theirs: never
         widen one yourself. A frozen setup (a search has run) gets a new revision."""
+        jobs.check_base_deck(self.cfg, self.con, deck_id)
         r = jobs.setup(self.con, name, deck_id, parameters, study=study, source=source, truth_run_id=truth_run_id,
                        objective=objective)
         return {"ok": True, **r, "spoken_summary": r["read_back"] + " Say yes to start."}
@@ -106,6 +107,7 @@ class HMService:
 
     def _start(self, hm, kind: str, wait: bool, options: dict | None = None) -> dict:
         h = jobs.get_hm(self.con, hm)
+        jobs.check_base_deck(self.cfg, self.con, h["deck_id"])
         job = jobs.create_job(self.con, h, kind, options)
         n = len(jobs.plan(h, kind)) if kind != "optimise" else (options or {}).get("budget_runs", 200)
         if wait:
