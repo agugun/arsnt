@@ -1,4 +1,4 @@
-"""Deck importer round trips: the hello deck always; SPE1/SPE9 if OPM_TESTS_DIR points to opm-tests."""
+"""Deck importer round trips: SPE1 (tests/data/spe1) always; SPE9, and Norne, if OPM_TESTS_DIR points to opm-tests."""
 import os
 from pathlib import Path
 
@@ -18,12 +18,6 @@ def approve(cfg, name):
             assert rv.approve(kind=p["kind"], version_id=p["version_id"], qc_report_file_id=rid)["ok"]
 
 
-def hello_deck(cfg):
-    """The HELLO deck's path, its four models approved: a copy of the run's hello template (tests/hello_template.py)."""
-    from tests.hello_template import clone
-    return clone(cfg)["path"]
-
-
 def roundtrip(cfg, deck, name):
     r = import_to_drafts(cfg, deck, name)
     assert r["ok"], r
@@ -33,8 +27,9 @@ def roundtrip(cfg, deck, name):
     return r, v
 
 
-def test_hello_roundtrip(cfg):
-    r, v = roundtrip(cfg, hello_deck(cfg), "HELLOIMP")
+def test_spe1_roundtrip(cfg):
+    from tests.spe1_template import DECK
+    r, v = roundtrip(cfg, str(DECK), "SPE1IMP")
     assert r["schedule_mode"] == "model"
     assert v["comparison"]["levels"][2]["vectors_compared"] > 10
 
@@ -43,7 +38,7 @@ OPM_TESTS = os.environ.get("OPM_TESTS_DIR")
 
 
 @pytest.mark.skipif(not OPM_TESTS, reason="set OPM_TESTS_DIR to an opm-tests checkout (tools/fetch_open_data.sh)")
-@pytest.mark.parametrize("deck,name,mode", [("spe1/SPE1CASE1.DATA", "SPE1", "model"), ("spe9/SPE9.DATA", "SPE9", "verbatim")])
+@pytest.mark.parametrize("deck,name,mode", [("spe9/SPE9.DATA", "SPE9", "verbatim")])   # SPE1: test_spe1_roundtrip
 def test_open_decks_roundtrip(cfg, deck, name, mode):
     r, v = roundtrip(cfg, str(Path(OPM_TESTS) / deck), name)
     assert r["schedule_mode"] == mode
@@ -61,11 +56,12 @@ def test_norne_roundtrip_is_bit_exact(cfg):
 
 
 def test_injector_declared_oil_in_welspecs(cfg, tmp_path):
-    # Norne declares its water injectors with preferred phase 'OIL' in WELSPECS; WCONINJE decides the type
-    import re
-    deck = Path(hello_deck(cfg)).read_text()
-    deck, n = re.subn(r"(\n 'INJ1' [^\n]*)'WATER' /", r"\1'OIL' /", deck, count=1)
-    assert n == 1
+    # Norne declares its water injectors with preferred phase 'OIL' in WELSPECS; WCONINJE decides the type (SPE1's
+    # injector is a gas one)
+    from tests.spe1_template import DECK
+    deck = DECK.read_text()
+    assert deck.count("\t'INJ'\t'G1'\t1\t1\t8335\t'GAS' /") == 1
+    deck = deck.replace("\t'INJ'\t'G1'\t1\t1\t8335\t'GAS' /", "\t'INJ'\t'G1'\t1\t1\t8335\t'OIL' /")
     p = tmp_path / "OILINJ.DATA"
     p.write_text(deck)
     r, v = roundtrip(cfg, str(p), "OILINJ")
@@ -74,8 +70,8 @@ def test_injector_declared_oil_in_welspecs(cfg, tmp_path):
     vid = next(m["version_id"] for m in rv.list_models()["models"] if m["model_name"] == "OILINJ_WELL")
     w = {n: (t, ph) for n, t, ph in rv.con.execute(
         "SELECT well_name, well_type, preferred_phase FROM wells WHERE version_id=?", (vid,))}
-    assert w["INJ1"] == ("INJECTOR", "WATER")
-    assert w["PROD1"][0] == "PRODUCER"
+    assert w["INJ"] == ("INJECTOR", "GAS")
+    assert w["PROD"][0] == "PRODUCER"
 
 
 def test_endpoint_cells_left_unset():
@@ -156,7 +152,8 @@ ADD
 def test_reimport_keeps_earlier_files(cfg):
     # a re-import must not overwrite the files an earlier (approved) version was reviewed with
     import hashlib
-    deck = hello_deck(cfg)
+    from tests.spe1_template import DECK
+    deck = str(DECK)
     first, v1 = roundtrip(cfg, deck, "TWICE")
     second = import_to_drafts(cfg, deck, "TWICE")
     assert first["import_dir"] != second["import_dir"]
@@ -175,8 +172,10 @@ def test_reimport_keeps_earlier_files(cfg):
 
 def test_import_is_all_or_nothing(cfg, tmp_path):
     bad = tmp_path / "BAD.DATA"
-    deck = Path(hello_deck(cfg)).read_text().replace("WELSPECS", "WELSPECS\n 'GHOST' 'FIELD' 1 2 2000 'OIL' /\n/\nWELSPECS", 1)
-    bad.write_text(deck.replace("'PROD1' 10 10 1 3", "'NOWELL' 10 10 1 3"))
+    from tests.spe1_template import DECK
+    deck = DECK.read_text().replace("\nWELSPECS\n", "\nWELSPECS\n 'GHOST' 'G1' 1 2 8400 'OIL' /\n/\nWELSPECS\n", 1)
+    assert deck.count("\t'PROD'\t10\t10\t3\t3\t") == 1
+    bad.write_text(deck.replace("\t'PROD'\t10\t10\t3\t3\t", "\t'NOWELL'\t10\t10\t3\t3\t"))   # a well never declared
     with pytest.raises(Exception):
         import_to_drafts(cfg, str(bad), "BAD")
     assert not [m for m in DataService("reviewer", cfg).list_models()["models"] if m["model_name"].startswith("BAD_")]
@@ -185,7 +184,8 @@ def test_import_is_all_or_nothing(cfg, tmp_path):
 def test_review_cli_refuses_decided_models_without_prompting(cfg, monkeypatch, capsys):
     import argparse
     from arsnt import cli
-    r, _ = roundtrip(cfg, hello_deck(cfg), "CLIHI")          # all three CLIHI models are approved
+    from tests.spe1_template import DECK
+    r, _ = roundtrip(cfg, str(DECK), "CLIHI")               # all three CLIHI models are approved
     monkeypatch.setattr(cli.cfgmod, "load", lambda _path: cfg)
     monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not prompt for a decided model"))
     for rcmd in ("approve", "reject"):
