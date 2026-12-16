@@ -182,7 +182,7 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
                 "spoken_summary": val["spoken_summary"] + " The draft is kept for fixing."}
     qc_extra, findings_say = {}, ""
     if cfg.qc_report == "notebook":
-        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="geo")
+        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="geo", version_id=vid)
         folder.mkdir(parents=True, exist_ok=True)
         lg[["well_name", "tvd", "phi", "perm", "vsh"]].to_csv(folder / "logs.csv", index=False)
         tcols = [c for c in ("well_name", "surface", "x", "y", "tvd") if c in t.columns.str.lower()]
@@ -208,7 +208,7 @@ def build_geo_model(cfg, *, tops, logs, spec: dict, name: str, surveys=None, des
             findings_say = (f" The QC notebook flags {s['counts']['fail']} fail and {s['counts']['warn']} warn "
                             f"finding(s) for the reviewer.")
     else:
-        rep = _report(cfg.file_store / "qc" / f"geo_{slug}_v{v['version']}.html", name, v["version"], g, lg, spec,
+        rep = _report(runner.qc_report_path(cfg.file_store, "geo", name, v["version"], vid), name, v["version"], g, lg, spec,
                       assumptions, val["warnings"])
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]
     tot = None if no_owc else sum(z["hcpv_rm3"] for z in g["zones"])

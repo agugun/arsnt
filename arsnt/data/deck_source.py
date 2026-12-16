@@ -20,7 +20,6 @@ modelers' validators, QC reports and the approval gate apply as for any other ve
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import tempfile
 from datetime import date, datetime
@@ -31,6 +30,7 @@ import numpy as np
 from ..core import files as filesmod
 from ..core import studies
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
+from ..notebooks import runner
 from . import store
 
 KINDS = ("fluid", "geo", "res", "well")
@@ -415,8 +415,7 @@ def build_model(cfg, con, study: str, kind: str, model_name: str, *, geo_version
     if not val["passed"]:
         return {"ok": False, "status": "draft", "version_id": vid, "validator": val,
                 "spoken_summary": val["spoken_summary"] + " The draft is kept for fixing."}
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", model_name)
-    rep = _qc_report(con, cfg.file_store / "qc" / f"{kind}_{slug}_v{v['version']}.html", kind, model_name,
+    rep = _qc_report(con, runner.qc_report_path(cfg.file_store, kind, model_name, v["version"], vid), kind, model_name,
                      v["version"], info, tables, [w["message"] if isinstance(w, dict) else str(w)
                                                   for w in val["warnings"]], assumptions)
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]

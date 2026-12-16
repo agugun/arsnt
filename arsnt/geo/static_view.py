@@ -148,7 +148,7 @@ def build_static_view(cfg, con, geo_version_id: int, *, res_version_id: int | No
     from ..sim.memory import check_flow_memory
     check_flow_memory(int(gh["nx"]) * int(gh["ny"]) * int(gh["nz"]), "The static view",
                       f"Make it where there is more memory (arsnt geo view {geo_version_id}).")
-    out = qc_dir(cfg.file_store, gh["model_name"], gh["version"], kind="geo") / "static"
+    out = qc_dir(cfg.file_store, gh["model_name"], gh["version"], kind="geo", version_id=geo_version_id) / "static"
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -213,7 +213,7 @@ def static_case(cfg, con, geo_version_id: int) -> Path | None:
     """The EGRID of a geo version's static view, if it has been made."""
     from ..core import models
     h = models.header(con, "geo", geo_version_id)
-    folder = qc_dir(cfg.file_store, h["model_name"], h["version"], kind="geo") / "static"
+    folder = qc_dir(cfg.file_store, h["model_name"], h["version"], kind="geo", version_id=geo_version_id) / "static"
     return next(iter(sorted(folder.glob("*.EGRID"))), None) if folder.is_dir() else None
 
 

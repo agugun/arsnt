@@ -712,7 +712,8 @@ class DataService:
             raise ToolError(FORBIDDEN, f"profile '{self.profile}' has no QC notebooks")
         h = models.header(self.con, kind, version_id)
         # the folder is the kind's; the notebook may be another (an imported geo grid's, #151)
-        return runner.qc_kind(kind, h), h, runner.qc_dir(self.cfg.file_store, h["model_name"], h["version"], kind)
+        return runner.qc_kind(kind, h), h, runner.qc_dir(self.cfg.file_store, h["model_name"], h["version"], kind,
+                                                       version_id=version_id)
 
     def run_qc_notebook(self, version_id: int) -> dict:
         """Re-run the standard QC notebook (fluid, geo, res or well, by your profile) for a draft version (e.g. after

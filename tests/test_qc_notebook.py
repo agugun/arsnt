@@ -12,6 +12,7 @@ from arsnt.servers.data_server import DataService, wrap
 from arsnt.servers.pvt_server import PVTService
 from tests.conftest import fluid_rows
 from tests.test_fluid_pipeline import lab_workbook, truth  # noqa: F401  (fixture)
+from tests.qc_paths import qc as qc_path  # noqa: E402
 
 pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
 
@@ -31,7 +32,7 @@ def test_notebook_qc_report_rerun_and_investigation(tmp_path, cfg, pvt, truth): 
     r = build_fluid_model(fi, "FieldA_Oil", data=fl, pvt=pvt, gaps=gaps)
     assert r["ok"] and r["status"] == "qc_ready", r
     assert r["qc_report"].endswith("fluid_qc.html") and r["qc_overall"] == "pass", r
-    folder = cfg.file_store / "qc" / "fluid_FieldA_Oil_v1"
+    folder = qc_path(cfg, "fluid_FieldA_Oil_v1")
     summary = json.loads((folder / "qc_summary.json").read_text())
     assert summary["tables_from_db"] and summary["counts"]["fail"] == 0
     assert {f["area"] for f in summary["findings"]} == {"lab data", "lab vs model", "tables", "EOS"}
@@ -81,7 +82,7 @@ def test_html_report_mode_still_works(tmp_path, cfg, pvt, truth):  # noqa: F811
     cfg = dataclasses.replace(cfg, qc_report="html")
     fi, gaps = read_lab_report(lab_workbook(tmp_path / "lab.xlsx", truth))
     r = build_fluid_model(fi, "FieldC_Oil", data=DataService("fluid", cfg), pvt=pvt, gaps=gaps, inline_js=False)
-    assert r["ok"] and r["qc_report"].endswith("fluid_FieldC_Oil_v1.html") and "qc_notebook" not in r
+    assert r["ok"] and r["qc_report"].endswith(qc_path(cfg, "fluid_FieldC_Oil_v1", ".html").name) and "qc_notebook" not in r
 
 
 def _data(tables):

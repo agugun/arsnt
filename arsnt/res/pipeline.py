@@ -392,7 +392,7 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
     qc_extra, findings_say = {}, ""
     if cfg.qc_report == "notebook":
         from ..notebooks import runner
-        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="res")
+        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="res", version_id=vid)
         egrid = sv.get("static_view")
         runner.write_payload(folder, {
             "model_name": name, "version": v["version"], "version_id": vid, "db_path": str(cfg.database),
@@ -415,7 +415,8 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
             findings_say = (f" The QC notebook flags {s_['counts']['fail']} fail and {s_['counts']['warn']} warn "
                             f"finding(s) for the reviewer.")
     else:
-        rep = _report(cfg.file_store / "qc" / f"res_{slug}_v{v['version']}.html", name, v["version"],
+        from ..notebooks import runner
+        rep = _report(runner.qc_report_path(cfg.file_store, "res", name, v["version"], vid), name, v["version"],
                       {**gh, "model_name": gh["model_name"]}, swof, sgof, rock, contacts, regions, assumptions,
                       val["warnings"], aqs, aq_conns)
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]

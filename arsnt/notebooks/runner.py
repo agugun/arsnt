@@ -4,7 +4,7 @@ Standard QC: the fixed template of the model kind (fluid_qc.ipynb, geo_qc.ipynb,
 gets a parameters cell injected (papermill style), runs in a fresh kernel of this Python interpreter, and is
 saved per version:
 
-    <file_store>/qc/<kind>_<model>_v<N>/
+    <file_store>/qc/<kind>_<model>_v<N>_id<version id>/   (qc_dir; before 1.2.0 without _id, #379)
         payload.json          what the pipeline knew at build time (fluid: lab data, simulations, checks,
                               spec; geo: tops, upscaled logs, zones, spec, and logs.csv next to it;
                               well: gaps and assumptions, and history.csv, the measured history)
@@ -45,8 +45,39 @@ def slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", text).strip("_") or "x"
 
 
-def qc_dir(file_store: Path, model_name: str, version: int, kind: str = "fluid") -> Path:
-    return Path(file_store) / "qc" / f"{kind}_{slug(model_name)}_v{version}"
+def _stem(kind: str, model_name: str, version: int) -> str:
+    return f"{kind}_{slug(model_name)}_v{version}"
+
+
+def _is_versions(folder: Path, model_name: str, version: int, version_id: int) -> bool:
+    """An old-layout folder holds this version's QC (#379): its summary or payload says so. Names alike after the
+    slug ('Field A', 'Field_A') shared that folder, so its name alone doesn't tell."""
+    for f in ("qc_summary.json", "payload.json"):
+        try:
+            d = json.loads((folder / f).read_text())
+        except (OSError, ValueError):
+            continue
+        if d.get("version_id") is not None:
+            return int(d["version_id"]) == int(version_id)
+        if d.get("model_name") is not None:
+            return d["model_name"] == model_name and int(d.get("version", -1)) == int(version)
+    return False
+
+
+def qc_dir(file_store: Path, model_name: str, version: int, kind: str = "fluid", *, version_id: int) -> Path:
+    """A version's QC folder: <kind>_<model>_v<N>_id<version id>, its own whatever the model's name slugs to
+    (#379). A version made before 1.2.0 keeps its <kind>_<model>_v<N> folder, found while it is that version's."""
+    base = Path(file_store) / "qc"
+    new = base / f"{_stem(kind, model_name, version)}_id{version_id}"
+    old = base / _stem(kind, model_name, version)
+    if not new.exists() and old.is_dir() and _is_versions(old, model_name, version, version_id):
+        return old
+    return new
+
+
+def qc_report_path(file_store: Path, kind: str, model_name: str, version: int, version_id: int) -> Path:
+    """The simple QC report a pipeline writes beside the folders, its own per version as qc_dir is (#379)."""
+    return Path(file_store) / "qc" / f"{_stem(kind, model_name, version)}_id{version_id}.html"
 
 
 def template(kind: str) -> Path:
