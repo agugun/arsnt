@@ -9,7 +9,9 @@
       fluid/ res/ well/     one JSON file per table, its rows exactly as stored (PVTO, SWOF, contacts, completions...)
       geo/ res/             GRID.GRDECL and one include file per cell array
       source/               the source deck and its include files (unless --no-source): only `study compare` runs
-                            it; no model is built from it
+                            it; no model is built from it. Includes from outside the deck's folder (a deck Core
+                            built names its registered files by absolute path) are in source/outside/, and the
+                            package's copy of the deck names them there (manifest: source.relocated, #361)
 
 Copied into a study's inbox in any workspace, `arsnt data load` checks every file against the manifest and fills the
 same records `arsnt data from-deck` does, so `study build`, `run` and `compare` work as for a deck read directly.
@@ -52,31 +54,57 @@ class ExtractError(ToolError):
 
 
 # ---------------------------------------------------------------- export
-def _source_files(deck: Path) -> tuple[list[Path], list[str]]:
-    """The deck and every file it INCLUDEs (recursively), and the includes that can't be copied with it: outside
-    the deck's folder, behind a PATHS alias, or missing."""
+def _source_files(deck: Path) -> tuple[dict[Path, tuple[str, str | None]], list[dict], list[str]]:
+    """The deck and every file it INCLUDEs (recursively), each with its path in the package's source/ folder and, when
+    its INCLUDEs had to be rewritten, its text for the package; the rewrites; and the includes that can't be copied
+    (a PATHS alias, a file not found). A file outside the deck's folder (an absolute path, ../: a deck Core built
+    includes its registered files that way) goes to source/outside/, and what includes it names it there (#361)."""
+    import os
     root = deck.parent.resolve()
-    found, missing, todo, seen = [], [], [deck.resolve()], set()
+    rel: dict[Path, str] = {deck.resolve(): deck.name}
+    texts: dict[Path, str | None] = {}
+    relocated, missing, todo = [], [], [deck.resolve()]
+
+    def place(f: Path) -> str:
+        if f not in rel:
+            if f.is_relative_to(root):
+                rel[f] = str(f.relative_to(root))
+            else:
+                name, n = f.name, 1
+                while f"outside/{name}" in rel.values():
+                    n += 1
+                    name = f"{n}-{f.name}"
+                rel[f] = f"outside/{name}"
+        return rel[f]
+
     while todo:
         f = todo.pop()
-        if f in seen:
+        if f in texts:
             continue
-        seen.add(f)
-        found.append(f)
-        text = re.sub(r"--[^\n]*", "", f.read_text(encoding="latin-1"))
-        for m in _INCLUDE.finditer(text):
-            name = next(g for g in m.groups() if g)
+        text = f.read_text(encoding="latin-1")
+        texts[f] = None
+        out, last = [], 0
+        for m in _INCLUDE.finditer(re.sub(r"--[^\n]*", lambda c: " " * len(c.group()), text)):
+            g = next(i for i in (1, 2, 3) if m.group(i))
+            name = m.group(g)
             if "$" in name:
                 missing.append(f"{name} (a PATHS alias)")
                 continue
             cand = next((c for c in ((f.parent / name).resolve(), (root / name).resolve()) if c.is_file()), None)
             if cand is None:
-                missing.append(f"{name} (not found)")
-            elif not cand.is_relative_to(root):
-                missing.append(f"{name} (outside the deck's folder)")
-            else:
-                todo.append(cand)
-    return sorted(found), missing
+                missing.append(f"{Path(name).name} (not found)")
+                continue
+            to = place(cand)
+            todo.append(cand)
+            new = os.path.relpath(to, os.path.dirname(rel[f]) or ".")
+            if new != name and (Path(name).is_absolute() or not cand.is_relative_to(root) or not f.is_relative_to(root)):
+                start, end = m.span(g)
+                out += [text[last:start], new if g < 3 else f"'{new}'"]
+                last = end
+                relocated.append({"file": rel[f], "include": Path(name).name, "as": new})
+        if out:
+            texts[f] = "".join(out) + text[last:]
+    return {f: (rel[f], texts[f]) for f in sorted(texts)}, relocated, missing
 
 
 def _tokens(text: str, folder: Path, source_dir: Path | None) -> str:
@@ -138,12 +166,15 @@ def export_deck(con, study: str, out_dir: str | Path, *, with_source: bool = Tru
                 raise ToolError("INTEGRITY", f"the source deck {src} changed or is gone since it was loaded: export "
                                              f"with --no-source, or load the deck again")
             source_dir = src.parent.resolve()
-            files, missing = _source_files(src)
-            for f in files:
-                dst = tmp / "source" / f.relative_to(source_dir)
+            files, relocated, missing = _source_files(src)
+            for f, (to, text) in files.items():
+                dst = tmp / "source" / to
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, dst)
-            source.update(included=True, missing=missing)
+                if text is None:
+                    shutil.copy2(f, dst)
+                else:                   # its INCLUDEs name the copies in the package (#361)
+                    dst.write_text(text, encoding="latin-1")
+            source.update(included=True, missing=missing, relocated=relocated)
         texts = {k: json.loads(_tokens(json.dumps(info[k], default=str), folder, source_dir))
                  for k in ("spec", "coverage")}
         texts["spec"]["source_deck"] = f"{SOURCE}/{src.name}" if with_source else src.name
@@ -230,6 +261,15 @@ def _refuse(con, st: dict, problems: list[str], write: bool) -> dict:
     return summary
 
 
+def _relocated(rows: list[dict] | None) -> str:
+    """The provenance note's word on the source deck's includes from outside its folder (#361)."""
+    if not rows:
+        return ""
+    names = sorted({r["include"] for r in rows})
+    return (f". The source deck included {len(names)} file(s) from outside its folder ({', '.join(names)}): they came "
+            f"with it, and the package's copy of the deck names them in its source/outside folder")
+
+
 def load(con, name: str, pkg: Path, *, write: bool = True, others: list[str] | None = None) -> dict:
     """A checked package into study `name`'s data, as `data from-deck` would load its deck. others: files in the
     inbox outside the package, which a deck-sourced study doesn't read (said, not loaded)."""
@@ -278,7 +318,7 @@ def load(con, name: str, pkg: Path, *, write: bool = True, others: list[str] | N
     extra = [("data", "warning", "provenance",
               f"read from the deck-extract package {pkg.name} (exported by ARSNT {m['arsnt']} from study "
               f"{m['study']}): every table and array was extracted from the deck {m['source']['name']}; none is "
-              f"a field or lab measurement")]
+              f"a field or lab measurement" + _relocated(m["source"].get("relocated")))]
     if not m["source"]["included"]:
         extra.append(("data", "warning", "source deck", f"{pkg.name} came without its source deck: the models and "
                                                         f"deck build from it, but study compare can't run the source"))

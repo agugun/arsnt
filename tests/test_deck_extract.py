@@ -190,3 +190,59 @@ def test_open_decks_through_a_package(cfg, tmp_path, deck, name):
 def test_norne_through_a_package(cfg, tmp_path):
     *_, c = roundtrip(cfg, tmp_path, str(Path(OPM) / "norne/NORNE_ATW2013.DATA"), "XNORNE")
     assert c["ok"], c["spoken_summary"]
+
+
+def test_a_deck_core_built_through_a_package_in_another_workspace(cfg, tmp_path):
+    """SPE1's deck as Core builds it (the SPE1 template's): it INCLUDEs its registered grid and property files by
+    absolute path, outside its folder (#361). The package carries them, and B compares with the source."""
+    from arsnt.core import models
+    from tests.spe1_template import clone
+    deck = clone(cfg)["deck_id"]
+    src = models.run_file(db.connect(cfg.database), deck)["path"]
+    b, con, pkg, tables, c = roundtrip(cfg, tmp_path, src, "DSTCORE")
+    text = "\n".join(p.read_text(errors="ignore") for p in pkg.rglob("*") if p.is_file())
+    leaks = sorted({line.strip() for line in text.splitlines() if str(cfg.file_store) in line or
+                    str(cfg.studies_dir) in line})
+    assert not leaks, leaks[:8]
+    assert c["ok"], c["spoken_summary"]
+    assert c["deck"]["passed"] and c["comparison"]["passed"]
+    assert deck_source.deck_tables(con, "DSTCORE") == tables
+    # the includes came with the deck, named in the package; the original deck's checksum stays the record
+    m = json.loads((pkg / "manifest.json").read_text())
+    assert m["source"]["missing"] == [] and {r["include"] for r in m["source"]["relocated"]} == {
+        "DZ.INC", "PERMX.INC", "PERMY.INC", "PERMZ.INC"}
+    assert all(r["file"] == "SPE1.DATA" and r["as"] == f"outside/{r['include']}" for r in m["source"]["relocated"])
+    assert "'outside/DZ.INC'" in (pkg / "source" / "SPE1.DATA").read_text()
+    assert m["source"]["sha256"] == deck_source.deck_info(con, "DSTCORE")["coverage"]["extract"]["source_sha256"]
+    assert m["source"]["sha256"] != m["files"]["source/SPE1.DATA"]["sha256"]          # the copy differs: its INCLUDEs
+    assert any(i["item"] == "provenance" and "from outside its folder (DZ.INC, PERMX.INC" in i["message"]
+               for i in store.issues(con, "DSTCORE"))
+
+
+def test_includes_from_outside_the_deck_s_folder_are_named_in_the_package(tmp_path):
+    """#361's rewrites, file by file: an include from outside the folder goes to outside/ (two of one name kept
+    apart), what it includes follows, an absolute path into the folder becomes relative, a commented INCLUDE and an
+    include inside the folder stay as written."""
+    deck_dir, a, b = tmp_path / "deck", tmp_path / "A", tmp_path / "B"
+    for d in (deck_dir / "inc", a, b):
+        d.mkdir(parents=True)
+    (a / "PERMX.INC").write_text("PERMX\n 1 /\nINCLUDE\n 'MORE.INC' /\n")           # outside, includes its neighbour
+    (a / "MORE.INC").write_text("-- more\n")
+    (b / "PERMX.INC").write_text("PERMX\n 2 /\n")                                   # another PERMX.INC
+    (deck_dir / "inc" / "PORO.INC").write_text("PORO\n 0.3 /\n")
+    (deck_dir / "inc" / "NTG.INC").write_text("NTG\n 1 /\n")
+    deck = deck_dir / "X.DATA"
+    deck.write_text(f"GRID\nINCLUDE\n '{a}/PERMX.INC' /\nINCLUDE -- the other one\n \"{b}/PERMX.INC\" /\n"
+                    f"INCLUDE\n {deck_dir}/inc/PORO.INC /\nINCLUDE\n 'inc/NTG.INC' /\n-- INCLUDE\n-- '{a}/GONE.INC' /\n")
+    files, relocated, missing = deck_extract._source_files(deck)
+    to = {f.name if f.parent != b else "B/" + f.name: r for f, (r, _) in files.items()}
+    assert to == {"X.DATA": "X.DATA", "PERMX.INC": "outside/PERMX.INC", "B/PERMX.INC": "outside/2-PERMX.INC",
+                  "MORE.INC": "outside/MORE.INC", "PORO.INC": "inc/PORO.INC", "NTG.INC": "inc/NTG.INC"}
+    x = files[deck.resolve()][1]
+    assert "'outside/PERMX.INC'" in x and '"outside/2-PERMX.INC"' in x and "'inc/PORO.INC'" in x
+    assert "'inc/NTG.INC'" in x and f"-- '{a}/GONE.INC'" in x and str(b) not in x
+    assert files[(a / "PERMX.INC").resolve()][1] is None          # 'MORE.INC' still sits beside it in outside/
+    assert files[(deck_dir / "inc" / "NTG.INC").resolve()][1] is None and missing == []
+    assert {(r["include"], r["as"]) for r in relocated} == {("PERMX.INC", "outside/PERMX.INC"),
+                                                           ("PERMX.INC", "outside/2-PERMX.INC"),
+                                                           ("PORO.INC", "inc/PORO.INC")}
