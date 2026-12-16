@@ -1,5 +1,6 @@
 """The initialisation gate: a deck's full run waits for a person to accept its initial state."""
 import json
+import os
 from types import SimpleNamespace
 import shutil
 import sqlite3
@@ -238,8 +239,9 @@ def test_a_decision_on_a_view_replaced_while_it_waits_is_refused(cfg, monkeypatc
     assert ir.state(con, d["deck_id"]) == "waiting"
 
 
-def test_an_acceptance_from_before_records_only_its_view(cfg):
-    """A view made before #341 records nothing it was made from: the gate compares its sha256 only."""
+def test_an_acceptance_from_before_341_is_made_again_before_the_deck_runs(cfg):
+    """A view made before #341 records nothing it was made from, its includes outside the deck's folder neither: the
+    deck runs only once its view is made again and decided again (#352 review)."""
     con, deck, folder = _accepted(cfg)
     p = folder / "init_view.json"
     view = json.loads(p.read_text())
@@ -250,19 +252,14 @@ def test_an_acceptance_from_before_records_only_its_view(cfg):
     con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, init_view_sha256, view_json) "
                 "VALUES (?, 'accepted', 'before', ?, ?)", (deck, hashlib.sha256(text.encode()).hexdigest(), text))
     con.commit()
-    ir.require(cfg, con, deck)
-    p.write_text(json.dumps({**view, "made_from": {"deck_file_id": 1}}, indent=1))     # made again by this version
-    ir.require(cfg, con, deck)                                       # the same results: it still runs
-    p.write_text(json.dumps({**view, "in_place": {**view["in_place"], "FOIP": 1.0}}, indent=1))   # other results
-    with pytest.raises(ToolError, match="made again"):
+    with pytest.raises(ToolError, match="made before ARSNT recorded what a view is made from"):
         ir.require(cfg, con, deck)
-    p.write_text("{")                                                # unreadable: not the view accepted
-    with pytest.raises(ToolError, match="can't be read: make its initialisation view again"):
-        ir.require(cfg, con, deck)
-    with pytest.raises(ToolError, match="can't be read: make it with arsnt deck init"):
-        ir.accept(cfg, con, deck, "tester")
-    p.write_text(text)                          # a decision is never recorded on a view from before: made again first
+    assert [d["id"] for d in ir.pending(cfg, con)] == [deck]
     assert ir.not_the_decks(cfg, con, deck, view, hashlib.sha256(text.encode()).hexdigest()) == ir.OLD
+    from arsnt.deck.init_view import build_init_view
+    build_init_view(cfg, con, deck)                                   # made again, decided again: it runs
+    ir.accept(cfg, con, deck, "tester")
+    ir.require(cfg, con, deck)
 
 
 def test_the_check_inside_the_transaction(cfg, monkeypatch):
@@ -1049,8 +1046,8 @@ def test_a_decision_recorded_while_the_run_is_checked_refuses_it(cfg, monkeypatc
         armed.append(True)
     monkeypatch.setattr(ir, "require", then_armed)
 
-    def rejected_meanwhile(path):                                       # while the run's check hashes the files
-        out = inputs(path)
+    def rejected_meanwhile(path, *recorded):                            # while the run's check hashes the files
+        out = inputs(path, *recorded)
         if not armed:
             return out
         r = ir.latest(con, deck)
@@ -1135,7 +1132,7 @@ def test_a_link_back_to_the_decks_folder_runs(cfg, monkeypatch):
     assert len(started) == 1
 
 
-def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
+def test_the_run_check_refuses_an_acceptance_from_before_341(cfg, tmp_path):
     con, deck, deck_file, inc = _with_include(cfg)
     copy = tmp_path / deck_file.name
     copy.write_text("anything")
@@ -1144,7 +1141,8 @@ def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
     view.pop("made_from")
     con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                 "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
-    ir.given(cfg, con, deck, deck_file, copy, ["--anything"])                       # nothing recorded to compare with
+    with pytest.raises(ToolError, match="made before ARSNT recorded"):
+        ir.given(cfg, con, deck, deck_file, copy, [])
 
 
 def test_any_error_before_flow_starts_marks_the_run_failed(cfg, monkeypatch):
@@ -1205,8 +1203,8 @@ def test_the_copy_changed_while_the_decks_folder_is_hashed_is_refused(cfg, monke
     inputs, require, armed = init_view.inputs, ir.require, []
     monkeypatch.setattr(ir, "require", lambda *a, **k: (require(*a, **k), armed.append(True)))
 
-    def copy_changed_meanwhile(path):
-        out = inputs(path)
+    def copy_changed_meanwhile(path, *recorded):
+        out = inputs(path, *recorded)
         if armed:
             run = sorted((cfg.file_store / "runs").iterdir())[-1]
             (run / deck_file.name).write_text("-- replaced while the folder was hashed\n")
@@ -1239,24 +1237,317 @@ def test_files_changed_while_the_view_is_made_make_no_view(cfg, monkeypatch):
         init_view.build_init_view(cfg, con, deck)
 
 
-def test_a_decision_recorded_during_the_check_of_an_old_acceptance_refuses_the_run(cfg, tmp_path, monkeypatch):
-    con, deck, deck_file, inc = _with_include(cfg)
-    copy = tmp_path / deck_file.name
-    copy.write_text("anything")
-    old = dict(ir.latest(con, deck))
-    view = json.loads(old["view_json"])
-    view.pop("made_from")
-    con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
-                "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
-    latest, calls = ir.latest, []
+def _with_outside_include(cfg, tmp_path, include_line=None, accept=True):
+    """An accepted deck that INCLUDEs a file outside its folder by absolute path (as Core's own decks include their
+    registered grid and property files), and that file includes another by a path relative to the deck (#352)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    deck_file = Path(models.run_file(con, deck)["path"])
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    outer = shared / "OUTER.INC"
+    outer.write_text("-- outside: version 1\nINCLUDE\n 'NESTED.INC' /\n")
+    nested = deck_file.parent / "NESTED.INC"               # Flow reads it against the deck's folder
+    nested.write_text("-- nested\nINCLUDE\n '" + str(shared / "DEEP.INC") + "' /\n")
+    deep = shared / "DEEP.INC"
+    deep.write_text("-- deep: version 1\n")
+    line = include_line or f"INCLUDE\n '{outer}' /\n"
+    deck_file.write_text(deck_file.read_text().replace("RUNSPEC\n", "RUNSPEC\n" + line, 1))
+    build_init_view(cfg, con, deck)
+    if accept:
+        ir.accept(cfg, con, deck, "tester")
+        ir.require(cfg, con, deck)
+    return con, deck, deck_file, outer, deep
 
-    def then_rejected(c, d):
-        out = latest(c, d)
-        if not calls:
-            c.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
-                      "VALUES (?, 'rejected', 'someone', 'no', ?, ?)", (d, out["init_view_sha256"], out["view_json"]))
-        calls.append(1)
+
+def test_core_decks_record_their_registered_include_files(tmp_path):
+    """The issue's case: Core's decks INCLUDE registered grid and property files by absolute path (deck.render's
+    grid section, as the deck builder writes it) (#352)."""
+    from arsnt.deck.init_view import _written, inputs
+    from arsnt.deck.render import grid_section
+    store = tmp_path / "files"
+    store.mkdir()
+    (store / "GRID.GRDECL").write_text("-- COORD and ZCORN\n")
+    (store / "PORO.GRDECL").write_text("PORO\n 8*0.2 /\n")
+    gh = {"nx": 2, "ny": 2, "nz": 2, "grid_type": "corner_point", "grid_file_id": 1}
+    gt = {"geo_properties": [{"keyword": "PORO", "const_value": None, "path": str(store / "PORO.GRDECL")}],
+          "faults": [], "fault_multipliers": []}
+    deck = tmp_path / "deck" / "D.DATA"
+    deck.parent.mkdir()
+    deck.write_text("RUNSPEC\nGRID\n" + "".join(grid_section(gh, gt, {1: str(store / "GRID.GRDECL")})))
+    keys = dict(_written(deck))
+    assert {str(store / "GRID.GRDECL"), str(store / "PORO.GRDECL")} <= set(keys)
+    before = inputs(deck, list(keys))
+    (store / "PORO.GRDECL").write_text("PORO\n 8*0.3 /\n")
+    assert inputs(deck, list(keys))[str(store / "PORO.GRDECL")] != before[str(store / "PORO.GRDECL")]
+
+@pytest.mark.parametrize("which", ["outside", "nested outside"])
+@pytest.mark.parametrize("how", ["rewritten", "replaced", "a link re-pointed"])
+def test_an_include_outside_the_folder_changed_after_acceptance_stops_the_run(cfg, tmp_path, monkeypatch, which, how):
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path)
+    f = outer if which == "outside" else deep
+    text = "-- version 2\n" + ("INCLUDE\n 'NESTED.INC' /\n" if which == "outside" else "")
+    if how == "rewritten":
+        f.write_text(text)
+    else:
+        new = tmp_path / f"{f.name}.new"
+        new.write_text(text)
+        if how == "replaced":                      # as an exporter writes it: a new file renamed over the old
+            os.replace(new, f)
+        else:
+            link = tmp_path / "link"
+            link.symlink_to(new)
+            os.replace(link, f)
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED
+    assert (outer if which == "outside" else deep).name in r["message"]
+    assert [p["id"] for p in ir.pending(cfg, con)] == [deck]          # the deck waits again
+
+
+def test_an_include_outside_the_folder_replaced_after_the_gate_is_refused(cfg, tmp_path, monkeypatch):
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path)
+    _no_flow(monkeypatch)
+    _after_prepare(monkeypatch, lambda copy: deep.write_text("-- deep: version 2\n"))
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "DEEP.INC" in r["message"]
+
+
+def test_a_paths_alias_is_followed(cfg, tmp_path):
+    con, deck, deck_file, outer, deep = _with_outside_include(
+        cfg, tmp_path, include_line=f"PATHS\n 'SHARED' '{tmp_path / 'shared'}' /\n/\nINCLUDE\n '$SHARED/OUTER.INC' /\n")
+    got = json.loads(ir.latest(con, deck)["view_json"])["made_from"]["inputs"]
+    assert str(tmp_path / "shared" / "OUTER.INC") in got and str(deep) in got
+    deep.write_text("-- deep: version 2\n")
+    assert _runs(cfg, deck)["code"] == ir.NOT_ACCEPTED
+
+
+@pytest.mark.parametrize("which", ["relative outside", "missing"])
+def test_an_include_that_cant_be_checked_makes_no_view(cfg, which):
+    """One reached by a relative path that leaves the deck's folder (runs would read another file), and a missing one
+    (Flow can't read the deck), make no view (#352)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view, folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    if which == "relative outside":
+        for where in (deck_file.parent.parent, folder_of(cfg, con, d["deck_id"]).parent):
+            where.mkdir(parents=True, exist_ok=True)
+            (where / "ELSEWHERE.INC").write_text("NOECHO\n")
+        line, match = "INCLUDE\n '../ELSEWHERE.INC' /\n", "outside its folder by a relative path"
+    else:
+        line, match = "INCLUDE\n '/nowhere/GONE.INC' /\n", "could not read the whole deck"
+    deck_file.write_text(deck_file.read_text().replace("RUNSPEC\n", "RUNSPEC\n" + line, 1))
+    with pytest.raises(ToolError, match=match):
+        build_init_view(cfg, con, d["deck_id"])
+
+def test_a_commented_out_include_isnt_followed(tmp_path):
+    from arsnt.deck.init_view import _written
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    for n in ("OLD.INC", "NEW.INC"):
+        (shared / n).write_text("NOECHO\n")
+    deck = _deck(tmp_path, f"RUNSPEC\n-- INCLUDE\n--  '{shared}/OLD.INC' /\nINCLUDE\n-- its file:\n '{shared}/NEW.INC' /\n")
+    got = dict(_written(deck))
+    assert str(shared / "NEW.INC") in got and str(shared / "OLD.INC") not in got
+
+
+def test_an_include_outside_the_folder_changed_while_a_decision_is_checked_records_nothing(cfg, tmp_path, monkeypatch):
+    """Its size and time are read again before the decision's transaction, as the files beside the deck are (#352)."""
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path, accept=False)
+    check = ir.not_the_decks
+
+    def changed_after_its_hash(*a, **k):
+        out = check(*a, **k)
+        deep.write_text("-- deep: version 2, longer\n")
         return out
-    monkeypatch.setattr(ir, "latest", then_rejected)
-    with pytest.raises(ToolError, match="recorded while its run was checked"):
-        ir.given(cfg, con, deck, deck_file, copy, [])
+    monkeypatch.setattr(ir, "not_the_decks", changed_after_its_hash)
+    with pytest.raises(ToolError, match="changed while they were checked"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck) is None
+
+
+def _deck(tmp_path, text, name="D.DATA"):
+    deck = tmp_path / "deck" / name
+    deck.parent.mkdir(exist_ok=True)
+    deck.write_text(text)
+    return deck
+
+
+def test_include_paths_are_read_as_opm_reads_them(tmp_path):
+    """Keywords case ignored; a quoted path trimmed, its backslashes made slashes (#352 review)."""
+    from arsnt.deck.init_view import _written
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    for n in ("A.INC", "B.INC", "C.INC"):
+        (shared / n).write_text(f"-- {n}\n")
+    deck = _deck(tmp_path, f"RUNSPEC\ninclude\n '{shared}/A.INC' /\nInclude -- the next one\n '  {shared}/B.INC  ' /\n"
+                           f"INCLUDE\n '{str(shared).replace('/', chr(92))}{chr(92)}C.INC' /\n")
+    got = dict(_written(deck))
+    assert {str(shared / n) for n in ("A.INC", "B.INC", "C.INC")} <= set(got)
+
+
+def test_paths_aliases_are_read_in_flows_order(tmp_path):
+    """An alias defined in an included file counts from there; unquoted names; the first definition is kept, its
+    name's case too (#352 review)."""
+    from arsnt.deck.init_view import _written
+    one, two = tmp_path / "one", tmp_path / "two"
+    for d in (one, two):
+        d.mkdir()
+        (d / "PORO.INC").write_text(f"-- {d.name}\n")
+    deck = _deck(tmp_path, "RUNSPEC\nINCLUDE\n 'ALIASES.INC' /\nINCLUDE\n '$SHARED/PORO.INC' /\n"
+                           "INCLUDE\n '$shared/PORO.INC' /\n")
+    (deck.parent / "ALIASES.INC").write_text(f"PATHS\n SHARED '{one}' /\n 'SHARED' '{two}' -- not kept\n /\n"
+                                             f" shared '{two}' /\n/\n")
+    got = dict(_written(deck))
+    assert str(one / "PORO.INC") in got and str(two / "PORO.INC") in got
+
+
+def test_an_include_reaching_outside_through_a_link_is_recorded(tmp_path):
+    from arsnt.deck.init_view import _written
+    (tmp_path / "shared" / "grid").mkdir(parents=True)
+    (tmp_path / "shared" / "PORO.INC").write_text("-- outside\n")
+    deck = _deck(tmp_path, "RUNSPEC\nINCLUDE\n 'grid/../PORO.INC' /\n")
+    (deck.parent / "grid").symlink_to(tmp_path / "shared" / "grid")
+    assert str(tmp_path / "shared" / "PORO.INC") in dict(_written(deck))
+
+
+def test_a_link_outside_the_folder_re_pointed_inside_it_is_seen(tmp_path):
+    """/shared/current.inc -> deck/A.INC, then -> deck/B.INC: the path written is recorded (#352 review)."""
+    from arsnt.deck.init_view import _written, inputs
+    deck = _deck(tmp_path, "")
+    (tmp_path / "shared").mkdir()
+    link = tmp_path / "shared" / "current.inc"
+    deck.write_text(f"RUNSPEC\nINCLUDE\n '{link}' /\n")
+    (deck.parent / "A.INC").write_text("PORO\n 0.2 /\n")
+    (deck.parent / "B.INC").write_text("PORO\n 0.3 /\n")
+    link.symlink_to(deck.parent / "A.INC")
+    keys = list(dict(_written(deck)))
+    assert keys == [str(link)]
+    before = inputs(deck, keys)
+    link.unlink()
+    link.symlink_to(deck.parent / "B.INC")
+    assert inputs(deck, keys) != before
+
+
+@pytest.mark.parametrize("flags, files", [("", ["BASE.X0004"]), ("UNIFIN\n", ["BASE.UNRST"]),
+                                          ("FMTIN\n", ["BASE.F0004"]), ("UNIFIN\nFMTIN\n", ["BASE.FUNRST"])])
+def test_the_restart_file_flow_selects_is_recorded(tmp_path, flags, files):
+    """The file RESTART reads, as Flow selects it from UNIFIN, FMTIN and the report step; not another one beside
+    it. The last GDFILE, as written; each IMPORT (#352 review)."""
+    from arsnt.deck.init_view import _written
+    data = tmp_path / "data"
+    data.mkdir()
+    for n in ("PERM.bin", "OLD.EGRID", "GRID.EGRID", "BASE.UNRST", "BASE.FUNRST", "BASE.X0004", "BASE.F0004",
+              "BASE.X0005"):
+        (data / n).write_text(n)
+    deck = _deck(tmp_path, f"RUNSPEC\n{flags}GRID\nGDFILE\n '{data}/OLD.EGRID' /\nGDFILE\n '{data}/GRID.EGRID' /\n"
+                           f"IMPORT\n '{data}/PERM.bin' /\nSOLUTION\nRESTART\n '{data}/BASE' 4 /\n")
+    got = set(dict(_written(deck)))
+    assert got == {str(data / n) for n in ("PERM.bin", "GRID.EGRID", *files)}
+
+
+def test_the_scan_only_adds(tmp_path):
+    """It refuses nothing: a relative path leaving the folder is the dry run's (Flow may skip it), a well named
+    INCLUDE in WELSPECS names no file, a sibling named ..grid.inc is the walk's (#352 review)."""
+    from arsnt.deck.init_view import _written
+    (tmp_path / "ELSEWHERE.INC").write_text("-- beside the folder\n")
+    deck = _deck(tmp_path, "RUNSPEC\nINCLUDE\n '../ELSEWHERE.INC' /\nINCLUDE\n '..grid.inc' /\n"
+                           "SCHEDULE\nWELSPECS\nINCLUDE\n'G' 1 1 1 OIL /\n/\n")
+    (deck.parent / "..grid.inc").write_text("-- beside the deck\n")
+    assert dict(_written(deck)) == {}
+
+
+def test_what_flow_doesnt_read_refuses_no_view(cfg):
+    """A relative include leaving the folder in a SKIP block, or after END: Flow doesn't read it, the view is made
+    (#352 review)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    gone = "INCLUDE\n '../GONE.INC' /\n"
+    deck_file.write_text(deck_file.read_text().replace("RUNSPEC\n", f"RUNSPEC\nSKIP\n{gone}ENDSKIP\n", 1)
+                         + f"\nEND\n{gone}")
+    build_init_view(cfg, con, d["deck_id"])
+    assert ir.state(con, d["deck_id"]) == "waiting"
+
+
+def test_the_checks_read_no_deck_text(cfg, tmp_path, monkeypatch):
+    """The decision's checks, its stamps and the run's check hash the recorded files: no scan, no dry run
+    (#352 review)."""
+    from arsnt.deck import init_view
+    from arsnt.sim import runner
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path, accept=False)
+
+    def no(*a, **k):
+        pytest.fail("the deck was read again")
+    for name in ("_events", "_written", "_flow_reads", "_names_files"):
+        monkeypatch.setattr(init_view, name, no)
+    ir.accept(cfg, con, deck, "tester")
+    ir.require(cfg, con, deck)
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: SimpleNamespace(pid=0))
+    assert _runs(cfg, deck)["ok"]
+
+
+def test_files_inside_the_folder_are_the_walks_and_grids_arent_parsed(tmp_path, monkeypatch):
+    """An absolute path straight into the deck's folder: the walk hashes it. A file naming no file-reading keyword
+    (a grid) isn't parsed (#352 review)."""
+    from arsnt.deck import init_view
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "GRID.INC").write_text("COORD\n 1 2 3 /\n")
+    deck = _deck(tmp_path, f"RUNSPEC\nINCLUDE\n '{shared}/GRID.INC' /\nINCLUDE\n '{tmp_path}/deck/PORO.INC' /\n")
+    (deck.parent / "PORO.INC").write_text("PORO\n 0.2 /\n")
+    read = []
+    events = init_view._events
+    monkeypatch.setattr(init_view, "_events", lambda f: read.append(Path(f).name) or events(f))
+    assert list(dict(init_view._written(deck))) == [str(shared / "GRID.INC")]
+    assert read == ["D.DATA"]
+
+
+def test_flow_lists_what_the_deck_reads(cfg, tmp_path):
+    """OPM's own list, from Flow's dry run on the whole deck: an include outside the folder read in SCHEDULE (the
+    view's run doesn't read it) is recorded (#352 review)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import _flow_reads, folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    sched = tmp_path / "SCHED.INC"
+    sched.write_text("NOECHO\n")
+    text = deck_file.read_text()
+    i = text.index("\nSCHEDULE")
+    j = text.index("\n", i + 1)
+    deck_file.write_text(text[:j + 1] + f"include -- in any case\n '{sched}' /\n" + text[j + 1:])
+    assert _flow_reads(deck_file, folder_of(cfg, con, d["deck_id"]), cfg.flow_bin, [], 300) == [str(sched)]
+
+
+def test_an_unchanged_deck_with_includes_outside_its_folder_runs(cfg, tmp_path, monkeypatch):
+    from arsnt.sim import runner
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path)
+    started = []
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: started.append(cmd) or SimpleNamespace(pid=0))
+    r = _runs(cfg, deck)
+    assert r["ok"], r
+    assert len(started) == 1
+
+
+def test_flow_lists_a_relative_include_leaving_the_folder_the_scan_misses(cfg):
+    """'INCLUDE grid properties': OPM reads the keyword, the scan doesn't. The dry run still sees the file land
+    beside its folder (#352 review)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view, folder_of
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    for where in (deck_file.parent.parent, folder_of(cfg, con, d["deck_id"]).parent):
+        where.mkdir(parents=True, exist_ok=True)
+        (where / "ELSEWHERE.INC").write_text("NOECHO\n")
+    deck_file.write_text(deck_file.read_text().replace(
+        "RUNSPEC\n", "RUNSPEC\nINCLUDE grid properties\n '../ELSEWHERE.INC' /\n", 1))
+    with pytest.raises(ToolError, match=r"outside its folder by a relative path \(ELSEWHERE.INC\)"):
+        build_init_view(cfg, con, d["deck_id"])
