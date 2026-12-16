@@ -172,6 +172,64 @@ def test_stop_before_start_and_continue(cfg, hello_deck, tmp_path):
     assert j2["status"] == "done" and j2["progress"]["done"] == 5
 
 
+@pytest.mark.parametrize("short", ["memory", "disk"])
+def test_a_batch_no_case_can_start_says_why_and_gives_up(cfg, hello_deck, tmp_path, monkeypatch, short):
+    """Nothing running and memory or disk short: the job says why it waits, and fails after START_WAIT_S instead of
+    waiting forever; its cases stay queued for the next job (#354)."""
+    from arsnt.core import db
+    con = db.connect(cfg.database)
+    truth = _truth_run(cfg, con, hello_deck, tmp_path)
+    s = jobs.setup(con, "SHORT", hello_deck, GATE[:1], source="run", truth_run_id=truth)
+    h = jobs.get_hm(con, s["hm_id"])
+    if short == "memory":
+        cfg.hm_min_free_mb = 10 ** 9
+    else:
+        cfg.hm_min_free_disk_mb = 10 ** 9
+    monkeypatch.setattr(jobs, "START_WAIT_S", 1)
+    said, seen = [], []
+    report = jobs.Runner._report
+    monkeypatch.setattr(jobs.Runner, "_report", lambda self, *a: seen.append(a[-1].get("waiting")) or report(self, *a))
+    job = jobs.create_job(con, h, "sensitivity")
+    with pytest.raises(ToolError) as e:
+        jobs.Runner(cfg, job, log=said.append).run()
+    assert e.value.code == jobs.CANT_START and f"{short} is" in e.value.message
+    j = jobs.get_job(con, job)
+    assert j["status"] == "failed" and "no case could start" in j["error"] and f"{short} is" in j["error"]
+    assert len(said) == 1 and said[0].startswith(f"no case can start: ") and f" {short} is" in said[0]
+    assert f"min_free{'_disk' if short == 'disk' else ''}_mb" in said[0] and f"{short} is" in seen[-1]
+    assert {r[0] for r in con.execute("SELECT status FROM hm_cases WHERE hm_id = ?", (h["id"],))} == {"queued"}
+
+
+def test_a_running_jobs_status_says_why_no_case_starts():
+    j = {"id": 1, "kind": "sensitivity", "status": "running",
+         "progress": {"cases": 3, "done": 0, "running": 0, "failed": 0, "waiting": "120 MB of memory is available"}}
+    assert "no case can start: 120 MB of memory is available" in jobs.spoken_job(j)
+    assert "no case can start" not in jobs.spoken_job({**j, "status": "failed"})
+
+
+def test_ordinary_runs_holding_the_slots_are_waited_for(cfg, hello_deck, tmp_path, monkeypatch):
+    """Slots taken by ordinary runs free up when they end: the job waits, however long (#354)."""
+    import threading
+    import time
+    from arsnt.core import db
+    con = db.connect(cfg.database)
+    truth = _truth_run(cfg, con, hello_deck, tmp_path)
+    s = jobs.setup(con, "BUSY", hello_deck, GATE[:1], source="run", truth_run_id=truth)
+    h = jobs.get_hm(con, s["hm_id"])
+    monkeypatch.setattr(jobs, "START_WAIT_S", 0)
+    monkeypatch.setattr(jobs, "ordinary_runs", lambda con: jobs.slots(cfg))
+    cfg.hm_min_free_disk_mb = 10 ** 9                     # short too: not what keeps it waiting
+    job = jobs.create_job(con, h, "sensitivity")
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("j", jobs.Runner(cfg, job).run()))
+    t.start()
+    time.sleep(2)
+    assert jobs.get_job(con, job)["status"] == "running"
+    jobs.stop_job(con, job)
+    t.join(30)
+    assert out["j"]["status"] == "stopped"
+
+
 def test_capacity(cfg):
     cfg.hm_parallel, cfg.hm_threads = None, 2
     assert jobs.slots(cfg) >= 1
