@@ -30,6 +30,8 @@ from . import series, service
 VARIANT_HEADER = ("-- History-match variant, not for decisions. Made by arsnt hm from deck {deck} with:\n"
                   "--   {values}\n")
 BUSY = "BUSY"
+CANT_START = "CANT_START"     # memory or disk kept every case from starting for START_WAIT_S (#354)
+START_WAIT_S = 600            # how long a batch with nothing running waits for memory or disk before it gives up
 SETUP_FROZEN = "SETUP_FROZEN"
 
 
@@ -217,16 +219,31 @@ def memory_ok(cfg, need_mb: float) -> bool:
     return f is None or f >= need_mb + cfg.hm_min_free_mb
 
 
+def free_disk_mb(folder: Path) -> float:
+    import shutil
+    p = Path(folder)
+    while not p.exists():
+        p = p.parent
+    return shutil.disk_usage(p).free / 2 ** 20
+
+
 GRID_OUTPUT = (".UNRST", ".INIT", ".EGRID", ".DBG", ".RFT")
 
 
 def disk_ok(cfg, folder: Path) -> bool:
     """Free space where the cases write, at least [hm] min_free_disk_mb (a full disk fails every running case)."""
-    import shutil
-    p = Path(folder)
-    while not p.exists():
-        p = p.parent
-    return shutil.disk_usage(p).free / 2 ** 20 >= cfg.hm_min_free_disk_mb
+    return free_disk_mb(folder) >= cfg.hm_min_free_disk_mb
+
+
+def why_not_started(cfg, need_mb: float, folder: Path) -> tuple[str, str] | None:
+    """Why a case can't start now: ("memory" or "disk", in words); None if it can (#354)."""
+    if not memory_ok(cfg, need_mb):
+        return "memory", (f"{free_mb():.0f} MB of memory is available; a case needs {need_mb:.0f} MB and [hm] min_free_mb "
+                f"keeps {cfg.hm_min_free_mb} MB free")
+    if not disk_ok(cfg, folder):
+        return "disk", (f"{free_disk_mb(folder):.0f} MB of disk is free where the cases write ({folder}); [hm] "
+                f"min_free_disk_mb keeps {cfg.hm_min_free_disk_mb} MB free")
+    return None
 
 
 def drop_grid_output(run_dir: Path) -> int:
@@ -327,6 +344,7 @@ class Runner:
         folder = hm_dir(cfg.file_store, h)
         need = case_memory_mb(cfg, con, h)
         running: dict[int, tuple] = {}
+        blocked_since, said = None, None
         while True:
             rows = [dict(con.execute("SELECT * FROM hm_cases WHERE id = ?", (c["id"],)).fetchone()) for c in cases]
             queued = [c for c in rows if c["status"] == "queued" and c["id"] not in running]
@@ -373,7 +391,22 @@ class Runner:
                 running[c["id"]] = (p, cdir / "run", deck, time.time())
                 con.execute("UPDATE hm_cases SET status = 'running', run_dir = ?, pid = ?, started_at = ? "
                             "WHERE id = ?", (str(cdir), p.pid, _now(), c["id"]))
-            self._report(h, cases, len(running), need, extra_progress)
+            # nothing running and a case that can't start for memory or disk: say why, and give up after a while
+            # (ordinary runs holding the slots end by themselves: they aren't waited out) (#354)
+            short = why_not_started(cfg, need * (len(running) + 1), folder) \
+                if queued and not stop and not running and capacity > 0 else None
+            why = short[1] if short else None
+            if why is None:
+                blocked_since = None
+            elif blocked_since is None:
+                blocked_since = time.time()
+            if short and short[0] != said:                       # once for each reason, not each new figure
+                self.log(f"no case can start: {why}")
+            said = short[0] if short else None
+            self._report(h, cases, len(running), need, {**(extra_progress or {}), **({"waiting": why} if why else {})})
+            if why and time.time() - blocked_since > START_WAIT_S:
+                raise ToolError(CANT_START, f"no case could start for {START_WAIT_S // 60} min: {why}. Free some, or "
+                                            "lower the [hm] setting, and start the job again")
             left = sum(1 for c in cases if self._status(c["id"]) not in ("done", "failed"))
             if not running and (left == 0 or stop):
                 break
@@ -695,6 +728,8 @@ def spoken_job(j: dict) -> str:
             s += f"; best misfit {p['best_misfit']:.3g} (case {p['best_case']})"
         if p.get("eta_s"):
             s += f"; about {math.ceil(p['eta_s'] / 60)} min left"
+        if p.get("waiting") and j["status"] == "running":
+            s += f"; no case can start: {p['waiting']}"
     r = j.get("result") or {}
     if r.get("tornado"):
         top = [d for d in r["tornado"] if d["best_reduction"]][:3]

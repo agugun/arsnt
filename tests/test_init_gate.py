@@ -1000,6 +1000,12 @@ def test_arsnt_run_refuses_what_changed_in_its_folder(cfg, monkeypatch, tmp_path
         main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
 
 
+# a file or folder made unreadable is read anyway by root, as the apt check runs the tests (a container)
+not_as_root = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                                 reason="root reads files whatever their permissions")
+
+
+@not_as_root
 def test_an_unreadable_file_refuses_the_run_and_marks_it_failed(cfg, monkeypatch):
     con, deck, deck_file, inc = _with_include(cfg)
     _no_flow(monkeypatch)
@@ -1059,6 +1065,7 @@ def test_a_decision_recorded_while_the_run_is_checked_refuses_it(cfg, monkeypatc
     assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "recorded while its run was checked" in r["message"]
 
 
+@not_as_root
 def test_a_folder_that_cant_be_listed_refuses_the_run(cfg, monkeypatch):
     con, deck, deck_file, inc = _with_include(cfg)
     _no_flow(monkeypatch)
