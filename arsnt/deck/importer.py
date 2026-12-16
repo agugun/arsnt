@@ -8,6 +8,7 @@ Every keyword is listed in a coverage report as mapped, applied, regenerated or 
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import re
 from collections import defaultdict
@@ -180,6 +181,23 @@ def _val(tok):
 
 def _get(rec, i, default=None):
     return rec[i] if i < len(rec) and rec[i] is not None else default
+
+
+@functools.lru_cache(maxsize=None)
+def si_factor(units: str, name: str) -> float | None:
+    """What OPM multiplies a deck value of the array `name` by, in unit system `units` (a UnitSystem's name: 'Field',
+    'Metric', 'Lab', 'PVT-M'), for its SI value: field properties are SI, and an array written into the deck must be
+    in the deck's units (#360). From OPM's own keyword dimension: the array set to 1 in a one-cell deck. None where
+    OPM reads no such array there."""
+    from opm.io.parser import Parser
+    section = "EDIT" if name in EDIT_ARRAYS else "PROPS" if name in ENDPOINT_KWS else "GRID"
+    text = (f"RUNSPEC\n{units.upper()}\nOIL\nWATER\nGAS\nDIMENS\n 1 1 1 /\n" + ("ENDSCALE\n/\n" if section == "PROPS" else "")
+            + "GRID\n" + ("" if section == "GRID" else f"{section}\n")
+            + f"{name}\n 1 /\n")
+    try:
+        return float(Parser().parse_string(text)[name].get_SI_array()[0])
+    except Exception:  # noqa: BLE001
+        return None
 
 
 MD_TO_SI = 9.869232667160130e-16   # OPM: permeability in SI = deck mD * this, in double arithmetic
@@ -675,12 +693,17 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         if arr is None or not len(arr):
             kept_edits.add(name)    # an array OPM's field properties don't hold (TRANZ): its edits are kept as they are
             continue
+        factor = 1.0 if is_int else si_factor(deck.active_unit_system().name, name)
+        if factor is None:
+            kept_edits.add(name)    # no unit OPM can give for it: its edits are kept as they are (#360)
+            continue
         sec = touched_in.get(name, "GRID")
         if name in EDIT_ARRAYS:
             sec = "EDIT"            # PORV with every edit applied: the deck's own edits on it are not written again
         elif sec == "EDIT":
             sec = "GRID"
-        path = write_array(name, arr, is_int=is_int, fill=1 if is_int else 0, assigned=eps_assigned.get(name))
+        path = write_array(name, arr, is_int=is_int, fill=1 if is_int else 0, assigned=eps_assigned.get(name),
+                           factor=factor)
         passthrough[sec].append({"keyword": name, "raw_text": f"INCLUDE\n '{path}' /\n"})
     for sec, name, text in _edits_on(deck, kept_edits):
         passthrough[sec].append({"keyword": name, "raw_text": text})
@@ -694,6 +717,15 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             passthrough[sec].append({"keyword": tgt, "raw_text": text})
         for tgt in exact:
             inexact.pop(tgt)
+    # an edited array (PORV) still inexact: OPM computes it from the deck's own edits on the exact arrays it starts
+    # from, so those are kept as they are, and the array isn't written. In FIELD units no deck value reaches some SI
+    # pore volumes: the doubles a deck value times 0.159 makes are coarser than SI's (#360)
+    for name in sorted(n for n in inexact if n in EDIT_ARRAYS and n in written):
+        for sec in passthrough:
+            passthrough[sec] = [x for x in passthrough[sec] if x["keyword"] != name]
+        for sec, kw, text in _edits_on(deck, {name}):
+            passthrough[sec].append({"keyword": kw, "raw_text": text})
+        inexact.pop(name)
 
     geo_header = {"unit_system": unit, "grid_type": "corner_point" if corner else "cartesian", "nx": nx, "ny": ny, "nz": nz}
     if corner:
