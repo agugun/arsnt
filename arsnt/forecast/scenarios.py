@@ -30,11 +30,11 @@ from pathlib import Path
 
 from ..core import models, studies
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
+from ..deck.render import READ_VECTORS
 
 WELL_TABLES = ("well_groups", "wells", "well_trajectory", "well_completions", "well_events", "well_econ_limits",
                "group_controls")
-FIELD_VECTORS = ["FOPR", "FWPR", "FGPR", "FWIR", "FGIR", "FOPT", "FWPT", "FGPT", "FWIT", "FGIT", "FPR", "FWCT",
-                 "FOIP"]
+FIELD_VECTORS = READ_VECTORS                 # every deck asks for them (#362)
 WELL_VECTORS = ["WOPR", "WWPR", "WGPR", "WWIR", "WGIR", "WBHP"]
 NAME = re.compile(r"[A-Za-z0-9_\-]+")
 
