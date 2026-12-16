@@ -38,7 +38,7 @@ ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "find
 # ---------------------------------------------------------------- loading
 def qc_folder(cfg, con, version_id: int) -> Path:
     h = models.header(con, "geo", version_id)
-    return runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="geo")
+    return runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="geo", version_id=h["id"])
 
 
 def load_version(cfg, con, version_id: int) -> dict:

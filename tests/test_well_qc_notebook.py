@@ -11,6 +11,7 @@ from arsnt.notebooks import well_qc_lib as wq
 from arsnt.servers.data_server import DataService, wrap
 from arsnt.well.pipeline import build_well_model
 from tests.test_well_modeler import write_inputs
+from tests.qc_paths import qc as qc_path  # noqa: E402
 
 pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
 
@@ -20,7 +21,7 @@ def call(svc, name, **kw):
 
 
 def summary(cfg, name):
-    s = json.loads((cfg.file_store / "qc" / f"well_{name}_v1" / "qc_summary.json").read_text())
+    s = json.loads((qc_path(cfg, f"well_{name}_v1") / "qc_summary.json").read_text())
     return s, {f["check"]: f for f in s["findings"]}
 
 
@@ -35,7 +36,7 @@ def test_well_notebook_report_rerun_and_investigation(tmp_path, cfg):
     assert [f["check"] for f in s["findings"] if f["status"] == "warn"] == ["History has bottom-hole pressures"]
     assert st["Perforations inside the grid's layers"]["status"] == "pass"
     assert st["Volumes the deck applies match the measured volumes"]["status"] == "pass"
-    html = (cfg.file_store / "qc" / "well_T_Wells_v1" / "well_qc.html").read_text()
+    html = (qc_path(cfg, "well_T_Wells_v1") / "well_qc.html").read_text()
     for text in ("T_Wells version 1", "placed in geo T_Geo v1", "Perforated cells", "Schedule"):
         assert text in html, text
     qc = DataService("reviewer", cfg).get_qc_report(kind="well", version_id=r["version_id"])
@@ -104,7 +105,7 @@ def test_failing_well_notebook_keeps_the_draft(tmp_path, cfg, monkeypatch):
 def test_well_html_report_mode_still_works(tmp_path, cfg):
     r = build_well_model(dataclasses.replace(cfg, qc_report="html"),
                          {k: str(v) for k, v in write_inputs(tmp_path).items()}, "H_Wells")
-    assert r["ok"] and r["qc_report"].endswith("well_H_Wells_v1.html") and "qc_notebook" not in r
+    assert r["ok"] and r["qc_report"].endswith(qc_path(cfg, "well_H_Wells_v1", ".html").name) and "qc_notebook" not in r
 
 
 def test_dogleg_and_station_spacing():

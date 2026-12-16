@@ -5,7 +5,6 @@ version in <file_store>/qc/well_<model>_v<N>/ with its payload, the measured his
 qc_summary.json. With [qc] report = "html" it is the static report."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -66,10 +65,9 @@ def build_well_model(cfg, files: dict, name: str, *, start_date: str | None = No
                 "spoken_summary": val["spoken_summary"] + " The draft is kept for fixing."}
     m = svc.get_model(kind="well", version_id=vid)
     t = m["tables"]
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name)
     qc_extra, findings_say = {}, ""
     if cfg.qc_report == "notebook":
-        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="well")
+        folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="well", version_id=vid)
         folder.mkdir(parents=True, exist_ok=True)
         hist = data.get("history_input")
         if hist is not None:
@@ -102,7 +100,7 @@ def build_well_model(cfg, files: dict, name: str, *, start_date: str | None = No
             findings_say = (f" The QC notebook flags {s['counts']['fail']} fail and {s['counts']['warn']} warn "
                             f"finding(s) for the reviewer.")
     else:
-        rep = well_report(cfg.file_store / "qc" / f"well_{slug}_v{v['version']}.html", model=m["header"], wells=t["wells"],
+        rep = well_report(runner.qc_report_path(cfg.file_store, "well", name, v["version"], vid), model=m["header"], wells=t["wells"],
                           completions=t["well_completions"], events=t["well_events"], assumptions=assumptions,
                           warnings=val["warnings"], extra_figs=_history_figs(t["well_events"]))
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]

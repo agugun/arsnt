@@ -8,6 +8,7 @@ import pytest
 
 from arsnt.deck.render import resolve_completions
 from arsnt.geo.layers import layer_depths
+from tests.qc_paths import qc as qc_path  # noqa: E402
 
 SPE1_TOPS = [8325, 8345, 8375, 8425]          # the surfaces of SPE1's three layers, ft
 
@@ -90,7 +91,7 @@ def test_the_well_qc_and_workbench_place_wells_in_spe1_s_geo(cfg, spe1, tmp_path
              "controls": d / "controls.csv"}
     r = build_well_model(cfg, {k: str(v) for k, v in files.items()}, "P2_Wells", geo_version_id=spe1["models"]["geo"])
     assert r["ok"], r
-    s = json.loads((cfg.file_store / "qc" / "well_P2_Wells_v1" / "qc_summary.json").read_text())
+    s = json.loads((qc_path(cfg, "well_P2_Wells_v1") / "qc_summary.json").read_text())
     st = {f["check"]: f for f in s["findings"]}
     assert st["Perforations inside the grid's layers"]["status"] == "pass", st
     app = ReviewApp(cfg, r["version_id"], token="T", kind="well")
