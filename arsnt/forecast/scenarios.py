@@ -158,6 +158,7 @@ def compose(base: dict, tables: dict) -> dict:
             e["mode"] == "PREDICTION" and e["well_name"] in first and e["event_date"] >= first[e["well_name"]])] + evs
         changes.append("new controls for " + ", ".join(f"{w} from {d}" for w, d in sorted(first.items())))
     if new_names:
+        wt = _with_group(wt, bt)
         files = {"wells": wt, **{r: tables[r] for r in ("surveys", "perforations") if r in tables}}
         if ctl is not None and ctl["well_name"].isin(new_names).any():
             files["controls"] = ctl[ctl["well_name"].isin(new_names)]
@@ -175,6 +176,33 @@ def compose(base: dict, tables: dict) -> dict:
         gaps, new_dn = new["gaps"], new.get("deck_names") or {}
         changes.append("new wells " + ", ".join(sorted(w["well_name"] for w in new["wells"])))
     return {**out, "gaps": gaps, "deck_names": {**dn, **new_dn}, "history_input": None, "changes": changes}
+
+
+def _with_group(wt, bt: dict):
+    """The scenario's wells table, a group given to each new well that names none (#363). Wells sit under FIELD only
+    while it has no groups: once the base's group tree has groups, OPM refuses a well under FIELD. Then a new well
+    joins the group the base's wells are in, when they share one, and otherwise its group must be named."""
+    if not [g for g in bt.get("well_groups") or [] if g["parent_group"] == "FIELD"]:
+        return wt
+    wt = wt.copy()
+    if "group" not in wt.columns:
+        wt["group"] = None
+    named = wt["group"].astype(str).str.strip().str.upper()
+    field = sorted(wt.loc[named == "FIELD", "well_name"].astype(str))
+    if field:
+        raise ToolError(INVALID_INPUT, f"{', '.join(field)}: OPM Flow takes no well directly under FIELD once it has "
+                                       f"groups, as the base's group tree does: name one of its groups")
+    none = wt["group"].isna() | (named == "")
+    if not none.any():
+        return wt
+    held = sorted({w["group_name"] for w in bt["wells"]} - {"FIELD"})
+    if len(held) != 1:
+        names = ", ".join(sorted(wt.loc[none, "well_name"].astype(str)))
+        raise ToolError(INVALID_INPUT, f"{names}: name the group each new well joins (the wells table's Group "
+                                       f"column): the base's wells are in {', '.join(held)}, and OPM Flow takes no "
+                                       f"well directly under FIELD once it has groups")
+    wt.loc[none, "group"] = held[0]
+    return wt
 
 
 def _key(r: dict) -> tuple:
@@ -339,12 +367,13 @@ def build(cfg, con, study: str, name: str) -> dict:
     spec.update(name=f"{base['name']}_{name}", requirement=f"forecast scenario {name} of study {study}", study=study,
                 well=sc["well_version_id"], end_date=sc["end_date"], fluid=base["fluid_version_id"],
                 geo=base["geo_version_id"], res=base["res_version_id"])
+    bt = models.get_model(con, "well", base["well_version_id"])["tables"]
+    st = models.get_model(con, "well", sc["well_version_id"])["tables"]
+    new_wells = sorted({w["well_name"] for w in st["wells"]} - {w["well_name"] for w in bt["wells"]})
+    if new_wells:        # a kept SUMMARY naming its wells names these too (#363)
+        spec["new_wells"] = new_wells
     if spec.get("schedule_mode") == "verbatim":     # after the source's schedule: the scenario's (deck.render)
-        bt = models.get_model(con, "well", base["well_version_id"])["tables"]
-        st = models.get_model(con, "well", sc["well_version_id"])["tables"]
-        spec["forecast"] = {"after": base["spec"]["end_date"],
-                            "new_wells": sorted({w["well_name"] for w in st["wells"]}
-                                                - {w["well_name"] for w in bt["wells"]}),
+        spec["forecast"] = {"after": base["spec"]["end_date"], "new_wells": new_wells,
                             "new_groups": sorted({g["group_name"] for g in st["well_groups"]}
                                                  - {g["group_name"] for g in bt["well_groups"]})}
     else:
