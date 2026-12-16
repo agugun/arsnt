@@ -301,13 +301,17 @@ def resolve_spec(spec: dict, geo_header: dict) -> dict:
     for c in contacts:
         if c.get("datum_depth") is None or c.get("datum_pressure") is None:
             raise ToolError(INVALID_INPUT, f"contacts for EQLNUM {c['eqlnum']} need datum_depth and datum_pressure")
-    rk = spec.get("rock") or {"p_ref": contacts[0]["datum_pressure"], "cr": 4.5e-5}
+    from ..deck.units import factor, labels
+    u = labels(gh["unit_system"])                       # the model's units, in what it says (#368)
+    cr0 = 4.5e-5 * factor("compressibility", "METRIC", gh["unit_system"]) if gh["unit_system"] == "FIELD" else 4.5e-5
+    rk = spec.get("rock") or {"p_ref": contacts[0]["datum_pressure"], "cr": cr0}
     rock = [dict(r, region=int(r.get("region", n))) for n, r in enumerate(rk if isinstance(rk, list) else [rk], start=1)]
     aqs, aq_conns, aq_notes = aquifer_rows(spec.get("aquifers"), (nx, ny, nz), geo_spec, contacts)
     assumptions = notes + aq_notes + [
         "rock: " + ("; ".join(f"region {r['region']} p_ref {r['p_ref']:g}, cr {r['cr']:g}" for r in rock))
-        + ("" if spec.get("rock") else " (default: datum pressure, 4.5e-5 1/bar)"),
-        "contacts: " + "; ".join(f"EQLNUM {c['eqlnum']} datum {c['datum_depth']:g} m at {c['datum_pressure']:g} bar, "
+        + ("" if spec.get("rock") else f" (default: datum pressure, {cr0:.3g} {u['compressibility']})"),
+        "contacts: " + "; ".join(f"EQLNUM {c['eqlnum']} datum {c['datum_depth']:g} {u['depth']} at "
+                                  f"{c['datum_pressure']:g} {u['pressure']}, "
                                   f"OWC {c.get('owc_depth')}, GOC {c.get('goc_depth')}" for c in contacts),
     ]
     layers = {}
@@ -425,9 +429,11 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
             metrics={"satnum": nsat, "eqlnum": len(contacts), "regions": {k: v["n"] for k, v in regions.items()},
                      "aquifers": len(aqs), **{k: x for k, x in qc_extra.items() if k != "qc_notebook"}})
     c0 = contacts[0]
+    from ..deck.units import labels
+    u = labels(gh["unit_system"])
     return {"ok": True, "status": sub["header"]["status"], "version_id": vid, "version": v["version"],
             "qc_report": str(rep), **qc_extra, "assumptions": assumptions, **sv,
             "spoken_summary": f"Res model {name} version {v['version']} {review_state(sub)}: {nsat} saturation "
-                              f"region(s), {len(contacts)} equilibration region(s), datum {c0['datum_depth']:g} m at "
-                              f"{c0['datum_pressure']:g} bar on geo {gh['model_name']} v{gh['version']}"
+                              f"region(s), {len(contacts)} equilibration region(s), datum {c0['datum_depth']:g} {u['depth']} "
+                              f"at {c0['datum_pressure']:g} {u['pressure']} on geo {gh['model_name']} v{gh['version']}"
                               + (f", {len(aqs)} analytical aquifer(s)" if aqs else "") + "." + findings_say + sv_say}

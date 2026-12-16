@@ -494,6 +494,36 @@ MIGRATIONS = [
         CREATE INDEX study_tasks_forecast ON study_tasks(study_id, status);"""),
     # The schema's own record (#157): which ARSNT last upgraded it (PRAGMA user_version holds the schema version)
     ("arsnt_meta", """CREATE TABLE arsnt_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"""),
+    # A deck's unit system is its geo model's, and the deck builder converts a fluid in the other one (#368): the
+    # deck trigger no longer requires the fluid's to match. Its other rules are the same.
+    ("decks_require_consistent_models", """DROP TRIGGER IF EXISTS decks_require_approved_models;
+        CREATE TRIGGER decks_require_consistent_models BEFORE INSERT ON decks
+        BEGIN
+            SELECT RAISE(ABORT, 'fluid model version is not approved')
+             WHERE (SELECT status FROM fluid_model_versions WHERE id = NEW.fluid_version_id) IS NOT 'approved';
+            SELECT RAISE(ABORT, 'geo model version is not approved')
+             WHERE (SELECT status FROM geo_model_versions   WHERE id = NEW.geo_version_id)   IS NOT 'approved';
+            SELECT RAISE(ABORT, 'well model version is not approved')
+             WHERE (SELECT status FROM well_model_versions  WHERE id = NEW.well_version_id)  IS NOT 'approved';
+            SELECT RAISE(ABORT, 'res model version is not approved')
+             WHERE (SELECT status FROM res_model_versions   WHERE id = NEW.res_version_id)   IS NOT 'approved';
+            SELECT RAISE(ABORT, 'demo and non-demo data cannot be mixed in a deck')
+             WHERE ((SELECT origin FROM fluid_model_versions WHERE id = NEW.fluid_version_id) = 'demo') <> (NEW.origin = 'demo')
+                OR ((SELECT origin FROM geo_model_versions   WHERE id = NEW.geo_version_id)   = 'demo') <> (NEW.origin = 'demo')
+                OR ((SELECT origin FROM well_model_versions  WHERE id = NEW.well_version_id)  = 'demo') <> (NEW.origin = 'demo')
+                OR ((SELECT origin FROM res_model_versions   WHERE id = NEW.res_version_id)   = 'demo') <> (NEW.origin = 'demo');
+            SELECT RAISE(ABORT, 'well and geo unit systems differ')
+             WHERE (SELECT unit_system FROM well_model_versions WHERE id = NEW.well_version_id)
+                <> (SELECT unit_system FROM geo_model_versions  WHERE id = NEW.geo_version_id);
+            SELECT RAISE(ABORT, 'res and geo unit systems differ')
+             WHERE (SELECT unit_system FROM res_model_versions WHERE id = NEW.res_version_id)
+                <> (SELECT unit_system FROM geo_model_versions WHERE id = NEW.geo_version_id);
+            SELECT RAISE(ABORT, 'res model is defined on a different geo model version')
+             WHERE (SELECT geo_version_id FROM res_model_versions WHERE id = NEW.res_version_id) <> NEW.geo_version_id;
+            SELECT RAISE(ABORT, 'well model was built against a different geo model version')
+             WHERE (SELECT geo_version_id FROM well_model_versions WHERE id = NEW.well_version_id) IS NOT NULL
+               AND (SELECT geo_version_id FROM well_model_versions WHERE id = NEW.well_version_id) <> NEW.geo_version_id;
+        END;"""),
 ]
 
 

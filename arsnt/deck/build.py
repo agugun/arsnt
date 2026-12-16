@@ -30,18 +30,41 @@ def _pick(svc: DataService, kind: str, ref) -> int:
     return max(rows, key=lambda m: m["version"])["version_id"]
 
 
+def unit_system(fluid: dict, geo: dict, res: dict, well: dict) -> str:
+    """The deck's unit system: its geo model's (#368). The res and well models must use it, as the database also
+    insists; the fluid model may use another, and is converted (deck.units)."""
+    want = geo["header"]["unit_system"]
+    off = [m for m in (res, well) if m["header"]["unit_system"] != want]
+    if off:
+        say = lambda k, m: f"{k} {m['header']['model_name']} v{m['header']['version']} is {m['header']['unit_system']}"  # noqa: E731
+        raise ToolError("CROSS_CHECK_FAILED",
+                        f"{say('geo', geo)}, but " + " and ".join(say(k, m) for k, m in (("res", res), ("well", well))
+                                                                 if m in off)
+                        + f": a deck takes its unit system from its geo model, and its res and well models use the "
+                          f"same one; build them again in {want}. The fluid model may be in either: it is converted")
+    from .units import SYSTEMS
+    if want not in SYSTEMS or fluid["header"]["unit_system"] not in SYSTEMS + (want,):
+        raise ToolError("CROSS_CHECK_FAILED", f"the fluid model is {fluid['header']['unit_system']} and the geo model "
+                                              f"{want}: ARSNT converts a fluid between METRIC and FIELD only")
+    return want
+
+
 def cross_checks(fluid: dict, geo: dict, well: dict) -> list[str]:
-    """Checks no single modeler can make. Returns a list of problems."""
+    """Checks no single modeler can make. Returns a list of problems. The fluid in the deck's unit system (#368)."""
+    from .units import convert_fluid, labels
+    fluid = convert_fluid(fluid, geo["header"]["unit_system"])
+    bar = labels(geo["header"]["unit_system"])["pressure"]
     probs = []
     ft = fluid["tables"]
     p_max = max([r["pressure"] for r in ft["pvto"] + ft["pvdo"] + ft["pvdg"]] or [0])
     p_min = min([r["pressure"] for r in ft["pvto"] + ft["pvdo"] + ft["pvdg"]] or [0])
     for c in geo["tables"]["contacts"]:
         if not p_min <= c["datum_pressure"] <= p_max:
-            probs.append(f"initial pressure {c['datum_pressure']:g} bar is outside the PVT range {p_min:g}-{p_max:g} bar")
+            probs.append(f"initial pressure {c['datum_pressure']:g} {bar} is outside the PVT range {p_min:g}-{p_max:g} "
+                         f"{bar}")
     for e in well["tables"]["well_events"]:
         if e["bhp"] is not None and not p_min <= e["bhp"] <= p_max:
-            probs.append(f"{e['well_name']} BHP {e['bhp']:g} bar is outside the PVT range {p_min:g}-{p_max:g} bar")
+            probs.append(f"{e['well_name']} BHP {e['bhp']:g} {bar} is outside the PVT range {p_min:g}-{p_max:g} {bar}")
     nsat = sat_regions(geo["tables"])
     npvt = max([1] + [r["pvtnum"] for r in ft["pvto"] + ft["pvdg"]])
     for kw, n in (("SATNUM", nsat), ("PVTNUM", npvt)):
@@ -95,6 +118,7 @@ def build_deck(spec: dict, cfg, *, origin: str | None = None, carry: bool = Fals
                                        "built on its geo version")
     ids = {k: _pick(svc, k, spec[k]) for k in ("fluid", "geo", "res", "well")}
     fluid, geo_only, res, well = (D("get_model", kind=k, version_id=ids[k]) for k in ("fluid", "geo", "res", "well"))
+    unit_system(fluid, geo_only, res, well)            # named, before anything is checked or written (#368)
     try:
         geo = combine(geo_only, res)
     except RenderError as e:
