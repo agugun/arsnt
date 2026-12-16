@@ -1,4 +1,4 @@
-"""Geo, res and well validator rules on a small box model (the hello defaults)."""
+"""Geo, res and well validator rules on a small box model."""
 from arsnt.core import models
 from arsnt.core.db import connect
 

@@ -251,14 +251,15 @@ imported deck) is refused by `hm_setup` until its data has a model home.
   `hm_setup` refusals (unknown zone, inverted range, log on a range through 0, frozen setup).
 - **Server (no Flow):** a fake runner returning a known analytic response, so `lsq` and `esmda` are tested for
   recovery, budgets, stop and restart (no case run twice) in seconds.
-- **Flow:** the synthetic truth of phases 2 and 3 on the hello deck, marked `slow`.
+- **Flow:** the synthetic truth of phases 2 and 3 on the deck built from SPE1's numbers (`tests/spe1_models.py`,
+  Corey SCAL), marked `slow`. Until 1.2.0 it was the hello deck (#367).
 
 ## Plan
 
 | Phase | What | Gate to go on |
 | --- | --- | --- |
-| 1. Misfit | Observations from `data_production`, misfit per well and quantity on a finished run, the HM report's per-well, field and misfit plots | the hello study with history reports misfit 0 against its own simulated "history" |
-| 2. Variants and sensitivities | Parameters, variant decks, parallel Flow runs with memory checks, the tornado chart | a synthetic truth: hello with PERMX x 0.5 in layer 1 and Corey nw 3. With one PERMX multiplier among the parameters, the sensitivity ranks those two first; with one per layer, it reports the three layers as near-equivalent (hello's layers are the same rock, completed in both wells, so the data can't tell them apart) |
+| 1. Misfit | Observations from `data_production`, misfit per well and quantity on a finished run, the HM report's per-well, field and misfit plots | the SPE1 study with history reports misfit 0 against its own simulated "history" |
+| 2. Variants and sensitivities | Parameters, variant decks, parallel Flow runs with memory checks, the tornado chart | a synthetic truth on SPE1's numbers: PERMX x 0.5 in layer 1 and krg_max 0.5, the injected gas slowed twice over (hello's, until 1.2.0: PERMX x 0.5 and Corey nw 3). The sensitivity ranks those two first; with one PERMX multiplier per layer, it tells SPE1's layers (500, 50, 200 mD) apart, and the water parameters do next to nothing, as the OWC is below the grid (#367) |
 | 3. Optimisation and proposal | `least_squares` with finite differences, restartable `hm_runs`, the match proposal and its review, requests to the modelers | the synthetic truth: both parameters recovered within 5 %, the misfit near 0; after the modelers' versions, the Flow run equals the best case |
 | 4. Norne | The Norne study from its deck: base misfit against its WCONHIST history, a sensitivity on zone PERMX multipliers, MULTFLT and aquifer support | reported, not a pass mark: the base case is the benchmark's starting model |
 | 5. Ensemble (optional) | ES-MDA, the parameter and forecast spread | the synthetic truth inside the ensemble's spread |
@@ -319,11 +320,12 @@ imported deck) is refused by `hm_setup` until its data has a model home.
   never started. It completes only with a confirmed proposal, or as skipped when the study has no production
   history. Older databases get `study_tasks` and `study_requests` rebuilt with the new CHECK values, and their
   studies (without a match row) keep working.
-- Gate: `tests/test_hm_proposals.py`. On hello, from start values PERMX ×1 and nw 2, the search recovers PERMX ×0.5
-  and nw 3 (to 1e-5) in 6 iterations, 18 cases. The proposal rounds them to 0.5 and 3. Accepting it sends requests
-  to geo and res. New geo, res and well versions with those values are approved, and the deck is rebuilt and run.
-  `hm_confirm` finds the run equal to the proposal (largest difference below 1e-6), and the match task completes.
-  A rebuild with nw 2.5 is reported as `differs`.
+- Gate: `tests/test_hm_proposals.py`. On the deck from SPE1's numbers (since 1.2.0, #367; hello's before: PERMX
+  and Corey nw), from start values PERMX ×1 and krg_max 0.8, the search recovers PERMX ×0.5 and krg_max 0.5 within
+  5 %. The proposal rounds them to 0.5 and 0.5. Accepting it sends requests to geo and res. New geo, res and well
+  versions with those values are approved, and the deck is rebuilt and run. `hm_confirm` finds the run equal to the
+  proposal (largest difference below 1e-6), and the match task completes. A rebuild with krg_max 0.6 is reported as
+  `differs`.
 
 **Phase 4 as built** (Norne: [testing/history-match-norne.md](../testing/history-match-norne.md),
 `testing/hm_norne.py`):
@@ -343,7 +345,7 @@ imported deck) is refused by `hm_setup` until its data has a model home.
   3. Variants keep only their summary (`[hm] keep_grid_output`). A case starts only with `[hm] min_free_disk_mb`
      free disk, and a failed case is tried again by the next job.
 
-- Gate: `tests/test_hm.py` runs hello and gets misfit 0 against itself, both as a `run` truth and through
+- Gate: `tests/test_hm.py` runs the SPE1 study (hello until 1.2.0) and gets misfit 0 against itself, both as a `run` truth and through
   `data_production` built from its own monthly volumes. The `deck_history` path has no end-to-end test yet (no small
   deck with WCONHIST); Norne in phase 4 is its test.
 
