@@ -278,6 +278,21 @@ def open_change_comments(con, kind: str, version_id: int) -> list[int]:
                                       "status = 'open' AND severity = 'change' ORDER BY id", (kind, version_id))]
 
 
+def _still_as_submitted(con, name: str, file_id: int) -> None:
+    """The version's QC report is still the file submitted (#379): on disk, its bytes the registered ones. One
+    overwritten since (another model's QC run on a shared path, before 1.2.0) isn't what the reviewer should
+    decide on."""
+    from pathlib import Path
+    from .files import sha256_of
+    f = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (file_id,)).fetchone()
+    what = ("is no longer on disk" if f is None or not Path(f["path"]).is_file() else
+            "has changed since it was submitted" if sha256_of(Path(f["path"])) != f["sha256"] else None)
+    if what:
+        raise ToolError(INVALID_INPUT, f"{name}'s QC report (file {file_id}) {what}, so what you looked at may not be "
+                                       f"what was submitted: the modeler returns the version to draft, runs QC again "
+                                       f"and resubmits; nothing was recorded")
+
+
 def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_report_file_id: int,
            comment: str | None = None, qc_ready_at: str | None = None) -> dict:
     """Record a person's decision on a qc_ready version. Every path (the terminal, the review workbench, the
@@ -304,6 +319,7 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
             raise ToolError(INVALID_INPUT, f"{name} was resubmitted since you looked at it (at {h['qc_ready_at']}, "
                                            f"you were shown the one submitted at {qc_ready_at}): look at it again, "
                                            "then decide; nothing was recorded")
+        _still_as_submitted(con, name, h["qc_report_file_id"])
         blockers = open_change_comments(con, kind, version_id) if decision == "approved" else []
         if blockers:
             raise ToolError(INVALID_INPUT, f"open change comment(s) on {name}: "
