@@ -713,7 +713,7 @@ def import_geo_model(cfg, files: list[str | Path], *, name: str, units: str | No
         return {"ok": False, "status": "draft", "version_id": vid, "validator": val,
                 "spoken_summary": val["spoken_summary"] + " The draft is kept for fixing."}
 
-    folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="geo")
+    folder = runner.qc_dir(cfg.file_store, name, v["version"], kind="geo", version_id=vid)
     folder.mkdir(parents=True, exist_ok=True)
     wells_file = None
     if wells is not None and len(wells):

@@ -8,7 +8,6 @@ It uses the same DataService (fluid profile) and PVTService as the MCP servers, 
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from ..core.errors import INVALID_INPUT, ToolError
@@ -168,7 +167,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
     lab = {"cce": fi.get("cce", []), "dl": fi.get("dl", []), "viscosity": fi.get("viscosity", [])}
     qc_extra, findings_say = {}, ""
     if data.cfg.qc_report == "notebook":
-        folder = runner.qc_dir(data.cfg.file_store, model_name, v["version"])
+        folder = runner.qc_dir(data.cfg.file_store, model_name, v["version"], version_id=vid)
         runner.write_payload(folder, {
             "model_name": model_name, "version": v["version"], "version_id": vid, "sample": fi.get("sample_name"),
             "db_path": str(data.cfg.database), "spec": tuned["spec"], "metrics": metrics, "checks": tuned["checks"],
@@ -196,8 +195,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
             findings_say = (f" The QC notebook flags {s['counts']['fail']} fail and {s['counts']['warn']} warn "
                             f"finding(s) for the reviewer.")
     else:
-        slug = re.sub(r"[^A-Za-z0-9_-]+", "_", model_name)
-        report = build_report(data.cfg.file_store / "qc" / f"fluid_{slug}_v{v['version']}.html", model_name=model_name,
+        report = build_report(runner.qc_report_path(data.cfg.file_store, "fluid", model_name, v["version"], vid), model_name=model_name,
                               version=v["version"], sample=fi.get("sample_name"), metrics=metrics, checks=tuned["checks"],
                               assumptions=assumptions, warnings=val["warnings"], tables=bo["tables"], qc_sim=qc_sim,
                               lab=lab, spec=tuned["spec"], inline_js=inline_js)

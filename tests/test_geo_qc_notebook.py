@@ -12,6 +12,7 @@ from arsnt.servers.data_server import DataService, wrap
 
 pytest.importorskip("lasio")
 from tests.test_geo_modeler import SPEC, write_inputs  # noqa: E402
+from tests.qc_paths import qc as qc_path  # noqa: E402
 
 pytestmark = pytest.mark.qc      # the QC notebooks themselves: always run for real (#88)
 
@@ -29,7 +30,7 @@ def test_geo_notebook_report_rerun_and_investigation(tmp_path, cfg):
     g = build(cfg, tmp_path)
     assert g["ok"] and g["status"] == "qc_ready", g
     assert g["qc_report"].endswith("geo_qc.html"), g
-    folder = cfg.file_store / "qc" / "geo_FieldG_Geo_v1"
+    folder = qc_path(cfg, "geo_FieldG_Geo_v1")
     s = json.loads((folder / "qc_summary.json").read_text())
     assert s["counts"]["fail"] == 0 and s["tables_from_db"]
     assert {f["area"] for f in s["findings"]} == set(gq.AREAS)
@@ -53,7 +54,7 @@ def test_geo_notebook_report_rerun_and_investigation(tmp_path, cfg):
 
     # investigation: the starter loads the geo data; the agent adds a cell and runs it
     inv = call(geo, "create_investigation_notebook", version_id=vid, purpose="porosity at well C")
-    assert inv["ok"] and "/qc/geo_FieldG_Geo_v1/investigations/01_" in inv["path"], inv
+    assert inv["ok"] and str(qc_path(cfg, "geo_FieldG_Geo_v1") / "investigations" / "01_") in inv["path"], inv
     nb = nbformat.read(inv["path"], as_version=4)
     nb.cells[4].source = "print('MEANPHI', round(float(arr['PORO'].mean()), 3))\nqc.fig_well(data, 'C')"
     nbformat.write(nb, inv["path"])
@@ -66,7 +67,7 @@ def test_geo_notebook_report_rerun_and_investigation(tmp_path, cfg):
 
 def test_geo_checks_catch_what_is_wrong(tmp_path, cfg):
     g = build(cfg, tmp_path)
-    folder = cfg.file_store / "qc" / "geo_FieldG_Geo_v1"
+    folder = qc_path(cfg, "geo_FieldG_Geo_v1")
     data = gq.load(folder / "payload.json", cfg.database, g["version_id"])
     status = lambda fs: {f["check"]: f["status"] for f in fs}  # noqa: E731
 
@@ -99,7 +100,7 @@ def test_crossing_surfaces_are_flagged(tmp_path, cfg):
     t.to_csv(tops, index=False)
     g = build_geo_model(cfg, tops=tops, logs=logs, spec=SPEC, name="FieldX_Geo")
     assert g["ok"], g
-    s = json.loads((cfg.file_store / "qc" / "geo_FieldX_Geo_v1" / "qc_summary.json").read_text())
+    s = json.loads((qc_path(cfg, "geo_FieldX_Geo_v1") / "qc_summary.json").read_text())
     st = {f["check"]: f for f in s["findings"]}
     assert st["Zone TopRes is not pinched to the minimum thickness"]["status"] == "warn"
     assert st["Surfaces honour the well tops"]["status"] in ("warn", "fail")
@@ -117,7 +118,7 @@ def test_failing_geo_notebook_keeps_the_draft(tmp_path, cfg, monkeypatch):
 
 def test_geo_html_report_mode_still_works(tmp_path, cfg):
     g = build(dataclasses.replace(cfg, qc_report="html"), tmp_path, name="FieldC_Geo")
-    assert g["ok"] and g["qc_report"].endswith("geo_FieldC_Geo_v1.html") and "qc_notebook" not in g
+    assert g["ok"] and g["qc_report"].endswith(qc_path(cfg, "geo_FieldC_Geo_v1", ".html").name) and "qc_notebook" not in g
 
 
 def test_well_cells_match_the_build():

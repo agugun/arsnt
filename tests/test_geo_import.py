@@ -12,6 +12,7 @@ from arsnt.geo import grid_import as gi
 from arsnt.servers.data_server import DataService
 from arsnt.validators._util import read_array
 from tests import grid_samples as gs
+from tests.qc_paths import qc as qc_path  # noqa: E402
 
 
 def _geo(cfg, vid):
@@ -154,7 +155,7 @@ def test_grdecl_import_makes_a_reviewed_geo_version(cfg):
     src = files[1].read_text().split("PERMX")[1].split("/")[0].split()
     out = Path(_prop(cfg, r["version_id"], "PERMX")[0]).read_text().split("/")[0].split()[1:]
     assert out == src
-    summary = json.loads((cfg.file_store / "qc" / "geo_Imported_v1" / "qc_summary.json").read_text())
+    summary = json.loads((qc_path(cfg, "geo_Imported_v1") / "qc_summary.json").read_text())
     assert summary["overall"] == "pass", summary["findings"]
     checks = {f["check"]: f for f in summary["findings"]}
     assert checks["Layers increase with depth (k down)"]["status"] == "pass"

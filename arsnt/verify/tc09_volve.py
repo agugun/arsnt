@@ -58,6 +58,7 @@ import numpy as np
 import pandas as pd
 
 from .. import samples
+from ..notebooks import runner
 from .core import arsnt, call, check, init_study, workspace
 
 RAW = Path(os.environ.get("VOLVE_RAW") or samples.env()["VOLVE_RAW"]).expanduser()
@@ -425,7 +426,7 @@ def deck_fluid(cfg, con, info: dict, tables: dict, pvtnum: int, eqlnum: int) -> 
     val = D("run_validator", kind="fluid", version_id=v["version_id"])
     if not val["passed"]:
         raise RuntimeError(val["spoken_summary"])
-    rep = deck_source._qc_report(con, cfg.file_store / "qc" / f"fluid_{name}_v{v['version']}.html", "fluid", name,
+    rep = deck_source._qc_report(con, runner.qc_report_path(cfg.file_store, "fluid", name, v["version"], v["version_id"]), "fluid", name,
                                  v["version"], info, ft, [str(w) for w in val["warnings"]], said)
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]
     sub = D("submit_for_review", kind="fluid", version_id=v["version_id"], qc_report_file_id=rid,

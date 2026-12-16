@@ -77,7 +77,7 @@ def _region_arrays(res_props: list[dict], dims) -> dict:
 
 def load_version(cfg, con, version_id: int) -> dict:
     h = models.header(con, "res", version_id)
-    folder = runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="res")
+    folder = runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="res", version_id=h["id"])
     payload = folder / "payload.json"
     if payload.is_file():
         data = rq.load(payload, cfg.database, version_id)

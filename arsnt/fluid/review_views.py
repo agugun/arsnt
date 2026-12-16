@@ -23,7 +23,7 @@ METRICS = ("psat_lab", "psat_model", "psat_error_pct", "rs_at_pb", "bo_at_pb", "
 
 def load_version(cfg, con, version_id: int) -> dict:
     h = models.header(con, "fluid", version_id)
-    s = runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="fluid") / "qc_summary.json"
+    s = runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="fluid", version_id=h["id"]) / "qc_summary.json"
     qc = h.get("qc_json") or {}
     if isinstance(qc, str):
         qc = json.loads(qc)
