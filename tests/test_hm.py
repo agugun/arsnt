@@ -72,13 +72,13 @@ def test_breakthrough_in_words():
     assert any("arrives 3 month(s) early" in s for s in mf.describe(r))
 
 
-# ---------------------------------------------------------------- on the hello deck (Flow)
+# ---------------------------------------------------------------- on the SPE1 study's run (Flow)
 def _study_with_history(cfg, con, run_id, scale=1.0):
     """A study whose measured history is the run's own simulated monthly volumes (× scale)."""
     from arsnt.hm.service import run_row
-    con.execute("INSERT INTO studies(name, requirement, spec_json, folder) VALUES ('HMHELLO', 'hm test', '{}', ?)",
+    con.execute("INSERT INTO studies(name, requirement, spec_json, folder) VALUES ('HMSPE1', 'hm test', '{}', ?)",
                 (str(cfg.file_store),))
-    sid = con.execute("SELECT id FROM studies WHERE name='HMHELLO'").fetchone()["id"]
+    sid = con.execute("SELECT id FROM studies WHERE name='HMSPE1'").fetchone()["id"]
     sim = series.from_summary(run_row(con, run_id)["smspec_path"])
     wide = sim.pivot_table(index=["well", "month", "days"], columns="quantity", values="value").reset_index()
     for r in wide.to_dict("records"):
@@ -87,42 +87,42 @@ def _study_with_history(cfg, con, run_id, scale=1.0):
                     "hours) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (sid, r["well"], r["month"], vol["oil"], vol["water"], vol["gas"], vol["water_inj"],
                      vol["gas_inj"], r.get("bhp"), None))
-    return "HMHELLO"
+    return "HMSPE1"
 
 
-def test_gate_hello_misfit_zero_against_itself(cfg, hello_run):
-    """Phase 1 gate: the hello run against its own simulated history has misfit 0."""
+def test_gate_misfit_zero_against_itself(cfg, spe1_run):
+    """Phase 1 gate: SPE1's run against its own simulated history has misfit 0."""
     from arsnt.servers.hm_server import HMService, wrap
     svc = HMService(cfg)
     H = lambda n, **k: wrap(svc, n)(**k)  # noqa: E731
-    r = H("hm_misfit", run_id=hello_run, source="run", truth_run_id=hello_run)
+    r = H("hm_misfit", run_id=spe1_run, source="run", truth_run_id=spe1_run)
     assert r["ok"], r
     assert r["points"] > 0 and r["misfit"] == pytest.approx(0.0, abs=1e-12)
-    assert {w["well"] for w in r["wells"]} == {"PROD1", "INJ1"}
+    assert {w["well"] for w in r["wells"]} == {"PROD", "INJ"}
 
     # the same through data_production: monthly volumes in, monthly rates out
-    study = _study_with_history(cfg, svc.con, hello_run)
-    d = H("hm_misfit", run_id=hello_run, study=study)
+    study = _study_with_history(cfg, svc.con, spe1_run)
+    d = H("hm_misfit", run_id=spe1_run, study=study)
     assert d["ok"] and d["source"] == "data_production", d
     assert d["misfit"] == pytest.approx(0.0, abs=1e-9)
-    inv = H("hm_observations", study=study, run_id=hello_run)
-    assert inv["ok"] and {w["well"] for w in inv["wells"]} == {"PROD1", "INJ1"}
-    assert "oil" in next(w for w in inv["wells"] if w["well"] == "PROD1")["quantities"]
+    inv = H("hm_observations", study=study, run_id=spe1_run)
+    assert inv["ok"] and {w["well"] for w in inv["wells"]} == {"PROD", "INJ"}
+    assert "oil" in next(w for w in inv["wells"] if w["well"] == "PROD")["quantities"]
 
-    # the hello deck gives Flow no history
-    nh = H("hm_misfit", run_id=hello_run)
+    # SPE1's deck gives Flow no history
+    nh = H("hm_misfit", run_id=spe1_run)
     assert nh["ok"] is False and nh["code"] == "NO_HISTORY"
 
 
-def test_misfit_grows_with_error_and_report(cfg, hello_run):
+def test_misfit_grows_with_error_and_report(cfg, spe1_run):
     from arsnt.servers.hm_server import HMService, wrap
     svc = HMService(cfg)
-    study = _study_with_history(cfg, svc.con, hello_run, scale=0.8)   # history 20 % lower than the model
-    r = wrap(svc, "hm_misfit")(run_id=hello_run, study=study)
+    study = _study_with_history(cfg, svc.con, spe1_run, scale=0.8)   # history 20 % lower than the model
+    r = wrap(svc, "hm_misfit")(run_id=spe1_run, study=study)
     assert r["ok"] and r["misfit"] > 1, r
-    oil = next(t for t in r["terms"] if t["well"] == "PROD1" and t["quantity"] == "oil")
+    oil = next(t for t in r["terms"] if t["well"] == "PROD" and t["quantity"] == "oil")
     assert oil["cum_error_pct"] == pytest.approx(25.0, rel=1e-6)      # sim / obs = 1 / 0.8
-    rep = wrap(svc, "hm_report")(run_id=hello_run, study=study)
+    rep = wrap(svc, "hm_report")(run_id=spe1_run, study=study)
     assert rep["ok"] and rep["report_ok"], rep.get("report_error")
     html = open(rep["report"]).read()
-    assert "History match report" in html and "PROD1" in html
+    assert "History match report" in html and "PROD" in html
