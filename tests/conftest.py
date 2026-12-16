@@ -48,7 +48,10 @@ def _template_root(tmp_path_factory):
 def cfg(tmp_path):
     # history matching: 2 cases at once, 1 Flow thread each. The suite already runs a test per CPU, and the test decks
     # are tiny: the default (cores / 2 x 2 threads) oversubscribes the CPUs and slows every test (#88)
-    c = Config(database=tmp_path / "opm.db", file_store=tmp_path / "files", hm_threads=1, hm_parallel=2)
+    # and no memory or disk headroom asked of it: tmp_path is on /tmp, often a tmpfs the suite's own files fill, and
+    # a batch that can't start a case waits (#354)
+    c = Config(database=tmp_path / "opm.db", file_store=tmp_path / "files", hm_threads=1, hm_parallel=2,
+               hm_min_free_mb=0, hm_min_free_disk_mb=0)
     db.init_db(c.database)
     for sub in ("inbox", "qc"):
         (c.file_store / sub).mkdir(parents=True, exist_ok=True)
