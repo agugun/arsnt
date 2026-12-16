@@ -1,5 +1,5 @@
 """Res QC notebook: the checks on synthetic models (what each one catches), and the notebook run by the res build on
-the hello grid, through the static view (what Flow sees)."""
+SPE1's grid, through the static view (what Flow sees)."""
 import shutil
 
 import numpy as np
@@ -85,7 +85,7 @@ def test_aquifer_checks():
 @pytest.mark.qc                      # reads the QC report (#88)
 def test_res_build_runs_the_notebook(cfg):
     from arsnt.core import db
-    from tests.hello_models import build_fluid, build_geo, build_res  # noqa: F401
+    from tests.spe1_models import build_fluid, build_geo, build_res  # noqa: F401
     from arsnt.servers.data_server import DataService, wrap
     g = build_geo(cfg)
     r = build_res(cfg, g["version_id"])

@@ -6,7 +6,7 @@ import pytest
 from arsnt.core import db
 from arsnt.core.errors import ToolError
 from arsnt.geo.static_view import build_static_view, latest_res_on, static_case
-from tests import hello_models as hm
+from tests import spe1_models as hm
 
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 
@@ -16,7 +16,7 @@ def init_arrays(path):
     return {a[0] for a in EclFile(path).arrays}
 
 
-def test_hello_geo_with_its_res_regions(cfg):
+def test_a_geo_with_its_res_regions(cfg):
     con = db.connect(cfg.database)
     g = hm.build_geo(cfg)
     assert static_case(cfg, con, g["version_id"]) is None
@@ -29,7 +29,7 @@ def test_hello_geo_with_its_res_regions(cfg):
     r = hm.build_res(cfg, g["version_id"])
     assert latest_res_on(con, g["version_id"]) == r["version_id"]
     v2 = build_static_view(cfg, con, g["version_id"], res_version_id=r["version_id"])
-    assert "res HELLO_RES v1" in open(v2["deck"]).read()
+    assert "res SPE1M_RES v1" in open(v2["deck"]).read()
     assert static_case(cfg, con, g["version_id"]) is not None
 
 

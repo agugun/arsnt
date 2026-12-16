@@ -129,7 +129,7 @@ def test_res_loop(cfg, res_v1):
 
 
 def test_well_review_only(cfg, tmp_path):
-    from tests import hello_models as hm
+    from tests import spe1_models as hm
     from arsnt.well.pipeline import build_well_model
     from tests.test_well_modeler import write_inputs
     g = hm.build_geo(cfg, origin="built", name="W_Geo")
