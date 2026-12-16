@@ -83,6 +83,27 @@ def test_a_metric_fluid_in_a_field_deck_runs_as_the_field_one(cfg, spe1, qc_file
     assert c["passed"] and c["vectors_compared"] > 10, c
 
 
+def test_a_fluid_from_a_field_lab_report_joins_field_models(cfg, spe1):
+    """The fluid modeler's model from a lab report filled in FIELD is METRIC; with SPE1's FIELD geo, res and wells it
+    builds a FIELD deck, its PVT tables in psia (#368's agreed alternative to a FIELD fluid model)."""
+    from tests import spe1_models as sm
+    fid = sm.build_fluid(cfg, unit_system="FIELD", name="LAB_FIELD")["version_id"]
+    rv = DataService("reviewer", cfg)
+    assert wrap(rv, "approve")(kind="fluid", version_id=fid, qc_report_file_id=rv.get_qc_report(
+        kind="fluid", version_id=fid)["qc_report"]["id"])["ok"]
+    con = db.connect(cfg.database)
+    assert models.header(con, "fluid", fid)["unit_system"] == "METRIC"
+    d = build_deck({"name": "LABFIELD", **spe1["models"], "fluid": fid, "start_date": "2015-01-01", "years": 1}, cfg)
+    assert d["ok"], d
+    text = open(con.execute("SELECT f.path FROM decks d JOIN files f ON f.id = d.deck_file_id WHERE d.id = ?",
+                            (d["deck_id"],)).fetchone()[0]).read()
+    assert "\nFIELD\n" in text
+    from arsnt.deck.render import _num
+    p_max = max(r["pressure"] for r in DataService("deck", cfg).get_model(kind="fluid", version_id=fid)["tables"]["pvto"])
+    assert f" {_num(p_max * units.factor('pressure', 'METRIC', 'FIELD'))} " in text     # its top pressure, in psia
+    assert f" {_num(p_max)} " not in text
+
+
 def test_res_and_well_in_another_unit_system_than_the_geo_are_refused_by_name(cfg, spe1):
     """SPE1's geo is FIELD; the res and wells built on SPE1's numbers are METRIC (tests/spe1_models.py)."""
     from tests import spe1_models as sm
