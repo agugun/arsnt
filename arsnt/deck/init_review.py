@@ -119,15 +119,15 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     is another, or what the view records it was made from differs from the deck now: the file runs start from (which
     file, its bytes), the files a run reads beside it, the study's Flow options, the initial-state case files.
 
-    before_341: an acceptance from before #341, whose view records nothing it was made from. It is still the deck's
-    while the view on disk has the same results, as before #341 (made again since, the view also records what it was
-    made from). A decision is never recorded on such a view: it is made again first.
+    before_341: the check of a standing decision. A view that records nothing it was made from (made before #341)
+    is never the deck's: its includes outside the deck's folder were never recorded either (#352), so it is made
+    again, and decided again, before the deck runs.
 
     now: (the run file, the Flow options, the view's folder) as the caller read them once (_stamp), so every check
     of one decision uses the same values (#349 review); otherwise read here."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import case_files, folder_of, inputs, sha256_of
+    from .init_view import case_files, folder_of, inputs, outside, sha256_of
     try:
         folder = now[2] if now else folder_of(cfg, con, deck_id)
         raw = (folder / "init_view.json").read_bytes()
@@ -137,29 +137,22 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
         return GONE
     made = (view or {}).get("made_from")
     if hashlib.sha256(raw).hexdigest() != sha:
-        if made is None and before_341 and view is not None:
-            try:
-                on_disk = json.loads(raw)
-            except ValueError:
-                return GONE
-            if isinstance(on_disk, dict) and {k: v for k, v in on_disk.items() if k != "made_from"} == view:
-                return None
         return REMADE
     if made is None:
-        return None if before_341 else OLD
+        return OLD
     f = now[0] if now else run_file(con, deck_id)
     if f["id"] != made.get("deck_file_id"):
         return f"the file it runs from was replaced (file {made.get('deck_file_id')}, now file {f['id']})"
     try:
         if sha256_of(Path(f["path"])) != made.get("deck_sha256"):
             return "its deck file changed"
-        now_in = inputs(Path(f["path"]))
+        was_in = made.get("inputs") or {}
+        now_in = inputs(Path(f["path"]), outside(was_in))       # those outside its folder, as listed (#352)
     except OSError:
         return "its deck file is gone" if not Path(f["path"]).is_file() else "files its runs read can't be read"
-    was_in = made.get("inputs") or {}
     off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
     if off:
-        return f"files its runs read changed ({', '.join(off[:5])}{', …' if len(off) > 5 else ''})"
+        return f"files its runs read changed ({_names(off)})"
     opts = now[1] if now else deck_flow_options(con, deck_id)
     if list(opts) != list(made.get("flow_options") or []):
         return f"its study's Flow options changed ({' '.join(made.get('flow_options') or []) or 'none'} -> " \
@@ -250,7 +243,7 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     uses (now=(stamp[0], stamp[3], stamp[5]))."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import CASE_FILES, case_stem, folder_of, stamps
+    from .init_view import CASE_FILES, case_stem, folder_of, outside, stamps
 
     def st(p, follow=True):
         try:
@@ -259,11 +252,15 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
             return None
         return s.st_size, s.st_mtime_ns
     f = run_file(con, deck_id)
+    folder = folder_of(cfg, con, deck_id)
+    try:                                 # the files outside its folder the view on disk records (#352)
+        listed = outside(json.loads((folder / "init_view.json").read_text())["made_from"]["inputs"])
+    except (OSError, ValueError, KeyError, TypeError):
+        listed = []
     try:
-        beside = stamps(Path(f["path"])) if f else None
+        beside = stamps(Path(f["path"]), listed) if f else None
     except OSError:
         beside = None
-    folder = folder_of(cfg, con, deck_id)
     # only what the checks read (#349 review): the view, and the selected case's files (not run.log, not another
     # case's), their links followed as case_files hashes where they point
     view = None
@@ -278,10 +275,10 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
     """given's comparison: the deck's folder first, the run's folder and copy last (only arsnt writes there), just
     before Flow starts (#343 review)."""
     from ..sim.runner import linked
-    from .init_view import inputs, sha256_of
+    from .init_view import inputs, outside, sha256_of
     run_dir, off = copy.parent, []
     try:
-        got = inputs(deck)
+        got = inputs(deck, outside(made.get("inputs") or {}))
         links = linked(deck, run_dir)
         here = {e.name: e for e in run_dir.iterdir()}
         odd = sorted(n for n, e in here.items() if n != copy.name and not (
@@ -298,7 +295,7 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
     was = made.get("inputs") or {}
     files = sorted(k for k in set(was) | set(got) if k != deck.name and was.get(k) != got.get(k))
     if files:
-        off.append(f"files it reads ({', '.join(files[:5])}{', …' if len(files) > 5 else ''})")
+        off.append(f"files it reads ({_names(files)})")
     if list(options) != list(made.get("flow_options") or []):
         off.append(f"its Flow options ({' '.join(made.get('flow_options') or []) or 'none'} accepted, "
                    f"{' '.join(options) or 'none'} given)")
@@ -306,6 +303,13 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: what its run was given isn't what its initial state was "
                                       f"accepted on: {'; '.join(off)} changed since the gate checked them; nothing "
                                       f"was run. See what changed (arsnt review list), then run it again")
+
+
+def _names(keys: list[str]) -> str:
+    """The files of a view's record, as a person reads them: those outside the deck's folder (an absolute path, #352)
+    by name."""
+    shown = [Path(k).name if k.startswith("/") else k for k in keys[:5]]
+    return ", ".join(shown) + (", …" if len(keys) > 5 else "")
 
 
 def given(cfg, con, deck_id: int, deck: Path, deck_copy: Path, options) -> None:
@@ -316,18 +320,19 @@ def given(cfg, con, deck_id: int, deck: Path, deck_copy: Path, options) -> None:
     NOT_ACCEPTED, and the run doesn't start.
 
     The decision is read before the files are hashed and again after: one recorded meanwhile (a rejection) refuses
-    the run. An acceptance from before #341 records nothing it was made from: nothing to compare (require compares
-    its results). Flow reads the includes through the links as it starts, within seconds of this check: a file
-    replaced in between isn't seen here (copying every include into each run would close it, at the cost of disk
-    space)."""
+    the run. An acceptance from before #341 records nothing it was made from: refused (require refuses it first).
+    Flow reads the includes through the links as it starts, within seconds of this check: a file replaced in between
+    isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
     r = latest(con, deck_id)
     if r is None or r["decision"] != "accepted":
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}'s initial state is no longer accepted: it was "
                                       f"{r['decision'] if r else 'undecided'} since the gate checked it; nothing was "
                                       f"run. See it with arsnt review list")
     made = (json.loads(r["view_json"] or "{}") or {}).get("made_from")
-    if made:
-        _given(deck_id, Path(deck), Path(deck_copy), options, made)
+    if not made:                         # nothing to compare: made again first (#352 review)
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: {OLD}; nothing was run. Make it again (arsnt deck init "
+                                      f"{deck_id}), then decide")
+    _given(deck_id, Path(deck), Path(deck_copy), options, made)
     now = latest(con, deck_id)
     if now is None or now["id"] != r["id"]:
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a decision on its initial state was recorded while its run "

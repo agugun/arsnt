@@ -103,13 +103,235 @@ def _input_files(deck_path: Path):
             left = []
 
 
-def inputs(deck_path: Path) -> dict[str, str]:
-    """The sha256 of every file a run can read beside its deck file, by path relative to the folder, and the target
-    of every link there (by its path and "/")."""
-    return dict(sorted((rel, target if p is None else sha256_of(p)) for rel, p, target in _input_files(deck_path)))
+MISSING = "missing"     # what a recorded file gone is recorded as (#352)
+_READERS = ("INCLUDE", "IMPORT", "GDFILE", "RESTART")    # the keywords whose record names a file Flow reads
+_WATCH = tuple(k.encode() for k in (*_READERS, "PATHS"))
+_KEYWORD = re.compile(r"[A-Za-z][A-Za-z0-9_+-]{0,7}")
+_FLAGS = ("UNIFIN", "FMTIN")          # RUNSPEC: which restart file RESTART reads
 
 
-def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
+def _names_files(path: Path) -> bool:
+    """Whether a file names any keyword that reads a file (or PATHS), case ignored: read in chunks, so a large grid
+    file without one costs a pass at disk speed and nothing more (#352 review)."""
+    tail = b""
+    with open(path, "rb") as fh:
+        while block := fh.read(1 << 23):
+            chunk = (tail + block).upper()
+            if any(w in chunk for w in _WATCH):
+                return True
+            tail = chunk[-8:]
+    return False
+
+
+def _tokens(line: str) -> list[tuple[str, bool]]:
+    """A line's tokens, its comment ('--' outside quotes) left out: (text, quoted); '/' ends a record."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        c = line[i]
+        if c.isspace():
+            i += 1
+        elif line.startswith("--", i):
+            break
+        elif c in "'\"":
+            k = line.find(c, i + 1)
+            k = n if k < 0 else k
+            out.append((line[i + 1:k], True))
+            i = k + 1
+        elif c == "/":
+            out.append(("/", False))
+            i += 1
+        else:
+            k = i
+            while k < n and not line[k].isspace() and line[k] not in "/'\"" and not line.startswith("--", k):
+                k += 1
+            out.append((line[i:k], False))
+            i = k
+    return out
+
+
+def _events(path: Path):
+    """A deck file's keywords and records, in order, as OPM reads them (#352 review): ("keyword", NAME) for a line
+    that holds one keyword alone (its first 8 characters, case ignored), ("record", [token, ...]) for each record
+    after a keyword that reads a file or PATHS (a record ends at '/', and an empty one ends PATHS). It reads all of
+    the file, SKIP blocks and what follows END too: it only adds to what OPM lists (_written)."""
+    text = path.read_text(encoding="latin-1")
+    current, record = None, []
+    for line in text.splitlines():
+        toks = _tokens(line)
+        if not toks:
+            continue
+        if len(toks) == 1 and not toks[0][1] and _KEYWORD.fullmatch(toks[0][0]) and not record:
+            name = toks[0][0][:8].upper()
+            current = name if name in (*_READERS, "PATHS") else None
+            if current or name in _FLAGS:
+                yield "keyword", name
+            continue
+        if current is None:
+            continue
+        for text_, quoted in toks:
+            if text_ == "/" and not quoted:
+                if current != "PATHS":           # the keyword's one record
+                    yield "record", record
+                    current = None
+                elif record:                      # an alias
+                    yield "record", record
+                else:                             # an empty record ends PATHS
+                    current = None
+                record = []
+            else:
+                record.append(text_)
+
+
+def _written(deck_path: Path):
+    """What OPM's list of the files a deck reads (_flow_reads) doesn't give, from the deck's text (#352 review):
+    INCLUDE paths as written (Flow lists real paths: a link re-pointed is seen only by the path written; a file of
+    comments only isn't listed), and the files Flow reads as binary: the last GDFILE, each IMPORT, the restart file
+    RESTART selects (UNIFIN, FMTIN, its report step). Followed through every file the deck includes, in Flow's order.
+    A path is read as OPM reads it (trimmed, backslashes made slashes, a PATHS alias put in, a relative path against
+    the deck's folder). Only adds, and never refuses a deck: it reads SKIP blocks and past END, which Flow may not.
+    Yields (key, path) for each such file that exists outside the deck's folder (or one the walk leaves out at its
+    top). An INCLUDE leaving the folder by a relative path is the dry run's to judge (it lands beside its folder)."""
+    from ..sim.runner import LOG, OUTPUTS
+    deck = Path(deck_path).resolve()
+    root = deck.parent
+    aliases: dict[str, str] = {}
+    flags, gdfile, found, open_ = set(), None, {}, set()
+
+    def where(raw: str) -> str:
+        name = raw.strip().replace("\\", "/")
+        head, _, rest = name.partition("/")
+        if head.startswith("$") and head[1:] in aliases:
+            name = aliases[head[1:]] + ("/" + rest if rest else "")
+        return name
+
+    def add(name: str):
+        path = Path(name) if os.path.isabs(name) else root / name
+        if not path.is_file():
+            return
+        real = Path(os.path.realpath(path))
+        walked = real.is_relative_to(root) and not (real.parent == root and (
+            real.suffix.upper() in OUTPUTS or real.name == LOG))
+        if walked and (not os.path.isabs(name) or os.path.normpath(name) == str(real)):
+            return                               # the walk hashes it, under the path it was reached by
+        found.setdefault(name if os.path.isabs(name) else str(real), path)   # as written: a link re-pointed shows
+
+    def follow(f: Path) -> None:
+        nonlocal gdfile
+        key = os.path.realpath(f)
+        if key in open_ or (f != deck and not _names_files(f)):
+            return
+        open_.add(key)
+        try:
+            kw = None
+            for kind, value in _events(f):
+                if kind == "keyword":
+                    if value in _FLAGS:
+                        flags.add(value)
+                    kw = value
+                    continue
+                if kw == "PATHS":
+                    if len(value) >= 2:
+                        aliases.setdefault(value[0], value[1])
+                    continue
+                if not value:
+                    continue
+                name = where(value[0])
+                if kw == "INCLUDE":
+                    if not os.path.isabs(name) and Path(os.path.normpath(name)).parts[:1] == ("..",):
+                        continue                 # _flow_reads refuses it if Flow reads it
+                    add(name)
+                    path = Path(name) if os.path.isabs(name) else root / name
+                    if path.is_file():
+                        follow(path)
+                elif kw == "GDFILE":
+                    gdfile = name                    # Flow uses the last
+                elif kw == "IMPORT":
+                    add(name)
+                elif kw == "RESTART" and len(value) > 1 and value[1].isdigit():
+                    fmt = "FMTIN" in flags
+                    add(f"{name}.{'FUNRST' if fmt else 'UNRST'}" if "UNIFIN" in flags else
+                        f"{name}.{'F' if fmt else 'X'}{int(value[1]):04d}")
+        finally:
+            open_.discard(key)
+    follow(deck)
+    if gdfile:
+        add(gdfile)
+    yield from found.items()
+
+
+_DBG_READ = re.compile(r"Reading\s+\S+\s+in\s+(.+?)\s+line\s+\d+\s*$")
+
+
+def _flow_reads(deck_path: Path, out: Path, flow_bin: str, options, timeout: int) -> list[str]:
+    """The files OPM reads keywords from in the whole deck (#352 review): Flow's dry run on the deck, prepared as a
+    run's folder is, logs 'Reading <KEYWORD> in <file> line <n>' for each. Returns the real paths of those outside
+    the deck's folder (or left out at its top by the walk). One reached by a relative path that leaves the folder
+    (it lands beside the dry run's folder) can't be checked: no view."""
+    from ..sim.runner import LOG, OUTPUTS
+    exe = shutil.which(flow_bin)
+    if not exe:
+        raise ToolError(INVALID_INPUT, f"the initialisation view needs the OPM Flow binary ([paths] flow_bin = "
+                                       f"{flow_bin} is not on PATH)")
+    deck = Path(deck_path).resolve()
+    root = deck.parent
+    dry = out.parent / f".{out.name}.reads"
+    shutil.rmtree(dry, ignore_errors=True)
+    try:
+        copy = prepare(deck, dry)
+        log = dry / "run.log"
+        with open(log, "w") as fh:
+            r = subprocess.run([exe, str(copy), f"--output-dir={dry}", "--enable-dry-run=true", *options],
+                               stdout=fh, stderr=subprocess.STDOUT, cwd=dry, timeout=timeout)
+        dbg = dry / f"{copy.stem}.DBG"
+        if r.returncode != 0 or not dbg.is_file():
+            tail = log.read_text(errors="replace").strip().splitlines()[-8:]
+            raise ToolError("INIT_VIEW_FAILED", "OPM Flow could not read the whole deck (a dry run): "
+                            + " | ".join(tail), {"deck": str(deck)})
+        out_keys, away = set(), []
+        for line in dbg.read_text(errors="replace").splitlines():
+            m = _DBG_READ.search(line)
+            if not m:
+                continue
+            real = Path(os.path.realpath(dry / m.group(1)))
+            if real.is_relative_to(dry):
+                continue                         # the deck's copy
+            if real.is_relative_to(root):
+                if real.parent == root and (real.suffix.upper() in OUTPUTS or real.name == LOG):
+                    out_keys.add(str(real))       # the walk leaves it out
+                continue
+            if real.is_relative_to(dry.parent):
+                away.append(real.name)
+                continue
+            out_keys.add(str(real))
+        if away:
+            raise ToolError(INVALID_INPUT, f"the deck INCLUDEs files outside its folder by a relative path "
+                                           f"({', '.join(sorted(set(away))[:5])}): its runs would read them from "
+                                           "their own folder. Give an absolute path, or keep the file beside the deck")
+        return sorted(out_keys)
+    finally:
+        shutil.rmtree(dry, ignore_errors=True)
+
+
+def recorded(cfg, deck_path: Path, out: Path, options, timeout: int = 1800) -> list[str]:
+    """The files outside the deck's folder a view records (#352): OPM's list (_flow_reads), and what it doesn't give
+    (_written)."""
+    keys = set(_flow_reads(deck_path, out, cfg.flow_bin, options, timeout))
+    keys.update(key for key, _ in _written(deck_path))
+    return sorted(keys)
+
+
+def inputs(deck_path: Path, recorded: list[str] | tuple = ()) -> dict[str, str]:
+    """The sha256 of every file a run can read beside its deck file, by path relative to the folder, the target of
+    every link there (by its path and "/"), and those of the files outside the folder a view records (recorded, by
+    their absolute path; MISSING for one gone, #352). Only the folder is walked: what the deck reads outside it was
+    listed when the view was made (a change to the deck or an include changes their hash first)."""
+    out = {rel: target if p is None else sha256_of(p) for rel, p, target in _input_files(deck_path)}
+    for key in recorded:
+        out[key] = sha256_of(Path(key)) if Path(key).is_file() else MISSING
+    return dict(sorted(out.items()))
+
+
+def stamps(deck_path: Path, recorded: list[str] | tuple = ()) -> dict:
     """The size and modification time of the files inputs() hashes: cheap enough to read again just before a
     decision's transaction, to see one changed since they were hashed (#349)."""
     out = {}
@@ -119,7 +341,18 @@ def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
         else:
             st = p.stat()
             out[rel] = (st.st_size, st.st_mtime_ns)
+    for key in recorded:                     # the files outside the folder the view records (#352)
+        try:
+            st = os.stat(key)
+            out[key] = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            out[key] = MISSING
     return dict(sorted(out.items()))
+
+
+def outside(inputs_: dict) -> list[str]:
+    """The files outside the deck's folder a record holds: its absolute keys (#352)."""
+    return [k for k in inputs_ if k.startswith("/")]
 
 
 def _section_index(lines: list[str], name: str) -> int | None:
@@ -286,9 +519,14 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                           f"Make it where there is more memory (arsnt deck init {deck_id}).")
     from ..core.studies import deck_flow_options
     options = deck_flow_options(con, deck_id)
-    deck_sha, read = sha256_of(Path(d["path"])), inputs(Path(d["path"]))      # the deck as run (#341)
+    rec = recorded(cfg, Path(d["path"]), out, options, timeout)    # what it reads outside its folder (#352)
+    deck_sha, read = sha256_of(Path(d["path"])), inputs(Path(d["path"]), rec)      # the deck as run (#341)
+    gone = [k for k, v in read.items() if v == MISSING]
+    if gone:                              # listed by the dry run, gone since
+        raise ToolError(INVALID_INPUT, f"files deck {deck_id} reads are gone ({', '.join(Path(k).name for k in gone[:5])})"
+                                       f"; make it again (arsnt deck init {deck_id})")
     deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, options)
-    after = sha256_of(Path(d["path"])), inputs(Path(d["path"]))
+    after = sha256_of(Path(d["path"])), inputs(Path(d["path"]), rec)
     if after != (deck_sha, read):         # Flow may have read either: the view would be of neither (#343 review)
         off = sorted(k for k in set(read) | set(after[1]) if read.get(k) != after[1].get(k))
         if after[0] != deck_sha:
