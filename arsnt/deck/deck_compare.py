@@ -123,6 +123,12 @@ def compare_decks(original: str | Path, generated: str | Path) -> dict:
                 if oa != ob:
                     output_only += sorted({x[0] for x in set(oa) ^ set(ob)})
                 ta, tb = [x for x in ta if x not in oa], [x for x in tb if x not in ob]
+                if k == "summary_passthrough":      # a field vector ARSNT adds to a deck that lacks it (#362)
+                    from .render import READ_VECTORS
+                    na, nb = ({_bare(x[0]).upper() for x in t} for t in (ta, tb))
+                    added = {v for v in READ_VECTORS if (v in na) != (v in nb)}
+                    output_only += sorted(added)
+                    ta, tb = ([x for x in t if _bare(x[0]).upper() not in added] for t in (ta, tb))
                 if ta != tb:
                     ka, kb = [x[0] for x in ta], [x[0] for x in tb]
                     diffs.append(f"{k}: keywords {ka[:8]} vs {kb[:8]}" if ka != kb else

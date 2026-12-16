@@ -13,15 +13,13 @@ from arsnt.servers.data_server import DataService, wrap
 
 
 @pytest.fixture
-def hello_study(cfg, hello_run):
-    """A study whose run task is done with the hello run."""
+def spe1_study(cfg, spe1_run):
+    """The SPE1 study, its run task done with its deck's run."""
     con = db.connect(cfg.database)
-    studies.init_study(con, cfg.studies_dir, "Hello", "Hello box: five years of two wells", start_date="2026-01-01",
-                       years=5)
-    sid = con.execute("SELECT id FROM studies WHERE name = 'Hello'").fetchone()[0]
+    sid = con.execute("SELECT id FROM studies WHERE name = 'SPE1'").fetchone()[0]
     for t in ("data", "fluid", "geo", "res", "well", "deck", "run"):
         con.execute("UPDATE study_tasks SET status = 'done', result_json = ? WHERE study_id = ? AND task = ?",
-                    (json.dumps({"run_id": hello_run} if t == "run" else {}), sid, t))
+                    (json.dumps({"run_id": spe1_run} if t == "run" else {}), sid, t))
     con.execute("UPDATE study_tasks SET status = 'ready' WHERE study_id = ? AND task IN ('view', 'match', 'forecast')",
                 (sid,))
     return con
@@ -33,12 +31,12 @@ def text_of(path) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
 
 
-def test_the_report_from_the_terminal(cfg, hello_study, hello_run):
-    con = hello_study
-    r = R.write(cfg, con, "Hello", actor="eng")
-    assert r["ok"] and r["numbers"] > 10, r
+def test_the_report_from_the_terminal(cfg, spe1_study, spe1_run):
+    con = spe1_study
+    r = R.write(cfg, con, "SPE1", actor="eng")
+    assert r["ok"] and r["numbers"] >= 9, r       # SPE1's run totals (#362), its initial state, its data sources
     t = text_of(r["html"])
-    for s in ("1 Objective", "Hello box: five years of two wells", "3 Data", "4 Models", "5 Review decisions",
+    for s in ("1 Objective", "Learn ARSNT on sample data: SPE1 from its deck", "3 Data", "4 Models", "5 Review decisions",
               "6 Deck and runs", "7 History match", "8 Forecast scenarios", "10 Open issues and assumptions"):
         assert s in t, s
     assert t.count("[To be written by the engineer:") == 2          # summary and discussion: placeholders
@@ -51,13 +49,13 @@ def test_the_report_from_the_terminal(cfg, hello_study, hello_run):
     assert json.loads(ev[0])["numbers"] == r["numbers"]
 
 
-def test_every_number_traces_to_its_record(cfg, hello_study, hello_run):
+def test_every_number_traces_to_its_record(cfg, spe1_study, spe1_run):
     """Each number in trace.json reads back from the database as it is shown, and the HTML shows it with its
     source; a record changed afterwards no longer matches (the check isn't a tautology)."""
-    con = hello_study
-    sc.create(cfg, con, "Hello", "base", end_date="2033-01-01", description="the base wells to 2033")
-    assert sc.run(cfg, con, "Hello", "base", timeout_s=300)["ok"]
-    r = R.write(cfg, con, "Hello")
+    con = spe1_study
+    sc.create(cfg, con, "SPE1", "base", end_date="2027-01-01", description="the base wells to 2027")
+    assert sc.run(cfg, con, "SPE1", "base", timeout_s=300)["ok"]
+    r = R.write(cfg, con, "SPE1")
     trace = json.load(open(r["trace"]))
     assert len(trace) == r["numbers"]
     for x in trace:
@@ -66,32 +64,37 @@ def test_every_number_traces_to_its_record(cfg, hello_study, hello_run):
     for x in trace[:: max(1, len(trace) // 15)]:                    # a sample: shown, with its source as tooltip
         assert f"(#{x['n']})'>{x['shown']}<" in page.replace("&#x27;", "'"), x
     tables = {x["src"].get("table") for x in trace}
-    assert {"results", "init_reviews", "fluid_model_versions", "studies"} <= tables, tables
+    assert {"results", "init_reviews", "data_sources"} <= tables, tables
+    # the models' QC metrics: from their notebooks, stand-ins unless the run has --real-qc (the template is shared);
+    # the study's forecast length: SPE1's study has dates, not years
+    from tests import template
+    if template.REAL_QC:
+        assert "fluid_model_versions" in tables, tables
     fopt = [x for x in trace if x["src"].get("table") == "results" and x["src"]["where"]["vector"] == "FOPT"]
-    assert {x["src"]["where"]["run_id"] for x in fopt} >= {hello_run}
+    assert {x["src"]["where"]["run_id"] for x in fopt} >= {spe1_run}
     w = fopt[0]["src"]["where"]
-    con.execute("UPDATE results SET value = value + 1 WHERE run_id = ? AND vector = ? AND time_days = ?",
+    con.execute("UPDATE results SET value = value * 1.01 WHERE run_id = ? AND vector = ? AND time_days = ?",
                 (w["run_id"], w["vector"], w["time_days"]))
     assert R.read_source(con, fopt[0]["src"]) != pytest.approx(fopt[0]["value"])
 
 
-def test_the_scenarios_and_the_decisions_are_in_it(cfg, hello_study):
-    con = hello_study
-    sc.create(cfg, con, "Hello", "base", end_date="2033-01-01", description="the base wells to 2033")
-    sc.run(cfg, con, "Hello", "base", timeout_s=300)
-    t = text_of(R.write(cfg, con, "Hello")["html"])
-    assert "the base wells to 2033" in t and "2033-01-01" in t
+def test_the_scenarios_and_the_decisions_are_in_it(cfg, spe1_study):
+    con = spe1_study
+    sc.create(cfg, con, "SPE1", "base", end_date="2027-01-01", description="the base wells to 2027")
+    sc.run(cfg, con, "SPE1", "base", timeout_s=300)
+    t = text_of(R.write(cfg, con, "SPE1")["html"])
+    assert "the base wells to 2027" in t and "2027-01-01" in t
     assert "carried over from deck" in t                              # the scenario deck's initial state
     assert "were not made by a person" in t
 
 
-def test_the_agent_writes_the_narrative(cfg, hello_study):
-    con = hello_study
+def test_the_agent_writes_the_narrative(cfg, spe1_study):
+    con = spe1_study
     view = lambda tool, **k: wrap(DataService("view", cfg), tool)(**k)   # noqa: E731
-    n = view("study_report_narrative", name="Hello", section="summary",
+    n = view("study_report_narrative", name="SPE1", section="summary",
              text="Two wells produce for five years.\n\nThe oil rate falls as the pressure drops.")
     assert n["ok"], n
-    r = view("study_report", name="Hello")
+    r = view("study_report", name="SPE1")
     assert r["ok"] and r["narrative"] == ["summary"], r
     t = text_of(r["html"])
     assert "Written by Claude (the results viewer agent)" in t and "not from the database" in t
@@ -99,9 +102,9 @@ def test_the_agent_writes_the_narrative(cfg, hello_study):
     assert t.count("[To be written by the engineer:") == 1           # the discussion is left
     paras = [p.text for p in Document(r["docx"]).paragraphs]
     assert "Two wells produce for five years." in paras
-    view("study_report_narrative", name="Hello", section="summary", text="")            # cleared
-    assert view("study_report", name="Hello")["narrative"] == []
-    bad = view("study_report_narrative", name="Hello", section="conclusions", text="x")
+    view("study_report_narrative", name="SPE1", section="summary", text="")            # cleared
+    assert view("study_report", name="SPE1")["narrative"] == []
+    bad = view("study_report_narrative", name="SPE1", section="conclusions", text="x")
     assert bad["ok"] is False and "summary" in bad["message"]
 
 
@@ -117,26 +120,26 @@ def test_an_unknown_study_is_refused(cfg):
         R.write(cfg, con, "Nope")
 
 
-def test_the_history_match_section(cfg, hello_study, hello_run):
+def test_the_history_match_section(cfg, spe1_study, spe1_run):
     """A confirmed match: its cases, misfits, the person's decision and the confirming run, each number traced; the
     models are those of the confirmed match's deck."""
-    con = hello_study
-    deck = con.execute("SELECT deck_id FROM runs WHERE id = ?", (hello_run,)).fetchone()[0]
+    con = spe1_study
+    deck = con.execute("SELECT deck_id FROM runs WHERE id = ?", (spe1_run,)).fetchone()[0]
     con.execute("INSERT INTO hm_studies(id, name, study, deck_id, base_run_id, source, objective_json, status) "
-                "VALUES (1, 'HELLO_HM', 'Hello', ?, ?, 'deck_history', '{}', 'confirmed')", (deck, hello_run))
+                "VALUES (1, 'SPE1_HM', 'SPE1', ?, ?, 'deck_history', '{}', 'confirmed')", (deck, spe1_run))
     con.execute("INSERT INTO hm_cases(id, hm_id, case_no, values_json, values_key, status, misfit) VALUES "
                 "(1, 1, 0, '{}', 'base', 'done', 12.5), (2, 1, 1, '{\"PERMX_L1\": 0.5}', 'k1', 'done', 3.25)")
     con.execute("INSERT INTO hm_proposals(id, hm_id, case_id, values_json, status, reviewer, comment, decided_at, "
                 "confirm_run_id, confirm_json) VALUES (1, 1, 2, '{\"PERMX_L1\": 0.5}', 'confirmed', 'eng', "
                 "'layer 1 is tighter than the logs say', '2026-12-06 10:00:00', ?, ?)",
-                (hello_run, json.dumps({"run_id": hello_run, "compared": 120, "max_rel_diff": 2e-9})))
-    r = R.write(cfg, con, "Hello")
+                (spe1_run, json.dumps({"run_id": spe1_run, "compared": 120, "max_rel_diff": 2e-9})))
+    r = R.write(cfg, con, "SPE1")
     t = text_of(r["html"])
-    assert "HELLO_HM (revision 1), confirmed" in t and "the deck of the confirmed history match (proposal 1)" in t
+    assert "SPE1_HM (revision 1), confirmed" in t and "the deck of the confirmed history match (proposal 1)" in t
     assert "layer 1 is tighter than the logs say" in t and "history match proposal 1" in t
     trace = json.load(open(r["trace"]))
     hm = [x for x in trace if x["src"].get("table") in ("hm_cases", "hm_proposals") or "hm_cases" in
           x["src"].get("sql", "")]
-    assert sorted(x["value"] for x in hm) == sorted([2, 12.5, 3.25, 0.5, hello_run, 120, 2e-9])
+    assert sorted(x["value"] for x in hm) == sorted([2, 12.5, 3.25, 0.5, spe1_run, 120, 2e-9])
     for x in hm:
         assert R.read_source(con, x["src"]) == pytest.approx(x["value"])
