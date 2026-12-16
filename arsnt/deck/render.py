@@ -143,20 +143,22 @@ def areal(geo: dict) -> dict | None:
     return None
 
 
-def layer_bounds(geo: dict, i: int, j: int) -> list[tuple[float, float]] | None:
-    """Top and bottom depth of each layer in column (i, j)."""
-    h = geo["header"]
-    if h["grid_type"] == "cartesian" and h.get("dz") and h.get("tops") is not None:
-        return [(h["tops"] + k * h["dz"], h["tops"] + (k + 1) * h["dz"]) for k in range(h["nz"])]
-    spec = h.get("spec_json") or {}
-    if isinstance(spec, dict) and spec.get("layer_depths_file"):
-        import numpy as np
-        z = np.load(spec["layer_depths_file"])          # shape (nz+1, ny, nx): surfaces at cell centres
-        return [(float(z[k, j - 1, i - 1]), float(z[k + 1, j - 1, i - 1])) for k in range(h["nz"])]
-    return None
+def layer_bounds(geo: dict, i: int, j: int, file_paths: dict[int, str] | None = None) -> list[tuple[float, float]] | None:
+    """Top and bottom depth of each layer in column (i, j): from the header, the geo modeler's layer depths or the
+    TOPS and DZ arrays (geo.layers, #369). file_paths: the property files' paths by file id, where the rows have none."""
+    from ..geo.layers import layer_depths
+    z = geo.get("_layer_depths", False)
+    if z is False:          # once per model: every MD sample asks
+        z = geo["_layer_depths"] = layer_depths(
+            geo["header"], geo["tables"].get("geo_properties") or [],
+            lambda p: p.get("path") or (file_paths or {}).get(p.get("file_id")))
+    if z is None:
+        return None
+    return [(float(z[k, j - 1, i - 1]), float(z[k + 1, j - 1, i - 1])) for k in range(geo["header"]["nz"])]
 
 
-def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> list[dict]:
+def resolve_completions(geo: dict, well: dict, grid_path: str | None = None,
+                        file_paths: dict[int, str] | None = None) -> list[dict]:
     """IJK completions as-is; MD completions converted to cells: on a regular areal grid (cartesian, or the geo
     modeler's) by division, on any other corner-point grid (an imported one, #151) through its pillars and ZCORN
     (grid_path: its GRID.GRDECL)."""
@@ -197,7 +199,7 @@ def resolve_completions(geo: dict, well: dict, grid_path: str | None = None) -> 
                         break
                     i, j = int((x - ar["x0"]) // ar["dx"]) + 1, int((y - ar["y0"]) // ar["dy"]) + 1
                     if 1 <= i <= h["nx"] and 1 <= j <= h["ny"]:
-                        for k, (top, bot) in enumerate(layer_bounds(geo, i, j) or [], start=1):
+                        for k, (top, bot) in enumerate(layer_bounds(geo, i, j, file_paths) or [], start=1):
                             if top <= z < bot:
                                 cells[(i, j)].add(k)
                                 break
@@ -264,7 +266,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         raise RenderError("end_date must be after start_date")
     nx, ny, nz = gh["nx"], gh["ny"], gh["nz"]
     ncell = nx * ny * nz
-    comps = resolve_completions(geo, well, file_paths.get(gh.get("grid_file_id")))
+    comps = resolve_completions(geo, well, file_paths.get(gh.get("grid_file_id")), file_paths)
     wells = sorted(wt["wells"], key=lambda w: w["well_name"])
     groups = wt["well_groups"]
     pvto_blocks = defaultdict(lambda: defaultdict(list))

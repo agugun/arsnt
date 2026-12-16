@@ -89,13 +89,13 @@ def load_geo(con, gid: int) -> dict | None:
     if res:
         geo["res"] = res[0]
         geo["contacts"] = _rows(con, "SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum", res[0]["id"])
-    if h["grid_type"] == "cartesian" and h["dx"] and h["dy"] and h["dz"] and h["tops"] is not None:
+    from ..geo.layers import layer_depths
+    props = _rows(con, "SELECT p.keyword, p.const_value, p.file_id, f.path FROM geo_properties p "
+                       "LEFT JOIN files f ON f.id = p.file_id WHERE p.version_id = ?", gid)
+    if h["grid_type"] == "cartesian" and h["dx"] and h["dy"]:
         geo["areal"] = geo["areal"] or {"x0": 0.0, "y0": 0.0, "dx": h["dx"], "dy": h["dy"]}
-        z = h["tops"] + h["dz"] * np.arange(nz + 1)
-        geo["layer_depths"] = np.broadcast_to(z[:, None, None], (nz + 1, ny, nx)).copy()
-    elif spec.get("layer_depths_file") and Path(spec["layer_depths_file"]).is_file():
-        geo["layer_depths"] = np.load(spec["layer_depths_file"])
-    elif h["grid_type"] == "corner_point" and h["grid_file_id"]:
+    geo["layer_depths"] = layer_depths(dict(h), props, lambda p: p["path"])    # header, modeler's, or arrays (#369)
+    if geo["layer_depths"] is None and h["grid_type"] == "corner_point" and h["grid_file_id"]:
         # any other corner-point grid (an imported one, #151): perforations are placed through its pillars and ZCORN
         gf = _rows(con, "SELECT path, sha256 FROM files WHERE id = ?", h["grid_file_id"])
         if gf and Path(gf[0]["path"]).is_file() and sha256_of(gf[0]["path"]) == gf[0]["sha256"]:
