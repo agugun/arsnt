@@ -178,14 +178,14 @@ def test_well_review_only(cfg, tmp_path):
     assert d["base_version_id"] == vid and nums["wells"]["new"] == 2 and nums["perforations"]["change"] == 0
 
 
-def test_hello_res_and_well_in_the_workbench(cfg):
-    """hello's models: res and well read whatever they hold (no payload: tables from the database)."""
-    from tests.hello_run import hello, latest_demo
-    hello(cfg, log=lambda *_: None)
-    demo = latest_demo(db.connect(cfg.database))
+def test_res_and_well_from_a_deck_in_the_workbench(cfg):
+    """SPE1's models, read from its deck: res and well read whatever they hold (no payload: tables from the
+    database)."""
+    from tests.spe1_template import clone
+    models = clone(cfg)["models"]
     for kind in ("res", "well"):
-        app = ReviewApp(cfg, demo[kind]["version_id"], token="T", kind=kind)
-        st, m = get(app, f"/api/meta?version_id={demo[kind]['version_id']}")
+        app = ReviewApp(cfg, models[kind], token="T", kind=kind)
+        st, m = get(app, f"/api/meta?version_id={models[kind]}")
         assert st == 200 and m["views"], (kind, m)
         st, v = post(app, "/api/view", {"spec": {"fig": m["views"][0]}})
         assert st == 200, (kind, v)
