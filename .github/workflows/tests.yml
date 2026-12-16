@@ -128,7 +128,7 @@ jobs:
 
       # The package as a user gets it (#139): the wheel built, installed with its extras in a clean virtual
       # environment and checked from an empty folder, not from the source tree: setup, doctor, the example fluid model up to its
-      # review, and the hello study's deck, initial state and Flow run tests on the installed package.
+      # review, and the SPE1 study's deck, initial state and Flow run tests on the installed package.
       - name: The wheel, installed away from the source tree
         if: steps.changes.outputs.docs_only != 'true'
         run: tools/check_wheel.sh

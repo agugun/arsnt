@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The package as a user gets it from PyPI, checked away from the source tree (#139): build the wheel (or take one),
 # install it with its extras in a new virtual environment, and, from an empty folder, make a workspace with
-# `arsnt setup`, run `arsnt doctor` and build the example fluid model up to its review; then the suite's tests that take the hello
+# `arsnt setup`, run `arsnt doctor` and build the example fluid model up to its review; then the suite's tests that take the SPE1
 # study through its deck, its initial state and an OPM Flow run, on the installed package. Needs Java 17 and OPM
 # Flow, as a user's machine does.
 #
@@ -78,14 +78,14 @@ grep -q "waiting for your review" <<<"$out" || die "the fluid model did not reac
 ok "arsnt fluid build: the template's example model built (NeqSim), QC'd and waiting for a person's review"
 
 # the rest of the workflow needs a person to approve; the suite's own tests stand in for that person, so run the ones that
-# take the hello study through its deck, its initial state and an OPM Flow run, against the installed package: a
+# take the SPE1 study through its deck, its initial state and an OPM Flow run, against the installed package: a
 # copy of tests/ away from the source tree, so `import arsnt` is the wheel's
 mkdir -p "$TMP/suite"
 cp -r "$REPO/tests" "$TMP/suite/tests"
 "$TMP/venv/bin/python" -m pip install -q pytest
 cd "$TMP/suite"
 "$BIN/python" -m pytest -q -p no:cacheprovider -o addopts="" \
-  tests/test_deck_hello.py tests/test_init_gate.py tests/test_sim_server.py tests/test_setup.py \
-  || die "the hello deck, initial state and Flow run tests, on the installed package"
-ok "the hello study's deck, initial state and OPM Flow run pass on the installed package"
+  tests/test_spe1_template.py tests/test_init_gate.py tests/test_sim_server.py tests/test_setup.py \
+  || die "the SPE1 study's deck, initial state and Flow run tests, on the installed package"
+ok "the SPE1 study's deck, initial state and OPM Flow run pass on the installed package"
 echo "PASS the wheel installs and works without the source tree"

@@ -1,6 +1,7 @@
 """The SPE1 study the suite starts from (tests/spe1_template.py, #356)."""
 import hashlib
 import json
+from pathlib import Path
 
 from arsnt.core import db
 from arsnt.deck import init_review as ir
@@ -10,7 +11,8 @@ from tests import spe1_template as S
 def test_the_deck_is_opms_as_recorded():
     """The deck in tests/data is the one the SPE1 sample study fetches (tests/data/spe1/NOTICE.md)."""
     assert hashlib.sha256(S.DECK.read_bytes()).hexdigest() == S.DECK_SHA256
-    cases = json.loads((S.DECK.parents[2].parent / "arsnt" / "samples" / "cases.json").read_text())
+    from arsnt import samples
+    cases = json.loads((Path(samples.__file__).parent / "cases.json").read_text())   # the package's, as installed
     assert S.DECK_SHA256 in json.dumps(cases)
     assert "Open Database" in S.DECK.read_text().splitlines()[0]
 
