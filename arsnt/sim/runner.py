@@ -73,6 +73,9 @@ def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
     left in it is read, and no other run writes in it (#343 review)."""
     out_dir = Path(out_dir)
     if check is not None:
+        if out_dir.parent.resolve() == Path(deck_path).resolve().parent:     # it would be a file beside the deck
+            raise RuntimeError(f"{out_dir} would be beside its deck file: keep the deck in a folder of its own "
+                               "(#343 review)")
         out_dir.parent.mkdir(parents=True, exist_ok=True)
         try:
             out_dir.mkdir()
@@ -86,7 +89,7 @@ def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
     log = out_dir / LOG
     fh = open(log, "w")
     env = None
-    if threads:
+    if threads:                              # Core's own setting, not the study's options: not checked
         env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
         if engine == "flow":
             cmd.append(f"--threads-per-process={threads}")

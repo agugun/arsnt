@@ -66,34 +66,46 @@ def case_files(folder: Path) -> dict[str, str | None]:
 def _input_files(deck_path: Path):
     """Every file a run can read beside its deck file: the deck's folder, linked into each run (sim.runner.prepare),
     but for simulation output and a run.log at its top. Yields (path relative to the folder, path, None) for a file,
-    and (path + " ->", None, its target) for a symlink: a link pointed elsewhere changes what a run reads, whatever
-    path it takes through it, so its target is recorded (#343 review). Each real folder is walked once, from the
-    first path that reaches it, without recursion. A folder that can't be listed raises (OSError): a run could still
-    read a file in it."""
+    and (path + "/", None, its target) for a symlink, a key no file's path has: a link pointed elsewhere changes what
+    a run reads, whatever path it takes through it (#343 review). Each real folder is walked once, from the first
+    path that reaches it, and listed by its real path (a chain of links can't grow), without recursion. A link back
+    to the deck's folder reaches what is left out at its top: then that is recorded too. A folder that can't be
+    listed raises (OSError): a run could still read a file in it."""
     from collections import deque
     from ..sim.runner import LOG, OUTPUTS
     deck = Path(deck_path).resolve()
-    seen, todo = {str(deck.parent)}, deque([(deck.parent, "")])
+    root = deck.parent
+    seen, todo, left, back = {str(root)}, deque([(root, "")]), [], False
+
+    def entry(e, folder, rel):
+        nonlocal back
+        p = folder / e.name
+        if e.is_symlink():
+            yield f"{rel}{e.name}/", None, os.readlink(p)
+        if e.is_dir():
+            real = os.path.realpath(p)
+            back = back or real == str(root)
+            if real not in seen:
+                seen.add(real)
+                todo.append((Path(real), f"{rel}{e.name}/"))
+        elif e.is_file():
+            yield f"{rel}{e.name}", p, None
     while todo:
         folder, rel = todo.popleft()
         for e in sorted(os.scandir(folder), key=lambda e: e.name):
             if not rel and e.name != deck.name and (Path(e.name).suffix.upper() in OUTPUTS or e.name == LOG):
+                left.append(e)
                 continue
-            p = folder / e.name
-            if e.is_symlink():
-                yield f"{rel}{e.name} ->", None, os.readlink(p)
-            if e.is_dir():
-                real = os.path.realpath(p)
-                if real not in seen:
-                    seen.add(real)
-                    todo.append((p, f"{rel}{e.name}/"))
-            elif e.is_file():
-                yield f"{rel}{e.name}", p, None
+            yield from entry(e, folder, rel)
+        if not todo and back and left:          # reached again through a link: what its top left out is read
+            for e in left:
+                yield from entry(e, root, "")
+            left = []
 
 
 def inputs(deck_path: Path) -> dict[str, str]:
     """The sha256 of every file a run can read beside its deck file, by path relative to the folder, and the target
-    of every link there (by its path and " ->")."""
+    of every link there (by its path and "/")."""
     return dict(sorted((rel, target if p is None else sha256_of(p)) for rel, p, target in _input_files(deck_path)))
 
 
@@ -276,6 +288,13 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     options = deck_flow_options(con, deck_id)
     deck_sha, read = sha256_of(Path(d["path"])), inputs(Path(d["path"]))      # the deck as run (#341)
     deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, options)
+    after = sha256_of(Path(d["path"])), inputs(Path(d["path"]))
+    if after != (deck_sha, read):         # Flow may have read either: the view would be of neither (#343 review)
+        off = sorted(k for k in set(read) | set(after[1]) if read.get(k) != after[1].get(k))
+        if after[0] != deck_sha:
+            off.insert(0, Path(d["path"]).name)
+        raise ToolError(INVALID_INPUT, f"files deck {deck_id} reads changed while its initial state was made "
+                                       f"({', '.join(off[:5])}); make it again (arsnt deck init {deck_id})")
     s = initial_state(out)
     contacts = [dict(r) for r in con.execute("SELECT * FROM contacts WHERE version_id = ? ORDER BY eqlnum",
                                              (d["res_version_id"],))] if d.get("res_version_id") else []

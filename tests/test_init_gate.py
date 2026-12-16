@@ -1089,11 +1089,17 @@ def test_the_walk_records_where_links_point(tmp_path):
     (tmp_path / "D.INIT").write_text("an output")
     (tmp_path / "run.log").write_text("a log")
     before = inputs(deck)
-    assert before["grid/sub/up ->"] == str(tmp_path / "grid") and "grid/PORO.INIT" in before
+    assert before["grid/sub/up/"] == str(tmp_path / "grid") and "grid/PORO.INIT" in before
     assert "D.INIT" not in before and "run.log" not in before
     (sub / "up").unlink()
     (sub / "up").symlink_to(sub)                                                # grid/sub/up/PORO.INC: other bytes
-    assert inputs(deck)["grid/sub/up ->"] == str(sub) and inputs(deck) != before
+    assert inputs(deck)["grid/sub/up/"] == str(sub) and inputs(deck) != before
+    (tmp_path / "z ->").write_text("a file named like a link's record")         # can't take the link's key
+    (tmp_path / "z").symlink_to("grid")
+    one = inputs(deck)
+    (tmp_path / "z").unlink()
+    (tmp_path / "z").symlink_to("grid/sub")
+    assert one["z/"] == "grid" and inputs(deck)["z/"] == "grid/sub"
 
 
 def test_folders_linked_into_themselves_are_walked_once(tmp_path):
@@ -1101,9 +1107,9 @@ def test_folders_linked_into_themselves_are_walked_once(tmp_path):
     deck = tmp_path / "D.DATA"
     deck.write_text("RUNSPEC\n")
     level = tmp_path
-    for i in range(24):                                                         # each level: a folder, and a link to it
+    for i in range(45):                     # each level: a folder, and a relative link to it that sorts first
         (level / "d").mkdir()
-        (level / "l").symlink_to(level / "d")
+        (level / "a").symlink_to("d")
         level = level / "d"
     (level / "PORO.INC").write_text("bottom")
     got = inputs(deck)
@@ -1120,7 +1126,8 @@ def test_a_link_back_to_the_decks_folder_runs(cfg, monkeypatch):
     build_init_view(cfg, con, deck)
     ir.accept(cfg, con, deck, "tester")                                  # on the view made with the link
     made = json.loads(ir.latest(con, deck)["view_json"])["made_from"]["inputs"]
-    assert made["grid/up ->"] == str(deck_file.parent) and not any(k.startswith("grid/up/") for k in made)
+    assert made["grid/up/"] == str(deck_file.parent) and not any(k.startswith("grid/up/") and k != "grid/up/"
+                                                                   for k in made)
     started = []
     monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: started.append(cmd) or SimpleNamespace(pid=0))
     r = _runs(cfg, deck)
@@ -1174,3 +1181,82 @@ def test_a_link_missing_from_the_run_folder_refuses_the_run(cfg, monkeypatch):
     _after_prepare(monkeypatch, lambda copy: (copy.parent / inc.name).unlink())
     r = _runs(cfg, deck)
     assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "its run folder (EXTRA.INC)" in r["message"]
+
+
+def test_a_link_back_to_the_decks_folder_records_what_its_top_leaves_out(tmp_path):
+    """grid/up/D.INIT reads the output file the top of the folder leaves out (#343 review)."""
+    from arsnt.deck.init_view import inputs
+    deck = tmp_path / "D.DATA"
+    deck.write_text("RUNSPEC\n")
+    (tmp_path / "D.INIT").write_text("an output, read through the link")
+    assert "D.INIT" not in inputs(deck)
+    (tmp_path / "grid").mkdir()
+    (tmp_path / "grid" / "up").symlink_to("..")
+    before = inputs(deck)
+    assert "D.INIT" in before
+    (tmp_path / "D.INIT").write_text("replaced")
+    assert inputs(deck) != before
+
+
+def test_the_copy_changed_while_the_decks_folder_is_hashed_is_refused(cfg, monkeypatch):
+    from arsnt.deck import init_view
+    con, deck, deck_file, inc = _with_include(cfg)
+    _no_flow(monkeypatch)
+    inputs, require, armed = init_view.inputs, ir.require, []
+    monkeypatch.setattr(ir, "require", lambda *a, **k: (require(*a, **k), armed.append(True)))
+
+    def copy_changed_meanwhile(path):
+        out = inputs(path)
+        if armed:
+            run = sorted((cfg.file_store / "runs").iterdir())[-1]
+            (run / deck_file.name).write_text("-- replaced while the folder was hashed\n")
+        return out
+    monkeypatch.setattr(init_view, "inputs", copy_changed_meanwhile)
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "its deck file" in r["message"]
+
+
+def test_a_run_folder_beside_its_deck_is_refused(tmp_path):
+    from arsnt.sim import runner
+    deck = tmp_path / "D.DATA"
+    deck.write_text("RUNSPEC\n")
+    r = runner.run_deck(deck, tmp_path / "run1", check=lambda d, c, o: pytest.fail("checked"))
+    assert not r["ok"] and "beside its deck file" in r["message"] and not (tmp_path / "run1").exists()
+
+
+def test_files_changed_while_the_view_is_made_make_no_view(cfg, monkeypatch):
+    """Flow may have read either version: the view would be of neither (#343 review)."""
+    from arsnt.deck import init_view
+    con, deck, deck_file, inc = _with_include(cfg)
+    run = init_view._run
+
+    def changed_while_made(*a, **k):
+        out = run(*a, **k)
+        inc.write_text("-- read by the deck: version 2\n")
+        return out
+    monkeypatch.setattr(init_view, "_run", changed_while_made)
+    with pytest.raises(ToolError, match=r"changed while its initial state was made \(EXTRA.INC\)"):
+        init_view.build_init_view(cfg, con, deck)
+
+
+def test_a_decision_recorded_during_the_check_of_an_old_acceptance_refuses_the_run(cfg, tmp_path, monkeypatch):
+    con, deck, deck_file, inc = _with_include(cfg)
+    copy = tmp_path / deck_file.name
+    copy.write_text("anything")
+    old = dict(ir.latest(con, deck))
+    view = json.loads(old["view_json"])
+    view.pop("made_from")
+    con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
+                "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
+    latest, calls = ir.latest, []
+
+    def then_rejected(c, d):
+        out = latest(c, d)
+        if not calls:
+            c.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
+                      "VALUES (?, 'rejected', 'someone', 'no', ?, ?)", (d, out["init_view_sha256"], out["view_json"]))
+        calls.append(1)
+        return out
+    monkeypatch.setattr(ir, "latest", then_rejected)
+    with pytest.raises(ToolError, match="recorded while its run was checked"):
+        ir.given(cfg, con, deck, deck_file, copy, [])
