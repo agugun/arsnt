@@ -1,5 +1,6 @@
 """The initialisation gate: a deck's full run waits for a person to accept its initial state."""
 import json
+from types import SimpleNamespace
 import shutil
 import sqlite3
 from dataclasses import replace
@@ -919,7 +920,8 @@ def test_what_the_run_is_given_is_checked(cfg, monkeypatch, tmp_path, what):
         _after_prepare(monkeypatch, change)
     r = _runs(cfg, deck)
     assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "nothing was run" in r["message"]
-    assert ("its deck file" if "deck" in what else "files it reads (EXTRA.INC)") in r["message"]
+    assert {"source deck file": "its deck file", "copied deck file": "its deck file",
+            "source include": "files it reads (EXTRA.INC)", "linked include": "its run folder (EXTRA.INC)"}[what] in r["message"]
     assert started == []
     row = con.execute("SELECT status, note FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     assert row["status"] == "failed" and "isn't what its initial state was accepted on" in row["note"]
@@ -968,31 +970,27 @@ def test_the_options_checked_are_those_flow_is_given(tmp_path, monkeypatch, engi
         ["/usr/bin/flow", str(d), f"--output-dir={o}", *opts], "flow") if engine == "flow" else ([*py, str(d)], engine))
     seen, ran = [], []
     monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: ran.append((cmd, k)) or object())
-    runner.start(deck, tmp_path / "run", options=iter(["--enable-tuning=true"]), check=lambda c, o: seen.append(o))
+    runner.start(deck, tmp_path / "run", options=iter(["--enable-tuning=true"]), check=lambda d, c, o: seen.append(o))
     if engine == "flow":
         assert seen == [["--enable-tuning=true"]] and "--enable-tuning=true" in ran[0][0]
     else:
         assert seen == [[]]
-    assert ran[0][1]["pass_fds"]                                         # the folder's lock goes to Flow
 
 
-def test_a_second_run_in_the_same_folder_is_refused_while_one_runs(tmp_path, monkeypatch):
-    """A second `arsnt run` of a deck would copy its deck over the first's checked copy (#343 review)."""
+def test_a_checked_run_needs_a_new_folder(tmp_path, monkeypatch):
+    """Nothing left in a folder is read, and no other run writes in it (#343 review)."""
     from arsnt.sim import runner
     deck = tmp_path / "deck" / "D.DATA"
     deck.parent.mkdir()
     deck.write_text("RUNSPEC\n")
     out = tmp_path / "run"
     out.mkdir()
-    held = runner._lock(out)                                              # the first run, still running
-    try:
-        r = runner.run_deck(deck, out, check=lambda c, o: pytest.fail("checked"))
-        assert not r["ok"] and "another run is using" in r["message"]
-    finally:
-        runner.os.close(held)
+    (out / "results.txt").write_text("kept")
+    r = runner.run_deck(deck, out, check=lambda d, c, o: pytest.fail("checked"))
+    assert not r["ok"] and "already exists" in r["message"]
+    assert [p.name for p in out.iterdir()] == ["results.txt"]                   # nothing copied, nothing deleted
     monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: object())
-    monkeypatch.setattr(runner, "command", lambda d, o, f, opts: (["/usr/bin/flow", str(d), f"--output-dir={o}"], "flow"))
-    runner.start(deck, out)                                               # once it has ended: runs
+    runner.start(deck, out)                                                     # an unchecked run may reuse it
 
 
 def test_arsnt_run_refuses_what_changed_in_its_folder(cfg, monkeypatch, tmp_path):
@@ -1001,7 +999,7 @@ def test_arsnt_run_refuses_what_changed_in_its_folder(cfg, monkeypatch, tmp_path
     _no_flow(monkeypatch)
     _after_prepare(monkeypatch, lambda copy: (copy.parent / inc.name).unlink() or
                    (copy.parent / inc.name).write_text("-- read by the deck: version 2\n"))
-    with pytest.raises(SystemExit, match=r"files it reads \(EXTRA.INC\) changed since the gate checked them"):
+    with pytest.raises(SystemExit, match=r"its run folder \(EXTRA.INC\) changed since the gate checked them"):
         main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
 
 
@@ -1017,47 +1015,117 @@ def test_an_unreadable_file_refuses_the_run_and_marks_it_failed(cfg, monkeypatch
     assert con.execute("SELECT status FROM runs ORDER BY id DESC LIMIT 1").fetchone()["status"] == "failed"
 
 
-def test_a_reused_run_folder_runs_the_decks_own_files(cfg, tmp_path):
-    """What an earlier run or a person left in a reused folder isn't read, and doesn't refuse the run; a file or
-    link holding the name of one of the deck's files is replaced by the link to it (#343 review)."""
+def test_arsnt_run_takes_a_new_folder_each_time(cfg, tmp_path):
+    """What an earlier run left is kept, and not read (#343 review)."""
     from arsnt.cli import main
     con, deck, deck_file, inc = _with_include(cfg)
-    out = cfg.file_store / "runs" / f"HELLO_deck{deck}"
-    (out / "archive").mkdir(parents=True)
-    (out / "run.log").write_text("an earlier run")
-    (out / "archive" / "run.log").write_text("an earlier run")
-    (out / "notes.txt").write_text("left by someone")
-    (out / "notes.txt").chmod(0)
-    (out / inc.name).write_text("-- read by the deck: an old copy\n")            # not the deck's: replaced
-    (out / "GONE.INC").symlink_to(tmp_path / "gone")                             # no longer beside the deck
-    try:
-        with pytest.raises(SystemExit) as e:
-            main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
-    finally:
-        (out / "notes.txt").chmod(0o644)
+    first = cfg.file_store / "runs" / f"HELLO_deck{deck}"
+    first.mkdir(parents=True)
+    (first / inc.name).write_text("-- read by the deck: an old copy\n")
+    with pytest.raises(SystemExit) as e:
+        main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
     assert e.value.code == 0
-    assert (out / inc.name).is_symlink() and (out / inc.name).resolve() == inc.resolve()
-    assert not (out / "GONE.INC").is_symlink() and (out / "archive" / "run.log").exists()
+    second = first.with_name(first.name + "_2")
+    assert (second / inc.name).is_symlink() and (second / inc.name).resolve() == inc.resolve()
+    assert (first / inc.name).read_text() == "-- read by the deck: an old copy\n"
 
 
-def test_every_path_to_a_file_beside_the_deck_is_recorded(tmp_path):
-    """A folder reached under two names is walked under each; output names are left out at the top only, as
-    prepare leaves them (#343 review)."""
+def test_something_else_in_the_run_folder_refuses_the_run(cfg, monkeypatch):
+    con, deck, deck_file, inc = _with_include(cfg)
+    _no_flow(monkeypatch)
+    _after_prepare(monkeypatch, lambda copy: (copy.parent / "SCHED.INC").write_text("WCONPROD\n/\n"))
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "its run folder (SCHED.INC)" in r["message"]
+
+
+def test_a_decision_recorded_while_the_run_is_checked_refuses_it(cfg, monkeypatch):
+    from arsnt.deck import init_view
+    con, deck, deck_file, inc = _with_include(cfg)
+    _no_flow(monkeypatch)
+    inputs, require, armed = init_view.inputs, ir.require, []
+
+    def then_armed(*a, **k):
+        require(*a, **k)
+        armed.append(True)
+    monkeypatch.setattr(ir, "require", then_armed)
+
+    def rejected_meanwhile(path):                                       # while the run's check hashes the files
+        out = inputs(path)
+        if not armed:
+            return out
+        r = ir.latest(con, deck)
+        con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
+                    "VALUES (?, 'rejected', 'someone', 'OWC too deep', ?, ?)", (deck, r["init_view_sha256"], r["view_json"]))
+        return out
+    monkeypatch.setattr(init_view, "inputs", rejected_meanwhile)
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "recorded while its run was checked" in r["message"]
+
+
+def test_a_folder_that_cant_be_listed_refuses_the_run(cfg, monkeypatch):
+    con, deck, deck_file, inc = _with_include(cfg)
+    _no_flow(monkeypatch)
+    grid = deck_file.parent / "grid"
+    _after_prepare(monkeypatch, lambda copy: grid.mkdir() or grid.chmod(0o111))   # Flow could open a known name
+    try:
+        r = _runs(cfg, deck)
+    finally:
+        grid.chmod(0o755) if grid.exists() else None
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "can't be read (grid)" in r["message"]
+
+
+def test_the_walk_records_where_links_point(tmp_path):
+    """A link pointed elsewhere changes the record, whatever path a run takes through it; each real folder is walked
+    once (#343 review)."""
     from arsnt.deck.init_view import inputs
     deck = tmp_path / "D.DATA"
     deck.write_text("RUNSPEC\n")
-    for d in ("a", "b"):
-        (tmp_path / d).mkdir()
-        (tmp_path / d / "PORO.INC").write_text(d)
-    (tmp_path / "z").symlink_to(tmp_path / "b")
-    (tmp_path / "a" / "up").symlink_to(tmp_path)                               # a loop
-    (tmp_path / "grid").mkdir()
+    sub = tmp_path / "grid" / "sub"
+    sub.mkdir(parents=True)
+    (tmp_path / "grid" / "PORO.INC").write_text("grid")
+    (sub / "PORO.INC").write_text("sub")
+    (sub / "up").symlink_to(tmp_path / "grid")                                  # a link to a folder above
     (tmp_path / "grid" / "PORO.INIT").write_text("read through the link")
     (tmp_path / "D.INIT").write_text("an output")
+    (tmp_path / "run.log").write_text("a log")
+    before = inputs(deck)
+    assert before["grid/sub/up ->"] == str(tmp_path / "grid") and "grid/PORO.INIT" in before
+    assert "D.INIT" not in before and "run.log" not in before
+    (sub / "up").unlink()
+    (sub / "up").symlink_to(sub)                                                # grid/sub/up/PORO.INC: other bytes
+    assert inputs(deck)["grid/sub/up ->"] == str(sub) and inputs(deck) != before
+
+
+def test_folders_linked_into_themselves_are_walked_once(tmp_path):
+    from arsnt.deck.init_view import inputs
+    deck = tmp_path / "D.DATA"
+    deck.write_text("RUNSPEC\n")
+    level = tmp_path
+    for i in range(24):                                                         # each level: a folder, and a link to it
+        (level / "d").mkdir()
+        (level / "l").symlink_to(level / "d")
+        level = level / "d"
+    (level / "PORO.INC").write_text("bottom")
     got = inputs(deck)
-    assert {"a/PORO.INC", "b/PORO.INC", "z/PORO.INC", "grid/PORO.INIT"} <= set(got)
-    assert "D.INIT" not in got and not any(k.startswith("a/up/") for k in got)
-    assert got["z/PORO.INC"] == got["b/PORO.INC"]
+    assert sum(1 for k in got if k.endswith("PORO.INC")) == 1 and len(got) < 60
+
+
+def test_a_link_back_to_the_decks_folder_runs(cfg, monkeypatch):
+    """The run folder isn't walked: a link up to the deck's folder doesn't refuse an unchanged deck (#343 review)."""
+    from arsnt.deck.init_view import build_init_view
+    from arsnt.sim import runner
+    con, deck, deck_file, inc = _with_include(cfg)
+    (deck_file.parent / "grid").mkdir()
+    (deck_file.parent / "grid" / "up").symlink_to(deck_file.parent)
+    build_init_view(cfg, con, deck)
+    ir.accept(cfg, con, deck, "tester")                                  # on the view made with the link
+    made = json.loads(ir.latest(con, deck)["view_json"])["made_from"]["inputs"]
+    assert made["grid/up ->"] == str(deck_file.parent) and not any(k.startswith("grid/up/") for k in made)
+    started = []
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: started.append(cmd) or SimpleNamespace(pid=0))
+    r = _runs(cfg, deck)
+    assert r["ok"], r
+    assert len(started) == 1
 
 
 def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
@@ -1069,7 +1137,7 @@ def test_an_acceptance_from_before_341_has_nothing_to_compare(cfg, tmp_path):
     view.pop("made_from")
     con.execute("INSERT INTO init_reviews(deck_id, decision, reviewer, comment, init_view_sha256, view_json) "
                 "VALUES (?, 'accepted', 'before', NULL, ?, ?)", (deck, old["init_view_sha256"], json.dumps(view)))
-    ir.given(cfg, con, deck, copy, ["--anything"])                       # nothing recorded to compare with
+    ir.given(cfg, con, deck, deck_file, copy, ["--anything"])                       # nothing recorded to compare with
 
 
 def test_any_error_before_flow_starts_marks_the_run_failed(cfg, monkeypatch):
@@ -1084,3 +1152,25 @@ def test_any_error_before_flow_starts_marks_the_run_failed(cfg, monkeypatch):
         _runs(cfg, deck)
     row = con.execute("SELECT status, note FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     assert row["status"] == "failed" and "No space left on device" in row["note"]
+
+
+def test_a_run_log_beside_the_deck_isnt_written_by_its_run(tmp_path, monkeypatch):
+    """The run's own log would be written through a link to it (#343 review)."""
+    from arsnt.sim import runner
+    deck = tmp_path / "deck" / "D.DATA"
+    deck.parent.mkdir()
+    deck.write_text("RUNSPEC\n")
+    (deck.parent / "run.log").write_text("the engineer's notes")
+    monkeypatch.setattr(runner.subprocess, "Popen", lambda cmd, **k: SimpleNamespace(pid=0))
+    monkeypatch.setattr(runner, "command", lambda d, o, f, opts: (["/usr/bin/flow", str(d), f"--output-dir={o}"], "flow"))
+    runner.start(deck, tmp_path / "run", check=lambda d, c, o: None)
+    assert not (tmp_path / "run" / "run.log").is_symlink()
+    assert (deck.parent / "run.log").read_text() == "the engineer's notes"
+
+
+def test_a_link_missing_from_the_run_folder_refuses_the_run(cfg, monkeypatch):
+    con, deck, deck_file, inc = _with_include(cfg)
+    _no_flow(monkeypatch)
+    _after_prepare(monkeypatch, lambda copy: (copy.parent / inc.name).unlink())
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "its run folder (EXTRA.INC)" in r["message"]

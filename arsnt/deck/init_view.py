@@ -63,47 +63,50 @@ def case_files(folder: Path) -> dict[str, str | None]:
             for x in CASE_FILES}
 
 
-def _input_files(deck_path: Path, links_only: bool = False):
-    """Every file a run can read beside its deck file: the deck's folder, linked into each run (sim.runner.prepare).
-    (path relative to the folder, path). Every path a run can take is walked: a folder reached under two names is
-    walked under each (Flow can read through either), a link back to a folder it is in isn't (a loop). Simulation
-    output is left out at the top of the folder only, as prepare leaves it unlinked (#343 review).
-    links_only: in a run's folder, only the deck file's copy and the links prepare made (an earlier run's own files
-    there, its run.log, aren't the deck's, and aren't read)."""
-    from ..sim.runner import OUTPUTS
+def _input_files(deck_path: Path):
+    """Every file a run can read beside its deck file: the deck's folder, linked into each run (sim.runner.prepare),
+    but for simulation output and a run.log at its top. Yields (path relative to the folder, path, None) for a file,
+    and (path + " ->", None, its target) for a symlink: a link pointed elsewhere changes what a run reads, whatever
+    path it takes through it, so its target is recorded (#343 review). Each real folder is walked once, from the
+    first path that reaches it, without recursion. A folder that can't be listed raises (OSError): a run could still
+    read a file in it."""
+    from collections import deque
+    from ..sim.runner import LOG, OUTPUTS
     deck = Path(deck_path).resolve()
-
-    def walk(folder: Path, rel: str, above: frozenset):
-        try:
-            entries = sorted(os.scandir(folder), key=lambda e: e.name)
-        except OSError:
-            return
-        for e in entries:
-            p = folder / e.name
-            if not rel and e.name != deck.name and (Path(e.name).suffix.upper() in OUTPUTS
-                                                     or links_only and not e.is_symlink()):
+    seen, todo = {str(deck.parent)}, deque([(deck.parent, "")])
+    while todo:
+        folder, rel = todo.popleft()
+        for e in sorted(os.scandir(folder), key=lambda e: e.name):
+            if not rel and e.name != deck.name and (Path(e.name).suffix.upper() in OUTPUTS or e.name == LOG):
                 continue
+            p = folder / e.name
+            if e.is_symlink():
+                yield f"{rel}{e.name} ->", None, os.readlink(p)
             if e.is_dir():
                 real = os.path.realpath(p)
-                if real not in above:
-                    yield from walk(p, f"{rel}{e.name}/", above | {real})
+                if real not in seen:
+                    seen.add(real)
+                    todo.append((p, f"{rel}{e.name}/"))
             elif e.is_file():
-                yield f"{rel}{e.name}", p
-    yield from walk(deck.parent, "", frozenset({str(deck.parent)}))
+                yield f"{rel}{e.name}", p, None
 
 
-def inputs(deck_path: Path, links_only: bool = False) -> dict[str, str]:
-    """The sha256 of every file a run can read beside its deck file, by path relative to the folder."""
-    return dict(sorted((rel, sha256_of(p)) for rel, p in _input_files(deck_path, links_only)))
+def inputs(deck_path: Path) -> dict[str, str]:
+    """The sha256 of every file a run can read beside its deck file, by path relative to the folder, and the target
+    of every link there (by its path and " ->")."""
+    return dict(sorted((rel, target if p is None else sha256_of(p)) for rel, p, target in _input_files(deck_path)))
 
 
 def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
     """The size and modification time of the files inputs() hashes: cheap enough to read again just before a
     decision's transaction, to see one changed since they were hashed (#349)."""
     out = {}
-    for rel, p in _input_files(deck_path):
-        st = p.stat()
-        out[rel] = (st.st_size, st.st_mtime_ns)
+    for rel, p, target in _input_files(deck_path):
+        if p is None:
+            out[rel] = target
+        else:
+            st = p.stat()
+            out[rel] = (st.st_size, st.st_mtime_ns)
     return dict(sorted(out.items()))
 
 

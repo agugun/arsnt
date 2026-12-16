@@ -155,7 +155,7 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
             return "its deck file changed"
         now_in = inputs(Path(f["path"]))
     except OSError:
-        return "its deck file is gone"
+        return "its deck file is gone" if not Path(f["path"]).is_file() else "files its runs read can't be read"
     was_in = made.get("inputs") or {}
     off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
     if off:
@@ -274,16 +274,19 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     return (f, f and st(f["path"]), beside, list(deck_flow_options(con, deck_id)), view, folder)
 
 
-def given(cfg, con, deck_id: int, deck_copy: Path, options) -> None:
+def given(cfg, con, deck_id: int, deck: Path, deck_copy: Path, options) -> None:
     """The run of a deck is given what its accepted initial state was made from (#343): called by the run once its
-    folder is prepared (runner.start's check), after require. The run folder's copy of the deck file, the files it
-    reaches through the links prepare made to the files beside the deck, and the Flow options it passes are compared
-    with the accepted view's record. Raises NOT_ACCEPTED, and the run doesn't start.
+    new folder is prepared (runner.start's check), after require. The run's folder must hold the deck file's copy and
+    a link to each file beside the deck (runner.linked), nothing else; the copy, the deck's folder (what the links
+    reach, init_view.inputs) and the Flow options Flow is given are compared with the accepted view's record. Raises
+    NOT_ACCEPTED, and the run doesn't start.
 
-    The decision read is the one that stands now: one recorded since require (a rejection) refuses the run. An
-    acceptance from before #341 records nothing it was made from: nothing to compare (require compares its results).
-    Flow reads the includes through the links as it starts, within seconds of this check: a file replaced in between
-    isn't seen here (copying every include into each run would close it, at the cost of disk space)."""
+    The decision is read before the files are hashed and again after: one recorded meanwhile (a rejection) refuses
+    the run. An acceptance from before #341 records nothing it was made from: nothing to compare (require compares
+    its results). Flow reads the includes through the links as it starts, within seconds of this check: a file
+    replaced in between isn't seen here (copying every include into each run would close it, at the cost of disk
+    space)."""
+    from ..sim.runner import linked
     from .init_view import inputs, sha256_of
     r = latest(con, deck_id)
     if r is None or r["decision"] != "accepted":
@@ -293,17 +296,24 @@ def given(cfg, con, deck_id: int, deck_copy: Path, options) -> None:
     made = (json.loads(r["view_json"] or "{}") or {}).get("made_from")
     if not made:
         return
-    copy = Path(deck_copy)
-    off = []
-    try:                                 # the deck's copy and what prepare's links reach, nothing else (#343 review)
+    deck, copy = Path(deck), Path(deck_copy)
+    run_dir, off = copy.parent, []
+    try:
+        links = linked(deck, run_dir)
+        here = {e.name: e for e in run_dir.iterdir()}
+        odd = sorted(n for n, e in here.items() if n != copy.name and not (
+            n in links and e.is_symlink() and os.readlink(e) == str(links[n])))
+        odd += sorted(n for n in links if n not in here)
+        if odd:
+            off.append(f"its run folder ({', '.join(odd[:5])}{', …' if len(odd) > 5 else ''})")
         if sha256_of(copy) != made.get("deck_sha256"):
             off.append("its deck file")
-        got = inputs(copy, links_only=True)
+        got = inputs(deck)
     except OSError as e:
-        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a file its run reads can't be read "
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a file or folder its run reads can't be read "
                                       f"({Path(e.filename).name if e.filename else e}); nothing was run") from e
     was = made.get("inputs") or {}
-    files = sorted(k for k in set(was) | set(got) if k != copy.name and was.get(k) != got.get(k))
+    files = sorted(k for k in set(was) | set(got) if k != deck.name and was.get(k) != got.get(k))
     if files:
         off.append(f"files it reads ({', '.join(files[:5])}{', …' if len(files) > 5 else ''})")
     if list(options) != list(made.get("flow_options") or []):
@@ -313,6 +323,10 @@ def given(cfg, con, deck_id: int, deck_copy: Path, options) -> None:
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: what its run was given isn't what its initial state was "
                                       f"accepted on: {'; '.join(off)} changed since the gate checked them; nothing "
                                       f"was run. See what changed (arsnt review list), then run it again")
+    now = latest(con, deck_id)
+    if now is None or now["id"] != r["id"]:
+        raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: a decision on its initial state was recorded while its run "
+                                      f"was checked; nothing was run. See it with arsnt review list")
 
 
 def _ready(cfg, con, deck_id, view, sha) -> tuple[int | None, Path, tuple]:

@@ -135,7 +135,7 @@ class SimService:
             from ..deck.init_review import given
             proc, engine, log = runner.start(d["data_path"], out, self.cfg.flow_bin,
                                              options=deck_flow_options(self.con, deck_id),
-                                             check=lambda copy, opts: given(self.cfg, self.con, deck_id, copy, opts))
+                                             check=lambda deck, copy, opts: given(self.cfg, self.con, deck_id, deck, copy, opts))
         except RuntimeError as e:
             self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (str(e), rid))
             raise ToolError(INVALID_INPUT, str(e)) from e

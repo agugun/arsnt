@@ -35,38 +35,28 @@ def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow", options=()) 
 OUTPUTS = (".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT")   # not linked into a run
 
 
-LOCK = ".arsnt-run.lock"     # in a run's folder: held from preparing it until Flow ends (#343 review)
+LOG = "run.log"      # the run's own log: a file of that name beside a deck isn't linked into its run (#343 review)
 
 
-def _remove(path: Path) -> None:
-    if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+def linked(deck_path: str | Path, out_dir: str | Path) -> dict[str, Path]:
+    """What prepare links into a run's folder, by name: the files and folders beside the deck, but for simulation
+    output and a run.log."""
+    src, out_dir = Path(deck_path).resolve(), Path(out_dir)
+    return {sib.name: sib for sib in sorted(src.parent.iterdir())
+            if sib != src and sib.resolve() != out_dir.resolve() and sib.suffix.upper() not in OUTPUTS
+            and sib.name != LOG}
 
 
 def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
-    """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve. In a
-    reused folder, whatever holds a sibling's name but isn't the link to it (a file or link an earlier run left), and
-    a link to what is no longer beside the deck, are replaced or removed: the run reads the deck's files only (#343
-    review). Only prepare makes links in a run's folder."""
+    """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve."""
     src, out_dir = Path(deck_path).resolve(), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / src.name
-    if dst.is_symlink() or dst.is_dir():     # copy2 would write through a link
-        _remove(dst)
     shutil.copy2(src, dst)
-    wanted = {sib.name: sib for sib in src.parent.iterdir()
-              if sib != src and sib.resolve() != out_dir.resolve() and sib.suffix.upper() not in OUTPUTS}
-    for e in out_dir.iterdir():
-        if e.is_symlink() and e.name not in wanted:
-            e.unlink()
-    for name, sib in wanted.items():
+    for name, sib in linked(src, out_dir).items():
         link = out_dir / name
-        if link.is_symlink() and os.readlink(link) == str(sib):
+        if link.exists() or link.is_symlink():
             continue
-        if link.is_symlink() or link.exists():
-            _remove(link)
         try:
             link.symlink_to(sib)
         except OSError:
@@ -74,42 +64,33 @@ def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
     return dst
 
 
-def _lock(out_dir: Path) -> int:
-    """Lock a run's folder (#343 review): a second run in it would copy its deck over the one checked, or mix its
-    output with the first's. The lock goes to Flow with its file descriptor, and holds until Flow ends."""
-    import fcntl
-    fd = os.open(out_dir / LOCK, os.O_RDWR | os.O_CREAT, 0o644)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        os.close(fd)
-        raise RuntimeError(f"another run is using {out_dir}: wait for it to end, then run again") from None
-    return fd
-
-
 def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
           threads: int | None = None, options=(), check=None) -> tuple[subprocess.Popen, str, Path]:
     """Start a run in the background (threads: OpenMP threads, default Flow's own). Returns (process, engine, log
-    path). check(deck_copy, options): called once the run's folder is prepared and before Flow starts; it raises to
-    refuse the run (the initialisation gate on what the run is given, init_review.given, #343)."""
+    path). check(deck, deck_copy, options): called once the run's folder is prepared and before Flow starts, with the
+    options Flow is given; it raises to refuse the run (the initialisation gate on what the run is given,
+    init_review.given, #343). A checked run gets a new folder of its own: one already there is refused, so nothing
+    left in it is read, and no other run writes in it (#343 review)."""
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    lock = _lock(out_dir)
-    try:
-        deck = prepare(deck_path, out_dir)
-        cmd, engine = command(deck, out_dir, flow_bin, options)
-        if check is not None:                # the options Flow is given: the Python bindings take none
-            check(deck, cmd[3:] if engine == "flow" else [])
-        log = out_dir / "run.log"
-        fh = open(log, "w")
-        env = None
-        if threads:
-            env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
-            if engine == "flow":
-                cmd.append(f"--threads-per-process={threads}")
-        proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=out_dir, env=env, pass_fds=(lock,))
-    finally:
-        os.close(lock)                       # Flow holds it from here
+    if check is not None:
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            out_dir.mkdir()
+        except FileExistsError:
+            raise RuntimeError(f"{out_dir} already exists: a run checked by the initialisation gate needs a new "
+                               "folder") from None
+    deck = prepare(deck_path, out_dir)
+    cmd, engine = command(deck, out_dir, flow_bin, options)
+    if check is not None:                    # the options Flow is given: the Python bindings take none
+        check(Path(deck_path).resolve(), deck, cmd[3:] if engine == "flow" else [])
+    log = out_dir / LOG
+    fh = open(log, "w")
+    env = None
+    if threads:
+        env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
+        if engine == "flow":
+            cmd.append(f"--threads-per-process={threads}")
+    proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=out_dir, env=env)
     return proc, engine, log
 
 
