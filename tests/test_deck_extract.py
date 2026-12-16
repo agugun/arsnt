@@ -23,7 +23,8 @@ from arsnt.servers.data_server import DataService, wrap  # noqa: E402
 from arsnt.servers.sim_server import SimService  # noqa: E402
 from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
 from tests.study_start import start_study  # noqa: E402
-from tests.test_importer import OPM_TESTS, hello_deck  # noqa: E402
+from tests.spe1_template import deck_path  # noqa: E402
+from tests.test_importer import OPM_TESTS  # noqa: E402
 
 OPM = OPM_TESTS or str(Path.home() / ".local/share/arsnt/samples/opm-tests")
 HAVE_OPM = (Path(OPM) / "spe1/SPE1CASE1.DATA").is_file()
@@ -94,8 +95,11 @@ def roundtrip(cfg, tmp_path, deck: str, name: str):
     return b, con, pkg, tables, c
 
 
-def test_hello_deck_through_a_package_in_another_workspace(cfg, tmp_path):
-    b, con, pkg, tables, c = roundtrip(cfg, tmp_path, hello_deck(cfg), "DST")
+def test_the_spe1_deck_through_a_package_in_another_workspace(cfg, tmp_path):
+    """OPM's SPE1 deck (tests/data), which includes no file: a deck Core built INCLUDEs its registered files by
+    absolute path, and a package doesn't carry them yet."""
+    from tests.spe1_template import DECK
+    b, con, pkg, tables, c = roundtrip(cfg, tmp_path, str(DECK), "DST")
     assert c["ok"], c["spoken_summary"]
     assert c["deck"]["passed"] and c["comparison"]["passed"]
     assert c["comparison"]["levels"][2]["vectors_compared"] > 10
@@ -116,7 +120,7 @@ def test_hello_deck_through_a_package_in_another_workspace(cfg, tmp_path):
 
 
 def test_a_changed_or_unknown_package_is_refused_and_said(cfg, tmp_path):
-    pkg, _ = export(cfg, hello_deck(cfg), tmp_path / "out")
+    pkg, _ = export(cfg, deck_path(cfg), tmp_path / "out")
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "BAD", "x")
     inbox = cfg.studies_dir / "BAD" / "inbox"
@@ -147,7 +151,7 @@ def test_a_changed_or_unknown_package_is_refused_and_said(cfg, tmp_path):
 
 
 def test_without_its_source_the_study_builds_but_compare_says_why(cfg, tmp_path):
-    pkg, _ = export(cfg, hello_deck(cfg), tmp_path / "out", with_source=False)
+    pkg, _ = export(cfg, deck_path(cfg), tmp_path / "out", with_source=False)
     assert not (pkg / "source").exists()
     con = db.connect(cfg.database)
     with pytest.raises(ToolError, match="already exists"):
@@ -162,7 +166,7 @@ def test_without_its_source_the_study_builds_but_compare_says_why(cfg, tmp_path)
 
 def test_export_deck_cli(cfg, tmp_path, capsys):
     from arsnt.cli import main
-    deck = hello_deck(cfg)                      # first: it puts the template's database in place
+    deck = deck_path(cfg)                      # first: it puts the template's database in place
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "SRC", "x")
     deck_source.load_deck(con, "SRC", deck)
@@ -175,7 +179,7 @@ def test_export_deck_cli(cfg, tmp_path, capsys):
 
 
 @pytest.mark.skipif(not HAVE_OPM, reason="needs opm-tests (arsnt samples fetch opm-tests, or OPM_TESTS_DIR)")
-@pytest.mark.parametrize("deck,name", [("spe1/SPE1CASE1.DATA", "XSPE1"), ("spe9/SPE9.DATA", "XSPE9")])
+@pytest.mark.parametrize("deck,name", [("spe9/SPE9.DATA", "XSPE9")])    # SPE1: the first test, from tests/data
 def test_open_decks_through_a_package(cfg, tmp_path, deck, name):
     *_, c = roundtrip(cfg, tmp_path, str(Path(OPM) / deck), name)
     assert c["ok"], c["spoken_summary"]

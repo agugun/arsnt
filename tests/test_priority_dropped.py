@@ -14,8 +14,8 @@ PRIORITY = "PRIORITY\n 7 0.0 1.0 1.0 0.0 0.0 0.0 1.0 0.0 /\n\n"
 
 
 def _deck(cfg, tmp_path, extra: str = "") -> Path:
-    from tests.test_importer import hello_deck
-    t = Path(hello_deck(cfg)).read_text()
+    from tests.spe1_template import deck_path
+    t = Path(deck_path(cfg)).read_text()
     assert "\nSCHEDULE\n" in t
     t = t.replace("\nSCHEDULE\n", "\nSCHEDULE\n" + PRIORITY + extra, 1)
     p = tmp_path / "PRI.DATA"
@@ -42,7 +42,7 @@ def test_a_deck_that_uses_priority_is_refused(cfg, tmp_path):
 
 
 def test_the_data_manager_warns(cfg, tmp_path):
-    deck = _deck(cfg, tmp_path)                 # first: the hello template brings its own database
+    deck = _deck(cfg, tmp_path)                 # first: the SPE1 template brings its own database
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "PRI", "a deck with PRIORITY", years=1)
     deck_source.load_deck(con, "PRI", deck)
@@ -71,8 +71,8 @@ def test_the_rebuilt_deck_runs_and_the_compare_names_it(cfg, tmp_path):
 def test_oldtran_is_dropped(cfg, tmp_path):
     """#267: SPE10 Model 2 has OLDTRAN in its GRID section; Flow refuses it, and on its cartesian grid it changes
     nothing: dropped with a warning, so the rebuilt deck initialises."""
-    from tests.test_importer import hello_deck
-    t = Path(hello_deck(cfg)).read_text()
+    from tests.spe1_template import deck_path
+    t = Path(deck_path(cfg)).read_text()
     t = t.replace("\nGRID\n", "\nGRID\n\nOLDTRAN\n\n", 1)
     deck = tmp_path / "OLD.DATA"
     deck.write_text(t)

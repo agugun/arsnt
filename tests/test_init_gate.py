@@ -16,14 +16,14 @@ from arsnt.deck import init_review as ir
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="the initialisation view needs the OPM Flow binary")
 
 
-def _hello_deck(cfg):
-    from tests.test_init_view import hello_deck
-    return hello_deck(cfg)          # the four hello models approved; the HELLO deck built and initialised
+def _spe1(cfg):
+    from tests.test_init_view import spe1
+    return spe1(cfg)          # SPE1's four models approved; its deck built and initialised, waiting
 
 
 def test_full_run_waits_for_acceptance(cfg):
     from arsnt.servers.sim_server import SimService, wrap
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     assert d["init_review"] == "waiting" and "accept-init" in d["spoken_summary"]
     assert ir.pending(cfg, con)[0]["id"] == d["deck_id"]
@@ -43,7 +43,7 @@ def test_full_run_waits_for_acceptance(cfg):
 
 def test_rejection_goes_to_the_model(cfg):
     from arsnt.servers.data_server import DataService, wrap
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     with pytest.raises(ToolError, match="needs a comment"):
         ir.reject(cfg, con, d["deck_id"], "tester", " ")
@@ -60,12 +60,12 @@ def test_rejection_goes_to_the_model(cfg):
 
 def test_auto_accept_only_when_every_check_passes(cfg):
     from arsnt.deck.build import build_deck
-    _hello_deck(cfg)
+    _spe1(cfg)
     con = db.connect(cfg.database)
     auto = replace(cfg, auto_approve=True)
     ids = {k: con.execute(f"SELECT id FROM {k}_model_versions WHERE status = 'approved'").fetchone()[0]
            for k in ("fluid", "geo", "res", "well")}
-    d = build_deck({"name": "HELLO2", **ids, "years": 1}, auto, origin="demo")
+    d = build_deck({"name": "SPE1_2", **ids, "years": 1}, auto)
     assert d["init_review"] == "accepted" and "accepted automatically" in d["spoken_summary"]
     assert ir.latest(con, d["deck_id"])["reviewer"] == ir.AUTO_REVIEWER
     ir.require(auto, con, d["deck_id"])          # accepted automatically on its own view: it runs (#341)
@@ -75,7 +75,7 @@ def test_auto_accept_only_when_every_check_passes(cfg):
 
 
 def test_study_deck_task_needs_acceptance(cfg):
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "GATE", "init gate", actor="t")
     for t in ("data", "fluid", "geo", "res", "well"):
@@ -90,7 +90,7 @@ def test_study_deck_task_needs_acceptance(cfg):
 
 def test_cli_needs_a_person(cfg, monkeypatch, capsys, tmp_path):
     from arsnt.cli import main
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
@@ -107,7 +107,7 @@ def test_cli_needs_a_person(cfg, monkeypatch, capsys, tmp_path):
 # ---------------------------------------------------------------- #341: the acceptance is still the deck's
 
 def _accepted(cfg):
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     ir.accept(cfg, con, d["deck_id"], "tester")
     ir.require(cfg, con, d["deck_id"])
@@ -224,7 +224,7 @@ def test_a_view_made_again_the_same_still_runs(cfg):
 
 def test_a_decision_on_a_view_replaced_while_it_waits_is_refused(cfg, monkeypatch):
     """The view is checked again where the decision is recorded (#341), not only when it is read."""
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     from arsnt.deck.init_view import folder_of
     p = folder_of(cfg, con, d["deck_id"]) / "init_view.json"
@@ -264,7 +264,7 @@ def test_an_acceptance_from_before_341_is_made_again_before_the_deck_runs(cfg):
 
 def test_the_check_inside_the_transaction(cfg, monkeypatch):
     """_ready hashes the files before the transaction; inside it, the view is compared again (#341 review)."""
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     from arsnt.deck.init_view import folder_of
     p = folder_of(cfg, con, d["deck_id"]) / "init_view.json"
@@ -295,7 +295,7 @@ def test_the_viewer_opens_the_case_the_gate_checks(cfg):
 
 def test_auto_accept_gets_the_digest_of_the_view_it_checked(cfg):
     from arsnt.deck.init_view import after_build
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     iv = after_build(cfg, con, d["deck_id"])["init_view"]
     assert len(iv["view_sha256"]) == 64
@@ -437,7 +437,7 @@ def test_the_reviewer_lists_and_studio_reads_the_waiting_decks(cfg, capsys, tmp_
     from arsnt.cli import main
     from arsnt.contract import COMMANDS
     from arsnt.servers.data_server import DataService, wrap
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     r = wrap(DataService("reviewer", cfg), "list_pending_reviews")()
     assert [x["id"] for x in r["decks"]] == [d["deck_id"]] and r["decks"][0]["since"] is None
@@ -449,14 +449,14 @@ def test_the_reviewer_lists_and_studio_reads_the_waiting_decks(cfg, capsys, tmp_
     assert ir.what_next(cfg, con, d["deck_id"]).startswith(f"make deck {d['deck_id']}'s initialisation view")
     view.write_bytes(kept)
     assert ir.what_next(cfg, con, d["deck_id"]).startswith(f"accept deck {d['deck_id']}'s initial state")
-    assert "deck HELLO's initial state" in r["spoken_summary"]
+    assert "deck SPE1's initial state" in r["spoken_summary"]
     ir.accept(cfg, con, d["deck_id"], "tester")
     assert wrap(DataService("reviewer", cfg), "list_pending_reviews")()["spoken_summary"] == \
         "Nothing is waiting for review."
     from arsnt.deck.init_view import folder_of
     (folder_of(cfg, con, d["deck_id"]) / "init_view.json").write_text("{}")
     r = wrap(DataService("reviewer", cfg), "list_pending_reviews")()
-    assert "deck HELLO's initial state again (its initialisation view was made again" in r["spoken_summary"]
+    assert "deck SPE1's initial state again (its initialisation view was made again" in r["spoken_summary"]
     toml = tmp_path / "arsnt.toml"
     toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
     capsys.readouterr()
@@ -488,7 +488,7 @@ def test_each_waiting_deck_says_whether_a_decision_would_be_recorded(cfg, monkey
     """decidable and next (#349): by the checks _ready makes, so a client offers only what Core records."""
     from arsnt.core import studies as st
     from arsnt.deck.init_view import folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     view = folder_of(cfg, con, deck) / "init_view.json"
@@ -545,7 +545,7 @@ def test_a_change_after_the_files_were_hashed_records_nothing(cfg, monkeypatch, 
     """_ready hashes the deck's files; they are rescanned just before the write transaction (#349)."""
     import os
     from arsnt.core import models, studies as st
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     deck_file = Path(models.run_file(con, deck)["path"])
@@ -575,7 +575,7 @@ def test_a_change_after_the_files_were_hashed_records_nothing(cfg, monkeypatch, 
 
 def test_a_change_while_the_files_are_hashed_records_nothing(cfg, monkeypatch):
     from arsnt.core import models
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     from arsnt.deck import init_view
@@ -598,7 +598,7 @@ def test_a_change_while_the_files_are_hashed_records_nothing(cfg, monkeypatch):
 
 def test_a_linked_case_files_target_changed_after_the_check_records_nothing(cfg, monkeypatch):
     """case_files hashes where a link points: the stamp follows a case file's link too (#349 review)."""
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     from arsnt.deck.init_view import folder_of
@@ -653,7 +653,7 @@ def test_options_changed_only_while_the_acceptance_is_checked_change_nothing(cfg
 @pytest.mark.parametrize("decide", ["accept", "reject"])
 def test_the_run_file_is_compared_under_the_write_lock(cfg, monkeypatch, decide):
     from arsnt.core import models
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     from contextlib import contextmanager
@@ -674,7 +674,7 @@ def test_the_run_file_is_compared_under_the_write_lock(cfg, monkeypatch, decide)
 def test_a_growing_run_log_doesnt_refuse_a_decidable_deck(cfg, monkeypatch):
     """The stamp holds only what the checks read: the view and its case files, not run.log (#349 review)."""
     from arsnt.deck.init_view import folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     log = folder_of(cfg, con, deck) / "run.log"
@@ -692,7 +692,7 @@ def test_a_growing_run_log_doesnt_refuse_a_decidable_deck(cfg, monkeypatch):
 @pytest.mark.parametrize("decide", ["accept", "reject"])
 def test_no_folder_is_walked_under_the_write_lock(cfg, monkeypatch, decide):
     from arsnt.core import studies as st
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     stamp, options = ir._stamp, st.deck_flow_options
@@ -708,7 +708,7 @@ def test_no_folder_is_walked_under_the_write_lock(cfg, monkeypatch, decide):
 def test_no_folder_is_walked_under_the_write_lock_and_the_options_are_read_there(cfg, monkeypatch):
     """The files are rescanned before the write transaction; inside it, the Flow options are compared (#349 review)."""
     from arsnt.core import studies as st
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     stamp = ir._stamp
@@ -751,7 +751,7 @@ def test_a_remade_view_that_is_decidable_is_recorded_and_status_follows_the_opti
 def test_a_rejection_after_the_files_changed_records_nothing(cfg, monkeypatch):
     """reject() rescans the deck's files before its own transaction (#349 review), as accept() does."""
     from arsnt.core import models
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     inc = Path(models.run_file(con, deck)["path"]).parent / "PORO.INC"
@@ -788,7 +788,7 @@ def test_a_run_file_switched_only_while_the_acceptance_is_checked_changes_nothin
     from arsnt.core import models
     con, deck, folder = _accepted(cfg)
     run_file, missing = models.run_file, [False]
-    monkeypatch.setattr(models, "run_file", lambda c, d: {**run_file(c, d), "path": "/gone/HELLO.DATA"}
+    monkeypatch.setattr(models, "run_file", lambda c, d: {**run_file(c, d), "path": "/gone/SPE1.DATA"}
                         if missing[0] else run_file(c, d))
     _switch_during_the_standing_check(monkeypatch, lambda: missing.__setitem__(0, True),
                                       lambda: missing.__setitem__(0, False))
@@ -811,7 +811,7 @@ def test_a_view_moved_aside_while_the_acceptance_is_checked_changes_nothing(cfg,
 def test_another_case_in_the_view_folder_doesnt_refuse_a_decidable_deck(cfg, monkeypatch):
     """The stamp holds the selected case's files, as case_files hashes them (#349 review)."""
     from arsnt.deck.init_view import folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     other = folder_of(cfg, con, deck) / "BACKUP.INIT"
@@ -829,7 +829,7 @@ def test_another_case_in_the_view_folder_doesnt_refuse_a_decidable_deck(cfg, mon
 
 def test_a_view_check_without_a_status_is_shown_not_a_crash(cfg):
     """decidable says a decision would be recorded; the terminal shows the view it decides on (#349 review)."""
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     view, _ = ir._view(cfg, con, d["deck_id"])
     view["checks"] = [{"check": "water below the OWC"}, {"status": "pass"}]
@@ -842,7 +842,7 @@ def _with_include(cfg):
     """An accepted deck that reads a file beside it (EXTRA.INC, comments only), its view made on it."""
     from arsnt.core import models
     from arsnt.deck.init_view import build_init_view
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     deck_file = Path(models.run_file(con, deck)["path"])
@@ -997,7 +997,7 @@ def test_arsnt_run_refuses_what_changed_in_its_folder(cfg, monkeypatch, tmp_path
     _after_prepare(monkeypatch, lambda copy: (copy.parent / inc.name).unlink() or
                    (copy.parent / inc.name).write_text("-- read by the deck: version 2\n"))
     with pytest.raises(SystemExit, match=r"its run folder \(EXTRA.INC\) changed since the gate checked them"):
-        main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
+        main(["--config", _toml(cfg, tmp_path), "run", "--deck", "SPE1"])
 
 
 def test_an_unreadable_file_refuses_the_run_and_marks_it_failed(cfg, monkeypatch):
@@ -1016,11 +1016,11 @@ def test_arsnt_run_takes_a_new_folder_each_time(cfg, tmp_path):
     """What an earlier run left is kept, and not read (#343 review)."""
     from arsnt.cli import main
     con, deck, deck_file, inc = _with_include(cfg)
-    first = cfg.file_store / "runs" / f"HELLO_deck{deck}"
+    first = cfg.file_store / "runs" / f"SPE1_deck{deck}"
     first.mkdir(parents=True)
     (first / inc.name).write_text("-- read by the deck: an old copy\n")
     with pytest.raises(SystemExit) as e:
-        main(["--config", _toml(cfg, tmp_path), "run", "--deck", "HELLO"])
+        main(["--config", _toml(cfg, tmp_path), "run", "--deck", "SPE1"])
     assert e.value.code == 0
     second = first.with_name(first.name + "_2")
     assert (second / inc.name).is_symlink() and (second / inc.name).resolve() == inc.resolve()
@@ -1242,7 +1242,7 @@ def _with_outside_include(cfg, tmp_path, include_line=None, accept=True):
     registered grid and property files), and that file includes another by a path relative to the deck (#352)."""
     from arsnt.core import models
     from arsnt.deck.init_view import build_init_view
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck = d["deck_id"]
     deck_file = Path(models.run_file(con, deck)["path"])
@@ -1330,7 +1330,7 @@ def test_an_include_that_cant_be_checked_makes_no_view(cfg, which):
     (Flow can't read the deck), make no view (#352)."""
     from arsnt.core import models
     from arsnt.deck.init_view import build_init_view, folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck_file = Path(models.run_file(con, d["deck_id"])["path"])
     if which == "relative outside":
@@ -1466,7 +1466,7 @@ def test_what_flow_doesnt_read_refuses_no_view(cfg):
     (#352 review)."""
     from arsnt.core import models
     from arsnt.deck.init_view import build_init_view
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck_file = Path(models.run_file(con, d["deck_id"])["path"])
     gone = "INCLUDE\n '../GONE.INC' /\n"
@@ -1514,16 +1514,19 @@ def test_flow_lists_what_the_deck_reads(cfg, tmp_path):
     view's run doesn't read it) is recorded (#352 review)."""
     from arsnt.core import models
     from arsnt.deck.init_view import _flow_reads, folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    folder = folder_of(cfg, con, d["deck_id"])
+    before = _flow_reads(deck_file, folder, cfg.flow_bin, [], 300)
+    assert {Path(k).name for k in before} == {"DZ.INC", "PERMX.INC", "PERMY.INC", "PERMZ.INC"}   # SPE1's own (#352)
     sched = tmp_path / "SCHED.INC"
     sched.write_text("NOECHO\n")
     text = deck_file.read_text()
     i = text.index("\nSCHEDULE")
     j = text.index("\n", i + 1)
     deck_file.write_text(text[:j + 1] + f"include -- in any case\n '{sched}' /\n" + text[j + 1:])
-    assert _flow_reads(deck_file, folder_of(cfg, con, d["deck_id"]), cfg.flow_bin, [], 300) == [str(sched)]
+    assert _flow_reads(deck_file, folder, cfg.flow_bin, [], 300) == sorted([*before, str(sched)])
 
 
 def test_an_unchanged_deck_with_includes_outside_its_folder_runs(cfg, tmp_path, monkeypatch):
@@ -1541,7 +1544,7 @@ def test_flow_lists_a_relative_include_leaving_the_folder_the_scan_misses(cfg):
     beside its folder (#352 review)."""
     from arsnt.core import models
     from arsnt.deck.init_view import build_init_view, folder_of
-    d = _hello_deck(cfg)
+    d = _spe1(cfg)
     con = db.connect(cfg.database)
     deck_file = Path(models.run_file(con, d["deck_id"])["path"])
     for where in (deck_file.parent.parent, folder_of(cfg, con, d["deck_id"]).parent):

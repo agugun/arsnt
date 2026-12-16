@@ -13,8 +13,8 @@ pytest.importorskip("opm.io")
 
 
 def _deck(cfg, tmp_path, items: str) -> Path:
-    from tests.test_importer import hello_deck
-    t = Path(hello_deck(cfg)).read_text()
+    from tests.spe1_template import deck_path
+    t = Path(deck_path(cfg)).read_text()
     assert t.startswith("RUNSPEC\n") or "\nRUNSPEC\n" in t
     (tmp_path / "EQL.INC").write_text(f"-- equilibration options\nEQLOPTS\n {items} /\n")
     t = t.replace("RUNSPEC\n", "RUNSPEC\nINCLUDE\n 'EQL.INC' /\n", 1)
@@ -37,7 +37,7 @@ def test_unsupported_items_are_dropped_and_located(cfg, tmp_path):
 
 
 def test_the_data_manager_warns(cfg, tmp_path):
-    deck = _deck(cfg, tmp_path, "'QUIESC' 'MOBILE'")     # first: the hello template brings its own database
+    deck = _deck(cfg, tmp_path, "'QUIESC' 'MOBILE'")     # first: the SPE1 template brings its own database
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "EQ", "a deck with EQLOPTS QUIESC", years=1)
     deck_source.load_deck(con, "EQ", deck)

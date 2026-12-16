@@ -135,7 +135,7 @@ def test_review_open_json_line(cfg, tmp_path, capsys, monkeypatch):
     """The first stdout line is the JSON a program reads; then the server runs (stopped here at once)."""
     pytest.importorskip("opm.io")
     from arsnt.geo import review_app
-    from tests.hello_template import clone
+    from tests.spe1_template import clone
     clone(cfg)
     vid = db.connect(cfg.database).execute("SELECT id FROM geo_model_versions ORDER BY id LIMIT 1").fetchone()[0]
     real = review_app.make_server

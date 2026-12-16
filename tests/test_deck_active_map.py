@@ -7,15 +7,16 @@ import numpy as np
 import pytest
 
 from arsnt.deck.importer import active_cells, import_deck, parse
-from tests.test_importer import hello_deck, roundtrip
+from tests.spe1_template import deck_path
+from tests.test_importer import roundtrip
 
 pytest.importorskip("opm.simulators")
 
 
 def _dropped(cfg, tmp_path, minpv=False) -> Path:
-    t = Path(hello_deck(cfg)).read_text()
-    assert "PORO\n 300*0.2 /" in t
-    t = t.replace("PORO\n 300*0.2 /", "PORO\n 10*0 290*0.2 /")          # OPM drops the first 10 cells: PORV 0
+    t = Path(deck_path(cfg)).read_text()
+    assert "PORO\n 300*0.3 /" in t
+    t = t.replace("PORO\n 300*0.3 /", "PORO\n 10*0 290*0.2 /")          # OPM drops the first 10 cells: PORV 0
     if minpv:
         t = t.replace("\nINIT\n", "\nINIT\n\nMINPV\n 1 /\n", 1)
     p = tmp_path / "HOLES.DATA"

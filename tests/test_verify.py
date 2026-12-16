@@ -88,8 +88,8 @@ def test_a_crashing_case_is_a_fail_and_the_next_runs(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(not shutil.which("flow"), reason="the initialisation view needs the OPM Flow binary")
 def test_reference_accept_only_in_verify_workspace(cfg):
-    from tests.test_init_view import hello_deck
-    d = hello_deck(cfg)
+    from tests.spe1_template import clone
+    d = clone(cfg)
     con = db.connect(cfg.database)
     view, _ = ir._view(cfg, con, d["deck_id"])
     ip = view["in_place"]

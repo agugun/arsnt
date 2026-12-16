@@ -12,10 +12,10 @@ from arsnt.sim import runner
 pytest.importorskip("opm.simulators")
 
 
-def test_nan_values_are_skipped_and_named(cfg, hello_deck, monkeypatch):
+def test_nan_values_are_skipped_and_named(cfg, spe1_deck, monkeypatch):
     sim = SimService(cfg)
     S = lambda n, **k: swrap(sim, n)(**k)  # noqa: E731
-    a = S("run_simulation", deck_id=hello_deck)
+    a = S("run_simulation", deck_id=spe1_deck)
     S("wait", run_id=a["run_id"], timeout_s=300)
     run_id, con = a["run_id"], sim.con
     con.execute("DELETE FROM results WHERE run_id=?", (run_id,))
@@ -40,10 +40,10 @@ def test_nan_values_are_skipped_and_named(cfg, hello_deck, monkeypatch):
     assert con.execute("SELECT status FROM runs WHERE id=?", (run_id,)).fetchone()[0] == "stored"
 
 
-def test_runs_store_from_the_terminal(cfg, hello_deck, capsys, monkeypatch):
+def test_runs_store_from_the_terminal(cfg, spe1_deck, capsys, monkeypatch):
     from arsnt import cli
     sim = SimService(cfg)
-    a = swrap(sim, "run_simulation")(deck_id=hello_deck)
+    a = swrap(sim, "run_simulation")(deck_id=spe1_deck)
     swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)
     monkeypatch.setattr(cli.cfgmod, "load", lambda _path: cfg)
     with pytest.raises(SystemExit) as e:

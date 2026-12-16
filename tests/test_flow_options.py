@@ -58,18 +58,17 @@ def test_the_runner_passes_them(tmp_path, monkeypatch):
     assert engine == "flow" and cmd[-1] == SATFUNC and f"--output-dir={tmp_path}" in cmd
 
 
-def test_a_run_of_the_study_s_deck_gets_them_and_flow_takes_them(cfg, hello_deck, monkeypatch):
+def test_a_run_of_the_study_s_deck_gets_them_and_flow_takes_them(cfg, spe1_deck, monkeypatch):
     """The study whose deck it is (by name) gives its options to the run; OPM Flow runs with them."""
     from arsnt.servers.sim_server import SimService
     from arsnt.servers.sim_server import wrap as swrap
     con = db.connect(cfg.database)
-    name = con.execute("SELECT name FROM decks WHERE id = ?", (hello_deck,)).fetchone()[0]
-    assert studies.deck_flow_options(con, hello_deck) == []
-    st = studies.init_study(con, cfg.studies_dir, "S3", "flow options")["study"]
-    sid = st["id"]
-    con.execute("UPDATE studies SET spec_json = ? WHERE id = ?", (json.dumps({**st["spec"], "deck": name}), sid))
+    name = con.execute("SELECT name FROM decks WHERE id = ?", (spe1_deck,)).fetchone()[0]
+    assert studies.deck_flow_options(con, spe1_deck) == []
+    sid = studies.status(con, "SPE1")["study"]["id"]           # the study whose deck it is
+    assert studies.status(con, "SPE1")["study"]["spec"]["deck"] == name
     studies.set_flow_options(con, sid, [SATFUNC])
-    assert studies.deck_flow_options(con, hello_deck) == [SATFUNC]
+    assert studies.deck_flow_options(con, spe1_deck) == [SATFUNC]
     seen, popen = [], runner.subprocess.Popen
 
     def spy(cmd, *a, **k):
@@ -77,14 +76,14 @@ def test_a_run_of_the_study_s_deck_gets_them_and_flow_takes_them(cfg, hello_deck
         return popen(cmd, *a, **k)
     monkeypatch.setattr(runner.subprocess, "Popen", spy)
     sim = SimService(cfg)
-    a = swrap(sim, "run_simulation")(deck_id=hello_deck)     # accepted before the options: looked at again (#341)
+    a = swrap(sim, "run_simulation")(deck_id=spe1_deck)     # accepted before the options: looked at again (#341)
     assert not a["ok"] and "Flow options changed (none -> " in a["message"] and "arsnt deck init" in a["message"]
     from arsnt.deck import init_review as ir
     from arsnt.deck.init_view import build_init_view
-    assert build_init_view(cfg, con, hello_deck)["made_from"]["flow_options"] == [SATFUNC]
-    ir.accept(cfg, con, hello_deck, "tester")
+    assert build_init_view(cfg, con, spe1_deck)["made_from"]["flow_options"] == [SATFUNC]
+    ir.accept(cfg, con, spe1_deck, "tester")
     seen.clear()
-    a = swrap(sim, "run_simulation")(deck_id=hello_deck)
+    a = swrap(sim, "run_simulation")(deck_id=spe1_deck)
     assert a["ok"], a
     done = swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)
     assert done["ok"], done
