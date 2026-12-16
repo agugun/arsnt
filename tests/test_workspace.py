@@ -121,16 +121,16 @@ def test_a_new_workspace_has_no_models(home, tmp_path):
     con = db.connect(cfgmod.load(r["config"]).database)
     assert not any(list_models(con, k) for k in ("fluid", "geo", "res", "well"))
     said = "\n".join(map(str, lines))
-    assert "arsnt study init MyFirstStudy --sample spe1" in said and "hello" not in said.lower()
+    assert "arsnt study init MyFirstStudy --sample spe1" in said
 
 
 def test_cli(monkeypatch):
     seen = []
     monkeypatch.setattr(wsmod, "create", lambda ws, **k: seen.append(("create", ws, k)))
     monkeypatch.setattr(wsmod, "update", lambda ws, **k: seen.append(("update", ws, k)))
-    cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-arsws", "--skip-hello"])      # --skip-hello: still taken, does nothing (#299)
+    cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-arsws"])
     cli.main(["workspace", "update"])
-    cli.main(["workspace", "create", "/tmp/z", "--no-approve-servers", "--skip-hello"])
+    cli.main(["workspace", "create", "/tmp/z", "--no-approve-servers"])
     cli.main(["workspace", "update", "--no-approve-servers"])
     monkeypatch.setattr(wsmod, "switch", lambda ws, **k: seen.append(("switch", ws, k)))
     cli.main(["workspace", "switch", "/tmp/y"])

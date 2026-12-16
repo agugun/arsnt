@@ -361,7 +361,7 @@ model read without logs or a QC payload), moved here from phase 2.
 - **Numbers:** the mean of every property is added (geometric for permeabilities), so a kv/kh change shows as
   `mean_PERMZ`. A change counts as 0 when the two values agree to the 5 significant digits shown, or within 1e-6:
   kriging isn't bit-for-bit, and an error statistic near zero is all noise.
-- **Models without a QC payload** (from a deck, or hello's) open in the workbench, read from the database alone
+- **Models without a QC payload** (from a deck, as the SPE1 sample study's) open in the workbench, read from the database alone
   (`load_db_only`).
   - Arrays come from their registered files, sha256-checked. Views are on cell indices (i, j, layer): layer maps,
     sections by layer, distributions, diffs. Inactive cells (ACTNUM 0) are blank.
@@ -379,7 +379,7 @@ model read without logs or a QC payload), moved here from phase 2.
     agent hears it, builds it ("by the engineer" in the assumptions); a request without a thread opens a comment;
   - pruning (grid gone, summary kept);
   - a preview from a study's data;
-  - hello's geo model in the workbench by cell index.
+  - a geo model from a deck in the workbench by cell index (hello's until 1.2.0, SPE1's since, #356).
 
   `testing/geo_review_loop.sh` adds the what-if steps: 22 checks. v3, built from the engineer's kv/kh 0.05, changes
   only mean PERMZ, to the preview's value. Browser check: knobs, Preview, the PERMZ difference map, the numbers,
@@ -439,7 +439,7 @@ well trajectories and perforations against layers).
     SCAL change (`scal.2.nw`), previewed with the base curves dotted, requested and built;
   - well: views, clicks on a perforation and a history month, comment, the well agent's session, review_context,
     reply; no proposals or previews; the diff between two versions;
-  - hello's res and well models in the workbench;
+  - res and well models from a deck in the workbench (SPE1's since 1.2.0, #356);
   - the proposal kinds and per-item spec diffs.
 
   Browser check in the Claude desktop pane: the res tabs, the thread with the engineer's proposal card, the What-if

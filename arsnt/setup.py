@@ -108,26 +108,13 @@ def _permissions(ws: Path, servers: dict) -> Path:
                                                          "Bash(arsnt fluid review:*)", "Bash(arsnt geo review:*)",
                                                          "Bash(arsnt res review:*)", "Bash(arsnt well review:*)"]))
     # deciding is the engineer's (#158): the agents' session is refused these outright, even when asked
-    was = [r for r in perms.get("deny", []) if r != "Bash(arsnt review approve-hello:*)"]     # gone in 1.1.0 (#299)
-    perms["deny"] = list(dict.fromkeys(was + [f"Bash(arsnt review {c}:*)" for c in DENIED]
+    perms["deny"] = list(dict.fromkeys(perms.get("deny", []) + [f"Bash(arsnt review {c}:*)" for c in DENIED]
                                          + ["Bash(arsnt study init:*)"]))     # so is starting a study (#256)
     p.write_text(json.dumps(s, indent=2) + "\n")
     return p
 
 
 DENIED = ("approve", "reject", "accept-init", "reject-init")
-
-
-RETIRED_SKILLS = ("hello",)          # the skills ARSNT had and removed (hello in 1.1.0, #299): an update deletes them
-
-
-def remove_retired_skills(skills_dir: Path) -> None:
-    """Delete the retired skills' SKILL.md; a folder that holds anything else (the user's own) stays."""
-    for name in RETIRED_SKILLS:
-        d = skills_dir / name
-        (d / "SKILL.md").unlink(missing_ok=True)
-        if d.is_dir() and not any(d.iterdir()):
-            d.rmdir()
 
 
 def _bin(name: str) -> str:
@@ -211,8 +198,6 @@ auto_approve = false
     agents_dir, skills_dir = ws / ".claude" / "agents", ws / ".claude" / "skills"
     agents_dir.mkdir(parents=True, exist_ok=True)
     skills_dir.mkdir(parents=True, exist_ok=True)
-    for d in (skills_dir, ws / ".agents" / "skills"):
-        remove_retired_skills(d)
     lines = []
     for name, (profile, extra, desc) in AGENTS.items():
         tools = ["Bash", "Read", "Write", "Glob", "Grep", f"mcp__opm-data-{profile}"] + [f"mcp__{e}" for e in extra]

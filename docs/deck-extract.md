@@ -63,6 +63,6 @@ says so, rather than writing them back as lab reports or logs. On load:
 | Initial state | First restart step: PRESSURE, SWAT, SGAS, RS, RV | 1e-6 |
 | Results | Every summary vector both runs write, at their common times (production, injection, pressure, fluids in place) | 1e-4 |
 
-Tests: `tests/test_deck_extract.py`. The hello deck runs in the regular suite. SPE1 and SPE9 run when opm-tests is
+Tests: `tests/test_deck_extract.py`. SPE1's deck runs in the regular suite (kept under `tests/data`). SPE9 runs when opm-tests is
 cached (`arsnt samples fetch opm-tests`, or `OPM_TESTS_DIR`), and Norne with `ARSNT_SLOW=1`. Each exports from one
 workspace, moves that workspace's database and file store out of reach, and rebuilds in a new workspace.

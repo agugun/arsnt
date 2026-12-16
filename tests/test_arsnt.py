@@ -128,7 +128,7 @@ def test_switch_user_then_dev_and_back(sandbox):
     assert bound(home / "ars-agents").startswith(str(user))
     assert bound(home / "opm-agents").startswith(str(dev))             # the dev workspace untouched
     assert json.loads((home / ".config/arsnt/modes.json").read_text())["mode"] == "user"
-    assert "--skip-hello" in calls(home)
+    assert "workspace create" in calls(home)
     assert arsnt("study", "x").stdout.strip() == "study via release"   # outside a workspace: the active mode
 
     arsnt("mode", "dev")
