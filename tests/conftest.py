@@ -92,6 +92,33 @@ def spe1_run(cfg, spe1_deck) -> int:
 
 
 @pytest.fixture
+def spe1m_deck(cfg):
+    """The deck from the models built on SPE1's numbers (tests/spe1_models.py: Corey SCAL, METRIC), its initial
+    state accepted: the history-matching tests' deck."""
+    pytest.importorskip("opm.simulators")
+    from arsnt.deck.init_review import accept, state
+    from tests.spe1_models import clone
+    deck = clone(cfg)["deck_id"]
+    con = db.connect(cfg.database)
+    if state(con, deck) == "waiting":
+        accept(cfg, con, deck, "tester")
+    return deck
+
+
+@pytest.fixture
+def spe1m_run(cfg, spe1m_deck):
+    """A finished run of the spe1m deck (through the run agent's server)."""
+    from arsnt.servers.sim_server import SimService
+    from arsnt.servers.sim_server import wrap as swrap
+    sim = SimService(cfg)
+    a = swrap(sim, "run_simulation")(deck_id=spe1m_deck)
+    assert a["ok"], a
+    done = swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)
+    assert done["ok"], done
+    return a["run_id"]
+
+
+@pytest.fixture
 def hello_deck(cfg):
     """The hello deck: its four demo models approved and its initial state accepted, as a person would."""
     pytest.importorskip("opm.simulators")

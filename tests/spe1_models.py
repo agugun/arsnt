@@ -129,3 +129,43 @@ def build_wells(cfg, geo_version_id: int, name: str = WELLS) -> dict:
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]
     D("submit_for_review", kind="well", version_id=vid, qc_report_file_id=rid, metrics={"wells": 2})
     return {"version_id": vid, "version": v["version"], "qc_report": str(rep)}
+
+
+# ---------------------------------------------------------------- the deck from these models, built once per run
+DECK_NAME = "SPE1M"
+
+
+def build(cfg) -> dict:
+    """The four models in cfg's workspace, each approved by a person (the reviewer) on its QC report, and their deck:
+    three years, monthly. Its initial state waits for acceptance. Returns the deck build's result with "models"."""
+    from arsnt.deck.build import build_deck
+    rv = DataService("reviewer", cfg)
+    models = {"fluid": build_fluid(cfg)["version_id"]}
+    models["geo"] = build_geo(cfg)["version_id"]
+    models["res"] = _ok(build_res(cfg, models["geo"]))["version_id"]
+    models["well"] = build_wells(cfg, models["geo"])["version_id"]
+    for kind, vid in models.items():
+        if rv.get_model(kind=kind, version_id=vid)["header"]["status"] != "approved":
+            rid = rv.get_qc_report(kind=kind, version_id=vid)["qc_report"]["id"]
+            _ok(rv.approve(kind=kind, version_id=vid, qc_report_file_id=rid))
+    rv.con.close()
+    d = _ok(build_deck({"name": DECK_NAME, "fluid": FLUID, "geo": GEO, "res": RES, "well": WELLS, "years": 3,
+                        "report": "monthly", "requirement": "the history-matching tests' deck"}, cfg))
+    return {**d, "models": models}
+
+
+def _build(folder: Path) -> dict:
+    from arsnt.core import db
+    from arsnt.core.config import Config
+    cfg = Config(database=folder / "opm.db", file_store=folder / "files")
+    db.init_db(cfg.database)
+    for sub in ("inbox", "qc"):
+        (cfg.file_store / sub).mkdir(parents=True, exist_ok=True)
+    return build(cfg)
+
+
+def clone(cfg) -> dict:
+    """The four models approved and their deck built, its initial state waiting for acceptance, in cfg's workspace
+    (a copy of the run's template, built once)."""
+    from tests import template as T
+    return T.clone(cfg, "spe1m", _build)
