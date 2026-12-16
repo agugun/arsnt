@@ -54,8 +54,9 @@ markers = ["e2e: end-to-end business process (slow, needs OPM Flow); opt-in with
            "qc: runs the real QC notebook (the others get a stand-in, tests/qc_stand_in.py; --real-qc: all real)",
            "upgrade: an earlier release's workspace upgraded to this one (#157); needs ARSNT_UPGRADE_FIXTURES"]
 addopts = "-m 'not e2e' -n auto --maxprocesses=8"
-# keep only the last run's temporary files: each run leaves about 3 GB, and /tmp is often a small tmpfs (#354)
-tmp_path_retention_count = 1
+# a passing test's temporary folder is deleted when it ends, and the run's when all pass: a run left about 3 GB, and
+# /tmp is often a small tmpfs, with a quota per user. A failed test's folder is kept (#354)
+tmp_path_retention_policy = "failed"
 
 [tool.setuptools.packages.find]
 include = ["arsnt*"]
