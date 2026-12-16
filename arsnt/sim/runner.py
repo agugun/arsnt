@@ -4,6 +4,7 @@ Each run works on a copy of the deck in its own folder, so outputs never mix.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -34,16 +35,27 @@ def command(deck_path: Path, out_dir: Path, flow_bin: str = "flow", options=()) 
 OUTPUTS = (".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT")   # not linked into a run
 
 
+LOG = "run.log"      # the run's own log: a file of that name beside a deck isn't linked into its run (#343 review)
+
+
+def linked(deck_path: str | Path, out_dir: str | Path) -> dict[str, Path]:
+    """What prepare links into a run's folder, by name: the files and folders beside the deck, but for simulation
+    output and a run.log."""
+    src, out_dir = Path(deck_path).resolve(), Path(out_dir)
+    return {sib.name: sib for sib in sorted(src.parent.iterdir())
+            if sib != src and sib.resolve() != out_dir.resolve() and sib.suffix.upper() not in OUTPUTS
+            and sib.name != LOG}
+
+
 def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
     """Copy the deck into out_dir and symlink its sibling files/folders, so relative INCLUDEs still resolve."""
     src, out_dir = Path(deck_path).resolve(), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / src.name
     shutil.copy2(src, dst)
-    for sib in src.parent.iterdir():
-        link = out_dir / sib.name
-        if sib == src or sib.resolve() == out_dir.resolve() or link.exists() or link.is_symlink() or sib.suffix.upper() in (
-                OUTPUTS):
+    for name, sib in linked(src, out_dir).items():
+        link = out_dir / name
+        if link.exists() or link.is_symlink():
             continue
         try:
             link.symlink_to(sib)
@@ -53,17 +65,31 @@ def prepare(deck_path: str | Path, out_dir: str | Path) -> Path:
 
 
 def start(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow",
-          threads: int | None = None, options=()) -> tuple[subprocess.Popen, str, Path]:
+          threads: int | None = None, options=(), check=None) -> tuple[subprocess.Popen, str, Path]:
     """Start a run in the background (threads: OpenMP threads, default Flow's own). Returns (process, engine, log
-    path)."""
+    path). check(deck, deck_copy, options): called once the run's folder is prepared and before Flow starts, with the
+    options Flow is given; it raises to refuse the run (the initialisation gate on what the run is given,
+    init_review.given, #343). A checked run gets a new folder of its own: one already there is refused, so nothing
+    left in it is read, and no other run writes in it (#343 review)."""
     out_dir = Path(out_dir)
+    if check is not None:
+        if out_dir.parent.resolve() == Path(deck_path).resolve().parent:     # it would be a file beside the deck
+            raise RuntimeError(f"{out_dir} would be beside its deck file: keep the deck in a folder of its own "
+                               "(#343 review)")
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            out_dir.mkdir()
+        except FileExistsError:
+            raise RuntimeError(f"{out_dir} already exists: a run checked by the initialisation gate needs a new "
+                               "folder") from None
     deck = prepare(deck_path, out_dir)
     cmd, engine = command(deck, out_dir, flow_bin, options)
-    log = out_dir / "run.log"
+    if check is not None:                    # the options Flow is given: the Python bindings take none
+        check(Path(deck_path).resolve(), deck, cmd[3:] if engine == "flow" else [])
+    log = out_dir / LOG
     fh = open(log, "w")
     env = None
-    if threads:
-        import os
+    if threads:                              # Core's own setting, not the study's options: not checked
         env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
         if engine == "flow":
             cmd.append(f"--threads-per-process={threads}")
@@ -145,12 +171,13 @@ def progress_line(p: dict) -> str:
 
 
 def run_deck(deck_path: str | Path, out_dir: str | Path, flow_bin: str = "flow", timeout: int = 3600,
-             on_progress=None, poll_s: float = 2.0, options=()) -> dict:
-    """Run to completion (blocking). on_progress(progress_dict) is called whenever the log moves on."""
+             on_progress=None, poll_s: float = 2.0, options=(), check=None) -> dict:
+    """Run to completion (blocking). on_progress(progress_dict) is called whenever the log moves on. check: as for
+    start (it raises, and nothing runs)."""
     out_dir = Path(out_dir)
     t0 = time.time()
     try:
-        proc, engine, log = start(deck_path, out_dir, flow_bin, options=options)
+        proc, engine, log = start(deck_path, out_dir, flow_bin, options=options, check=check)
     except RuntimeError as e:
         return {"ok": False, "engine": None, "message": str(e)}
     if on_progress is None:

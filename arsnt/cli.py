@@ -608,11 +608,21 @@ def cmd_run(args):
         raise SystemExit(str(e))
     from .core.models import run_file
     path = run_file(rv.con, d["id"])["path"]                  # the file the gate checked (#341)
-    out = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
+    out = base = cfg.file_store / "runs" / f"{args.deck}_deck{d['id']}"
+    n = 1
+    while out.exists() or out.is_symlink():                  # a new folder for each run (#343 review)
+        n += 1
+        out = base.with_name(f"{base.name}_{n}")
     import sys
     print(f"running {args.deck} in {out} (log: {out / 'run.log'})", file=sys.stderr)
     from .core.studies import deck_flow_options
-    r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(), options=deck_flow_options(rv.con, d["id"]))
+    from .deck.init_review import given
+    try:
+        r = run_deck(path, out, cfg.flow_bin, on_progress=_progress_printer(),
+                     options=deck_flow_options(rv.con, d["id"]),
+                     check=lambda deck, copy, opts: given(cfg, rv.con, d["id"], deck, copy, opts))     # #343
+    except ToolError as e:
+        raise SystemExit(str(e))
     if r["ok"]:
         r["summary"] = {k: v["last"] for k, v in summary_values(r["smspec"], ["FOPR", "FPR", "FWCT", "FOPT"]).items()
                         if isinstance(v, dict)}
