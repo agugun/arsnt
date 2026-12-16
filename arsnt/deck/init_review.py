@@ -159,7 +159,7 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     was_in = made.get("inputs") or {}
     off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
     if off:
-        return f"files its runs read changed ({', '.join(off[:5])}{', …' if len(off) > 5 else ''})"
+        return f"files its runs read changed ({_names(off)})"
     opts = now[1] if now else deck_flow_options(con, deck_id)
     if list(opts) != list(made.get("flow_options") or []):
         return f"its study's Flow options changed ({' '.join(made.get('flow_options') or []) or 'none'} -> " \
@@ -298,7 +298,7 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
     was = made.get("inputs") or {}
     files = sorted(k for k in set(was) | set(got) if k != deck.name and was.get(k) != got.get(k))
     if files:
-        off.append(f"files it reads ({', '.join(files[:5])}{', …' if len(files) > 5 else ''})")
+        off.append(f"files it reads ({_names(files)})")
     if list(options) != list(made.get("flow_options") or []):
         off.append(f"its Flow options ({' '.join(made.get('flow_options') or []) or 'none'} accepted, "
                    f"{' '.join(options) or 'none'} given)")
@@ -306,6 +306,13 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
         raise ToolError(NOT_ACCEPTED, f"deck {deck_id}: what its run was given isn't what its initial state was "
                                       f"accepted on: {'; '.join(off)} changed since the gate checked them; nothing "
                                       f"was run. See what changed (arsnt review list), then run it again")
+
+
+def _names(keys: list[str]) -> str:
+    """The files of a view's record, as a person reads them: those outside the deck's folder (an absolute path, #352)
+    by name."""
+    shown = [Path(k).name if k.startswith("/") else k for k in keys[:5]]
+    return ", ".join(shown) + (", …" if len(keys) > 5 else "")
 
 
 def given(cfg, con, deck_id: int, deck: Path, deck_copy: Path, options) -> None:

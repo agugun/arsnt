@@ -103,10 +103,67 @@ def _input_files(deck_path: Path):
             left = []
 
 
+_INCLUDE = re.compile(rb"^[ \t]*INCLUDE\b[^\n]*\n(?:[ \t]*(?:--[^\n]*)?\r?\n)*[ \t]*"
+                      rb"(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^\s/']+))", re.M)
+_PATHS = re.compile(rb"^[ \t]*PATHS\b[^\n]*\n(.*?)^[ \t]*/", re.M | re.S)
+_ALIAS = re.compile(rb"'([^'\n]+)'\s+'([^'\n]+)'")
+OUTSIDE = "outside the deck's folder by a relative path"     # what such an include is recorded as (#352)
+MISSING = "missing"
+
+
+def _scan(path: Path) -> tuple[list[tuple[bytes, bytes]], list[str]]:
+    """A file's PATHS aliases and INCLUDE paths, read through a memory map (an include can be a large grid file)."""
+    import mmap
+    with open(path, "rb") as fh:
+        if os.fstat(fh.fileno()).st_size == 0:
+            return [], []
+        with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as text:
+            aliases = [kv for m in _PATHS.finditer(text) for kv in _ALIAS.findall(m.group(1))]
+            names = [next(g for g in m.groups() if g).decode("latin-1") for m in _INCLUDE.finditer(text)]
+    return aliases, names
+
+
+def _includes(deck_path: Path):
+    """The files the deck INCLUDEs that the walk of its folder (_input_files) doesn't reach, followed: an included
+    file's own includes too (#352). A path is read as Flow reads it: a relative one against the deck's folder (an
+    included file's too), a PATHS alias ($NAME) put in. Yields (its path, the file or None, what it is if not a file):
+    an absolute path as written, a relative one that leaves the deck's folder (a run reads it from its own folder,
+    so it can't be checked: OUTSIDE). Relative paths inside the folder are the walk's, and only followed."""
+    deck = Path(deck_path).resolve()
+    root = deck.parent
+    aliases, todo, seen = {}, [deck], set()
+    while todo:
+        f = todo.pop()
+        if str(f) in seen:
+            continue
+        seen.add(str(f))
+        found, names = _scan(f)
+        for k, v in found:
+            aliases[k.decode("latin-1").upper()] = v.decode("latin-1")
+        for name in names:
+            name = re.sub(r"\$(\w+)", lambda a: aliases.get(a.group(1).upper(), a.group(0)), name)
+            if os.path.isabs(name):
+                key, path = name, Path(name)
+            elif os.path.normpath(name).startswith(".."):
+                yield str(root / name), None, OUTSIDE
+                continue
+            else:
+                key, path = None, root / name
+            if key is not None:
+                if path.is_file():
+                    yield key, path, None
+                else:
+                    yield key, None, MISSING
+            if path.is_file():
+                todo.append(path)
+
+
 def inputs(deck_path: Path) -> dict[str, str]:
     """The sha256 of every file a run can read beside its deck file, by path relative to the folder, and the target
     of every link there (by its path and "/")."""
-    return dict(sorted((rel, target if p is None else sha256_of(p)) for rel, p, target in _input_files(deck_path)))
+    out = {rel: target if p is None else sha256_of(p) for rel, p, target in _input_files(deck_path)}
+    out.update((key, what if p is None else sha256_of(p)) for key, p, what in _includes(deck_path))   # #352
+    return dict(sorted(out.items()))
 
 
 def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
@@ -119,6 +176,9 @@ def stamps(deck_path: Path) -> dict[str, tuple[int, int]]:
         else:
             st = p.stat()
             out[rel] = (st.st_size, st.st_mtime_ns)
+    for key, p, what in _includes(deck_path):                       # the includes outside the folder (#352)
+        st = None if p is None else p.stat()
+        out[key] = what if st is None else (st.st_size, st.st_mtime_ns)
     return dict(sorted(out.items()))
 
 
@@ -287,6 +347,11 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     from ..core.studies import deck_flow_options
     options = deck_flow_options(con, deck_id)
     deck_sha, read = sha256_of(Path(d["path"])), inputs(Path(d["path"]))      # the deck as run (#341)
+    away = sorted(k for k, v in read.items() if v in (OUTSIDE, MISSING))
+    if away:                              # its runs would read another file, or none (#352)
+        raise ToolError(INVALID_INPUT, f"deck {deck_id} INCLUDEs files that can't be checked: "
+                                       + ", ".join(f"{k} ({read[k]})" for k in away[:5])
+                                       + ". Give an absolute path, or keep the file beside the deck")
     deck = _run(Path(d["path"]), out, cfg.flow_bin, timeout, options)
     after = sha256_of(Path(d["path"])), inputs(Path(d["path"]))
     if after != (deck_sha, read):         # Flow may have read either: the view would be of neither (#343 review)

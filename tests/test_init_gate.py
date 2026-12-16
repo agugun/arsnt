@@ -1260,3 +1260,115 @@ def test_a_decision_recorded_during_the_check_of_an_old_acceptance_refuses_the_r
     monkeypatch.setattr(ir, "latest", then_rejected)
     with pytest.raises(ToolError, match="recorded while its run was checked"):
         ir.given(cfg, con, deck, deck_file, copy, [])
+
+
+def _with_outside_include(cfg, tmp_path, include_line=None, accept=True):
+    """An accepted deck that INCLUDEs a file outside its folder by absolute path (as Core's own decks include their
+    registered grid and property files), and that file includes another by a path relative to the deck (#352)."""
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck = d["deck_id"]
+    deck_file = Path(models.run_file(con, deck)["path"])
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    outer = shared / "OUTER.INC"
+    outer.write_text("-- outside: version 1\nINCLUDE\n 'NESTED.INC' /\n")
+    nested = deck_file.parent / "NESTED.INC"               # Flow reads it against the deck's folder
+    nested.write_text("-- nested\nINCLUDE\n '" + str(shared / "DEEP.INC") + "' /\n")
+    deep = shared / "DEEP.INC"
+    deep.write_text("-- deep: version 1\n")
+    line = include_line or f"INCLUDE\n '{outer}' /\n"
+    deck_file.write_text(deck_file.read_text().replace("RUNSPEC\n", "RUNSPEC\n" + line, 1))
+    build_init_view(cfg, con, deck)
+    if accept:
+        ir.accept(cfg, con, deck, "tester")
+        ir.require(cfg, con, deck)
+    return con, deck, deck_file, outer, deep
+
+
+def test_core_decks_record_their_registered_include_files(tmp_path):
+    """The issue's case: Core's decks INCLUDE registered grid and property files by absolute path (deck.render's
+    grid section, as the deck builder writes it) (#352)."""
+    from arsnt.deck.init_view import inputs
+    from arsnt.deck.render import grid_section
+    store = tmp_path / "files"
+    store.mkdir()
+    (store / "GRID.GRDECL").write_text("-- COORD and ZCORN\n")
+    (store / "PORO.GRDECL").write_text("PORO\n 8*0.2 /\n")
+    gh = {"nx": 2, "ny": 2, "nz": 2, "grid_type": "corner_point", "grid_file_id": 1}
+    gt = {"geo_properties": [{"keyword": "PORO", "const_value": None, "path": str(store / "PORO.GRDECL")}],
+          "faults": [], "fault_multipliers": []}
+    deck = tmp_path / "deck" / "D.DATA"
+    deck.parent.mkdir()
+    deck.write_text("RUNSPEC\nGRID\n" + "".join(grid_section(gh, gt, {1: str(store / "GRID.GRDECL")})))
+    before = inputs(deck)
+    assert {str(store / "GRID.GRDECL"), str(store / "PORO.GRDECL")} <= set(before)
+    (store / "PORO.GRDECL").write_text("PORO\n 8*0.3 /\n")
+    assert inputs(deck)[str(store / "PORO.GRDECL")] != before[str(store / "PORO.GRDECL")]
+
+
+@pytest.mark.parametrize("which", ["outside", "nested outside"])
+def test_an_include_outside_the_folder_changed_after_acceptance_stops_the_run(cfg, tmp_path, monkeypatch, which):
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path)
+    (outer if which == "outside" else deep).write_text("-- version 2\n" + (
+        "INCLUDE\n 'NESTED.INC' /\n" if which == "outside" else ""))
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED
+    assert (outer if which == "outside" else deep).name in r["message"]
+    assert [p["id"] for p in ir.pending(cfg, con)] == [deck]          # the deck waits again
+
+
+def test_an_include_outside_the_folder_replaced_after_the_gate_is_refused(cfg, tmp_path, monkeypatch):
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path)
+    _no_flow(monkeypatch)
+    _after_prepare(monkeypatch, lambda copy: deep.write_text("-- deep: version 2\n"))
+    r = _runs(cfg, deck)
+    assert not r["ok"] and r["code"] == ir.NOT_ACCEPTED and "DEEP.INC" in r["message"]
+
+
+def test_a_paths_alias_is_followed(cfg, tmp_path):
+    con, deck, deck_file, outer, deep = _with_outside_include(
+        cfg, tmp_path, include_line=f"PATHS\n 'SHARED' '{tmp_path / 'shared'}' /\n/\nINCLUDE\n '$SHARED/OUTER.INC' /\n")
+    from arsnt.deck.init_view import inputs
+    got = inputs(deck_file)
+    assert str(tmp_path / "shared" / "OUTER.INC") in got and str(deep) in got
+    deep.write_text("-- deep: version 2\n")
+    assert _runs(cfg, deck)["code"] == ir.NOT_ACCEPTED
+
+
+@pytest.mark.parametrize("line, what", [("INCLUDE\n '../ELSEWHERE.INC' /\n", "outside the deck's folder by a relative path"),
+                                        ("INCLUDE\n '/nowhere/GONE.INC' /\n", "missing")])
+def test_an_include_that_cant_be_checked_makes_no_view(cfg, line, what):
+    from arsnt.core import models
+    from arsnt.deck.init_view import build_init_view
+    d = _hello_deck(cfg)
+    con = db.connect(cfg.database)
+    deck_file = Path(models.run_file(con, d["deck_id"])["path"])
+    deck_file.write_text(deck_file.read_text().replace("RUNSPEC\n", "RUNSPEC\n" + line, 1))
+    with pytest.raises(ToolError, match=f"INCLUDEs files that can't be checked: .*\\({what}\\)"):
+        build_init_view(cfg, con, d["deck_id"])
+
+
+def test_a_commented_out_include_isnt_followed(tmp_path):
+    from arsnt.deck.init_view import inputs
+    deck = tmp_path / "D.DATA"
+    deck.write_text("RUNSPEC\n-- INCLUDE\n--  '/nowhere/OLD.INC' /\nINCLUDE -- the grid\n-- its file:\n '/nowhere/NEW.INC' /\n")
+    got = inputs(deck)
+    assert "/nowhere/NEW.INC" in got and got["/nowhere/NEW.INC"] == "missing" and "/nowhere/OLD.INC" not in got
+
+
+def test_an_include_outside_the_folder_changed_while_a_decision_is_checked_records_nothing(cfg, tmp_path, monkeypatch):
+    """Its size and time are read again before the decision's transaction, as the files beside the deck are (#352)."""
+    con, deck, deck_file, outer, deep = _with_outside_include(cfg, tmp_path, accept=False)
+    check = ir.not_the_decks
+
+    def changed_after_its_hash(*a, **k):
+        out = check(*a, **k)
+        deep.write_text("-- deep: version 2, longer\n")
+        return out
+    monkeypatch.setattr(ir, "not_the_decks", changed_after_its_hash)
+    with pytest.raises(ToolError, match="changed while they were checked"):
+        ir.accept(cfg, con, deck, "tester")
+    assert ir.latest(con, deck) is None
