@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The apt package as a user gets it (#140), in a fresh Ubuntu 24.04 (as root: a container): install it
 # with tools/get.sh from a local signed repository, with the workspace it makes (#239), `arsnt doctor` and
-# the example fluid model up to its review, and the suite's hello deck, initial state and OPM Flow run tests on the installed package; then upgrade to
+# the example fluid model up to its review, and the suite's SPE1 deck, initial state and OPM Flow run tests on the installed package; then upgrade to
 # the next version with `apt-get upgrade`, and remove it, which leaves the workspace alone.
 #
 #   tools/deb/check_apt.sh <repo> <next-repo>
@@ -57,9 +57,9 @@ cp -r "$HERE/tests" "$HOME/suite/tests"
 /opt/arsnt/bin/python -m pip install -q pytest
 cd "$HOME/suite"
 /opt/arsnt/bin/python -m pytest -q -p no:cacheprovider -o addopts="" \
-  tests/test_deck_hello.py tests/test_init_gate.py tests/test_sim_server.py \
-  || die "the hello deck, initial state and Flow run tests, on the apt package"
-ok "the hello study's deck, initial state and OPM Flow run pass on the apt package"
+  tests/test_spe1_template.py tests/test_init_gate.py tests/test_sim_server.py \
+  || die "the SPE1 study's deck, initial state and Flow run tests, on the apt package"
+ok "the SPE1 study's deck, initial state and OPM Flow run pass on the apt package"
 
 rm -rf "$SERVED" && cp -r "$NEXT" "$SERVED"
 apt-get update -q >/dev/null

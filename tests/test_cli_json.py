@@ -20,7 +20,7 @@ def run(cfg, tmp_path, capsys, *argv):
 
 def test_the_data_commands_print_only_json(cfg, tmp_path, capsys):
     pytest.importorskip("opm.io")
-    from tests.hello_template import clone
+    from tests.spe1_template import clone
     deck = clone(cfg)["path"]
     con = db.connect(cfg.database)
     for name in ("D1", "D2"):
@@ -41,7 +41,7 @@ def test_from_deck_complete_finishes_the_data_task(cfg, tmp_path, capsys):
     """#265: `data from-deck --complete`, as `data load --complete` (#156), completes the data task once every
     modeler is ready; --check never does."""
     from arsnt.cli import main
-    from tests.hello_template import clone
+    from tests.spe1_template import clone
     deck = clone(cfg)["path"]
     con = db.connect(cfg.database)
     studies.init_study(con, cfg.studies_dir, "D3", "from-deck --complete")

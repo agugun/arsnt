@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ARSNT on Windows (#141), checked inside WSL after tools/windows/install-arsnt.ps1, as the Linux user it made:
-# the workspace and `arsnt doctor` (ResInsight for Windows found), the suite's hello deck, initial state and OPM Flow
+# the workspace and `arsnt doctor` (ResInsight for Windows found), the suite's SPE1 deck, initial state and OPM Flow
 # run tests on the installed package, `arsnt results open` handing ResInsight for Windows the run by its Windows
 # path, and a file on the Windows side (C:\Users\...) catalogued from its Windows path and through a linked inbox.
 #
@@ -30,9 +30,9 @@ cp -r "$TESTS" "$SUITE/tests"
 $PY -m pip install -q --target "$SUITE/lib" pytest
 cd "$SUITE"
 PYTHONPATH="$SUITE/lib" $PY -m pytest -q -p no:cacheprovider -o addopts="" --basetemp "$SUITE/tmp" \
-  tests/test_deck_hello.py tests/test_init_gate.py tests/test_sim_server.py \
-  || die "the hello deck, initial state and Flow run tests, on the installed package"
-ok "the hello study's deck, initial state and OPM Flow run pass in WSL"
+  tests/test_spe1_template.py tests/test_init_gate.py tests/test_sim_server.py \
+  || die "the SPE1 study's deck, initial state and Flow run tests, on the installed package"
+ok "the SPE1 study's deck, initial state and OPM Flow run pass in WSL"
 
 # arsnt results open: ResInsight for Windows, given the Flow run by its \\wsl.localhost path
 egrid="$(find "$SUITE/tmp" -name '*.EGRID' -path '*run*' | head -1)"

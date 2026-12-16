@@ -52,7 +52,7 @@ def aquifer_deck(cfg):
     from arsnt.deck.build import build_deck
     from tests.hello_models import DATUM_DEPTH, DATUM_P, OWC
     from arsnt.res.pipeline import build_res_model
-    from tests.test_init_view import hello_deck
+    from tests.hello_template import clone as hello_deck      # hello until step 2 of #356
 
     hello_deck(cfg)                                   # the four hello models, approved
     cfg = replace(cfg, auto_approve=True)

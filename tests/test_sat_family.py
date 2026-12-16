@@ -37,8 +37,8 @@ SOF3 = """SOF3
 
 
 def _family_2_deck(cfg, tmp_path) -> Path:
-    from tests.test_importer import hello_deck
-    t = Path(hello_deck(cfg)).read_text()
+    from tests.spe1_template import deck_path
+    t = Path(deck_path(cfg)).read_text()
     t, n = re.subn(r"\nSWOF\n.*?/\n\s*\nSGOF\n.*?/\n", "\n" + SWFN + "\n" + SGFN + "\n" + SOF3, t, count=1, flags=re.S)
     assert n == 1
     p = tmp_path / "FAM2.DATA"

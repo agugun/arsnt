@@ -15,7 +15,8 @@ from arsnt.deck.importer import import_deck  # noqa: E402
 from arsnt.servers.data_server import DataService, wrap  # noqa: E402
 from arsnt.servers.sim_server import SimService  # noqa: E402
 from arsnt.servers.sim_server import wrap as swrap  # noqa: E402
-from tests.test_importer import OPM_TESTS, hello_deck  # noqa: E402
+from tests.spe1_template import deck_path  # noqa: E402
+from tests.test_importer import OPM_TESTS  # noqa: E402
 from tests.study_start import start_study
 
 
@@ -50,8 +51,8 @@ def reverse_study(cfg, deck: str, name: str) -> dict:
     return deck_source.compare_with_source(cfg, con, name)
 
 
-def test_hello_deck_rebuilt_through_a_study(cfg):
-    deck = hello_deck(cfg)
+def test_the_spe1_deck_rebuilt_through_a_study(cfg):
+    deck = deck_path(cfg)
     c = reverse_study(cfg, deck, "REV")
     assert c["ok"], c["spoken_summary"]
     assert c["comparison"]["levels"][2]["vectors_compared"] > 10
@@ -134,10 +135,10 @@ def _models(cfg, con, call, name):
 
 
 def test_two_scenarios_input_reused_and_deck_the_same(cfg):
-    """testing/spe9-reverse-loop.md on the hello deck: scenario 1 reads the deck and builds the models (views, no
+    """testing/spe9-reverse-loop.md on the SPE1 deck: scenario 1 reads the deck and builds the models (views, no
     run); scenario 2 takes scenario 1's input, builds again, renders the deck, runs it. Same deck, same results."""
     from arsnt.cli import _study_build, _study_view
-    deck = hello_deck(cfg)                       # approves the demo models itself: before auto-approve
+    deck = deck_path(cfg)                       # approves the demo models itself: before auto-approve
     cfg = replace(cfg, auto_approve=True)
     call = lambda prof, tool, **k: wrap(DataService(prof, cfg), tool)(**k)  # noqa: E731
     con = db.connect(cfg.database)
@@ -180,7 +181,7 @@ def test_two_scenarios_input_reused_and_deck_the_same(cfg):
 
 def test_deck_compare_finds_a_changed_number(cfg, tmp_path):
     from arsnt.deck.deck_compare import compare_decks
-    deck = Path(hello_deck(cfg))
+    deck = Path(deck_path(cfg))
     assert compare_decks(deck, deck)["passed"]
     work = tmp_path / "changed"
     shutil.copytree(deck.parent, work)

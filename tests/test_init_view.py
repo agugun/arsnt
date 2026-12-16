@@ -9,10 +9,10 @@ from arsnt.deck.init_view import build_init_view, init_case, init_deck_text
 pytestmark = pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
 
 
-def hello_deck(cfg):
-    """The four hello models approved and the HELLO deck built and initialised, its initial state waiting: a copy
-    of the run's hello template (tests/hello_template.py)."""
-    from tests.hello_template import clone
+def spe1(cfg):
+    """SPE1's four models approved and its deck built and initialised, its initial state waiting: a copy of the
+    run's SPE1 template (tests/spe1_template.py)."""
+    from tests.spe1_template import clone
     return clone(cfg)
 
 
@@ -24,12 +24,12 @@ def test_init_deck_replaces_summary_and_schedule():
     assert "Not for simulation" in out
 
 
-def test_hello_deck_initialises(cfg):
-    d = hello_deck(cfg)
+def test_the_spe1_deck_initialises(cfg):
+    d = spe1(cfg)
     iv = d["init_view"]                                  # made by the deck build
-    assert iv["in_place"]["FOIP"] > 0 and iv["units"]["FOIP"] == "SM3"
-    assert iv["hydrocarbon_pv_fraction"] == pytest.approx(0.8, abs=1e-3)   # Swc 0.2, OWC below the grid
-    assert [c["status"] for c in iv["checks"]] == ["pass"]
+    assert iv["in_place"]["FOIP"] > 0 and iv["units"]["FOIP"] == "STB"          # SPE1 is a FIELD deck
+    assert iv["hydrocarbon_pv_fraction"] == pytest.approx(0.88, abs=1e-3)  # Swc 0.12, OWC (8450 ft) below the grid
+    assert [c["status"] for c in iv["checks"]] == ["pass", "pass"]           # water below the OWC, no gas below the GOC
     con = db.connect(cfg.database)
     assert init_case(cfg, con, d["deck_id"]) is not None
     assert "results open --deck" in d["spoken_summary"]
@@ -42,7 +42,7 @@ def test_hello_deck_initialises(cfg):
 def test_results_open_and_mcp(cfg):
     from arsnt.servers.data_server import TOOLS, DataService, wrap
     from arsnt.viewer import find_case
-    d = hello_deck(cfg)
+    d = spe1(cfg)
     egrid, where = find_case(cfg, deck=d["deck_id"])
     assert egrid is not None and egrid.suffix == ".EGRID" and "time zero" in where
     assert {"init_view"} <= set(TOOLS["deck"]) & set(TOOLS["run"]) & set(TOOLS["view"]) & set(TOOLS["reviewer"])
@@ -66,7 +66,7 @@ def test_dry_run_builds_no_init_view(cfg, tmp_path, monkeypatch, capsys):
     viewer.write_text("#!/bin/sh\n")
     viewer.chmod(0o755)
     monkeypatch.setenv("DISPLAY", ":0")
-    d = hello_deck(cfg)
+    d = spe1(cfg)
     c = replace(cfg, resinsight_bin=str(viewer))
     con = db.connect(c.database)
     folder = folder_of(c, con, d["deck_id"])

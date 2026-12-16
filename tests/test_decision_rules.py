@@ -249,8 +249,8 @@ def test_workbench_decides_on_the_report_its_page_showed(cfg, qc_file):
 def test_initial_state_decided_on_the_view_shown(cfg, monkeypatch, capsys):
     from arsnt.deck import init_review as ir
     from arsnt.deck.init_view import folder_of
-    from tests.test_init_view import hello_deck
-    d = hello_deck(cfg)
+    from tests.spe1_template import clone
+    d = clone(cfg)
     con = db.connect(cfg.database)
     from arsnt.core.files import sha256_of
     shown = wrap(DataService("run", cfg), "init_view")(deck_id=d["deck_id"])["view_sha256"]

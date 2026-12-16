@@ -47,8 +47,8 @@ def test_progress_stall_errors_and_finish(tmp_path):
 
 def test_run_deck_reports_progress(cfg, tmp_path):
     pytest.importorskip("opm.simulators")
-    from tests.test_importer import hello_deck
+    from tests.spe1_template import deck_path
     seen = []
-    r = runner.run_deck(hello_deck(cfg), tmp_path / "run", cfg.flow_bin, on_progress=seen.append, poll_s=0.2)
+    r = runner.run_deck(deck_path(cfg), tmp_path / "run", cfg.flow_bin, on_progress=seen.append, poll_s=0.2)
     assert r["ok"], r
     assert seen and seen[-1]["state"] == "finished" and seen[-1]["percent"] == 100.0

@@ -14,8 +14,8 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
-    from tests import hello_template
-    hello_template.REAL_QC = bool(config.getoption("--real-qc"))
+    from tests import template
+    template.REAL_QC = bool(config.getoption("--real-qc"))
 
 
 @pytest.fixture(autouse=True)
@@ -36,12 +36,12 @@ def _no_default_workspace(monkeypatch):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _hello_template_root(tmp_path_factory):
-    """Where the hello template is built once for the run (tests/hello_template.py): with pytest-xdist, the folder
-    every worker shares, so one worker builds it and the others copy it."""
-    from tests import hello_template
+def _template_root(tmp_path_factory):
+    """Where the templates are built once for the run (tests/template.py): with pytest-xdist, the folder every
+    worker shares, so one worker builds each and the others copy it."""
+    from tests import template
     base = tmp_path_factory.getbasetemp()
-    hello_template.set_root(base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base)
+    template.set_root(base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base)
 
 
 @pytest.fixture
@@ -56,6 +56,39 @@ def cfg(tmp_path):
     for sub in ("inbox", "qc"):
         (c.file_store / sub).mkdir(parents=True, exist_ok=True)
     return c
+
+
+@pytest.fixture
+def spe1(cfg) -> dict:
+    """The SPE1 study (tests/spe1_template.py): its four models approved, its deck built, its initial state waiting.
+    The deck build's result, with "study" and "models"."""
+    pytest.importorskip("opm.simulators")
+    from tests.spe1_template import clone
+    return clone(cfg)                            # built once per run, copied for this test
+
+
+@pytest.fixture
+def spe1_deck(cfg, spe1) -> int:
+    """The SPE1 deck's id, its initial state accepted, as a person would."""
+    from arsnt.deck.init_review import accept, state
+    con = db.connect(cfg.database)
+    if state(con, spe1["deck_id"]) == "waiting":
+        accept(cfg, con, spe1["deck_id"], "tester")
+    con.close()
+    return spe1["deck_id"]
+
+
+@pytest.fixture
+def spe1_run(cfg, spe1_deck) -> int:
+    """A finished run of the SPE1 deck (through the run agent's server)."""
+    from arsnt.servers.sim_server import SimService
+    from arsnt.servers.sim_server import wrap as swrap
+    sim = SimService(cfg)
+    a = swrap(sim, "run_simulation")(deck_id=spe1_deck)
+    assert a["ok"], a
+    done = swrap(sim, "wait")(run_id=a["run_id"], timeout_s=300)
+    assert done["ok"], done
+    return a["run_id"]
 
 
 @pytest.fixture

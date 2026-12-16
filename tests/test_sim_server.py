@@ -10,9 +10,9 @@ pytest.importorskip("opm.simulators")
 
 
 @pytest.fixture
-def deck_id(hello_deck):
-    """The hello deck, its models approved and its initial state accepted (conftest: a copy of the run's template)."""
-    return hello_deck
+def deck_id(spe1_deck):
+    """The SPE1 deck, its models approved and its initial state accepted (conftest: a copy of the run's template)."""
+    return spe1_deck
 
 
 def test_run_store_query_compare(cfg, deck_id):
@@ -26,14 +26,16 @@ def test_run_store_query_compare(cfg, deck_id):
     assert st["run"]["status"] == "stored"
     assert st["progress"]["state"] == "finished" and st["progress"]["percent"] == 100.0, st["progress"]
     assert st["progress"]["report_steps"] > 1 and st["progress"]["elapsed_s"] >= 0
-    q = S("query_results", run_id=a["run_id"], vectors=["FOPR", "WBHP:PROD1", "NOPE"])
-    assert q["series"]["FOPR"]["last"] == pytest.approx(500, rel=0.01) and q["missing"] == ["NOPE"]
+    q = S("query_results", run_id=a["run_id"], vectors=["FOPR", "WBHP:PROD", "NOPE"])
+    # SPE1's producer: 20,000 STB/d until its bottom-hole pressure falls to its 1,000 psia limit, there at the end
+    assert max(q["series"]["FOPR"]["values"]) == pytest.approx(20000, rel=0.01) and q["missing"] == ["NOPE"]
+    assert q["series"]["WBHP:PROD"]["last"] == pytest.approx(1000, rel=0.01)
     b = S("run_simulation", deck_id=deck_id)
     S("wait", run_id=b["run_id"], timeout_s=300)
     c = S("compare_runs", run_a=a["run_id"], run_b=b["run_id"])
     assert c["passed"], c["spoken_summary"]
     assert S("resolve_run", text="run " + ["zero", "one", "two", "three"][b["run_id"]])["run"]["id"] == b["run_id"]
-    assert S("resolve_deck", text="the hello deck")["match"]["id"] == deck_id
+    assert S("resolve_deck", text="the SPE1 deck")["match"]["id"] == deck_id
 
 
 def test_store_before_done_is_refused(cfg, deck_id):
