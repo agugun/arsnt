@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from arsnt.deck.build import build_deck
-from tests import hello_models as hm
+from tests import spe1_models as hm
 from arsnt.servers.data_server import DataService
 from arsnt.well.ingest import min_curvature, monthly_history
 from arsnt.well.pipeline import build_well_model
@@ -26,16 +26,20 @@ def test_monthly_history_from_daily():
 
 
 def write_inputs(d):
-    pd.DataFrame([{"well_name": "P1", "type": "PRODUCER", "phase": "OIL", "x": 950, "y": 950, "ref_depth": 2000},
-                  {"well_name": "I1", "type": "INJECTOR", "phase": "WATER", "x": 50, "y": 50, "ref_depth": 2000}]
+    """Two wells on SPE1's grid (tests/spe1_models.py: 304.8 m cells, 2537.46-2567.94 m deep): P1 deviated from the
+    north-east corner column, I1 from the south-west one, each perforated through the three layers."""
+    far, dz = 2950, 540
+    pd.DataFrame([{"well_name": "P1", "type": "PRODUCER", "phase": "OIL", "x": far, "y": far, "ref_depth": 2000 + dz},
+                  {"well_name": "I1", "type": "INJECTOR", "phase": "WATER", "x": 50, "y": 50, "ref_depth": 2000 + dz}]
                  ).to_csv(d / "wells.csv", index=False)
     rows = []
-    for w, x0 in (("P1", 950.0), ("I1", 50.0)):
-        for md, inc in ((0, 0), (1900, 0), (2000, 10), (2100, 20)):
+    for w, x0 in (("P1", float(far)), ("I1", 50.0)):
+        for md, inc in ((0, 0), (1900 + dz, 0), (2000 + dz, 10), (2100 + dz, 20)):
             rows.append({"well_name": w, "md": md, "inc": inc, "azi": 45, "x0": x0, "y0": x0})
     pd.DataFrame(rows).to_csv(d / "surveys.csv", index=False)
-    pd.DataFrame([{"well_name": "P1", "date": "2026-01-01", "top_md": 2001, "bottom_md": 2028},
-                  {"well_name": "I1", "date": "2026-01-01", "top_md": 2001, "bottom_md": 2028}]).to_csv(d / "perfs.csv", index=False)
+    pd.DataFrame([{"well_name": "P1", "date": "2026-01-01", "top_md": 2001 + dz, "bottom_md": 2028 + dz},
+                  {"well_name": "I1", "date": "2026-01-01", "top_md": 2001 + dz, "bottom_md": 2028 + dz}]
+                 ).to_csv(d / "perfs.csv", index=False)
     days = pd.date_range("2026-01-01", "2026-06-30")
     pd.concat([pd.DataFrame({"well_name": "P1", "date": days, "oil": 400.0, "water": 20.0, "gas": 32000.0, "bhp": 180.0}),
                pd.DataFrame({"well_name": "I1", "date": days, "water_inj": 450.0})]).to_csv(d / "history.csv", index=False)
@@ -67,7 +71,7 @@ def test_well_model_to_deck(cfg, tmp_path):
     assert d["ok"], d["validation_log"]
     text = open(d["path"]).read()
     assert "WCONHIST" in text and "WCONINJH" in text and "WCONPROD" in text
-    assert " 'P1' 10 10 1 3 'OPEN'" in text   # MD 2001-2028 on a 45 deg path from (950, 950) lands in column (10, 10)
+    assert " 'P1' 10 10 1 3 'OPEN'" in text   # MD 2541-2568 on a 45 deg path from (2950, 2950) lands in column (10, 10)
 
 
 def test_deck_names():

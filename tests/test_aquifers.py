@@ -47,36 +47,42 @@ def test_zone_connection():
 
 
 def aquifer_deck(cfg):
-    """The hello models, then a res version with one aquifer of each type and its deck (validated)."""
+    """SPE1's models, then a res version on its geo with one aquifer of each type, and its deck (validated). FIELD
+    units: SPE1's contacts (datum 8400 ft at 4800 psia, the OWC below the grid at 8450 ft) and rock."""
     from arsnt.core import db
     from arsnt.deck.build import build_deck
-    from tests.hello_models import DATUM_DEPTH, DATUM_P, OWC
     from arsnt.res.pipeline import build_res_model
-    from tests.hello_template import clone as hello_deck      # hello until step 2 of #356
+    from tests.spe1_template import clone
 
-    hello_deck(cfg)                                   # the four hello models, approved
+    models = clone(cfg)["models"]                     # SPE1's four models, approved
     cfg = replace(cfg, auto_approve=True)
     con = db.connect(cfg.database)
-    geo_v = con.execute("SELECT id FROM geo_model_versions WHERE status = 'approved'").fetchone()[0]
-    r = build_res_model(cfg, name="HELLO_RES_AQ", geo_version_id=geo_v, origin="demo", spec={
-        "scal": {"swc": 0.2, "sorw": 0.2, "source": "test"}, "rock": {"p_ref": DATUM_P, "cr": 4.5e-5},
-        "contacts": {"datum_depth": DATUM_DEPTH, "datum_pressure": DATUM_P, "owc_depth": OWC},
-        "aquifers": [FET, CT]})
+    name = {k: con.execute(f"SELECT m.name FROM {k}_model_versions v JOIN {k}_models m ON m.id = v.{k}_model_id "
+                           f"WHERE v.id = ?", (models[k],)).fetchone()[0] for k in ("fluid", "geo", "well")}
+    r = build_res_model(cfg, name="SPE1_RES_AQ", geo_version_id=models["geo"], spec={
+        "scal": {"swc": 0.12, "sorw": 0.2, "source": "test"}, "rock": {"p_ref": 14.7, "cr": 3e-6},
+        "contacts": {"datum_depth": 8400, "datum_pressure": 4800, "owc_depth": 8450},
+        "aquifers": [FET_FIELD, CT_FIELD]})
     assert r["ok"] and r["status"] == "approved", r
     assert "2 analytical aquifer(s)" in r["spoken_summary"]
-    d = build_deck({"name": "HELLO_AQ", "fluid": "HELLO_FLUID", "geo": "HELLO_GEO", "res": r["version_id"],
-                    "well": "HELLO_WELLS", "years": 1, "report": "quarterly"}, cfg)
+    d = build_deck({"name": "SPE1_AQ", "fluid": name["fluid"], "geo": name["geo"], "res": r["version_id"],
+                    "well": name["well"], "years": 1, "report": "quarterly"}, cfg)
     assert d["ok"], d.get("validation_log")
     return d, r["version_id"]
 
 
+# the aquifers above in FIELD units: compressibility in 1/psi, volume in stb, productivity in stb/d/psi, ft
+FET_FIELD = {**FET, "ct": 7e-6, "water_volume": 3e9, "productivity_index": 30}
+CT_FIELD = {**CT, "ct": 7e-6, "inner_radius": 6000, "thickness": 100}
+
+
 @pytest.mark.skipif(not shutil.which("flow"), reason="needs the OPM Flow binary")
-def test_hello_deck_with_aquifers_runs_with_influx(cfg, tmp_path):
+def test_a_deck_with_aquifers_runs_with_influx(cfg, tmp_path):
     from arsnt.sim.runner import run_deck, summary_values
     d, _ = aquifer_deck(cfg)
     text = open(d["path"]).read()
     assert "AQUDIMS\n 0 0 1 36 2 20 /" in text
-    assert "AQUFETP\n 1 2100 1* 500000000 0.0001 50 1 /" in text
+    assert "AQUFETP\n 1 8450 1* 3000000000 7e-06 30 1 /" in text                # datum at the OWC
     assert "AQUANCON\n 1 1 1 1 10 2 3 'I-' 1* 1 /\n 2 3 8 10 10 1 3 'J+' 1* 1 /" in text
     assert "AAQR\n 1 2 /" in text
     assert d["init_view"]["in_place"]["FOIP"] > 0          # it initialises with the aquifers

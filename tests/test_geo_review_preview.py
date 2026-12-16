@@ -1,5 +1,5 @@
 """Geo review workbench, phase 3 (docs/design/geo-review.md): what-if previews (the agent's and the engineer's),
-the engineer's own proposals (decision 4), and models without a QC payload (from a deck, or hello's) in the workbench."""
+the engineer's own proposals (decision 4), and models without a QC payload (from a deck) in the workbench."""
 import json
 from dataclasses import replace
 
@@ -165,11 +165,10 @@ def test_preview_from_a_study(cfg):
 
 
 def test_model_without_payload_in_the_workbench(cfg):
-    """hello's geo model has no QC payload (no tops or logs): the workbench reads it from the database, on cell
-    indices; well, surface and log views don't apply, and it can't be previewed."""
-    from tests.hello_run import hello, latest_demo
-    hello(cfg, log=lambda *_: None)
-    vid = latest_demo(db.connect(cfg.database))["geo"]["version_id"]
+    """SPE1's geo model, read from its deck, has no QC payload (no tops or logs): the workbench reads it from the
+    database, on cell indices; well, surface and log views don't apply, and it can't be previewed."""
+    from tests.spe1_template import clone
+    vid = clone(cfg)["models"]["geo"]
     app = ReviewApp(cfg, vid, token="T")
     st, m = get(app, f"/api/meta?version_id={vid}")
     assert m["db_only"] and m["views"] == ["layer_map", "section", "distributions", "diff_map"] and not m["can_preview"]

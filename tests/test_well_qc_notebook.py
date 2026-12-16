@@ -6,7 +6,7 @@ import nbformat
 import pandas as pd
 import pytest
 
-from tests import hello_models as hm
+from tests import spe1_models as hm
 from arsnt.notebooks import well_qc_lib as wq
 from arsnt.servers.data_server import DataService, wrap
 from arsnt.well.pipeline import build_well_model
@@ -65,8 +65,8 @@ def test_well_checks_catch_what_is_wrong(tmp_path, cfg):
     p1.loc[p1["date"].dt.month == 8, "oil"] = 6000.0                # a spike in August
     i1 = pd.DataFrame({"well_name": "I1", "date": days, "water_inj": 450.0, "bhp": 300.0})
     pd.concat([p1, i1]).to_csv(f["history"], index=False)
-    pd.DataFrame([{"well_name": "P1", "date": "2026-02-01", "top_md": 2001, "bottom_md": 2090},   # opens late; runs below
-                  {"well_name": "I1", "date": "2026-01-01", "top_md": 2001, "bottom_md": 2028}]).to_csv(f["perforations"], index=False)
+    pd.DataFrame([{"well_name": "P1", "date": "2026-02-01", "top_md": 2541, "bottom_md": 2630},   # opens late; runs below
+                  {"well_name": "I1", "date": "2026-01-01", "top_md": 2541, "bottom_md": 2568}]).to_csv(f["perforations"], index=False)
     pd.DataFrame([{"well_name": "P1", "date": "2026-10-01", "control": "ORAT", "rate": 4000, "bhp": 100},
                   {"well_name": "I1", "date": "2026-10-01", "control": "RATE", "rate": 450, "bhp": 350}]).to_csv(f["controls"], index=False)
     r = build_well_model(cfg, {k: str(v) for k, v in f.items()}, "B_Wells", geo_version_id=g["version_id"])
