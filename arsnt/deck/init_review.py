@@ -127,7 +127,7 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     of one decision uses the same values (#349 review); otherwise read here."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import case_files, folder_of, inputs, sha256_of
+    from .init_view import case_files, folder_of, inputs, outside, sha256_of
     try:
         folder = now[2] if now else folder_of(cfg, con, deck_id)
         raw = (folder / "init_view.json").read_bytes()
@@ -146,10 +146,10 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     try:
         if sha256_of(Path(f["path"])) != made.get("deck_sha256"):
             return "its deck file changed"
-        now_in = inputs(Path(f["path"]))
+        was_in = made.get("inputs") or {}
+        now_in = inputs(Path(f["path"]), outside(was_in))       # those outside its folder, as listed (#352)
     except OSError:
         return "its deck file is gone" if not Path(f["path"]).is_file() else "files its runs read can't be read"
-    was_in = made.get("inputs") or {}
     off = sorted(k for k in set(was_in) | set(now_in) if was_in.get(k) != now_in.get(k))
     if off:
         return f"files its runs read changed ({_names(off)})"
@@ -243,7 +243,7 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
     uses (now=(stamp[0], stamp[3], stamp[5]))."""
     from ..core.models import run_file
     from ..core.studies import deck_flow_options
-    from .init_view import CASE_FILES, case_stem, folder_of, stamps
+    from .init_view import CASE_FILES, case_stem, folder_of, outside, stamps
 
     def st(p, follow=True):
         try:
@@ -252,11 +252,15 @@ def _stamp(cfg, con, deck_id: int) -> tuple:
             return None
         return s.st_size, s.st_mtime_ns
     f = run_file(con, deck_id)
+    folder = folder_of(cfg, con, deck_id)
+    try:                                 # the files outside its folder the view on disk records (#352)
+        listed = outside(json.loads((folder / "init_view.json").read_text())["made_from"]["inputs"])
+    except (OSError, ValueError, KeyError, TypeError):
+        listed = []
     try:
-        beside = stamps(Path(f["path"])) if f else None
+        beside = stamps(Path(f["path"]), listed) if f else None
     except OSError:
         beside = None
-    folder = folder_of(cfg, con, deck_id)
     # only what the checks read (#349 review): the view, and the selected case's files (not run.log, not another
     # case's), their links followed as case_files hashes where they point
     view = None
@@ -271,10 +275,10 @@ def _given(deck_id, deck: Path, copy: Path, options, made) -> None:
     """given's comparison: the deck's folder first, the run's folder and copy last (only arsnt writes there), just
     before Flow starts (#343 review)."""
     from ..sim.runner import linked
-    from .init_view import inputs, sha256_of
+    from .init_view import inputs, outside, sha256_of
     run_dir, off = copy.parent, []
     try:
-        got = inputs(deck)
+        got = inputs(deck, outside(made.get("inputs") or {}))
         links = linked(deck, run_dir)
         here = {e.name: e for e in run_dir.iterdir()}
         odd = sorted(n for n, e in here.items() if n != copy.name and not (
