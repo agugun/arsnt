@@ -97,7 +97,7 @@ def roundtrip(cfg, tmp_path, deck: str, name: str):
 
 def test_the_spe1_deck_through_a_package_in_another_workspace(cfg, tmp_path):
     """OPM's SPE1 deck (tests/data), which includes no file: a deck Core built INCLUDEs its registered files by
-    absolute path, and a package doesn't carry them yet."""
+    absolute path, and a package doesn't carry them yet (#361)."""
     from tests.spe1_template import DECK
     b, con, pkg, tables, c = roundtrip(cfg, tmp_path, str(DECK), "DST")
     assert c["ok"], c["spoken_summary"]
