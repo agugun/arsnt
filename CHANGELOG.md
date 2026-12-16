@@ -8,6 +8,7 @@ no longer takes `--skip-hello`, nor `tools/create_workspace.sh` `SKIP_HELLO=1`: 
 passes it fails, so update the launcher with ARSNT. A workspace last set up before 1.1.0 keeps its `hello` skill
 (`.claude/skills/hello`, `.agents/skills/hello`) and the `arsnt review approve-hello` deny rule until you delete them.
 
+- **The test models on SPE1's numbers have SPE1's layers:** `tests/spe1_models.py`'s geo had three equal layers, SPE1's 100 ft split evenly, because wells placed by measured depth needed a header `dz` until #369. It now has SPE1's 20, 30 and 50 ft as a `DZ` array, as SPE1's own geo does; the tests built on it pass unchanged (#375).
 - **Hello is gone from the tests and the code (step 3):** the hello test files and fixtures, and the upgrade shims
   1.1.0 kept for it, are removed: the hidden `hello` and `review approve-hello` commands, `--skip-hello` and
   `SKIP_HELLO`, the launcher's use of it, and the cleanup of the old hello skill and deny rule. The deck builder's
