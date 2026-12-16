@@ -186,6 +186,30 @@ def run_validator(con, kind: str, version_id: int) -> dict:
     return {"passed": not errors, "errors": errors, "warnings": warnings}
 
 
+QC_AGAIN = "run the QC notebook again (run_qc_notebook) and submit the report it returns"
+
+
+def check_qc_report(con, file_id: int | None) -> dict:
+    """The file a version is submitted with is a QC report the reviewer can open (#338): registered as a qc_report,
+    on disk, and its bytes the ones registered. Returns its row."""
+    from pathlib import Path
+    from .files import sha256_of
+    if file_id is None:
+        raise ToolError(INVALID_INPUT, f"a version is submitted with its QC report file: {QC_AGAIN}")
+    f = con.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    if f is None:
+        raise ToolError(NOT_FOUND, f"QC report file {file_id} is not registered: {QC_AGAIN}")
+    if f["kind"] != "qc_report":
+        raise ToolError(INVALID_INPUT, f"file {file_id} ({Path(f['path']).name}) is a {f['kind']}, not a QC report: "
+                                       f"{QC_AGAIN}")
+    if not Path(f["path"]).is_file():
+        raise ToolError(NOT_FOUND, f"QC report file {file_id} is no longer on disk ({f['path']}): {QC_AGAIN}")
+    if sha256_of(Path(f["path"])) != f["sha256"]:
+        raise ToolError(INVALID_INPUT, f"QC report file {file_id} ({f['path']}) has changed since it was "
+                                       f"registered: {QC_AGAIN}")
+    return dict(f)
+
+
 def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, metrics: dict | None = None,
                       accept_validator_errors: bool = False) -> dict:
     """Re-run the validator server-side; only a clean result moves the version to qc_ready.
@@ -193,6 +217,7 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
     validator findings go to the reviewer in qc_json instead of blocking."""
     k = _k(kind)
     h = _require_status(con, kind, version_id, {"draft"})
+    check_qc_report(con, qc_report_file_id)
     result = run_validator(con, kind, version_id)
     if not result["passed"] and not (accept_validator_errors and h["origin"] == "imported"):
         raise ToolError(VALIDATION_FAILED, f"{len(result['errors'])} validator error(s); fix and resubmit", result)
