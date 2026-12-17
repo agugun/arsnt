@@ -87,7 +87,7 @@ def cmd_doctor(args):
     except FileNotFoundError as e:
         print(f"[warn] ResInsight: {e}")
     if cfg:
-        check("database", lambda: "exists" if cfg.database.exists() else (_ for _ in ()).throw(FileNotFoundError("run: arsnt init-db")))
+        check("database", lambda: "exists" if not db.missing(cfg.database) else (_ for _ in ()).throw(FileNotFoundError("run: arsnt init-db")))
 
     # the agents: the workspace is --workspace, or the folder of the config when setup made it (it has .mcp.json)
     from .doctor import agents_report, format_report

@@ -15,9 +15,20 @@ def schema_sql() -> str:
     return resources.files("arsnt.core").joinpath("schema.sql").read_text()
 
 
-def connect(path: str | Path, *, upgrade: bool = True) -> sqlite3.Connection:
+def missing(path: str | Path) -> bool:
+    """No database at path: no file, or an empty one (what SQLite leaves where it was asked to open nothing)."""
+    p = Path(path)
+    return not p.is_file() or p.stat().st_size == 0
+
+
+def connect(path: str | Path, *, upgrade: bool = True, create: bool = False) -> sqlite3.Connection:
     """Open the database; one made by an earlier release is upgraded first (backed up, then migrated in one
-    transaction: all or nothing), and one made by a later release is refused (#157)."""
+    transaction: all or nothing), and one made by a later release is refused (#157). A missing one is refused, and
+    no file is made for it (#383): only init_db creates a database (create=True)."""
+    if not create and str(path) != ":memory:" and missing(path):
+        raise MissingDatabaseError(f"No ARSNT database at {path} (the file is missing or empty): run `arsnt init-db` "
+                                   "with this workspace's config, or `arsnt setup` for a new workspace, or check "
+                                   "the database path in arsnt.toml. Nothing was created.")
     con = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)  # autocommit; callers serialize access
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
@@ -47,6 +58,13 @@ class NewerSchemaError(ToolError):
     """The database was upgraded by a later ARSNT: this one doesn't know its tables, so it never opens it."""
     def __init__(self, message: str):
         super().__init__("newer_database", message)
+
+
+class MissingDatabaseError(ToolError):
+    """No database where the workspace says: refused rather than created, so a mistaken path is never an empty
+    workspace (#383)."""
+    def __init__(self, message: str):
+        super().__init__("missing_database", message)
 
 
 class MigrationError(ToolError):
@@ -619,7 +637,7 @@ def init_db(path: str | Path) -> None:
     if path.exists() and path.stat().st_size > 0:
         raise FileExistsError(f"{path} already exists; refusing to overwrite")
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = connect(path)
+    con = connect(path, create=True)
     con.executescript(schema_sql())
     migrate(con)   # tables added after schema.sql (studies) come from the migrations
     con.close()
