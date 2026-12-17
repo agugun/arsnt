@@ -14,7 +14,7 @@ LATEST = "https://github.com/agugun/arsnt/releases/latest/download/"
 STUBS = {
     "id": 'echo 1000',
     "sudo": '[ "$1" = tee ] && { cat >/dev/null; exit 0; }; exec "$@"',
-    "apt-get": 'exit 0',
+    "apt-get": 'echo "$@" >>"$APT_LOG"; [ "$*" != "install -yq ${APT_FAIL:-none}" ]',
     # fails its first $PPA_FAILS calls, as when Launchpad answers 504 (#276); counts them in $PPA_LOG
     "add-apt-repository": 'echo "$@" >>"$PPA_LOG"; n=$(wc -l <"$PPA_LOG"); '
                           '[ "$n" -gt "${PPA_FAILS:-0}" ] || { echo "HTTP Error 504: Gateway Time-out" >&2; exit 1; }',
@@ -43,7 +43,7 @@ def run_get_sh(tmp_path, os_release, **env):
     log = tmp_path / "curl.log"
     e = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path), "STUB_LOG": str(log),
          "ARSNT_LOG": str(tmp_path / "arsnt.log"),
-         "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0",
+         "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0", "APT_LOG": str(tmp_path / "apt.log"),
          "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent),
          "ARSNT_TTY": str(tmp_path / "no-terminal"), **env}               # never the terminal running the tests
     r = subprocess.run(["bash", str(GET_SH)], env=e, capture_output=True, text=True, timeout=60)
@@ -225,3 +225,41 @@ def test_no_ppa(tmp_path):
     r, _ = run_get_sh(tmp_path, NOBLE, NO_PPA="1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert ppa_calls(tmp_path) == 0
+
+
+# ---------------------------------------------------------------- ARSNT Studio from the same repository (#402)
+def installed(tmp_path) -> list[str]:
+    lines = (tmp_path / "apt.log").read_text().splitlines()
+    return [x.split()[2] for x in lines if x.startswith("install -yq ") and "curl" not in x]
+
+
+@pytest.mark.parametrize("env, tty, studio, asked", [
+    ({}, None, False, False),                                        # no terminal: ARSNT only, nothing asked
+    ({"WITH_STUDIO": "1"}, "n\n", True, False),                     # asked for ahead of time: no question
+    ({"WITH_STUDIO": "0"}, "y\n", False, False),
+    ({"CLIENT": "claude"}, "y\n", True, True),                      # yes at the terminal
+    ({"CLIENT": "claude"}, "\n", False, True),                      # Enter: no
+], ids=["no-terminal", "with-studio", "without-studio", "answer-yes", "answer-enter"])
+def test_studio_is_installed_when_asked_for(tmp_path, env, tty, studio, asked):
+    if tty is not None:
+        (tmp_path / "tty").write_text(tty)
+        env = {**env, "ARSNT_TTY": str(tmp_path / "tty")}
+    r, _ = run_get_sh(tmp_path, NOBLE, **env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert installed(tmp_path) == (["arsnt", "arsnt-studio"] if studio else ["arsnt"])
+    assert ("Install ARSNT Studio too" in r.stderr) == asked
+    assert ("ok\x1b[0m   ARSNT Studio (arsnt-studio, from" in r.stdout) == studio
+
+
+def test_studio_comes_from_its_own_source_and_a_failure_leaves_arsnt(tmp_path):
+    """Studio is optional, like OPM Flow (#402): its own apt source, after ARSNT; if it fails, get.sh warns and
+    finishes, ARSNT installed and the workspace made."""
+    r, _ = run_get_sh(tmp_path, NOBLE, WITH_STUDIO="1", APT_FAIL="arsnt-studio")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert installed(tmp_path) == ["arsnt", "arsnt-studio"]
+    assert "warn ARSNT Studio did not install (see above); ARSNT is installed" in r.stdout
+    assert workspace_calls(tmp_path) == [f"workspace create {tmp_path / 'ars-agents'}"]
+    (tmp_path / "again").mkdir()
+    r, _ = run_get_sh(tmp_path / "again", NOBLE, WITH_STUDIO="1")
+    assert "ARSNT Studio (arsnt-studio, from https://github.com/agugun/arsnt-studio/releases/latest/download/)" \
+        in r.stdout
