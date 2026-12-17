@@ -1,16 +1,28 @@
 """Round-trip comparison of two OPM runs (original vs rebuilt deck), in three levels:
 
 1. static  - INIT file: pore volume, permeability, porosity, NTG, transmissibilities, depth, regions
-2. init    - first restart step: pressure, saturations, Rs/Rv
+2. init    - the initial state, report step 0 at day 0 of both runs: pressure, saturations, Rs/Rv
 3. dynamic - summary vectors over time
 
-Levels stop at the first failure, because a static difference explains any later one.
+Levels stop at the first failure, because a static difference explains any later one. Each level has a status
+(done, unavailable) and the comparison a verdict: match (every level done and the same), differs (a level differs),
+incomplete (none differs, but a level couldn't be compared).
+
+The initial states are compared only when both are the state at time zero (#393). A run whose deck asks for restarts
+only in SCHEDULE may begin its restart file at step 1 (OPM Flow 2024.10 does; 2026.04 writes step 0 anyway), while a
+rebuilt deck asks in SOLUTION and begins at step 0. Then both decks are run again for time zero alone, each with the
+same output-only change, and those are compared; if that can't be done, the level is unavailable, with the reason.
+A later common step is never compared instead: it would not show that the initial states are the same.
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
+
+from ..sim.runner import prepare
 
 STATIC = ["PORV", "PERMX", "PERMY", "PERMZ", "PORO", "NTG", "TRANX", "TRANY", "TRANZ", "DEPTH", "DX", "DY", "DZ",
           "SATNUM", "PVTNUM", "EQLNUM", "FIPNUM", "IMBNUM"]
@@ -58,7 +70,7 @@ def compare_static(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["
             out[k]["first_cell"] = _ijk(i, act, nx, ny) if i >= 0 else None
             out[k]["values"] = [float(a[i]), float(b[i])] if i >= 0 and i < len(a) and i < len(b) else None
             fails.append(k)
-    return {"level": "static", "passed": not fails, "failed": fails, "arrays": out}
+    return {"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out}
 
 
 def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
@@ -69,7 +81,7 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
     ga, gb = sa.grid(), sb.grid()
     out, fails = {}, []
     if (ga.nx, ga.ny, ga.nz, ga.nactive) != (gb.nx, gb.ny, gb.nz, gb.nactive):
-        return {"level": "static", "passed": False, "failed": ["GRID"],
+        return {"level": "static", "status": "done", "passed": False, "failed": ["GRID"],
                 "arrays": {"GRID": {"original": [ga.nx, ga.ny, ga.nz, ga.nactive], "rebuilt": [gb.nx, gb.ny, gb.nz, gb.nactive]}}}
     fa, fb = sa.field_props(), sb.field_props()
     for k in GRID_PROPS + ["SWATINIT", "PORV"] + REGION_PROPS:   # PORV with every edit applied (#175)
@@ -104,13 +116,63 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
         if d > tol:
             out[k]["first_cell"] = (i % ga.nx + 1, (i // ga.nx) % ga.ny + 1, i // (ga.nx * ga.ny) + 1)
             fails.append(k)
-    return {"level": "static", "passed": not fails, "failed": fails, "arrays": out}
+    return {"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out}
 
 
-def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["init"]) -> dict:
+def _restart(path: Path):
     from opm.io.ecl import ERst
-    A, B = ERst(str(run_a / f"{stem_a}.UNRST")), ERst(str(run_b / f"{stem_b}.UNRST"))
-    sa, sb = A.report_steps[0], B.report_steps[0]
+    return ERst(str(path))
+
+
+def _time_zero(run: Path, stem: str) -> tuple[int | None, dict]:
+    """The report step holding the state at time zero in a run's restart file (0), or None; and what the file begins
+    with ({file, step, days}), for the record."""
+    path = run / f"{stem}.UNRST"
+    if not path.is_file():
+        return None, {"file": path.name, "missing": True}
+    rst = _restart(path)
+    steps = list(rst.report_steps)
+    if not steps:
+        return None, {"file": path.name, "step": None}
+    first = steps[0]
+    try:
+        days = float(rst["DOUBHEAD", first][0])         # the days since the start, of that report step
+    except Exception:  # noqa: BLE001
+        days = None
+    return (0 if first == 0 and days in (0.0, None) else None), {"file": path.name, "step": first, "days": days}
+
+
+def _lacking(who: str, seen: dict) -> str:
+    if seen.get("missing"):
+        return f"the {who} run has no restart file"
+    if seen.get("step") is None:
+        return f"the {who} run's restart file is empty"
+    at = f" (day {seen['days']:g})" if seen.get("days") is not None else ""
+    return f"the {who} run's restart file begins at report step {seen['step']}{at}"
+
+
+def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["init"], *, time_zero=None) -> dict:
+    """The initial states: report step 0 of both runs. time_zero: when either run lacks it, a callable that runs both
+    decks for time zero alone and returns (run_a, run_b, stem_a, stem_b) of those runs, or raises why it can't."""
+    (sa, seen_a), (sb, seen_b) = _time_zero(run_a, stem_a), _time_zero(run_b, stem_b)
+    records = {"original": seen_a, "rebuilt": seen_b, "from": "the runs"}
+    if sa is None or sb is None:
+        why = "no state at time zero to compare: " + "; ".join(
+            _lacking(who, seen) for who, seen, step in (("original", seen_a, sa), ("rebuilt", seen_b, sb))
+            if step is None)
+        if time_zero is None:
+            return {"level": "init", "status": "unavailable", "passed": None, "reason": why, "records": records}
+        try:
+            run_a, run_b, stem_a, stem_b = time_zero()
+        except Exception as e:  # noqa: BLE001 - why is the result
+            return {"level": "init", "status": "unavailable", "passed": None, "records": records,
+                    "reason": f"{why}; running both decks for time zero failed: {getattr(e, 'message', None) or e}"}
+        (sa, seen_a), (sb, seen_b) = _time_zero(run_a, stem_a), _time_zero(run_b, stem_b)
+        records = {"original": seen_a, "rebuilt": seen_b, "from": "time-zero runs of both decks", "because": why}
+        if sa is None or sb is None:
+            return {"level": "init", "status": "unavailable", "passed": None, "records": records,
+                    "reason": f"{why}; the time-zero runs of both decks have none either"}
+    A, B = _restart(run_a / f"{stem_a}.UNRST"), _restart(run_b / f"{stem_b}.UNRST")
     out, fails = {}, []
     for k in INIT:
         ha, hb = A.has(k, sa) if hasattr(A, "has") else (k, sa) in A, B.has(k, sb) if hasattr(B, "has") else (k, sb) in B
@@ -124,7 +186,35 @@ def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["in
         out[k] = {"max_rel_diff": d}
         if d > tol:
             fails.append(k)
-    return {"level": "init", "passed": not fails, "failed": fails, "arrays": out}
+    return {"level": "init", "status": "done", "passed": not fails, "failed": fails, "arrays": out,
+            "records": records}
+
+
+def time_zero_text(text: str) -> str:
+    """A deck for its state at time zero alone: the initialisation view's deck (SUMMARY and SCHEDULE replaced, one
+    1e-4 day step without wells), with restarts asked for in SOLUTION too, so OPM Flow writes report step 0. Output
+    keywords only: the initial state is the deck's own."""
+    from .init_view import _section_index, init_deck_text
+    lines = init_deck_text(text).splitlines()
+    i = _section_index(lines, "SOLUTION")
+    if i is None:
+        raise ValueError("the deck has no SOLUTION section")
+    return "\n".join(lines[:i + 1] + ["RPTRST", " 'BASIC=2' /", ""] + lines[i + 1:]) + "\n"
+
+
+def run_time_zero(deck: Path, out: Path, flow: str, timeout: int = 1800) -> tuple[Path, str]:
+    """Run a deck for time zero alone in out: a copy, its includes linked; the deck itself unchanged. (out, stem)."""
+    if out.exists():
+        shutil.rmtree(out)
+    copy = prepare(deck, out)
+    copy.write_text(time_zero_text(copy.read_text(errors="replace")))
+    with open(out / "run.log", "w") as fh:
+        r = subprocess.run([flow, str(copy), f"--output-dir={out}"], stdout=fh, stderr=subprocess.STDOUT, cwd=out,
+                           timeout=timeout)
+    if r.returncode != 0:
+        tail = (out / "run.log").read_text(errors="replace").strip().splitlines()[-3:]
+        raise RuntimeError(f"OPM Flow failed on {Path(deck).name}: {' | '.join(tail)}")
+    return out, copy.stem
 
 
 def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
@@ -149,23 +239,42 @@ def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
             fails.append(k)
     missing = sorted((ka ^ kb) - skip)
     worst = sorted(out.items(), key=lambda kv: -kv[1])[:10]
-    return {"level": "dynamic", "passed": not fails, "failed": fails, "vectors_compared": len(out),
+    return {"level": "dynamic", "status": "done", "passed": not fails, "failed": fails, "vectors_compared": len(out),
             "times_compared": int(len(common_t)), "missing_vectors": missing[:20], "worst": worst}
 
 
-def compare(run_a: Path, run_b: Path, stem_a: str, stem_b: str, deck_a: Path | None = None, deck_b: Path | None = None) -> dict:
+def compare(run_a: Path, run_b: Path, stem_a: str, stem_b: str, deck_a: Path | None = None, deck_b: Path | None = None,
+            *, flow: str | None = None, work: Path | None = None) -> dict:
+    """The three levels and the verdict. flow and work: the OPM Flow binary and a folder for time-zero runs of both
+    decks, used when a run's restart file lacks the state at time zero; without them that level is unavailable."""
+    time_zero = None
+    if flow and work is not None and deck_a is not None and deck_b is not None:
+        def time_zero():
+            (ra, sa), (rb, sb) = (run_time_zero(Path(deck_a), Path(work) / "time_zero_original", flow),
+                                  run_time_zero(Path(deck_b), Path(work) / "time_zero_rebuilt", flow))
+            return ra, rb, sa, sb
     levels = []
     both_init = (run_a / f"{stem_a}.INIT").exists() and (run_b / f"{stem_b}.INIT").exists()
     static = (lambda: compare_static(run_a, run_b, stem_a, stem_b)) if both_init else \
              (lambda: compare_static_decks(deck_a, deck_b))
-    for fn in (static,
-               lambda: compare_init(run_a, run_b, stem_a, stem_b),
-               lambda: compare_summary(run_a / f"{stem_a}.SMSPEC", run_b / f"{stem_b}.SMSPEC")):
+    for level, fn in (("static", static),
+                      ("init", lambda: compare_init(run_a, run_b, stem_a, stem_b, time_zero=time_zero)),
+                      ("dynamic", lambda: compare_summary(run_a / f"{stem_a}.SMSPEC", run_b / f"{stem_b}.SMSPEC"))):
         try:
             r = fn()
         except Exception as e:  # noqa: BLE001
-            r = {"level": "?", "passed": False, "error": f"{type(e).__name__}: {e}"}
+            r = {"level": level, "status": "done", "passed": False, "error": f"{type(e).__name__}: {e}"}
         levels.append(r)
-        if not r["passed"]:
+        if r["passed"] is False:            # a difference explains any later one; an unavailable level explains none
             break
-    return {"passed": len(levels) == 3 and all(l["passed"] for l in levels), "levels": levels}
+    v = verdict(levels)
+    return {"passed": v == "match", "verdict": v, "levels": levels}
+
+
+def verdict(levels: list[dict]) -> str:
+    """match: the three levels compared and the same; differs: one differs; incomplete: none differs, but not all three
+    were compared."""
+    if any(lv.get("passed") is False for lv in levels):
+        return "differs"
+    same = {lv["level"] for lv in levels if lv.get("status", "done") == "done" and lv.get("passed")}
+    return "match" if same >= {"static", "init", "dynamic"} else "incomplete"

@@ -98,6 +98,17 @@ uses these commands once `commands` declares them (step 3):
     measurements, so they are only in the whole package). `path` is the dataset's folder, `files` its files (a
     `PROVENANCE.json` among them), `depends_on` the datasets it needs beside it (`controls` and `history` need
     `wells`), and `reason` why one isn't copyable.
+  - `comparison` (#393) is the engineering result, apart from the stages: `compare` being `done` means only that it
+    ran. It is `{verdict, checks, reason?}`:
+    - `verdict` is `match` (every check done and the same), `differs` (a check differs), `incomplete` (none differs,
+      but one was skipped or unavailable), `not_run` (no `--rebuild`, or nothing could be compared: `reason` says
+      why), or `not_recorded` (a Remaster run before 1.2.0's verdict: `status` says so rather than infer one).
+    - `checks` lists `deck`, `static`, `init` and `dynamic`, each `{check, status, passed, reason?, detail}`. `status`
+      is `done`, `skipped` or `unavailable`; `passed` is null unless `done`; `reason` says why for the others.
+    - `init` compares the initial states at time zero only: `detail.records` gives each run's restart step and day
+      (`original`, `rebuilt`, both step 0, day 0) and where they came from (`the runs`, or `time-zero runs of both
+      decks` when a run's restart file began later, with `because`). A later common step is never compared instead.
+    - `dynamic` gives `vectors_compared` and `times_compared`.
   - `viewers` names what Studio can open: `folder` (`root`) and `report`.
 - `arsnt remaster remove <name> --json` prints `{ok, removed, id}`.
 

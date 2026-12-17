@@ -39,6 +39,13 @@ STATUSES = ("done", "failed", "skipped", "unavailable")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MANIFEST = "remaster.json"
 VIEWERS = ["folder", "report"]
+VERDICT_WORDS = {"match": "The rebuilt deck runs the same as the source: deck, static, initial state and dynamic.",
+                 "differs": "The rebuilt deck differs from the source: see the check that differs.",
+                 "incomplete": "Nothing compared differs, but not everything was compared: see the checks skipped or "
+                               "unavailable, and why.",
+                 "not_run": "Not compared.",
+                 "not_recorded": "This Remaster was run before ARSNT recorded a comparison verdict: run it again "
+                                 "with --rebuild to compare."}
 KINDS = ("fluid", "geo", "res", "well")
 
 
@@ -221,18 +228,31 @@ def _compare(ctx) -> dict:
             if not r["ok"]:
                 raise ToolError("RUN_FAILED", f"the {key} deck's run failed: {r.get('message') or r.get('log')}")
             runs[key] = work / f"run_{key}"
-        c = roundtrip.compare(runs["source"], runs["rebuilt"], src.stem, gen.stem, src, gen)
+        c = roundtrip.compare(runs["source"], runs["rebuilt"], src.stem, gen.stem, src, gen, flow=flow, work=work)
         done = {lv["level"]: lv for lv in c["levels"]}
         for lv in ("static", "init", "dynamic"):
             if lv in done:
                 x = done[lv]
-                checks.append({"check": lv, "status": "done", "passed": x["passed"],
-                               "detail": {k: x[k] for k in ("failed", "worst", "error") if k in x}})
+                check = {"check": lv, "status": x.get("status", "done"), "passed": x["passed"],
+                         "detail": {k: x[k] for k in ("failed", "worst", "error", "records", "vectors_compared",
+                                                      "times_compared") if k in x}}
+                if x.get("reason"):
+                    check["reason"] = x["reason"]
+                checks.append(check)
             else:
                 checks.append({"check": lv, "status": "skipped", "passed": None,
                                "reason": "an earlier level differs, which explains any later difference"})
     ctx["checks"] = checks
-    return {"checks": checks, "passed": all(c["passed"] for c in checks if c["status"] == "done")}
+    v = verdict(checks)
+    return {"checks": checks, "verdict": v, "passed": v == "match"}
+
+
+def verdict(checks: list[dict]) -> str:
+    """The comparison's verdict, apart from the stage having run (#393): match (every check done and the same), differs
+    (one differs), incomplete (none differs, but one was skipped or unavailable)."""
+    if any(c["passed"] is False for c in checks):
+        return "differs"
+    return "match" if checks and all(c["status"] == "done" and c["passed"] for c in checks) else "incomplete"
 
 
 def _report_md(m: dict, checks: list[dict], gaps: list[dict]) -> str:
@@ -242,6 +262,7 @@ def _report_md(m: dict, checks: list[dict], gaps: list[dict]) -> str:
     lines += [f"| {s['name']} | {s['status']} | {s['reason'] or ''} |" for s in m["stages"]]
     lines += ["", "## Comparison", ""]
     if checks:
+        lines += [f"**Verdict: {m['comparison']['verdict']}**. " + VERDICT_WORDS[m["comparison"]["verdict"]], ""]
         lines += ["| check | status | result |", "|---|---|---|"]
         lines += [f"| {c['check']} | {c['status']} | "
                   f"{'same' if c['passed'] else 'DIFFERENT' if c['passed'] is False else c.get('reason', '')} |"
@@ -346,10 +367,18 @@ def run(cfg, deck: str | Path, name: str, *, rebuild: bool = False, on_progress=
             if s["name"] == "compare" and s["status"] == "done":
                 s["evidence"] = ["reports/report.json"]
         failed = [s["name"] for s in stages if s["status"] == "failed"]
+        compared = next(s for s in stages if s["name"] == "compare")
+        comparison = {"verdict": verdict(ctx["checks"]) if ctx["checks"] else
+                      ("not_run" if not rebuild or compared["status"] in ("skipped", "unavailable") else "incomplete"),
+                      "checks": ctx["checks"]}
+        if not ctx["checks"]:                # why: the rebuild's own reason when it is why nothing was compared
+            rebuilt = next(s for s in stages if s["name"] == "rebuild")
+            comparison["reason"] = (rebuilt["reason"] if rebuilt["status"] == "skipped" and not rebuild else
+                                    compared["reason"]) or "nothing was compared"
         m = {"type": "remaster", "id": (before or {}).get("id") or f"rm-{uuid.uuid4().hex[:12]}", "name": name,
              "root": str(final), "created": (before or {}).get("created") or _now(), "updated": _now(),
              "arsnt": __version__, "status": "failed" if failed else "done", "rebuild": rebuild,
-             "source": ctx["source"], "stages": stages,
+             "source": ctx["source"], "stages": stages, "comparison": comparison,
              "outputs": {"raw": str(final / "raw") if ctx.get("package") else None,
                          "package": str(final / "raw" / ctx["package"]) if ctx.get("package") else None,
                          "datasets": [_final(d, tmp, final) for d in ctx.get("datasets") or []],
@@ -358,7 +387,7 @@ def run(cfg, deck: str | Path, name: str, *, rebuild: bool = False, on_progress=
         report = {"name": name, "source": ctx["source"], "stages": [{k: s[k] for k in ("name", "status", "reason")}
                                                                     for s in stages],
                   "coverage": (ctx.get("extract") or {}).get("deck", {}).get("coverage"),
-                  "gaps": ctx["gaps"], "checks": ctx["checks"]}
+                  "gaps": ctx["gaps"], "checks": ctx["checks"], "comparison": comparison}
         _write_json(tmp / "reports" / "report.json", report)
         (tmp / "reports" / "report.md").write_text(_report_md(m, ctx["checks"], ctx["gaps"]))
         _write_json(tmp / MANIFEST, m)
@@ -379,13 +408,17 @@ def run(cfg, deck: str | Path, name: str, *, rebuild: bool = False, on_progress=
 def _say(m: dict) -> str:
     by = {s["name"]: s for s in m["stages"]}
     parts = [f"{s}: {by[s]['status']}" + (f" ({by[s]['reason']})" if by[s]["reason"] else "") for s in STAGES]
-    return (f"Remaster {m['name']} of {m['source'].get('name')}: {m['status']}. " + "; ".join(parts) + ". "
+    cmp = m.get("comparison")             # a record from before #393 has none
+    said = f"Comparison: {cmp['verdict']}. {VERDICT_WORDS[cmp['verdict']]} " if cmp else ""
+    return (f"Remaster {m['name']} of {m['source'].get('name')}: {m['status']}. " + "; ".join(parts) + ". " + said
             + (f"Copyable package: {m['outputs']['package']}. " if m["outputs"]["package"] else "")
             + f"Report: {m['outputs']['report']}.")
 
 
 def status(cfg, name: str) -> dict:
     m = _read(cfg, name)
+    if "comparison" not in m:               # run before #393: no verdict was recorded, and none is inferred
+        m["comparison"] = {"verdict": "not_recorded", "checks": [], "reason": VERDICT_WORDS["not_recorded"]}
     return {"ok": m["status"] != "failed", **m, "spoken_summary": _say(m)}
 
 

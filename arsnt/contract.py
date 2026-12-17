@@ -82,14 +82,17 @@ COMMANDS = {
                                    "--deck/--geo view not made yet or out of date (ok false, built false)"}},
     # Remaster (#355; docs/studio-contract.md): stages {name, status: done|failed|skipped|unavailable, depends_on,
     # reason, evidence}, outputs {raw, package, datasets, report}; never opens the workspace's database or a study
+    # comparison {verdict: match|differs|incomplete|not_run|not_recorded, checks, reason?} (#393): apart from the
+    # stages, which say only what ran
     "remaster run": {"args": "<deck> --name NAME [--rebuild] --json",
-                     "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "outputs", "viewers"],
+                     "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "comparison",
+                              "outputs", "viewers"],
                      "exit": {"0": "every stage done, skipped or unavailable",
                               "2": "a stage failed (the JSON on stdout, written to the Remaster's folder too), or "
                                    "refused before any stage (nothing on stdout, the reason on stderr)"}},
     "remaster status": {"args": "<name> --json",
-                        "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "outputs",
-                                 "viewers"],
+                        "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "comparison",
+                                 "outputs", "viewers"],
                         "exit": {"0": "its last run had no failed stage",
                                  "2": "a stage failed (the JSON on stdout), or no such Remaster (nothing on stdout, "
                                       "the reason on stderr)"}},

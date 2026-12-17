@@ -1,0 +1,232 @@
+"""The initial states of two runs are compared only at time zero (#393): report step 0, day 0, in both restart files.
+A run whose restart file begins later (OPM Flow 2024.10 on a deck asking for restarts only in SCHEDULE) is not
+compared at a later common step: both decks are run again for time zero, or the level is unavailable, with why. The
+verdict keeps a comparison that couldn't be completed apart from one that matched or differed."""
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from arsnt import remaster
+from arsnt.deck import roundtrip
+from tests.spe1_template import DECK
+
+SAME = {"PRESSURE": np.array([250.0, 251.0, 252.0]), "SWAT": np.array([0.12, 0.12, 0.2]),
+        "SGAS": np.zeros(3), "RS": np.array([100.0, 100.0, 100.0])}
+
+
+class Restart:
+    """A restart file as ERst reads it: report steps, each with its day (DOUBHEAD[0]) and arrays."""
+
+    def __init__(self, steps: dict):
+        self.steps = steps                       # step -> (days, {name: array})
+        self.report_steps = sorted(steps)
+
+    def has(self, name, step):
+        return name in self.steps[step][1]
+
+    def __getitem__(self, key):
+        name, step = key
+        days, arrays = self.steps[step]
+        return np.array([days]) if name == "DOUBHEAD" else arrays[name]
+
+
+def runs(tmp_path, monkeypatch, original: dict | None, rebuilt: dict | None):
+    """Two run folders whose restart files hold the given steps (None: no restart file)."""
+    files = {}
+    for key, steps in (("original", original), ("rebuilt", rebuilt)):
+        d = tmp_path / key
+        d.mkdir()
+        if steps is not None:
+            (d / "CASE.UNRST").write_bytes(b"")
+            files[str(d / "CASE.UNRST")] = Restart(steps)
+    monkeypatch.setattr(roundtrip, "_restart", lambda path: files[str(path)])
+    return tmp_path / "original", tmp_path / "rebuilt"
+
+
+def changed(**arrays):
+    return {**SAME, **{k: np.asarray(v, dtype=float) for k, v in arrays.items()}}
+
+
+def test_aligned_initial_states_are_compared(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {0: (0.0, SAME), 1: (31.0, SAME)}, {0: (0.0, SAME)})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["passed"]) == ("done", True)
+    assert (r["records"]["original"]["step"], r["records"]["rebuilt"]["days"], r["records"]["from"]) == \
+        (0, 0.0, "the runs")
+
+
+def test_different_initial_states_differ(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {0: (0.0, SAME)}, {0: (0.0, changed(PRESSURE=[250.0, 251.0, 262.0]))})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["passed"], r["failed"]) == ("done", False, ["PRESSURE"])
+
+
+def test_an_offset_record_is_never_compared_at_a_later_step(tmp_path, monkeypatch):
+    """The original begins at step 1 (day 31), the rebuilt at 0; at their shared step 1 the arrays are the same, which
+    proves nothing about time zero."""
+    a, b = runs(tmp_path, monkeypatch, {1: (31.0, SAME), 2: (59.0, SAME)}, {0: (0.0, SAME), 1: (31.0, SAME)})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["passed"]) == ("unavailable", None) and "arrays" not in r
+    assert r["reason"] == ("no state at time zero to compare: the original run's restart file begins at report "
+                           "step 1 (day 31)")
+
+
+def test_a_missing_record_is_unavailable(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {0: (0.0, SAME)}, None)
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["reason"]) == ("unavailable", "no state at time zero to compare: the rebuilt run has no "
+                                                         "restart file")
+
+
+def test_an_offset_record_is_compared_from_time_zero_runs(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {1: (31.0, SAME)}, {0: (0.0, SAME)})
+    for key, arrays in (("tz_a", SAME), ("tz_b", changed(SWAT=[0.12, 0.3, 0.2]))):
+        (tmp_path / key).mkdir()
+        (tmp_path / key / "CASE.UNRST").write_bytes(b"")
+    files = {str(tmp_path / "original" / "CASE.UNRST"): Restart({1: (31.0, SAME)}),
+             str(tmp_path / "rebuilt" / "CASE.UNRST"): Restart({0: (0.0, SAME)}),
+             str(tmp_path / "tz_a" / "CASE.UNRST"): Restart({0: (0.0, SAME)}),
+             str(tmp_path / "tz_b" / "CASE.UNRST"): Restart({0: (0.0, changed(SWAT=[0.12, 0.3, 0.2]))})}
+    monkeypatch.setattr(roundtrip, "_restart", lambda path: files[str(path)])
+    r = roundtrip.compare_init(a, b, "CASE", "CASE",
+                               time_zero=lambda: (tmp_path / "tz_a", tmp_path / "tz_b", "CASE", "CASE"))
+    assert (r["status"], r["passed"], r["failed"]) == ("done", False, ["SWAT"])   # a real difference still shows
+    assert r["records"]["from"] == "time-zero runs of both decks" and "report step 1" in r["records"]["because"]
+
+
+def test_time_zero_runs_that_fail_leave_the_level_unavailable(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {1: (31.0, SAME)}, {0: (0.0, SAME)})
+
+    def fails():
+        raise RuntimeError("OPM Flow failed on CASE.DATA: Error: no licence")
+    r = roundtrip.compare_init(a, b, "CASE", "CASE", time_zero=fails)
+    assert r["status"] == "unavailable" and r["reason"].endswith(
+        "running both decks for time zero failed: OPM Flow failed on CASE.DATA: Error: no licence")
+
+
+@pytest.mark.parametrize("levels, verdict", [
+    ([("static", "done", True), ("init", "done", True), ("dynamic", "done", True)], "match"),
+    ([("static", "done", True), ("init", "done", False)], "differs"),
+    ([("static", "done", True), ("init", "unavailable", None), ("dynamic", "done", True)], "incomplete"),
+    ([("static", "done", True), ("init", "unavailable", None), ("dynamic", "done", False)], "differs"),
+])
+def test_the_verdict(levels, verdict):
+    assert roundtrip.verdict([{"level": lv, "status": st, "passed": ok} for lv, st, ok in levels]) == verdict
+
+
+def test_the_time_zero_deck_asks_for_restarts_in_solution():
+    text = roundtrip.time_zero_text(DECK.read_text())
+    lines = [ln.strip() for ln in text.splitlines()]
+    sol, sch = lines.index("SOLUTION"), lines.index("SCHEDULE")
+    assert lines[sol + 1: sol + 3] == ["RPTRST", "'BASIC=2' /"] and sol < sch
+    assert "WELSPECS" not in lines[sch:] and "TSTEP" in lines[sch:]
+
+
+# ---------------------------------------------------------------- with OPM Flow
+def _flow():
+    pytest.importorskip("opm.io")
+    flow = shutil.which("flow")
+    if not flow:
+        pytest.skip("needs OPM Flow")
+    return flow
+
+
+def _hide_step_zero(monkeypatch, keep="time_zero_"):
+    """Restart files as Flow 2024.10 writes them for a deck asking for restarts only in SCHEDULE: no report step 0;
+    the time-zero runs' files as they are."""
+    real = roundtrip._restart
+
+    class Later:
+        def __init__(self, rst):
+            self.rst, self.report_steps = rst, [s for s in rst.report_steps if s != 0]
+
+        def has(self, *a):
+            return self.rst.has(*a)
+
+        def __getitem__(self, key):
+            return self.rst[key]
+    monkeypatch.setattr(roundtrip, "_restart",
+                        lambda path: real(path) if keep in str(path) else Later(real(path)))
+
+
+def test_offset_runs_of_one_deck_match_through_time_zero_runs(tmp_path, monkeypatch):
+    """SPE1 against itself, its runs' step 0 hidden: compared from real time-zero runs, at report step 0, day 0."""
+    flow = _flow()
+    from arsnt.sim.runner import run_deck
+    src = tmp_path / "deck" / DECK.name
+    src.parent.mkdir()
+    shutil.copy2(DECK, src)
+    for key in ("a", "b"):
+        assert run_deck(src, tmp_path / key, flow)["ok"]
+    _hide_step_zero(monkeypatch)
+    c = roundtrip.compare(tmp_path / "a", tmp_path / "b", src.stem, src.stem, src, src, flow=flow,
+                          work=tmp_path / "work")
+    init = c["levels"][1]
+    assert c["verdict"] == "match" and init["status"] == "done"
+    assert init["records"]["from"] == "time-zero runs of both decks"
+    assert (init["records"]["original"]["step"], init["records"]["original"]["days"]) == (0, 0.0)
+    assert "begins at report step 1" in init["records"]["because"]
+    assert src.read_bytes() == DECK.read_bytes()                     # the deck itself unchanged
+    c = roundtrip.compare(tmp_path / "a", tmp_path / "b", src.stem, src.stem, src, src)     # no Flow given
+    assert c["verdict"] == "incomplete" and c["levels"][1]["status"] == "unavailable"
+    assert [lv["level"] for lv in c["levels"]] == ["static", "init", "dynamic"]     # unavailable explains nothing
+
+
+def test_a_genuinely_different_initial_state_differs_at_time_zero(tmp_path):
+    """A rebuilt deck with another datum pressure: its initial pressure differs, found at time zero."""
+    flow = _flow()
+    src = tmp_path / "a" / DECK.name
+    other = tmp_path / "b" / DECK.name
+    for d in (src, other):
+        d.parent.mkdir()
+    shutil.copy2(DECK, src)
+    text = DECK.read_text()
+    lines = text.splitlines()
+    i = next(n for n, ln in enumerate(lines) if ln.strip() == "EQUIL")
+    j = next(n for n in range(i + 1, len(lines)) if lines[n].strip() and not lines[n].lstrip().startswith("--"))
+    vals = lines[j].split()
+    vals[1] = str(float(vals[1]) * 1.1)                  # the pressure at the datum, 10% higher
+    lines[j] = " " + " ".join(vals)
+    other.write_text("\n".join(lines) + "\n")
+    (ra, sa), (rb, sb) = (roundtrip.run_time_zero(src, tmp_path / "tz_a", flow),
+                          roundtrip.run_time_zero(other, tmp_path / "tz_b", flow))
+    r = roundtrip.compare_init(ra, rb, sa, sb)
+    assert r["status"] == "done" and r["passed"] is False and "PRESSURE" in r["failed"]
+    assert (r["records"]["original"]["step"], r["records"]["rebuilt"]["step"]) == (0, 0)
+
+
+def test_a_remaster_with_offset_runs_records_its_times_and_verdict(cfg, tmp_path, monkeypatch):
+    """The Remaster's record says which times were compared, and from where, and the verdict apart from the stage."""
+    flow = _flow()
+    pytest.importorskip("opm.simulators")
+    monkeypatch.setattr(remaster, "_flow", lambda _cfg: flow)
+    _hide_step_zero(monkeypatch)
+    src = tmp_path / "source" / DECK.name
+    src.parent.mkdir()
+    shutil.copy2(DECK, src)
+    r = remaster.run(cfg, src, "SPE1", rebuild=True)
+    compare = next(s for s in r["stages"] if s["name"] == "compare")
+    init = next(c for c in r["comparison"]["checks"] if c["check"] == "init")
+    assert compare["status"] == "done" and r["comparison"]["verdict"] == "match"
+    assert init["status"] == "done" and init["detail"]["records"]["from"] == "time-zero runs of both decks"
+    saved = json.loads((Path(r["root"]) / "remaster.json").read_text())
+    assert saved["comparison"] == json.loads(json.dumps(r["comparison"]))
+    assert "**Verdict: match**" in Path(r["outputs"]["report"]).read_text()
+
+
+def test_an_older_record_says_no_verdict_was_recorded(cfg, tmp_path):
+    src = tmp_path / "source" / DECK.name
+    src.parent.mkdir()
+    shutil.copy2(DECK, src)
+    r = remaster.run(cfg, src, "SPE1")
+    path = Path(r["root"]) / "remaster.json"
+    m = json.loads(path.read_text())
+    assert m["comparison"]["verdict"] == "not_run"
+    del m["comparison"]                         # as a Remaster run before #393 recorded it
+    path.write_text(json.dumps(m))
+    st = remaster.status(cfg, "SPE1")
+    assert st["comparison"]["verdict"] == "not_recorded" and "run it again" in st["comparison"]["reason"]
+    assert "Comparison: not_recorded" in st["spoken_summary"]
