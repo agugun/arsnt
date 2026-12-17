@@ -230,3 +230,81 @@ def test_an_older_record_says_no_verdict_was_recorded(cfg, tmp_path):
     st = remaster.status(cfg, "SPE1")
     assert st["comparison"]["verdict"] == "not_recorded" and "run it again" in st["comparison"]["reason"]
     assert "Comparison: not_recorded" in st["spoken_summary"]
+
+
+# ---------------------------------------------------------------- nothing compared is no match (#397)
+class Summary:
+    """A summary file as ESmry reads it: its vectors by name; a vector given as None can't be read."""
+
+    def __init__(self, **vectors):
+        self.vectors = vectors
+
+    def keys(self):
+        return list(self.vectors)
+
+    def __getitem__(self, name):
+        if self.vectors[name] is None:
+            raise RuntimeError(f"can't read {name}")
+        return np.asarray(self.vectors[name], dtype=float)
+
+
+def summaries(monkeypatch, a: Summary, b: Summary):
+    files = {"A.SMSPEC": a, "B.SMSPEC": b}
+    monkeypatch.setattr(roundtrip, "_summary", lambda path: files[Path(path).name])
+    return Path("A.SMSPEC"), Path("B.SMSPEC")
+
+
+@pytest.mark.parametrize("a, b, why", [
+    (Summary(TIME=[1], FOPT=[2]), Summary(TIME=[2], FOPT=[8]), "the runs share no report time"),
+    (Summary(TIME=[0, 1], FOPT=[0, 7]), Summary(TIME=[0, 1], FGPT=[0, 9]), "the runs share no summary vector"),
+    (Summary(TIME=[0, 1], FOPT=None), Summary(TIME=[0, 1], FOPT=[0, 7]),
+     "none of the 1 summary vectors they share could be read"),
+], ids=["no-common-time", "no-common-vector", "unreadable"])
+def test_a_dynamic_level_that_compared_nothing_is_unavailable(monkeypatch, a, b, why):
+    """Codex's two examples (#397) and an unreadable vector: none is a match, and the comparison is incomplete."""
+    r = roundtrip.compare_summary(*summaries(monkeypatch, a, b))
+    assert (r["status"], r["passed"], r["reason"]) == ("unavailable", None, f"nothing to compare: {why}")
+    levels = [{"level": "static", "status": "done", "passed": True}, {"level": "init", "status": "done", "passed": True},
+              r]
+    assert roundtrip.verdict(levels) == "incomplete"
+
+
+def test_a_dynamic_mismatch_and_match_with_real_samples(monkeypatch):
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1, 2], FOPT=[0, 7, 9], FGPT=None),
+                                             Summary(TIME=[0, 1, 2], FOPT=[0, 7, 12], FGPT=[0, 1, 2])))
+    assert (r["status"], r["passed"], r["failed"], r["vectors_compared"], r["times_compared"]) == \
+        ("done", False, ["FOPT"], 1, 3)
+    assert r["unreadable_vectors"] == ["FGPT"]                       # said, not hidden
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1], FOPT=[0, 7]),
+                                             Summary(TIME=[0, 1, 2], FOPT=[0, 7, 9])))
+    assert (r["status"], r["passed"], r["vectors_compared"], r["times_compared"]) == ("done", True, 1, 2)
+
+
+def test_initial_states_that_share_no_array_are_unavailable(tmp_path, monkeypatch):
+    a, b = runs(tmp_path, monkeypatch, {0: (0.0, {"PRESSURE": SAME["PRESSURE"]})}, {0: (0.0, {"SWAT": SAME["SWAT"]})})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert r["status"] == "done" and r["passed"] is False         # one has PRESSURE, the other not: a difference
+    other = tmp_path / "other"
+    other.mkdir()
+    a, b = runs(other, monkeypatch, {0: (0.0, {"OTHER": [1.0]})}, {0: (0.0, {"OTHER": [1.0]})})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["passed"]) == ("unavailable", None) and "neither initial state holds" in r["reason"]
+
+
+def test_a_remaster_whose_runs_compare_nothing_is_incomplete(cfg, tmp_path, monkeypatch):
+    """Through the Remaster: the dynamic check unavailable, with why, and the verdict incomplete, not match."""
+    _flow()
+    pytest.importorskip("opm.simulators")
+    monkeypatch.setattr(roundtrip, "_summary",          # the source's at day 1, the rebuilt's at day 2
+                        lambda path: Summary(TIME=[1.0 if "run_source" in str(path) else 2.0], FOPT=[1.0]))
+    src = tmp_path / "source" / DECK.name
+    src.parent.mkdir()
+    shutil.copy2(DECK, src)
+    r = remaster.run(cfg, src, "SPE1", rebuild=True)
+    dyn = next(c for c in r["comparison"]["checks"] if c["check"] == "dynamic")
+    assert (dyn["status"], dyn["passed"], dyn["reason"]) == ("unavailable", None,
+                                                             "nothing to compare: the runs share no report time")
+    assert r["comparison"]["verdict"] == "incomplete" and dyn["detail"]["vectors_compared"] == 0
+    assert dyn["detail"]["unreadable_vectors"] == []
+    report = Path(r["outputs"]["report"]).read_text()
+    assert "**Verdict: incomplete**" in report and "the runs share no report time" in report

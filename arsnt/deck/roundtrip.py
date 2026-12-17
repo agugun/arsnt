@@ -41,6 +41,13 @@ def _rel(a, b) -> tuple[float, int]:
     return (float(d.max()) if d.size else 0.0), i
 
 
+def _compared(r: dict, why: str) -> dict:
+    """A level that compared nothing has no evidence of a match: unavailable, with why (#397)."""
+    if not r["arrays"]:
+        r.update(status="unavailable", passed=None, reason=f"nothing to compare: {why}")
+    return r
+
+
 def _ijk(idx, actnum_to_global, nx, ny):
     g = actnum_to_global[idx] if actnum_to_global is not None and idx < len(actnum_to_global) else idx
     return (g % nx + 1, (g // nx) % ny + 1, g // (nx * ny) + 1)
@@ -70,7 +77,8 @@ def compare_static(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["
             out[k]["first_cell"] = _ijk(i, act, nx, ny) if i >= 0 else None
             out[k]["values"] = [float(a[i]), float(b[i])] if i >= 0 and i < len(a) and i < len(b) else None
             fails.append(k)
-    return {"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out}
+    return _compared({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
+                     "the INIT files share no static array")
 
 
 def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
@@ -116,7 +124,8 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
         if d > tol:
             out[k]["first_cell"] = (i % ga.nx + 1, (i // ga.nx) % ga.ny + 1, i // (ga.nx * ga.ny) + 1)
             fails.append(k)
-    return {"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out}
+    return _compared({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
+                     "the decks share no cell property")
 
 
 def _restart(path: Path):
@@ -199,8 +208,8 @@ def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["in
         out[k] = {"max_rel_diff": d}
         if d > tol:
             fails.append(k)
-    return {"level": "init", "status": "done", "passed": not fails, "failed": fails, "arrays": out,
-            "records": records}
+    return _compared({"level": "init", "status": "done", "passed": not fails, "failed": fails, "arrays": out,
+                      "records": records}, "neither initial state holds PRESSURE, SWAT, SGAS, RS or RV")
 
 
 def time_zero_text(text: str) -> str:
@@ -228,9 +237,13 @@ def run_time_zero(deck: Path, out: Path, flow: str, timeout: int = 1800) -> tupl
     return out, copy.stem
 
 
-def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
+def _summary(path: Path):
     from opm.io.ecl import ESmry
-    A, B = ESmry(str(smspec_a)), ESmry(str(smspec_b))
+    return ESmry(str(path))
+
+
+def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
+    A, B = _summary(smspec_a), _summary(smspec_b)
     ka, kb = set(A.keys()), set(B.keys())
     skip = {"TIME", "YEARS", "DAY", "MONTH", "YEAR", "TIMESTEP", "TCPU", "TCPUDAY", "TCPUTS", "ELAPSED", "MSUMLINS",
             "MSUMNEWT", "NEWTON", "NLINEARS", "NLINSMAX", "NLINSMIN", "MLINEARS"}
@@ -238,11 +251,13 @@ def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
     common_t = np.intersect1d(np.round(ta, 6), np.round(tb, 6))
     ia = np.isin(np.round(ta, 6), common_t)
     ib = np.isin(np.round(tb, 6), common_t)
-    out, fails = {}, []
-    for k in sorted((ka & kb) - skip):
+    out, fails, unreadable = {}, [], []
+    common = sorted((ka & kb) - skip)
+    for k in common if common_t.size else []:
         try:
             a, b = np.asarray(A[k])[ia], np.asarray(B[k])[ib]
         except Exception:  # noqa: BLE001
+            unreadable.append(k)
             continue
         d, i = _rel(a, b)
         out[k] = d
@@ -250,8 +265,15 @@ def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
             fails.append(k)
     missing = sorted((ka ^ kb) - skip)
     worst = sorted(out.items(), key=lambda kv: -kv[1])[:10]
-    return {"level": "dynamic", "status": "done", "passed": not fails, "failed": fails, "vectors_compared": len(out),
-            "times_compared": int(len(common_t)), "missing_vectors": missing[:20], "worst": worst}
+    r = {"level": "dynamic", "status": "done", "passed": not fails, "failed": fails, "vectors_compared": len(out),
+         "times_compared": int(len(common_t)), "missing_vectors": missing[:20], "worst": worst,
+         "unreadable_vectors": unreadable[:20]}
+    if not out:                 # nothing compared is no evidence of a match (#397)
+        why = ("the runs share no report time" if not common_t.size else
+               "the runs share no summary vector" if not common else
+               f"none of the {len(common)} summary vectors they share could be read")
+        r.update(status="unavailable", passed=None, reason=f"nothing to compare: {why}")
+    return r
 
 
 def compare(run_a: Path, run_b: Path, stem_a: str, stem_b: str, deck_a: Path | None = None, deck_b: Path | None = None,

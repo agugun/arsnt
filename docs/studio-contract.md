@@ -108,7 +108,9 @@ uses these commands once `commands` declares them (step 3):
     - `init` compares the initial states at time zero only: `detail.records` gives each run's restart step and day
       (`original`, `rebuilt`, both step 0, day 0) and where they came from (`the runs`, or `time-zero runs of both
       decks` when a run's restart file began later, with `because`). A later common step is never compared instead.
-    - `dynamic` gives `vectors_compared` and `times_compared`.
+    - `dynamic` gives `vectors_compared`, `times_compared` and `unreadable_vectors`. A level that compared nothing
+      (no shared report time or vector, every shared vector unreadable, no static or initial-state array in common)
+      is `unavailable` with why, never `done` (#397).
   - `viewers` names what Studio can open: `folder` (`root`) and `report`.
 - `arsnt remaster remove <name> --json` prints `{ok, removed, id}`.
 

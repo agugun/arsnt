@@ -1,6 +1,7 @@
 """The initialisation gate: a deck's full run waits for a person to accept its initial state."""
 import json
 import os
+import re
 from types import SimpleNamespace
 import shutil
 import sqlite3
@@ -1586,9 +1587,14 @@ def test_an_acceptance_of_a_view_without_time_zero_waits_again(cfg, monkeypatch)
     state: the deck waits for a person again. With step 0 there, the same acceptance stands."""
     con, deck, _folder = _accepted(cfg)
     _hide_step_zero(monkeypatch)
-    with pytest.raises(ToolError, match=r"made from the state after its first step, not time zero \(its restart file "
-                                        r"begins at report step 1 \(day 0\.0001\), not at time zero\): make it again"):
+    with pytest.raises(ToolError) as e:
         ir.require(cfg, con, deck)
+    # the day of the first step is Flow's: 1e-4 on 2026.04, about 8 s (9.25926e-05) on 2024.10 (#398)
+    m = re.search(r"made from the state after its first step, not time zero \(its restart file begins at report "
+                  r"step (\d+) \(day ([0-9.eE+-]+)\), not at time zero\): make it again", e.value.message)
+    assert m, e.value.message
+    from arsnt.deck.init_view import STEP_DAYS
+    assert int(m.group(1)) == 1 and 0 < float(m.group(2)) <= STEP_DAYS
     assert [p["id"] for p in ir.pending(cfg, con)] == [deck]
     monkeypatch.undo()
     ir.require(cfg, con, deck)
