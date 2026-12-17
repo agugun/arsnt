@@ -25,7 +25,15 @@
 #   CLIENT=<tools>      the AI tools it's for besides Claude Code (always set up): copilot, codex, antigravity,
 #                       comma-separated (#288). Unset: asked at the terminal for a new workspace (Enter: Claude Code
 #                       only); without a terminal, Claude Code only. CLIENT=claude: Claude Code only, no question.
-#   ARSNT_TTY=          where the question is asked (default: /dev/tty; for the tests)
+#   ARSNT_TTY=          where the questions are asked (default: /dev/tty; for the tests)
+#
+# ARSNT Studio, the desktop workbench (#402), is optional, like OPM Flow: it has its own releases and apt repository
+# (agugun/arsnt-studio, signed with ARSNT's key). get.sh adds that source and installs `arsnt-studio` after ARSNT;
+# if that fails, ARSNT stays installed and get.sh says so. `arsnt doctor` reports it.
+#
+#   WITH_STUDIO=1       install it too; WITH_STUDIO=0: don't. Unset: asked at the terminal (Enter: no); without a
+#                       terminal, not installed. `sudo apt remove arsnt-studio` removes it alone.
+#   ARSNT_STUDIO_APT_URL=  Studio's apt repository (default: its latest release's files; the tests use a folder)
 #
 # The clone install, for development and early adoption (as before 0.7): a clone at a release tag, or main, built
 # by tools/install.sh.
@@ -39,6 +47,7 @@ set -euo pipefail
 
 REPO_URL="${ARSNT_REPO:-https://github.com/agugun/arsnt.git}"
 RELEASES="https://github.com/agugun/arsnt/releases"
+STUDIO_APT_URL="${ARSNT_STUDIO_APT_URL:-https://github.com/agugun/arsnt-studio/releases/latest/download/}"
 CHANNEL="${CHANNEL:-release}"
 INSTALL="${INSTALL:-apt}"
 [ "$CHANNEL" = release ] || INSTALL=clone
@@ -81,6 +90,8 @@ install_apt() {
     w="${w/#\~/$HOME}"
     [ -f "$w/arsnt.toml" ] || CLIENT="$(ask_clients)"
   fi
+  [ -n "${WITH_STUDIO:-}" ] || WITH_STUDIO="$(ask_studio)"
+
   local sudo=""
   if [ "$(id -u)" -ne 0 ]; then
     command -v sudo >/dev/null || die "run as root, or install sudo"
@@ -109,6 +120,7 @@ install_apt() {
   $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq arsnt
   local prefix="${ARSNT_APT_PREFIX:-/opt/arsnt}"
   ok "$("$prefix/bin/arsnt" --version) in $prefix"
+  [ "$WITH_STUDIO" = 1 ] && install_studio "$keyring"
   refresh_launcher "$prefix"
   if [ -n "${NO_WORKSPACE:-}" ]; then
     cat <<'EOF'
@@ -175,6 +187,30 @@ ask_clients() {
   done
   exec 3<&-
   printf '  Claude Code only (add the others later: arsnt workspace update --client <tool>)\n' >&2
+}
+
+# ARSNT Studio from its own apt source (#402), signed with ARSNT's key (the keyring just installed): optional, so a
+# failure warns and leaves ARSNT installed.
+install_studio() {
+  local keyring="$1" url="$STUDIO_APT_URL"
+  case "$url" in */) ;; *) url="$url/" ;; esac
+  printf 'Types: deb\nURIs: %s\nSuites: ./\nSigned-By: %s\n' "$url" "$keyring" \
+    | $sudo tee /etc/apt/sources.list.d/arsnt-studio.sources >/dev/null
+  if $sudo apt-get update -q && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq arsnt-studio; then
+    ok "ARSNT Studio (arsnt-studio, from $url): open it from your applications, or run arsnt-studio"
+  else
+    printf 'warn ARSNT Studio did not install (see above); ARSNT is installed. Later: sudo apt install arsnt-studio\n'
+  fi
+}
+
+# ARSNT Studio too? (#402) Asked as ask_clients asks: prints 1 for yes, 0 otherwise (Enter, no terminal).
+ask_studio() {
+  local tty="${ARSNT_TTY:-/dev/tty}" a
+  { exec 3<"$tty"; } 2>/dev/null || { printf 0; return 0; }
+  printf '\nInstall ARSNT Studio too, the desktop workbench for your studies? [y/N] ' >&2
+  IFS= read -r a <&3 || a=""
+  exec 3<&-
+  case "${a,,}" in y|yes) printf 1 ;; *) printf 0 ;; esac
 }
 
 # A launcher in ~/.local/bin/arsnt (`arsnt mode`; tools/install.sh put it there) comes first on PATH. 0.6's knows
