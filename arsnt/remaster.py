@@ -10,7 +10,8 @@ that folder.
       remaster.json   identity, the source files and their SHA-256, the stages, the outputs
       raw/            what may be copied: <name>.deck-extract/ (the whole package, #331)
       reports/        report.json and report.md: coverage, gaps, portability, and the comparison, check by check
-      work/           the private workspace the stages ran in; made again on every run
+      work/           the comparison runs (run_source/, run_rebuilt/); the private workspace the stages ran in is
+                      deleted when they end
 
 Stages, in order: inspect -> extract -> package -> rebuild -> compare -> report. Each is done, failed, skipped or
 unavailable, with its reason; a stage whose dependency did not finish is skipped, naming it. The report is always
@@ -138,15 +139,20 @@ def _extract(ctx) -> dict:
 def _package(ctx) -> dict:
     """The whole package (#331 format) in raw/, with the source deck and its includes."""
     from .data.deck_extract import export_deck
+    from .remaster_datasets import build
     r = export_deck(ctx["con"], ctx["name"], ctx["tmp"] / "raw", with_source=True)
     ctx["package"] = Path(r["package"]).name
-    return {"package": f"raw/{ctx['package']}", "rows": r["rows"], "files": r["files"]}
+    ds = build(ctx["cfg"], ctx["con"], ctx["name"], Path(r["package"]), ctx["tmp"] / "raw" / "datasets",
+               ctx["source"])
+    ctx["datasets"] = ds
+    return {"package": f"raw/{ctx['package']}", "rows": r["rows"], "files": r["files"],
+            "datasets": {d["kind"]: d["copyable"] for d in ds}}
 
 
 def _rebuild(ctx) -> dict:
     """The four models and the deck built again from the extraction, in the private workspace."""
     if not ctx["rebuild"]:
-        raise _Skip("not asked for (--rebuild)")
+        raise _Skip("not asked for: run with --rebuild")
     from .cli import _study_build
     from .data.deck_source import _study_deck_path
     from .servers.data_server import DataService, wrap
@@ -252,20 +258,38 @@ def _report_md(m: dict, checks: list[dict], gaps: list[dict]) -> str:
     if src.get("missing"):
         lines.append(f"Not found or not followed: {', '.join(src['missing'])}.")
     lines += ["", "## What to copy", "",
-              "The whole package in `raw/` can be copied into a Study's inbox, intact: `arsnt data load` reads it "
-              "before any other inbox file. Its tables were read from the deck: they are reconstructed inputs, not "
-              "original measurements. Nothing is copied into a Study by ARSNT."]
+              "Everything here was read from the deck: reconstructed inputs, not original measurements. Nothing is "
+              "copied into a Study by ARSNT: you choose and copy.", "",
+              "- **The whole package** (`raw/*.deck-extract/`), intact, into a Study's inbox: `arsnt data load` "
+              "reads it alone, before any other inbox file, and it rebuilds this deck.",
+              "- **One dataset at a time** (`raw/datasets/<kind>/`), into an inbox without the package, beside your "
+              "own data. Copy the files with their PROVENANCE.json, and the datasets each depends on.", ""]
+    ds = m["outputs"].get("datasets") or []
+    if ds:
+        lines += ["| dataset | copyable | depends on | files or why not |", "|---|---|---|---|"]
+        lines += [f"| {d['kind']} | {'yes' if d['copyable'] else 'no'} | {', '.join(d['depends_on']) or '-'} | "
+                  f"{', '.join(d.get('files') or []) if d['copyable'] else d.get('reason', '')} |" for d in ds]
     return "\n".join(lines) + "\n"
 
 
+def _final(d: dict, tmp: Path, final: Path) -> dict:
+    """A dataset's entry with its path where the Remaster ends up, not where it was written."""
+    return {**d, "path": str(final / Path(d["path"]).relative_to(tmp)) if d.get("path") else None}
+
+
 def _close(ctx) -> None:
-    """Close the private database: the stages' own connection, and those the builders opened and dropped (collected
-    here, so the last close checkpoints it and the folder holds no -wal file when it is moved into place)."""
+    """Close the private workspace and delete it: its database names files by the paths of the folder the run was
+    written in, which is moved into place, so nothing may use it after the stages. work/ keeps the comparison runs.
+    The builders' dropped connections are collected first, so no -wal file is left open."""
     import gc
     if ctx.get("con") is not None:
         ctx["con"].close()
         ctx["con"] = None
     gc.collect()
+    work = ctx["tmp"] / "work"
+    shutil.rmtree(work / "files", ignore_errors=True)
+    for p in work.glob("opm.db*"):
+        p.unlink()
 
 
 # ---------------------------------------------------------------- the commands
@@ -328,7 +352,8 @@ def run(cfg, deck: str | Path, name: str, *, rebuild: bool = False, on_progress=
              "source": ctx["source"], "stages": stages,
              "outputs": {"raw": str(final / "raw") if ctx.get("package") else None,
                          "package": str(final / "raw" / ctx["package"]) if ctx.get("package") else None,
-                         "datasets": [], "report": str(final / "reports" / "report.md")},
+                         "datasets": [_final(d, tmp, final) for d in ctx.get("datasets") or []],
+                         "report": str(final / "reports" / "report.md")},
              "viewers": VIEWERS}
         report = {"name": name, "source": ctx["source"], "stages": [{k: s[k] for k in ("name", "status", "reason")}
                                                                     for s in stages],

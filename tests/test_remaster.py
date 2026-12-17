@@ -138,3 +138,134 @@ def test_refusals_write_nothing(cfg, tmp_path, capsys, argv, message):
     assert code == 2 and out == "" and message in err, err
     assert sorted(p.name for p in taken.parent.iterdir()) == ["taken"] and (taken / "mine.txt").exists()
     assert _state(cfg, deck) == before
+
+
+# ---------------------------------------------------------------- #387: the copyable datasets
+HISTORY_TAIL = """WCONHIST
+\t'PROD' 'OPEN' 'ORAT' 15000 100 20000 /
+/
+WCONINJH
+\t'INJ' 'GAS' 'OPEN' 90000 /
+/
+TSTEP
+31 28 /
+WCONHIST
+\t'PROD' 'OPEN' 'ORAT' 12000 200 18000 /
+/
+TSTEP
+31 30 /
+END
+"""
+
+
+def _history_deck(tmp_path) -> Path:
+    """SPE1 under history control for four months: PROD's oil, water and gas rates change on 1 March."""
+    s = DECK.read_text()
+    p = tmp_path / "hist" / "SPE1H.DATA"
+    p.parent.mkdir()
+    p.write_text(s[:s.index("WCONPROD")] + HISTORY_TAIL)
+    return p
+
+
+def _deck(name, tmp_path) -> Path:
+    import os
+    if name == "SPE9":
+        d = os.environ.get("OPM_TESTS_DIR")
+        if not d:
+            pytest.skip("set OPM_TESTS_DIR to an opm-tests checkout (tools/fetch_open_data.sh)")
+        return Path(d) / "spe9" / "SPE9.DATA"
+    return _history_deck(tmp_path) if name == "SPE1H" else _source(tmp_path)
+
+
+def _expand(tokens) -> list[float]:
+    out = []
+    for t in map(str, tokens):
+        n, _, v = t.rpartition("*")
+        out += [float(v)] * (int(n) if n else 1)
+    return out
+
+
+@pytest.mark.parametrize("name, kinds", [("SPE1", {"grid", "wells", "controls"}),
+                                         ("SPE9", {"grid", "wells", "controls"}),
+                                         ("SPE1H", {"grid", "wells", "history"})])
+def test_each_dataset_loads_in_a_study_and_holds_the_deck_s_values(cfg, tmp_path, name, kinds):
+    """The datasets copied by hand into a new Study's inbox: `data load` reads them, converting the deck's FIELD
+    units, and the Study's wells, controls, history and grid are the deck's (#387)."""
+    pytest.importorskip("opm.simulators")
+    import numpy as np
+    from opm.io.ecl_state import EclipseState
+    from opm.io.parser import Parser
+
+    from arsnt.core import db, studies
+    from arsnt.data.load import load
+    from arsnt.data.units import M_PER_FT, PSI, SCF, STB
+    from arsnt.geo.grid_import import read_files, study_grid_files
+    from arsnt.reports.deck_model_report import read_grdecl_array
+    deck = _deck(name, tmp_path)
+    r = remaster.run(cfg, deck, name)
+    assert r["ok"], r["spoken_summary"]
+    ds = {d["kind"]: d for d in r["outputs"]["datasets"]}
+    assert {k for k, d in ds.items() if d["copyable"]} == kinds
+    assert {k: ds[k]["copyable"] for k in ("pvt", "scal", "completions")} == dict.fromkeys(("pvt", "scal",
+                                                                                            "completions"), False)
+    for k in kinds:
+        prov = json.loads((Path(ds[k]["path"]) / "PROVENANCE.json").read_text())
+        assert prov["status"].startswith("reconstructed from a simulation deck") and prov["unit_system"] == "FIELD"
+        assert prov["source"]["sha256"] == r["source"]["sha256"] and set(prov["files"]) == set(ds[k]["files"]) - {
+            "PROVENANCE.json"}
+    assert all(ds[k]["depends_on"] == ["wells"] for k in kinds & {"controls", "history"})
+
+    con = db.connect(cfg.database)
+    studies.init_study(con, cfg.studies_dir, "USE", "reuse a remastered deck's data", actor="engineer")
+    inbox = Path(studies.status(con, "USE")["study"]["folder"]) / "inbox"
+    for k in kinds:                                             # the engineer copies the folders by hand
+        shutil.copytree(ds[k]["path"], inbox / k)
+    load(con, "USE")
+    pkg = Path(r["outputs"]["package"])
+    m = json.loads((pkg / "manifest.json").read_text())
+    tab = lambda t: json.loads((pkg / m["tables"]["well"][t]["file"]).read_text())  # noqa: E731
+    wells = {w["well_name"]: w for w in tab("wells")}
+    got = {x["well_name"]: dict(x) for x in con.execute("SELECT * FROM data_wells")}
+    assert set(got) == set(wells)
+    for w, x in wells.items():
+        assert (got[w]["i"], got[w]["j"], got[w]["well_type"], got[w]["phase"]) == (
+            x["head_i"], x["head_j"], x["well_type"], x["preferred_phase"])
+        assert got[w]["ref_depth"] == pytest.approx(x["ref_depth"] * M_PER_FT, rel=1e-12)
+    events = tab("well_events")
+    if "controls" in kinds:
+        want = {}
+        for e in events:
+            if e["mode"] == "PREDICTION" and e["status"] == "OPEN":
+                inj = "inj_rate" in e
+                gas = (wells[e["well_name"]]["preferred_phase"] == "GAS") if inj else e["control"] == "GRAT"
+                rate = e["inj_rate"] if inj else e[{"ORAT": "oil_rate", "WRAT": "water_rate", "GRAT": "gas_rate",
+                                                    "LRAT": "liquid_rate"}[e["control"]]]
+                want[(e["well_name"], e["event_date"])] = (e["control"], rate * (1e3 * SCF if gas else STB),
+                                                           e["bhp"] * PSI)
+        rows = {(x["well_name"], x["date"][:10]): (x["control"], x["rate"], x["bhp"])
+                for x in con.execute("SELECT * FROM data_controls")}
+        assert set(rows) == set(want) and len(rows) == sum(1 for _ in con.execute("SELECT 1 FROM data_controls"))
+        for key, (c, q, b) in want.items():
+            assert rows[key][0] == c and rows[key][1:] == pytest.approx((q, b), rel=1e-12), key
+    if "history" in kinds:
+        h = {(x["well_name"], x["date"][:10]): dict(x) for x in con.execute("SELECT * FROM data_production")}
+        assert h[("PROD", "2015-01-01")]["oil"] == pytest.approx(15000 * 31 * STB, rel=1e-12)
+        assert h[("PROD", "2015-03-01")]["water"] == pytest.approx(200 * 31 * STB, rel=1e-12)
+        assert h[("PROD", "2015-04-01")]["gas"] == pytest.approx(18000 * 30 * 1e3 * SCF, rel=1e-12)
+        assert h[("INJ", "2015-02-01")]["gas_inj"] == pytest.approx(90000 * 28 * 1e3 * SCF, rel=1e-12)
+        assert len(h) == 8                                      # two wells, January to April
+    if "grid" in kinds:
+        g = read_files(study_grid_files(con, "USE")[0])
+        n = g.nx * g.ny * g.nz
+        assert (g.nx, g.ny, g.nz) == (m["grid"]["nx"], m["grid"]["ny"], m["grid"]["nz"]) and g.fmt == "egrid"
+        for p in m["props"]:
+            if p["keyword"] in g.arrays:
+                want = read_grdecl_array(pkg / p["file"], n) if "file" in p else np.full(n, float(p["const_value"]))
+                assert np.array_equal(_expand(g.arrays[p["keyword"]]), np.asarray(want, float)), p["keyword"]
+        assert {"PORO", "PERMX", "PERMY", "PERMZ"} <= set(g.arrays)
+        z = np.asarray(g.zcorn, float).reshape(g.nz, 2, g.ny, 2, g.nx, 2).mean(axis=(1, 3, 5))
+        eg = EclipseState(Parser().parse(str(deck))).grid()
+        depth = np.array([[[eg.getCellDepth(i, j, k) for i in range(g.nx)] for j in range(g.ny)]
+                          for k in range(g.nz)])
+        assert z * M_PER_FT == pytest.approx(depth, rel=1e-6)    # the EGRID's corners are single precision
+    con.close()
