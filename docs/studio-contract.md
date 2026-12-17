@@ -92,6 +92,12 @@ uses these commands once `commands` declares them (step 3):
     `evidence` paths are relative to `root`.
   - `outputs` is `{raw, package, datasets, report}`. `package` is null when none was written. `report` is a
     Markdown file.
+  - `datasets` (#387) lists what can be copied one at a time, and what can't: `{kind, path, copyable, depends_on,
+    files, reason}`. `kind` is `grid`, `wells`, `controls` or `history` (copyable when the deck holds them; `grid`
+    needs Flow), or `pvt`, `scal` or `completions` (never copyable: they have no inbox form that wouldn't invent
+    measurements, so they are only in the whole package). `path` is the dataset's folder, `files` its files (a
+    `PROVENANCE.json` among them), `depends_on` the datasets it needs beside it (`controls` and `history` need
+    `wells`), and `reason` why one isn't copyable.
   - `viewers` names what Studio can open: `folder` (`root`) and `report`.
 - `arsnt remaster remove <name> --json` prints `{ok, removed, id}`.
 
