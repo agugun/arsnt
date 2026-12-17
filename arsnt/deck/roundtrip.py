@@ -31,20 +31,53 @@ INIT = ["PRESSURE", "SWAT", "SGAS", "RS", "RV"]
 TOL = {"static": 1e-6, "init": 1e-6, "dynamic": 1e-4}   # INIT/UNRST are single precision (eps 1.2e-7)
 
 
-def _rel(a, b) -> tuple[float, int]:
+def _rel(a, b) -> tuple[float | None, int, int]:
+    """The largest relative difference over the samples finite on both sides, where it is, and how many samples are
+    invalid (NaN or infinite on either side, #400): (None, -1, n) when none is finite on both, or the shapes differ
+    (n None). A NaN never hides a difference, nor counts as the same."""
     a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     if a.shape != b.shape:
-        return float("inf"), -1
-    scale = max(np.abs(a).max(initial=0.0), 1e-30)
-    d = np.abs(a - b) / scale
-    i = int(d.argmax()) if d.size else -1
-    return (float(d.max()) if d.size else 0.0), i
+        return None, -1, None
+    ok = np.isfinite(a) & np.isfinite(b)
+    bad = int(ok.size - ok.sum())
+    if not ok.any():
+        return (0.0 if not ok.size else None), -1, bad
+    scale = max(np.abs(a[ok]).max(initial=0.0), 1e-30)
+    d = np.where(ok, np.abs(np.where(ok, a, 0.0) - np.where(ok, b, 0.0)) / scale, 0.0)
+    i = int(d.argmax())
+    return float(d.max()), i, bad
 
 
-def _compared(r: dict, why: str) -> dict:
-    """A level that compared nothing has no evidence of a match: unavailable, with why (#397)."""
+def _judge(k: str, a, b, tol: float, out: dict, fails: list, invalid: dict) -> tuple[float | None, int]:
+    """One array or vector: recorded in out[k] (JSON-safe: no NaN or infinity); a finite difference over tol fails it,
+    whatever else is invalid; invalid samples leave it unverified (invalid[k]: how many). Returns (d, i)."""
+    d, i, bad = _rel(a, b)
+    if bad is None:
+        out[k] = {"shape": [list(np.shape(a)), list(np.shape(b))]}
+        fails.append(k)
+        return None, -1
+    out[k] = {"max_rel_diff": d}
+    if bad:
+        out[k]["invalid_samples"] = bad
+        invalid[k] = bad
+    if d is not None and d > tol:
+        fails.append(k)
+    return d, i
+
+
+def _settle(r: dict, invalid: dict, why: str) -> dict:
+    """A level's status from what it compared: nothing compared (#397), or invalid samples and no difference (#400),
+    is no evidence of a match: unavailable, with why. A difference stands, invalid samples or not."""
+    if invalid:
+        r["invalid"] = invalid
+    if r["failed"]:
+        return r
     if not r["arrays"]:
         r.update(status="unavailable", passed=None, reason=f"nothing to compare: {why}")
+    elif invalid:
+        named = ", ".join(f"{k} ({n})" for k, n in list(invalid.items())[:8])
+        r.update(status="unavailable", passed=None,
+                 reason=f"invalid samples (NaN or infinite) in {named}: those can't be shown to be the same")
     return r
 
 
@@ -62,7 +95,7 @@ def compare_static(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["
     nx, ny, _ = g.dimension
     act = np.flatnonzero(np.array(g.export_actnum()) > 0) if hasattr(g, "export_actnum") else None
     from .importer import ENDPOINT_KWS
-    out, fails = {}, []
+    out, fails, invalid = {}, [], {}
     for k in STATIC + sorted(ENDPOINT_KWS & (names_a | names_b)):
         if k not in names_a and k not in names_b:
             continue
@@ -70,15 +103,13 @@ def compare_static(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["
             out[k] = {"missing_in": "rebuilt" if k in names_a else "original"}
             fails.append(k)
             continue
-        d, i = _rel(A[k], B[k])
-        out[k] = {"max_rel_diff": d}
-        if d > tol:
+        d, i = _judge(k, A[k], B[k], tol, out, fails, invalid)
+        if d is not None and d > tol:
             a, b = np.asarray(A[k]), np.asarray(B[k])
             out[k]["first_cell"] = _ijk(i, act, nx, ny) if i >= 0 else None
             out[k]["values"] = [float(a[i]), float(b[i])] if i >= 0 and i < len(a) and i < len(b) else None
-            fails.append(k)
-    return _compared({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
-                     "the INIT files share no static array")
+    return _settle({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
+                   invalid, "the INIT files share no static array")
 
 
 def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
@@ -92,6 +123,7 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
         return {"level": "static", "status": "done", "passed": False, "failed": ["GRID"],
                 "arrays": {"GRID": {"original": [ga.nx, ga.ny, ga.nz, ga.nactive], "rebuilt": [gb.nx, gb.ny, gb.nz, gb.nactive]}}}
     fa, fb = sa.field_props(), sb.field_props()
+    invalid = {}
     for k in GRID_PROPS + ["SWATINIT", "PORV"] + REGION_PROPS:   # PORV with every edit applied (#175)
         vals = []
         for f in (fa, fb):
@@ -109,23 +141,18 @@ def compare_static_decks(deck_a: Path, deck_b: Path, tol=TOL["static"]) -> dict:
             out[k] = {"missing_in": "rebuilt" if vals[1] is None else "original"}
             fails.append(k)
             continue
-        d, _ = _rel(vals[0], vals[1])
-        out[k] = {"max_rel_diff": d}
-        if d > tol:
-            fails.append(k)
+        _judge(k, vals[0], vals[1], tol, out, fails, invalid)
     n = ga.cartesianSize
     depth_a = np.array([ga.getCellDepth(g) for g in range(n)])
     depth_b = np.array([gb.getCellDepth(g) for g in range(n)])
     vol_a = np.array([ga.getCellVolume(g) for g in range(n)])
     vol_b = np.array([gb.getCellVolume(g) for g in range(n)])
     for k, a, b in (("CELL_DEPTH", depth_a, depth_b), ("CELL_VOLUME", vol_a, vol_b)):
-        d, i = _rel(a, b)
-        out[k] = {"max_rel_diff": d}
-        if d > tol:
+        d, i = _judge(k, a, b, tol, out, fails, invalid)
+        if d is not None and d > tol:
             out[k]["first_cell"] = (i % ga.nx + 1, (i // ga.nx) % ga.ny + 1, i // (ga.nx * ga.ny) + 1)
-            fails.append(k)
-    return _compared({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
-                     "the decks share no cell property")
+    return _settle({"level": "static", "status": "done", "passed": not fails, "failed": fails, "arrays": out},
+                   invalid, "the decks share no cell property")
 
 
 def _restart(path: Path):
@@ -195,7 +222,7 @@ def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["in
             return {"level": "init", "status": "unavailable", "passed": None, "records": records,
                     "reason": f"{why}; the time-zero runs of both decks have none either"}
     A, B = _restart(run_a / f"{stem_a}.UNRST"), _restart(run_b / f"{stem_b}.UNRST")
-    out, fails = {}, []
+    out, fails, invalid = {}, [], {}
     for k in INIT:
         ha, hb = A.has(k, sa) if hasattr(A, "has") else (k, sa) in A, B.has(k, sb) if hasattr(B, "has") else (k, sb) in B
         if not ha and not hb:
@@ -204,12 +231,9 @@ def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["in
             out[k] = {"missing_in": "rebuilt" if ha else "original"}
             fails.append(k)
             continue
-        d, i = _rel(A[k, sa], B[k, sb])
-        out[k] = {"max_rel_diff": d}
-        if d > tol:
-            fails.append(k)
-    return _compared({"level": "init", "status": "done", "passed": not fails, "failed": fails, "arrays": out,
-                      "records": records}, "neither initial state holds PRESSURE, SWAT, SGAS, RS or RV")
+        _judge(k, A[k, sa], B[k, sb], tol, out, fails, invalid)
+    return _settle({"level": "init", "status": "done", "passed": not fails, "failed": fails, "arrays": out,
+                    "records": records}, invalid, "neither initial state holds PRESSURE, SWAT, SGAS, RS or RV")
 
 
 def time_zero_text(text: str) -> str:
@@ -251,7 +275,7 @@ def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
     common_t = np.intersect1d(np.round(ta, 6), np.round(tb, 6))
     ia = np.isin(np.round(ta, 6), common_t)
     ib = np.isin(np.round(tb, 6), common_t)
-    out, fails, unreadable = {}, [], []
+    out, fails, unreadable, invalid, arrays = {}, [], [], {}, {}
     common = sorted((ka & kb) - skip)
     for k in common if common_t.size else []:
         try:
@@ -259,20 +283,20 @@ def compare_summary(smspec_a: Path, smspec_b: Path, tol=TOL["dynamic"]) -> dict:
         except Exception:  # noqa: BLE001
             unreadable.append(k)
             continue
-        d, i = _rel(a, b)
-        out[k] = d
-        if d > tol:
-            fails.append(k)
+        d, _i = _judge(k, a, b, tol, arrays, fails, invalid)
+        if d is not None:                   # a finite sample on both sides was compared
+            out[k] = d
     missing = sorted((ka ^ kb) - skip)
     worst = sorted(out.items(), key=lambda kv: -kv[1])[:10]
+    why = ("the runs share no report time" if not common_t.size else
+           "the runs share no summary vector" if not common else
+           f"none of the {len(common)} summary vectors they share could be read" if not arrays else
+           "no summary vector has a finite sample in both runs")
     r = {"level": "dynamic", "status": "done", "passed": not fails, "failed": fails, "vectors_compared": len(out),
          "times_compared": int(len(common_t)), "missing_vectors": missing[:20], "worst": worst,
-         "unreadable_vectors": unreadable[:20]}
-    if not out:                 # nothing compared is no evidence of a match (#397)
-        why = ("the runs share no report time" if not common_t.size else
-               "the runs share no summary vector" if not common else
-               f"none of the {len(common)} summary vectors they share could be read")
-        r.update(status="unavailable", passed=None, reason=f"nothing to compare: {why}")
+         "unreadable_vectors": unreadable[:20], "arrays": out}
+    _settle(r, invalid, why)            # nothing compared (#397), invalid samples (#400)
+    del r["arrays"]
     return r
 
 

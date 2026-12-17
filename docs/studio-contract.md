@@ -111,6 +111,10 @@ uses these commands once `commands` declares them (step 3):
     - `dynamic` gives `vectors_compared`, `times_compared` and `unreadable_vectors`. A level that compared nothing
       (no shared report time or vector, every shared vector unreadable, no static or initial-state array in common)
       is `unavailable` with why, never `done` (#397).
+    - Samples NaN or infinite on either side are never compared, nor counted the same (#400). A finite difference
+      over tolerance fails its check whatever else is invalid. Otherwise a check with invalid samples is
+      `unavailable`, its reason naming them; `detail.invalid` gives `{name: how many}`. The records hold no NaN or
+      Infinity: they are standard JSON.
   - `viewers` names what Studio can open: `folder` (`root`) and `report`.
 - `arsnt remaster remove <name> --json` prints `{ok, removed, id}`.
 
