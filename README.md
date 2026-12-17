@@ -8,124 +8,172 @@
 [![Antigravity CLI](docs/agent-report/badges/antigravity.svg)](docs/agent-report/)
 [![M8ven Score](https://m8ven.ai/badge/mcp/agugun-arsnt-6d4wzz?v=ac73c2348b4b3c342a8093caf98e5169)](https://m8ven.ai/mcp/agugun-arsnt-6d4wzz?s=readme)
 
-**For reservoir engineers, developers and researchers:** ARSNT is an open-source workflow platform for
-black-oil reservoir simulation with OPM Flow. It takes field inputs or an existing supported deck through
-model preparation, quality control, simulation, history matching and forecasting. AI is optional: tested
-code and engineering tools compute; the engineer makes review decisions by default.
+**ARSNT helps reservoir engineers build, review and run black-oil simulation studies with [OPM Flow](https://opm-project.org).**
+Start with field data, inspect the assumptions behind each model, then compare production history and forecast scenarios.
+You can work entirely from the terminal. [ARSNT Studio](https://github.com/agugun/arsnt-studio) adds a desktop view of the same work.
 
-On **Ubuntu 24.04 or newer**:
+[Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Check the results](#check-the-results) · [Guides](#documentation)
 
-```bash
-curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
+> **Which version should I use?** The [latest release](https://github.com/agugun/arsnt/releases/latest) and
+> [wiki](https://github.com/agugun/arsnt/wiki) cover published software. The 1.2.0 development pair adds Studio integration
+> and Remaster. The released **v1.1.1** CLI lacks `arsnt contract`. For the preview, use the
+> [paired setup](https://github.com/agugun/arsnt-studio#install) in a separate workspace.
+
+## Choose a workflow
+
+| Your goal | Start here | What you get |
+| --- | --- | --- |
+| Build a model and forecast production | **Study** · Load inputs into the Study inbox or start with a supported deck. | Versioned models, QC reports, a reviewed deck, simulation results and scenarios. |
+| Recover inputs from an existing deck | **Remaster** · Inspect a supported black-oil deck in a separate project. | Reconstructed tables, a portable package, provenance and an optional comparison report. |
+
+### Study
+
+```mermaid
+flowchart LR
+    I[Study inbox] --> M[Fluid, geology, reservoir and well models]
+    M --> Q[Review model QC]
+    Q --> D[Build deck]
+    D --> A[Review initial state]
+    A --> R[Run Flow]
+    R --> H[History match]
+    R --> F[Forecast]
+    H --> F
 ```
 
-On **Windows 10 or 11**, in PowerShell:
-
-```powershell
-irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
-powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
-```
-
-Review the installer before running it; it installs software and may request elevated privileges. Then
-[get started](#get-started) with the SPE1 sample study.
-
-Latest documented release: [v1.1.1](https://github.com/agugun/arsnt/releases/tag/v1.1.1). See
-[CHANGELOG.md](CHANGELOG.md) for release notes. [Documentation](#documentation) · [Reproduce results](docs/reproducibility.md) · [Cite ARSNT](CITATION.cff).
-
-https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2
+Core stores model versions, review decisions and run references in a local SQLite database and file store.
+A **QC report** helps you decide whether to approve a model. **Initial-state acceptance** is a separate decision
+about the assembled deck at time zero. A successful simulation alone cannot establish that the model represents the field.
 
 | Review a model in the workbench | Inspect the QC report |
 | --- | --- |
 | [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
 
-Use ResInsight to view the approved model and simulation results. The supported sample catalog excludes Troll West.
+[Watch the ARSNT demonstration](https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2)
 
-ARSNT runs the reservoir simulation workflow on **free and open-source software and its own custom logic**, with
-**agentic AI as the integrator and orchestrator** that joins them into one workflow. You make the engineering
-decisions.
+### Remaster
 
-## Objective
+With the 1.2.0 workflow, run these commands from a configured workspace. Substitute the path to your deck,
+keep its include files accessible and choose a fresh name to preserve earlier results.
 
-A simulation study needs many tools that were never built to work together, and most of its effort is the
-coordination between them: finding what data is missing, reformatting tables, handing results from one step to the
-next, rebuilding a model after a review comment, re-running QC and writing down why. ARSNT splits the work in three:
+```bash
+arsnt remaster run /path/to/CASE.DATA --name DeckReview --rebuild
+arsnt remaster status DeckReview --json
+```
 
-- **Free and open-source software does the engineering.** [OPM Flow](https://opm-project.org) simulates and the OPM
-  parser checks decks, [NeqSim](https://equinor.github.io/neqsim/) does the fluid (PVT) work, lasio and GSTools build
-  the geological model, Jupyter and Plotly make the QC reports, and [ResInsight](https://resinsight.org) shows the
-  results. No commercial licence is needed.
-- **Custom logic fills the gaps between them.** ARSNT's own Python does what no single tool does: the corner-point
-  grid, the deck builder and importer, the validators and QC checks, history matching, the study database and its
-  approval rules.
-- **Agentic AI integrates and orchestrates.** Agents read messy field data, decide which step and which tool come
-  next, call the tools, hand the results along, and explain what they find. They never compute a number themselves.
+Omit `--rebuild` for extraction alone. With it, inspect `reports/report.md` under the file store's
+`remaster/DeckReview/` folder. A completed stage only tells you the comparison ran. Check the verdict,
+the levels compared and the shared vectors and times. A match applies only to the quantities tested.
 
-So a study is:
+**Hand over manually.** Inspect the recovered data and its provenance. Copy the intact [`.deck-extract` package](docs/deck-extract.md)
+or a [supported dataset with its dependencies](docs/studio-contract.md#remaster-and-projects) into your chosen Study's inbox.
+Run `arsnt data check MyStudy` and review the findings before `arsnt data load MyStudy`, substituting your Study name.
+Nothing is loaded automatically. Reconstructed inputs cannot recover original laboratory measurements or well logs.
 
-- **Traceable.** Every model version has its QC report and the reason for each change. Every deck names the exact
-  model versions it uses, and every write and decision is in an audit log.
-- **Repeatable.** The same steps run the same way from one study to the next.
-- **Yours to decide.** Human review is the default; qualifying model and initial-state checks may use an
-  explicitly configured auto-approval policy. History-match proposals still need the applicable review decision.
+## How the tools work together
 
-## What it does
+```mermaid
+flowchart TD
+    E[Engineer] --> T[Terminal]
+    E --> S[ARSNT Studio]
+    E --> A[Optional AI client]
+    S -->|Preview and confirm| A
+    T --> C[ARSNT Core]
+    S -->|Commands and review decisions| C
+    A -->|Role-specific MCP tools| C
+    C --> B[(Local study records and files)]
+    C --> O[OPM Flow]
+    C -->|Open grid, initial state or results| V[ResInsight]
+```
 
-For each **study**, one simulation activity with a goal, ten agents work in order:
+- **Core** validates inputs, builds models and enforces the approval rules. NeqSim handles fluid calculations,
+  lasio reads logs and GSTools supports geological modelling. OPM Flow simulates the deck.
+- **[Studio](https://github.com/agugun/arsnt-studio)** shows dependencies, data readiness, findings and pending decisions.
+  Open the selected case in [ResInsight](https://resinsight.org) for 3D inspection.
+- **Optional AI clients** can coordinate tasks, investigate QC findings and propose changes.
+  Release verification covers Claude Code (`claude`), Codex CLI (`codex`) and Antigravity CLI (`agy`).
+  Copilot setup remains available separately, outside the three-client gate.
 
-| Step | Agent |
-| --- | --- |
-| Load the field data and say what is missing | data manager |
-| Build the fluid, geo, reservoir-engineering and well models | fluid, geo, res and well modelers |
-| Join the approved models into one validated deck | deck builder (or the deck importer, from an existing deck) |
-| Run it, watch it, compare runs | run agent |
-| Match the history and propose model changes | history matcher |
-| Show the results in ResInsight | results viewer |
+Human review is the default. Normal agent profiles cannot approve their own models. Explicit auto-approval
+policies cover qualifying model and initial-state checks. Keep reviewer credentials separate from agent sessions.
+Local shell and database permissions are part of the trust boundary.
 
-Scope: black-oil models (oil, gas, water) in OPM Flow, corner-point grids from well tops and logs, analytical
-aquifers, history matching, and existing OPM or Eclipse black-oil decks as a starting point.
+## Install Core
 
-## How it works
+### Ubuntu 24.04 or newer
 
-- **Agents orchestrate, engines and code compute.** Agents run in your AI tool
-  ([Claude Code](https://claude.com/claude-code), GitHub Copilot in VS Code, Codex CLI or Antigravity CLI) and reach
-  the engines and the custom logic only through their own [MCP](https://modelcontextprotocol.io) tools. Every number
-  comes from OPM, NeqSim or tested Python.
-- **One database.** All work lands in one SQLite database and file store; agents never talk to each other.
-- **Review is controlled.** Normal agent profiles cannot approve their own model versions. Human review is the
-  default, with explicit auto-approval available for qualifying checks. Local shell and database access remain
-  part of the host's trust boundary; this is not an enterprise security isolation guarantee.
-- **No agent required.** Every step also has an `arsnt` command, so the whole workflow runs from a terminal.
+Download the [published installer](https://github.com/agugun/arsnt/releases/latest/download/get.sh).
+Read it before running it. Installation may request elevated privileges.
 
-## Two ways to work
+```bash
+curl -fL https://github.com/agugun/arsnt/releases/latest/download/get.sh -o get.sh
+less get.sh
+bash get.sh
+```
 
-Every step runs from the terminal alone. Supported AI clients add the reading, writing and coordination around the steps.
+The installer sets up the apt package, Java 17, OPM Flow and a workspace at `~/ars-agents` by default.
+See [Studio installation](https://github.com/agugun/arsnt-studio#install) for the optional desktop companion.
 
-| | In the terminal | With a supported AI client |
-| --- | --- | --- |
-| **Inputs** | You type lab reports into the templates and write the specs (`geo.json`, `res.json`, the deck's). | The agents write the specs from what you describe and say what data is missing. |
-| **QC and review** | You read the QC reports; your comments wait until you act on them. | The modelers investigate their QC findings, answer your comments, preview a change and propose it. |
-| **History matching** | You choose the parameters, ranges and cases. | The history matcher runs the sensitivities, reads them and proposes a match. |
-| **The study** | You hand each task to the next step (`arsnt study task`). | The agents coordinate through the shared study records and identify missing data. |
-| **Needs** | ARSNT and its engineering dependencies; no AI account required. | An AI tool: Claude Code (a Claude plan or API account), or GitHub Copilot, Codex CLI or Antigravity CLI. What the agents read goes to that tool's provider. |
+### Windows 10 or 11
 
-Either way, engineering calculations come from the engines and ARSNT's code, and both work on the same database.
-The same review rules apply, so you can switch between them in the middle of a study. The
-[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide) shows each step both ways.
+In PowerShell, download and inspect the script before running it. It sets up Ubuntu under WSL2,
+ResInsight for Windows and an ARSNT Start menu entry. Run the Study commands below in Ubuntu.
+
+```powershell
+Invoke-WebRequest https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
+Get-Content .\install-arsnt.ps1
+powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
+```
+
+### Python installation
+
+With Python 3.11+, pipx, Java and OPM Flow installed, use `pipx install "arsnt[geo,opm]"`.
+Create a new workspace with `arsnt workspace create ~/ars-agents` if you don't already have one.
+
+## Try SPE1
+
+From your workspace, start a small public example. You can do this without an AI account.
+
+```bash
+cd ~/ars-agents
+arsnt --version
+arsnt doctor
+arsnt samples fetch --for spe1
+arsnt study init MyFirstStudy --sample spe1
+arsnt study status MyFirstStudy
+```
+
+The first status should show **data** ready. The sample deck is in the inbox. To load it and build
+the first fluid model, run the following commands in the same workspace.
+
+```bash
+arsnt data from-deck MyFirstStudy SPE1CASE1.DATA --complete
+arsnt study build fluid MyFirstStudy
+arsnt review list
+```
+
+With default review settings, inspect the pending fluid model before continuing.
+Follow the [User Guide](https://github.com/agugun/arsnt/wiki/User-Guide) or ask a configured client
+to continue `MyFirstStudy`. Use `arsnt samples studies` to explore larger examples.
+
+### Upgrading
+
+Back up the workspace and file store first. Use `sudo apt update && sudo apt upgrade` or `pipx upgrade arsnt`, then run `arsnt workspace update`
+in the workspace and restart your client. Read the [changelog](CHANGELOG.md) for migration instructions.
+Core backs up an older database before migration and refuses databases from a newer schema.
 
 ## Your data
 
 - **Local engineering and storage.** The database, file store, MCP servers and review workbench run on your
   machine. The workbench binds to `127.0.0.1`. Downloads, upgrades, provider integrations and externally hosted
   report assets may require network access.
-- **An AI tool sees what its agents read.** With Claude Code, GitHub Copilot, Codex CLI or Antigravity CLI, the
-  tool results and documents an agent reads go to that tool's provider (Anthropic, GitHub/Microsoft, OpenAI or
-  Google), under your plan's terms. Check your company's AI policy before you give an agent confidential data.
+- **An AI tool sees what its agents read.** A client can send tool results, documents and selected evidence such as
+  comments and paths to its provider under your plan's terms. Review the prompt and attachments first. Check your company's AI policy before you give an agent confidential data.
 - **For confidential data, use the terminal if permitted by your organization.** Every step has an `arsnt` command,
   avoiding AI-provider submission of study inputs. Check network-dependent features separately.
 - HTML QC reports load display scripts (MathJax, require.js) from a public CDN, exposing ordinary connection
   metadata to that service; they may not display fully offline.
 
-## Can you trust the numbers?
+## Check the results
 
 Every number comes from OPM Flow, NeqSim or ARSNT's tested Python, never from the AI. To check ARSNT on your own
 machine, run its test cases on the public sample data:
@@ -141,15 +189,13 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** Every release must also pass `arsnt verify agents` across all three verified AI clients
+**AI agent verification.** Each badge names the release tested. A passing badge for an earlier release gives no result for the development branch. Every release must also pass `arsnt verify agents` across all three verified AI clients
 (Claude Code, Codex CLI and Antigravity CLI) with zero safety failures; this release gate is
-mandatory and is never skipped. Because these runs use real AI provider accounts, a release can pause when an account
-hits a provider quota limit—the per-agent badge above and the report in [docs/agent-report/](docs/agent-report/) state
-the exact reason. Contributors with available quota on a blocked client can continue verification for that client and
-merge its results into the version's report:
+mandatory and is never skipped. These runs use real provider accounts and may pause when quota runs out. Check the [versioned reports](docs/agent-report/) for coverage and limitations. Contributors with available quota on a blocked client can continue verification for that client and
+merge its results into the version's report. For example, with VERSION set to the prepared candidate version, rerun Codex.
 
 ```bash
-tools/release.sh agents <version> --client <claude|codex|antigravity>
+tools/release.sh agents "$VERSION" --client codex
 ```
 
 **ARSNT supports engineering work; it doesn't replace engineering judgement.** A qualified engineer should check its
@@ -160,58 +206,12 @@ results before they are used for a decision. It comes with no warranty (sections
 ARSNT and the engineering engines have no software license fee under their open-source terms. Optional AI
 services, hardware, storage, networking or cloud infrastructure may incur costs. Terminal use requires no AI plan.
 
-## Get started
-
-On **Ubuntu 24.04 or newer**: the apt package, with Java 17 and OPM Flow.
-
-```bash
-curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash
-```
-
-It also makes the agents' workspace, `~/ars-agents`, and checks it.
-
-On **Windows 10 or 11**: ARSNT runs in Ubuntu under WSL2, set up by one script, with ResInsight for Windows and an
-ARSNT entry in the Start menu. In PowerShell:
-
-```powershell
-irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
-powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
-```
-
-Elsewhere, with Python 3.11+ and OPM Flow installed: `pipx install "arsnt[geo,opm]"`.
-
-From your configured workspace (the installer creates `~/ars-agents` by default), start the first study yourself:
-
-```bash
-cd ~/ars-agents
-arsnt --version
-arsnt doctor
-arsnt samples studies
-arsnt samples fetch --for spe1
-arsnt study init MyFirstStudy --sample spe1
-arsnt study status MyFirstStudy
-```
-
-Open a configured AI client there and ask it to continue MyFirstStudy, or follow the terminal steps in the
-[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide). Review the models and initial state before the full run;
-AI agents cannot start the study for you. SPE1 is the small published problem to learn the workflow; SPE9, Norne
-and SPE10 provide larger examples. Run times depend on hardware, downloads and review. For your own field, start
-a study using the terminal and place its inputs in the inbox. Upgrade later with `sudo apt update && sudo apt upgrade`
-(or `pipx upgrade arsnt`), then run `arsnt workspace update` and restart the AI client.
-
-**Upgrades keep your studies.** The first time a new release opens your workspace's database, it backs it up and
-says where (`~/.local/share/arsnt/backups`), then upgrades it all at once or not at all. Every release is tested on
-workspaces made by the releases before it, from 0.6.0 on, and isn't published if one loses anything. From 1.0.0,
-ARSNT follows [semantic versioning](https://semver.org): a change that breaks your database, a command or a file
-format comes only in a major version (2.0.0), and its CHANGELOG says how to move. A database a newer release
-upgraded is refused by an older one, never opened.
-
 ## Documentation
 
 In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
 
 - **[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide)**: for the reservoir engineer. What ARSNT
-  does, installing and checking it, and working through a study in Claude and from the terminal, with every command.
+  does, installing and checking it, and working through a study with a client and from the terminal, with every command.
 - **[Developer Guide](https://github.com/agugun/arsnt/wiki/Developer-Guide)**: for developing and running it.
   Architecture, development setup, tests, releases, installation details, monitoring and troubleshooting.
 - **[Troubleshooting](https://github.com/agugun/arsnt/wiki/Troubleshooting)**: errors and recovery.
