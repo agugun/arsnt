@@ -193,12 +193,15 @@ def verify(cfg, name: str, on_progress=None) -> dict:
         return {"ok": False, "stage": f"run {bad}", "original": orig, "rebuilt": rebuilt,
                 "spoken_summary": f"The {bad} deck failed to run; see its log."}
     cmp = roundtrip.compare(base / "run_original", base / "run_rebuilt", Path(spec["source_deck"]).stem, Path(d["path"]).stem,
-                            Path(spec["source_deck"]), Path(d["path"]))
+                            Path(spec["source_deck"]), Path(d["path"]), flow=cfg.flow_bin, work=base)
     (base / "roundtrip.json").write_text(json.dumps(cmp, indent=1, default=str))
     if cmp["passed"]:
         dyn = cmp["levels"][2]
         say = (f"Round trip passed: static, initial state and {dyn['vectors_compared']} summary vectors match the "
                f"original within tolerance.")
+    elif cmp["verdict"] == "incomplete":            # nothing differs, but a level couldn't be compared (#393)
+        gone = next(lv for lv in cmp["levels"] if lv.get("status") == "unavailable")
+        say = f"Round trip incomplete: the {gone['level']} level couldn't be compared ({gone['reason']})."
     else:
         last = cmp["levels"][-1]
         say = f"Round trip failed at the {last.get('level')} level: " + (

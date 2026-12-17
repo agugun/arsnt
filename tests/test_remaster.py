@@ -73,6 +73,12 @@ def test_a_remaster_runs_reruns_and_is_removed_leaving_studies_as_they_were(cfg,
     report = json.loads((home / "reports" / "report.json").read_text())
     assert [(c["check"], c["status"], c["passed"]) for c in report["checks"]] == [
         ("deck", "done", True), ("static", "done", True), ("init", "done", True), ("dynamic", "done", True)]
+    assert r["comparison"]["verdict"] == "match"                                                       # #393
+    assert json.loads(json.dumps(r["comparison"]["checks"])) == report["checks"]
+    init = next(c for c in r["comparison"]["checks"] if c["check"] == "init")["detail"]["records"]
+    assert (init["original"]["step"], init["original"]["days"], init["rebuilt"]["step"], init["rebuilt"]["days"]) == \
+        (0, 0.0, 0, 0.0)
+    assert "**Verdict: match**" in Path(r["outputs"]["report"]).read_text()
     assert "reconstructed inputs, not original measurements" in Path(r["outputs"]["report"]).read_text()
     assert _state(cfg, deck) == before
     assert not list((home / "work").glob("*.db-wal"))                  # its private database is closed
@@ -87,6 +93,7 @@ def test_a_remaster_runs_reruns_and_is_removed_leaving_studies_as_they_were(cfg,
     st = {s["name"]: s for s in again["stages"]}
     assert st["rebuild"]["status"] == st["compare"]["status"] == "skipped"
     assert "--rebuild" in st["rebuild"]["reason"]
+    assert again["comparison"]["verdict"] == "not_run" and "--rebuild" in again["comparison"]["reason"]
     assert not (home / "work" / "run_source").exists()                  # the earlier run's folder, replaced whole
     assert [p.name for p in (Path(cfg.file_store) / "remaster").iterdir()] == ["SPE1"]
     assert _state(cfg, deck) == before
@@ -113,6 +120,7 @@ def test_a_failed_extraction_is_recorded_and_stops_what_depends_on_it(cfg, tmp_p
     assert (st["package"]["status"], st["package"]["reason"]) == ("skipped", "extract did not finish")
     assert (st["rebuild"]["status"], st["rebuild"]["reason"]) == ("skipped", "package did not finish")
     assert (st["compare"]["status"], st["compare"]["reason"]) == ("skipped", "rebuild did not finish")
+    assert r["comparison"] == {"verdict": "not_run", "checks": [], "reason": "rebuild did not finish"}
     assert st["report"]["status"] == "done" and r["outputs"]["package"] is None
     home = Path(r["root"])
     assert not (home / "raw").exists() and "| extract | failed |" in (home / "reports" / "report.md").read_text()

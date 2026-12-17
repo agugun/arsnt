@@ -489,7 +489,8 @@ def compare_with_source(cfg, con, study: str, on_progress=None, deck_only: bool 
             if not ran["ok"]:
                 return {"ok": False, "stage": "run source", "run": ran, **out,
                         "spoken_summary": "The source deck failed to run; see its log."}
-        out["comparison"] = roundtrip.compare(ref, Path(r["out_dir"]), src.stem, gen.stem, src, gen)
+        out["comparison"] = roundtrip.compare(ref, Path(r["out_dir"]), src.stem, gen.stem, src, gen,
+                                              flow=cfg.flow_bin, work=Path(info["folder"]))
     d = out["deck"]
     c = out.get("comparison")
     ok = d["passed"] and (deck_only or c["passed"])
@@ -502,6 +503,9 @@ def compare_with_source(cfg, con, study: str, on_progress=None, deck_only: bool 
         if c["passed"]:
             say += (f" The runs match too: static, initial state and {c['levels'][2]['vectors_compared']} summary "
                     f"vectors within tolerance.")
+        elif c["verdict"] == "incomplete":            # nothing differs, but a level couldn't be compared (#393)
+            gone = next(lv for lv in c["levels"] if lv.get("status") == "unavailable")
+            say += f" The runs weren't fully compared: the {gone['level']} level couldn't be ({gone['reason']})."
         else:
             last = c["levels"][-1]
             say += f" The runs differ at the {last.get('level')} level: " + (
