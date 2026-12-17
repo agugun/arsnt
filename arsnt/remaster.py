@@ -235,7 +235,7 @@ def _compare(ctx) -> dict:
                 x = done[lv]
                 check = {"check": lv, "status": x.get("status", "done"), "passed": x["passed"],
                          "detail": {k: x[k] for k in ("failed", "worst", "error", "records", "vectors_compared",
-                                                      "times_compared", "unreadable_vectors") if k in x}}
+                                                      "times_compared", "unreadable_vectors", "invalid") if k in x}}
                 if x.get("reason"):
                     check["reason"] = x["reason"]
                 checks.append(check)

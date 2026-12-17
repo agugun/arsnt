@@ -308,3 +308,105 @@ def test_a_remaster_whose_runs_compare_nothing_is_incomplete(cfg, tmp_path, monk
     assert dyn["detail"]["unreadable_vectors"] == []
     report = Path(r["outputs"]["report"]).read_text()
     assert "**Verdict: incomplete**" in report and "the runs share no report time" in report
+
+
+# ---------------------------------------------------------------- invalid samples are no match (#400)
+NAN, INF = float("nan"), float("inf")
+
+
+@pytest.mark.parametrize("a, b, d, bad", [
+    ([0.0, 1.0], [0.0, 1.0], 0.0, 0),
+    ([1.0, NAN], [1.0, 1.0], 0.0, 1), ([1.0, 1.0], [1.0, NAN], 0.0, 1),
+    ([1.0, INF], [1.0, 1.0], 0.0, 1), ([1.0, 1.0], [1.0, -INF], 0.0, 1),
+    ([NAN, NAN], [NAN, NAN], None, 2), ([INF], [INF], None, 1),
+], ids=["finite", "nan-a", "nan-b", "inf-a", "-inf-b", "nan-only", "inf-only"])
+def test_rel_compares_finite_pairs_and_counts_the_rest(a, b, d, bad):
+    got, _i, n = roundtrip._rel(a, b)
+    assert (got, n) == (d, bad)
+
+
+def test_a_finite_mismatch_is_never_masked_by_an_invalid_sample(monkeypatch):
+    """Codex's example (#400): the first samples differ by 100, the second is NaN: it differs, and says so."""
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1], FOPT=[0.0, 1.0]),
+                                             Summary(TIME=[0, 1], FOPT=[100.0, NAN])))
+    assert (r["status"], r["passed"], r["failed"], r["invalid"]) == ("done", False, ["FOPT"], {"FOPT": 1})
+    assert roundtrip.verdict([{"level": "static", "status": "done", "passed": True}, r]) == "differs"
+
+
+@pytest.mark.parametrize("a, b, reason", [
+    ([1.0, 2.0], [1.0, NAN], "invalid samples (NaN or infinite) in FOPT (1): those can't be shown to be the same"),
+    ([1.0, INF], [1.0, 2.0], "invalid samples (NaN or infinite) in FOPT (1): those can't be shown to be the same"),
+    ([NAN, NAN], [NAN, NAN], "nothing to compare: no summary vector has a finite sample in both runs"),
+], ids=["nan-beside-a-match", "inf-beside-a-match", "invalid-only"])
+def test_invalid_samples_without_a_difference_are_unavailable(monkeypatch, a, b, reason):
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1], FOPT=a), Summary(TIME=[0, 1], FOPT=b)))
+    assert (r["status"], r["passed"], r["reason"]) == ("unavailable", None, reason)
+    assert roundtrip.verdict([{"level": "static", "status": "done", "passed": True}, r]) == "incomplete"
+
+
+def test_finite_controls_still_match_and_differ(monkeypatch):
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1], FOPT=[0.0, 7.0], FGPT=[1.0, 2.0]),
+                                             Summary(TIME=[0, 1], FOPT=[0.0, 7.0], FGPT=[1.0, 2.0])))
+    assert (r["status"], r["passed"], r["vectors_compared"]) == ("done", True, 2) and "invalid" not in r
+    r = roundtrip.compare_summary(*summaries(monkeypatch, Summary(TIME=[0, 1], FOPT=[0.0, 7.0]),
+                                             Summary(TIME=[0, 1], FOPT=[0.0, 8.0])))
+    assert (r["status"], r["passed"], r["failed"]) == ("done", False, ["FOPT"])
+
+
+@pytest.mark.parametrize("pressure, status, passed", [
+    ([250.0, NAN, 252.0], "unavailable", None),          # the same where finite, one NaN: not shown to be the same
+    ([260.0, NAN, 252.0], "done", False),                # a finite difference beside it: it differs
+], ids=["nan-only", "nan-and-mismatch"])
+def test_an_initial_state_with_invalid_samples(tmp_path, monkeypatch, pressure, status, passed):
+    a, b = runs(tmp_path, monkeypatch, {0: (0.0, SAME)}, {0: (0.0, changed(PRESSURE=pressure))})
+    r = roundtrip.compare_init(a, b, "CASE", "CASE")
+    assert (r["status"], r["passed"], r["invalid"]) == (status, passed, {"PRESSURE": 1})
+    assert r["arrays"]["PRESSURE"]["invalid_samples"] == 1
+
+
+def test_a_static_array_with_invalid_samples_and_one_of_another_shape():
+    out, fails, invalid = {}, [], {}
+    roundtrip._judge("PORO", [0.2, NAN], [0.2, 0.2], 1e-6, out, fails, invalid)
+    r = roundtrip._settle({"level": "static", "status": "done", "passed": True, "failed": fails, "arrays": out},
+                          invalid, "")
+    assert (r["status"], r["passed"]) == ("unavailable", None) and "PORO (1)" in r["reason"]
+    roundtrip._judge("PERMX", [1.0, 2.0], [1.0, 2.0, 3.0], 1e-6, out, fails, invalid)
+    assert out["PERMX"] == {"shape": [[2], [3]]} and fails == ["PERMX"]           # no Infinity in the record
+    json.dumps(out, allow_nan=False)
+
+
+def test_a_remaster_with_an_invalid_sample_is_incomplete_and_its_records_are_standard_json(cfg, tmp_path, monkeypatch):
+    """Through a real Remaster: one rebuilt vector with a NaN sample beside matching ones. The dynamic check is
+    unavailable, the verdict incomplete, and remaster.json and report.json hold no NaN or Infinity."""
+    _flow()
+    pytest.importorskip("opm.simulators")
+    real = roundtrip._summary
+
+    class WithNaN:
+        def __init__(self, smry):
+            self.smry = smry
+
+        def keys(self):
+            return self.smry.keys()
+
+        def __getitem__(self, name):
+            v = np.array(self.smry[name], dtype=float)
+            if name == "FOPR":
+                v[len(v) // 2] = NAN            # a sample inside the times both runs have
+            return v
+    monkeypatch.setattr(roundtrip, "_summary",
+                        lambda path: WithNaN(real(path)) if "run_rebuilt" in str(path) else real(path))
+    src = tmp_path / "source" / DECK.name
+    src.parent.mkdir()
+    shutil.copy2(DECK, src)
+    r = remaster.run(cfg, src, "SPE1", rebuild=True)
+    dyn = next(c for c in r["comparison"]["checks"] if c["check"] == "dynamic")
+    assert (dyn["status"], dyn["passed"]) == ("unavailable", None) and "FOPR (1)" in dyn["reason"]
+    assert r["comparison"]["verdict"] == "incomplete"
+
+    def no_constant(name):
+        raise AssertionError(f"{name} is not standard JSON")
+    root = Path(r["root"])
+    for f in (root / "remaster.json", root / "reports" / "report.json"):
+        json.loads(f.read_text(), parse_constant=no_constant)
+    assert "**Verdict: incomplete**" in (root / "reports" / "report.md").read_text()
