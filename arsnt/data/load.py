@@ -193,7 +193,7 @@ _VSP = re.compile(r"vsp|checkshot", re.I)
 def survey_inbox(inbox: Path) -> dict:
     """Classify every file in the inbox (recursively). Nothing is written."""
     found = {"lab_reports": [], "scal": [], "las": [], "tables": {}, "volve": [], "geo_spec": [], "decks": [],
-             "files": [], "other": []}
+             "files": [], "other": [], "provenance": []}
     for p in filesmod.walk_files(inbox):            # linked folders too (Windows exports under /mnt/c, #141)
         suf = p.suffix.lower()
         fmt = formats.format_of(p)
@@ -208,7 +208,10 @@ def survey_inbox(inbox: Path) -> dict:
                 spec = json.loads(p.read_text())
             except ValueError:
                 spec = None
-            (found["geo_spec"] if isinstance(spec, dict) and "surfaces" in spec else found["other"]).append(p)
+            if _is_provenance(p, spec):                 # a Remaster dataset's record (#389)
+                found["provenance"].append(p)
+            else:
+                (found["geo_spec"] if isinstance(spec, dict) and "surfaces" in spec else found["other"]).append(p)
         elif suf == ".data":
             found["decks"].append(p)
         elif suf in (".xlsx", ".xlsm", ".xls", ".csv"):
@@ -257,6 +260,50 @@ def survey_inbox(inbox: Path) -> dict:
         else:
             found["other"].append(p)
     return found
+
+
+def _is_provenance(p: Path, spec) -> bool:
+    """A Remaster dataset's PROVENANCE.json (arsnt/remaster_datasets.py): the files beside it, and where they came
+    from."""
+    return (p.name == "PROVENANCE.json" and isinstance(spec, dict) and {"dataset", "status", "source", "files"} <= set(spec)
+            and isinstance(spec["files"], dict))
+
+
+def _load_provenance(L: "_Loader", f: dict) -> None:
+    """A dataset copied from a Remaster: its PROVENANCE.json is filed, and each file it lists carries the record in
+    the catalog (dataset, status, source deck and SHA-256, derivation), so the study knows those files were
+    reconstructed from a deck, not measured, after the Remaster is gone (#389). A listed file that isn't the one the
+    Remaster wrote (another SHA-256), or isn't there, is said."""
+    for p in f["provenance"]:
+        prov = json.loads(p.read_text())
+        rec = {k: prov.get(k) for k in ("dataset", "status", "source", "unit_system", "derivation", "depends_on")}
+        pf = L.filed(p, "provenance", "other_input", "provenance", meta=rec)
+        rec["provenance_file"] = L.rel(p)
+        rec["provenance_data_file_id"] = pf["data_file_id"]
+        src = prov.get("source") or {}
+        said = []
+        for name, want in prov["files"].items():
+            q = p.parent / name
+            if not q.is_file():
+                L.issue("data", "warning", L.rel(p), f"{L.rel(p)} lists {name}, which isn't beside it: copy the "
+                                                     f"dataset's folder whole")
+                continue
+            if filesmod.sha256_of(q) != (want or {}).get("sha256"):
+                L.issue("data", "warning", L.rel(q), f"{L.rel(q)} isn't the file the Remaster wrote (SHA-256 "
+                                                     f"differs from {L.rel(p)}): it was changed after the copy")
+            hit = L._filed.get(q)
+            if hit is None:
+                continue
+            row = L.con.execute("SELECT meta_json FROM data_files WHERE id = ?", (hit["data_file_id"],)).fetchone()
+            meta = json.loads(row[0]) if row and row[0] else {}
+            meta["provenance"] = rec
+            L.con.execute("UPDATE data_files SET meta_json = ? WHERE id = ?",
+                          (json.dumps(meta, default=str), hit["data_file_id"]))
+            said.append(name)
+        if said:
+            L.issue("data", "warning", L.rel(p.parent),
+                    f"{', '.join(L.rel(p.parent / n) for n in said)}: {prov['dataset']} {prov['status']} "
+                    f"({src.get('name')}, sha256 {(src.get('sha256') or '')[:12]}); recorded with each file")
 
 
 def _edm(p: Path, found: dict) -> bool:
@@ -520,6 +567,7 @@ def load(con, name: str, *, write: bool = True, geo_spec: dict | None = None) ->
         _load_well(L, f)
         _tie_surveys(L)
         _load_files(L, f)
+        _load_provenance(L, f)
         from .checks import run_checks
         for i in run_checks(con, st["id"]):
             L.issue(*i)
