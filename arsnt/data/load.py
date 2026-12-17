@@ -210,8 +210,9 @@ def survey_inbox(inbox: Path) -> dict:
                 spec = None
             if _is_provenance(p, spec):                 # a Remaster dataset's record (#389)
                 found["provenance"].append(p)
-            else:
-                (found["geo_spec"] if isinstance(spec, dict) and "surfaces" in spec else found["other"]).append(p)
+            else:   # a geo spec: the grid's surfaces, or only the contacts beside a grid imported whole (#391)
+                is_spec = isinstance(spec, dict) and ("surfaces" in spec or "contacts" in spec)
+                (found["geo_spec"] if is_spec else found["other"]).append(p)
         elif suf == ".data":
             found["decks"].append(p)
         elif suf in (".xlsx", ".xlsm", ".xls", ".csv"):
@@ -411,6 +412,7 @@ def well_name(name) -> str:
 class _Loader:
     def __init__(self, con, study: dict, inbox: Path, write: bool):
         self.con, self.sid, self.inbox, self.write = con, study["id"], inbox, write
+        self.name = study["name"]
         self.unit_system = (study["spec"].get("unit_system") or "METRIC").upper()   # of data that says no unit (#156)
         self.store = Path(study["folder"]) / "data"
         self.issues: list[dict] = []
@@ -647,7 +649,50 @@ def _load_fluid(L: _Loader, f: dict) -> None:
 
 
 # ---------------------------------------------------------------- geo
+def _importable_grids(f: dict) -> list[Path]:
+    """The inbox's grid files `study build geo --import` reads on their own: an EGRID, a RESQML package, or a GRDECL
+    with COORD and ZCORN (one of DX/DY/DZ/TOPS isn't: arsnt geo build makes that grid)."""
+    out = []
+    for p, fmt in f["files"]:
+        if fmt.name != "grid":
+            continue
+        suf = p.suffix.lower()
+        if suf in (".egrid", ".epc") or (suf == ".grdecl" and _corner_point(p)):
+            out.append(p)
+    return out
+
+
+def _corner_point(p: Path) -> bool:
+    found = set()
+    with open(p, errors="replace") as fh:
+        for line in fh:
+            k = line.split(None, 1)[0].upper() if line.strip() else ""
+            if k in ("COORD", "ZCORN"):
+                found.add(k)
+                if len(found) == 2:
+                    return True
+    return False
+
+
 def _load_geo(L: _Loader, f: dict, geo_spec: dict | None) -> None:
+    """Geo's data. With a grid the import reads in the inbox, tops, logs and a geo spec aren't needed for geo: what
+    they would have required is said as a warning, and the grid is named (#391). What other modelers take from the
+    geo spec (res's contacts) is still required."""
+    first = len(L.issues)
+    _load_geo_inputs(L, f, geo_spec)
+    grids = _importable_grids(f)
+    if not grids:
+        return
+    names = ", ".join(L.rel(p) for p in grids)
+    for i in L.issues[first:]:
+        if i["modeler"] == "geo" and i["severity"] == "required":
+            i["severity"] = "warning"
+            i["message"] += f" (not needed for geo: its model can be imported from {names})"
+    L.issue("geo", "warning", "grid", f"the geo model can be imported from {names}: arsnt study build geo "
+                                      f"{L.name} --import. Tops, logs and a geo spec given are still checked")
+
+
+def _load_geo_inputs(L: _Loader, f: dict, geo_spec: dict | None) -> None:
     tops = f["tables"].get("tops", [])
     surfaces: set[str] = set()
     if not tops:
