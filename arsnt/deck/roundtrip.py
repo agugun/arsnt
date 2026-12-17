@@ -142,6 +142,19 @@ def _time_zero(run: Path, stem: str) -> tuple[int | None, dict]:
     return (0 if first == 0 and days in (0.0, None) else None), {"file": path.name, "step": first, "days": days}
 
 
+def not_time_zero(run: Path, stem: str) -> str | None:
+    """Why a run's restart file holds no state at time zero (report step 0, day 0), or None."""
+    step, seen = _time_zero(Path(run), stem)
+    if step is not None:
+        return None
+    if seen.get("missing"):
+        return "it has no restart file"
+    if seen.get("step") is None:
+        return "its restart file is empty"
+    at = f" (day {seen['days']:g})" if seen.get("days") is not None else ""
+    return f"its restart file begins at report step {seen['step']}{at}, not at time zero"
+
+
 def _lacking(who: str, seen: dict) -> str:
     if seen.get("missing"):
         return f"the {who} run has no restart file"
@@ -192,14 +205,12 @@ def compare_init(run_a: Path, run_b: Path, stem_a: str, stem_b: str, tol=TOL["in
 
 def time_zero_text(text: str) -> str:
     """A deck for its state at time zero alone: the initialisation view's deck (SUMMARY and SCHEDULE replaced, one
-    1e-4 day step without wells), with restarts asked for in SOLUTION too, so OPM Flow writes report step 0. Output
+    1e-4 day step without wells, restarts asked for in SOLUTION too, so OPM Flow writes report step 0, #394). Output
     keywords only: the initial state is the deck's own."""
     from .init_view import _section_index, init_deck_text
-    lines = init_deck_text(text).splitlines()
-    i = _section_index(lines, "SOLUTION")
-    if i is None:
+    if _section_index(text.splitlines(), "SOLUTION") is None:
         raise ValueError("the deck has no SOLUTION section")
-    return "\n".join(lines[:i + 1] + ["RPTRST", " 'BASIC=2' /", ""] + lines[i + 1:]) + "\n"
+    return init_deck_text(text)
 
 
 def run_time_zero(deck: Path, out: Path, flow: str, timeout: int = 1800) -> tuple[Path, str]:

@@ -165,6 +165,14 @@ def not_the_decks(cfg, con, deck_id: int, view: dict, sha: str, *, before_341: b
     off = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
     if off:
         return f"its initial-state files changed ({', '.join(off)})"
+    stem = next((Path(k).stem for k in now if k.upper().endswith(".UNRST")), None)
+    try:
+        from .roundtrip import not_time_zero
+        late = not_time_zero(folder, stem) if stem else None
+    except ImportError:                     # no OPM Python package: the run itself needs Flow, which says so
+        late = None
+    if late:                                # made on a Flow that wrote no step 0, before #394
+        return f"it was made from the state after its first step, not time zero ({late}): make it again"
     return None
 
 

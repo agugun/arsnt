@@ -1561,3 +1561,74 @@ def test_flow_lists_a_relative_include_leaving_the_folder_the_scan_misses(cfg):
         "RUNSPEC\n", "RUNSPEC\nINCLUDE grid properties\n '../ELSEWHERE.INC' /\n", 1))
     with pytest.raises(ToolError, match=r"outside its folder by a relative path \(ELSEWHERE.INC\)"):
         build_init_view(cfg, con, d["deck_id"])
+
+
+# ---------------------------------------------------------------- time zero (#394)
+def _hide_step_zero(monkeypatch):
+    """Restart files as OPM Flow 2024.10 wrote a view's before #394: beginning after the first step."""
+    from arsnt.deck import roundtrip
+    real = roundtrip._restart
+
+    class Later:
+        def __init__(self, rst):
+            self.rst, self.report_steps = rst, [s for s in rst.report_steps if s != 0]
+
+        def has(self, *a):
+            return self.rst.has(*a)
+
+        def __getitem__(self, key):
+            return self.rst[key]
+    monkeypatch.setattr(roundtrip, "_restart", lambda path: Later(real(path)))
+
+
+def test_an_acceptance_of_a_view_without_time_zero_waits_again(cfg, monkeypatch):
+    """An initial state accepted from a view whose restart file began after its first step was never the initial
+    state: the deck waits for a person again. With step 0 there, the same acceptance stands."""
+    con, deck, _folder = _accepted(cfg)
+    _hide_step_zero(monkeypatch)
+    with pytest.raises(ToolError, match=r"made from the state after its first step, not time zero \(its restart file "
+                                        r"begins at report step 1 \(day 0\.0001\), not at time zero\): make it again"):
+        ir.require(cfg, con, deck)
+    assert [p["id"] for p in ir.pending(cfg, con)] == [deck]
+    monkeypatch.undo()
+    ir.require(cfg, con, deck)
+    assert _runs(cfg, deck)["ok"]
+
+
+def test_initial_state_is_never_read_at_a_later_step(cfg, monkeypatch):
+    from arsnt.deck.init_view import initial_state
+    _con, _deck, folder = _accepted(cfg)
+    assert initial_state(folder)["state"]["PRESSURE"].size
+    _hide_step_zero(monkeypatch)
+    with pytest.raises(ToolError, match="begins at report step 1 .* not at time zero"):
+        initial_state(folder)
+
+
+def test_a_view_made_before_394_made_again_still_satisfies_its_acceptance(cfg, monkeypatch):
+    """Upgrading changes nothing a decision was made on: on a Flow that writes step 0 anyway, the view's deck asking for
+    restarts in SOLUTION too gives the same case files, so the same view, and the acceptance stands."""
+    from arsnt.deck import init_view
+    new = init_view.init_deck_text
+
+    def before_394(text):
+        lines = new(text).splitlines()
+        i = lines.index("SOLUTION")
+        assert lines[i + 1:i + 4] == ["RPTRST", " 'BASIC=2' /", ""]
+        return "\n".join(lines[:i + 1] + lines[i + 4:]) + "\n"
+    monkeypatch.setattr(init_view, "init_deck_text", before_394)
+    con, deck, folder = _accepted(cfg)
+    before = (folder / "init_view.json").read_bytes()
+    monkeypatch.undo()
+    v = init_view.build_init_view(cfg, con, deck)
+    assert "'BASIC=2' /" in next(folder.glob("INIT_*.DATA")).read_text().split("SUMMARY")[0]
+    assert (folder / "init_view.json").read_bytes() == before and v["view_sha256"] == ir.latest(con, deck)[
+        "init_view_sha256"]
+    ir.require(cfg, con, deck)
+
+
+def test_the_view_deck_asks_for_restarts_in_solution():
+    from arsnt.deck.init_view import init_deck_text
+    from tests.spe1_template import DECK
+    lines = init_deck_text(DECK.read_text()).splitlines()
+    sol, sch = lines.index("SOLUTION"), lines.index("SCHEDULE")
+    assert lines[sol + 1:sol + 3] == ["RPTRST", " 'BASIC=2' /"] and lines[sch + 1:sch + 3] == ["RPTRST", " 'BASIC=2' /"]
