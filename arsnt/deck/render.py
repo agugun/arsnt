@@ -256,6 +256,8 @@ def grid_section(gh: dict, gt: dict, file_paths: dict[int, str]) -> list[str]:
 
 def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int, str]) -> str:
     """geo: combine(geo, res), the static and dynamic model together. spec: name, start_date, end_date, report ('monthly'|'quarterly'|'yearly'), summary (list), title."""
+    from .units import convert_fluid
+    fluid = convert_fluid(fluid, geo["header"]["unit_system"])   # the deck's unit system is its geo's (#368)
     fh, gh, wh = fluid["header"], geo["header"], well["header"]
     ft, gt, wt = fluid["tables"], geo["tables"], well["tables"]
     for p in gt["geo_properties"]:
@@ -310,7 +312,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
         a("DISGAS")
     if fh["has_vapoil"]:
         a("VAPOIL")
-    a("\n" + fh["unit_system"] + "\n")
+    a("\n" + gh["unit_system"] + "\n")
     a(f"START\n {_ecl_date(start)} /\n")
     a(f"WELLDIMS\n {len(wells)} {max_conn} {len(groups) + 1} {len(wells)} /\n")
     a(f"TABDIMS\n {nsat} {npvt} {max_sat_rows} {max_p_rows} 1 {max_rs} /\n")
