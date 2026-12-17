@@ -166,3 +166,24 @@ def test_results_open_declares_a_dry_run_that_builds_nothing():
     entry = COMMANDS["results open"]
     assert "[--dry-run]" in entry["args"]
     assert "nothing is built" in entry["exit"]["0"] and "built false" in entry["exit"]["2"]
+
+
+def test_a_missing_database_is_refused_and_never_created(cfg, tmp_path, capsys):
+    """A workspace whose database is gone: every command refuses it in one line, leaves no file, and the contract
+    says `missing` with the way back; an empty file, what this left before, counts as missing too (#383)."""
+    toml = str(_toml(cfg, tmp_path))
+    cfg.database.unlink()
+    for argv in (["study", "list"], ["study", "list"], ["data", "show", "SPE1"]):
+        code, _, err = _run(capsys, "--config", toml, *argv)
+        assert code == 2 and "No ARSNT database at" in err and "Traceback" not in err, (argv, err)
+        assert not cfg.database.exists(), argv
+    code, out, _ = _run(capsys, "--config", toml, "contract", "--json")
+    ws = json.loads(out)["workspace"]
+    assert code == 2 and ws["state"] == "missing" and "init-db" in ws["message"]
+    cfg.database.touch()                                       # what `study list` left before the fix
+    assert contract.database_state(cfg.database)["state"] == "missing"
+    with pytest.raises(db.MissingDatabaseError, match="missing or empty"):
+        db.connect(cfg.database)
+    assert cfg.database.stat().st_size == 0
+    db.init_db(cfg.database)                                   # init-db takes the empty file, as it always has
+    assert contract.database_state(cfg.database)["state"] == "current"
