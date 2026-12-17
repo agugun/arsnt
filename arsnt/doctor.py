@@ -44,6 +44,31 @@ def _check(name: str, status: str, detail: str) -> dict:
     return {"check": name, "status": status, "detail": detail}
 
 
+STUDIO_PACKAGE = Path("/opt/arsnt-studio/bin/arsnt-studio")
+STUDIO_HINT = ("optional, the desktop workbench: curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/"
+               "get.sh | WITH_STUDIO=1 bash (Ubuntu 24.04 or newer), or pip from its repository, "
+               "https://github.com/agugun/arsnt-studio")
+
+
+def studio(package: Path = STUDIO_PACKAGE, timeout: float = 30.0) -> tuple[str, str]:
+    """ARSNT Studio, an optional companion like OPM Flow and ResInsight (#402): (status, detail). Never a failure:
+    info when it isn't installed, warn when it is but doesn't answer --version, ok with its version."""
+    import subprocess
+    exe = shutil.which("arsnt-studio") or (str(package) if package.is_file() else None)
+    if not exe:
+        return "info", f"not installed ({STUDIO_HINT})"
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "warn", f"{exe} doesn't answer --version: {e}"
+    line = (r.stdout.strip().splitlines() or [""])[-1]
+    if r.returncode != 0 or not line:
+        why = (r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1]
+        return "warn", f"{exe} doesn't answer --version ({why}): an ARSNT Studio older than 1.2.0, or broken"
+    return "ok", f"{line} ({exe})"
+
+
 def servers_of(name: str) -> list[str]:
     profile, extra, _ = AGENTS[name]
     return [f"opm-data-{profile}"] + list(extra)

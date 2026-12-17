@@ -86,6 +86,9 @@ def cmd_doctor(args):
         print(f"[ok]   ResInsight: {resinsight()}")
     except FileNotFoundError as e:
         print(f"[warn] ResInsight: {e}")
+    from .doctor import studio                  # optional, like OPM Flow and ResInsight: never fails doctor (#402)
+    st, detail = studio()
+    print(f"[{st}]{' ' * (5 - len(st))}ARSNT Studio: {detail}")
     if cfg:
         check("database", lambda: "exists" if not db.missing(cfg.database) else (_ for _ in ()).throw(FileNotFoundError("run: arsnt init-db")))
 
