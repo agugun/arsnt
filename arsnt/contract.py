@@ -109,7 +109,7 @@ def database_state(path: Path, config: Path | None = None) -> dict:
     path = Path(path)
     s = {"database": str(path), "schema": None, "schema_by": None, "pending": [], "state": "", "message": ""}
     on = f" --config {config}" if config else ""
-    if not path.is_file():
+    if db.missing(path):                         # an empty file too: what an earlier crash left (#383)
         s.update(state="missing", message=f"No database at {path}: run `arsnt{on} init-db`, or `arsnt setup` for "
                                           "a new workspace.")
         return s
