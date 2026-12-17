@@ -370,6 +370,9 @@ def init_deck_text(text: str) -> str:
     i_grid = _section_index(head, "GRID")
     if i_grid is not None and _section_index(head, "INIT") is None:   # INIT holds DEPTH, PORV, the regions
         head = head[:i_grid + 1] + ["INIT"] + head[i_grid + 1:]
+    i_sol = _section_index(head, "SOLUTION")       # restarts asked for here too, so Flow writes report step 0 (#394)
+    if i_sol is not None:
+        head = head[:i_sol + 1] + ["RPTRST", " 'BASIC=2' /", ""] + head[i_sol + 1:]
     tail = ["-- Initialisation view (arsnt): the deck at time zero. SUMMARY and SCHEDULE replaced:",
             "-- fluids in place, no wells, one 1e-4 day step so Flow writes the initial state. Not for simulation.",
             "SUMMARY", *FIELD_VECTORS, *[x for v in REGION_VECTORS for x in (v, "/")],
@@ -401,12 +404,18 @@ def _run(deck_path: Path, out: Path, flow_bin: str, timeout: int, options=()) ->
 
 
 def initial_state(folder: Path) -> dict:
-    """Report step 0 and the fluids in place at time 0 of an initialisation (or any) run folder."""
-    from opm.io.ecl import EclFile, ERst, ESmry
+    """Report step 0 and the fluids in place at time 0 of an initialisation (or any) run folder. A restart file that
+    begins later (an older Flow, for a deck asking for restarts only in SCHEDULE) has no initial state: refused, never
+    read at its first step instead (#394)."""
+    from opm.io.ecl import EclFile, ESmry
+    from .roundtrip import _restart, not_time_zero
     folder = Path(folder)
     stem = next(folder.glob("*.UNRST")).stem
-    rst = ERst(str(folder / f"{stem}.UNRST"))
-    step = rst.report_steps[0]
+    why = not_time_zero(folder, stem)
+    if why:
+        raise ToolError("INIT_VIEW_FAILED", f"no initial state in {folder}: {why}")
+    rst = _restart(folder / f"{stem}.UNRST")
+    step = 0
     names = [a[0] for a in rst.arrays(step)]
     state = {k: np.asarray(rst[k, step], dtype=float) for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV") if k in names}
     init = EclFile(str(folder / f"{stem}.INIT"))
