@@ -1612,6 +1612,53 @@ def cmd_workspace(args):
         raise SystemExit(f"FAIL {e}") from None
 
 
+def cmd_remaster(args):
+    """Remaster (#355): an existing deck taken through inspection, extraction, packaging and, with --rebuild, a
+    rebuild and comparison, into files/remaster/<name>/. Never opens the workspace's database or any Study."""
+    import json
+    from . import remaster
+    cfg = cfgmod.load(args.config)
+    if args.rcmd == "run":
+        say = None if args.json else (lambda s: print(f"  {s} ...", file=sys.stderr, flush=True))
+        r = remaster.run(cfg, args.deck, args.name, rebuild=args.rebuild, on_progress=say)
+    elif args.rcmd == "status":
+        r = remaster.status(cfg, args.name)
+    elif args.rcmd == "remove":
+        r = remaster.remove(cfg, args.name)
+    else:
+        rows = remaster.list_(cfg)
+        if args.json:
+            print(json.dumps({"remasters": rows}, indent=2))
+        else:
+            for x in rows:
+                print(f"  {x['name']:<24} {x['status']:<7} {x['updated']}  {x['source']}")
+            print(f"{len(rows)} Remaster(s) in {remaster.home(cfg)}")
+        return
+    if args.json:
+        print(json.dumps(r, indent=2, default=str))
+    else:
+        print(r["spoken_summary"])
+    raise SystemExit(0 if r["ok"] else 2)
+
+
+def cmd_projects(args):
+    """Every Study and Remaster in the workspace (#355), for a project selector."""
+    import json
+    from . import remaster
+    from .core import db as dbmod
+    cfg = cfgmod.load(args.config)
+    con = dbmod.connect(cfg.database)
+    try:
+        rows = remaster.projects(cfg, con)
+    finally:
+        con.close()
+    if args.json:
+        print(json.dumps({"projects": rows}, indent=2))
+        return
+    for x in rows:
+        print(f"  {x['type']:<8} {x['name']:<24} {x['status']}")
+
+
 def cmd_contract(args):
     """What ARSNT Studio may rely on (#325): the contract revision, the schema, the commands and tables it uses,
     and the workspace database's state, read only."""
@@ -1913,6 +1960,28 @@ def main(argv=None):
                                         "workspace database's state (read only)")
     x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_contract)
+    rm = sub.add_parser("remaster", help="take an existing deck through inspection, extraction and packaging (and "
+                                         "with --rebuild, a rebuild and comparison) into files/remaster/<name>/, "
+                                         "outside every study").add_subparsers(dest="rcmd", required=True)
+    x = rm.add_parser("run", help="run every stage; a rerun replaces only this Remaster's folder")
+    x.add_argument("deck", help="the deck's .DATA file (read, never written)")
+    x.add_argument("--name", required=True, help="the Remaster's name (letters, digits, _ or -)")
+    x.add_argument("--rebuild", action="store_true",
+                   help="also build the models and deck again, in the Remaster's private workspace, and compare them "
+                        "with the source (decks; runs too, with Flow)")
+    x.add_argument("--json", action="store_true")
+    for c_, h_ in (("status", "a Remaster's stages and outputs"),
+                   ("remove", "delete a Remaster's folder (no study, nor the source deck, is touched)")):
+        x = rm.add_parser(c_, help=h_)
+        x.add_argument("name")
+        x.add_argument("--json", action="store_true")
+    x = rm.add_parser("list", help="the workspace's Remasters")
+    x.add_argument("--json", action="store_true")
+    for x in rm.choices.values():
+        x.set_defaults(fn=cmd_remaster)
+    x = sub.add_parser("projects", help="every study and Remaster in the workspace, with its type")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(fn=cmd_projects)
     x = sub.add_parser("clean", help="list (and with --yes remove) failed runs' files, older unapproved imports, views")
     x.add_argument("--runs", action="store_true", help="only the output folders of failed runs")
     x.add_argument("--imports", action="store_true", help="only older imports none of whose models are approved")

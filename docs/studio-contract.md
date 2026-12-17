@@ -75,12 +75,35 @@ or a geo version's static view (`--geo ID`):
 
 Opening the view without `--dry-run` builds it, as before.
 
+## Remaster and projects
+
+A Remaster (#355) takes an existing deck through stages into `files/remaster/<name>/`, outside every Study. Studio
+uses these commands once `commands` declares them (step 3):
+
+- `arsnt projects --json` prints `{"projects": [{type, id, name, root, status}]}`. `type` is `study` or
+  `remaster`. A Study and a Remaster may share a name, so Studio keeps them apart by `type` and `id`.
+- `arsnt remaster list --json` prints `{"remasters": [{type, id, name, root, status, updated, source}]}`.
+- `arsnt remaster status <name> --json`, and `run`'s answer, print the Remaster's `remaster.json` with `ok`:
+  - `id` (`rm-…`) stays the same when the Remaster is run again; `created` and `updated` are UTC times.
+  - `status` is `done` or `failed` (a stage failed).
+  - `stages` lists `inspect`, `extract`, `package`, `rebuild`, `compare` and `report`, in that order. Each has
+    `{name, status, depends_on, reason, evidence}`. `status` is `done`, `failed`, `skipped` or `unavailable`, and
+    `reason` says why for every status but `done`. A stage whose dependency did not finish is `skipped`, naming it.
+    `evidence` paths are relative to `root`.
+  - `outputs` is `{raw, package, datasets, report}`. `package` is null when none was written. `report` is a
+    Markdown file.
+  - `viewers` names what Studio can open: `folder` (`root`) and `report`.
+- `arsnt remaster remove <name> --json` prints `{ok, removed, id}`.
+
+`remaster` commands never open the workspace's database or a Study's files. Exit 2 with JSON on stdout is a run with
+a failed stage (a valid result); exit 2 with nothing on stdout is a refusal, the reason on stderr.
+
 ## Supported pairs
 
 | Studio | Core | Contract | Schema |
 | --- | --- | --- | --- |
 | 0.1.0.dev0 (before agugun/arsnt-studio#2) | 1.1.0 only | — (version strings) | 24 |
-| 1.2.0 (planned, not yet tested) | 1.2.0 | 1 | 24 |
+| 1.2.0 (planned, not yet tested) | 1.2.0 | 1 | 25 |
 
 Recorded results for each pair (SPE1, SPE9, fresh and upgraded workspaces) are linked from #325 and #323.
 

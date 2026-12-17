@@ -80,6 +80,24 @@ COMMANDS = {
                                    "and nothing is built (ok true: command, case; built true for --deck/--geo)",
                               "2": "nothing to open, or no ResInsight or display (ok false); with --dry-run, a "
                                    "--deck/--geo view not made yet or out of date (ok false, built false)"}},
+    # Remaster (#355; docs/studio-contract.md): stages {name, status: done|failed|skipped|unavailable, depends_on,
+    # reason, evidence}, outputs {raw, package, datasets, report}; never opens the workspace's database or a study
+    "remaster run": {"args": "<deck> --name NAME [--rebuild] --json",
+                     "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "outputs", "viewers"],
+                     "exit": {"0": "every stage done, skipped or unavailable",
+                              "2": "a stage failed (the JSON on stdout, written to the Remaster's folder too), or "
+                                   "refused before any stage (nothing on stdout, the reason on stderr)"}},
+    "remaster status": {"args": "<name> --json",
+                        "json": ["ok", "type", "id", "name", "root", "status", "source", "stages", "outputs",
+                                 "viewers"],
+                        "exit": {"0": "its last run had no failed stage",
+                                 "2": "a stage failed (the JSON on stdout), or no such Remaster (nothing on stdout, "
+                                      "the reason on stderr)"}},
+    "remaster list": {"args": "--json", "json": ["remasters"], "exit": {"0": "done"}},
+    "remaster remove": {"args": "<name> --json", "json": ["ok", "removed", "id"],
+                        "exit": {"0": "removed", "2": "no such Remaster (the reason on stderr)"}},
+    # every study and Remaster: {type: study|remaster, id, name, root, status}
+    "projects": {"args": "--json", "json": ["projects"], "exit": _DONE},
 }
 # The review workbench's local API (review open's url), every call with the session token from its fragment.
 REVIEW_API = ["GET /api/meta", "GET /api/comments", "GET /api/diff", "POST /api/view", "POST /api/locate",
