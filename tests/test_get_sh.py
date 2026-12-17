@@ -263,3 +263,19 @@ def test_studio_comes_from_its_own_source_and_a_failure_leaves_arsnt(tmp_path):
     r, _ = run_get_sh(tmp_path / "again", NOBLE, WITH_STUDIO="1")
     assert "ARSNT Studio (arsnt-studio, from https://github.com/agugun/arsnt-studio/releases/latest/download/)" \
         in r.stdout
+
+
+@pytest.mark.parametrize("with_studio", ["0", "1"])
+def test_a_given_with_studio_never_waits_at_a_terminal(tmp_path, with_studio):
+    """install-arsnt.ps1 runs get.sh in WSL, where /dev/tty is there but nobody answers: it always sets WITH_STUDIO
+    (and NO_WORKSPACE), and then get.sh asks nothing (#402). A terminal that would answer, unread, proves it."""
+    (tmp_path / "tty").write_text("y\n")
+    r, _ = run_get_sh(tmp_path, NOBLE, WITH_STUDIO=with_studio, NO_WORKSPACE="1", ARSNT_TTY=str(tmp_path / "tty"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stderr.strip() == "" and "?" not in r.stderr                   # no question at all
+    assert installed(tmp_path) == (["arsnt", "arsnt-studio"] if with_studio == "1" else ["arsnt"])
+
+
+def test_install_arsnt_ps1_always_decides_studio():
+    ps1 = (Path(__file__).resolve().parents[1] / "tools" / "windows" / "install-arsnt.ps1").read_text()
+    assert "if ($Studio) { $envs += 'export WITH_STUDIO=1' } else { $envs += 'export WITH_STUDIO=0' }" in ps1

@@ -44,6 +44,9 @@ Don't install Claude Code in Ubuntu.
 Don't install ResInsight for Windows.
 .PARAMETER NoShortcut
 Don't add ARSNT to the Start menu.
+.PARAMETER Studio
+Install ARSNT Studio too, the optional desktop workbench (#402), from its own apt repository (it opens through
+WSLg). Without it, Studio isn't installed and nothing is asked about it.
 #>
 [CmdletBinding()]
 param(
@@ -57,7 +60,8 @@ param(
     [switch]$NoPassword,
     [switch]$NoClaude,
     [switch]$NoResInsight,
-    [switch]$NoShortcut
+    [switch]$NoShortcut,
+    [switch]$Studio
 )
 
 # not 'Stop': Windows PowerShell 5.1 turns a native program's stderr into an error then; exit codes are checked
@@ -208,6 +212,8 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
 # ------------------------------------------------------------------ 3. ARSNT, Java 17 and OPM Flow
 Step 'ARSNT in Ubuntu (the apt package, Java 17, OPM Flow)'
 $envs = @('export DEBIAN_FRONTEND=noninteractive', 'export NO_WORKSPACE=1')     # step 6 makes the workspace
+# Studio, decided here: get.sh would otherwise ask at WSL's terminal, where nobody answers (#402)
+if ($Studio) { $envs += 'export WITH_STUDIO=1' } else { $envs += 'export WITH_STUDIO=0' }
 if ($Version) { $envs += "export VERSION=$(Q $Version)" }
 if ($AptRepo) {
     if (-not (Test-Path (Join-Path $AptRepo 'InRelease'))) { Fail "$AptRepo isn't an apt repository (no InRelease)" }
