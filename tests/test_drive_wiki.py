@@ -22,10 +22,18 @@ class TestBuild(unittest.TestCase):
             # For Engineering, a title paragraph and H1 chapter; other guides H1 title/H2 chapter.
             md=(f'ARSNT — {n}\n\n' if n.startswith('Engineering') else f'# ARSNT — {n}\n\n')
             md+='Documentation baseline: ARSNT v1.1.0.\n\n'+('# ' if n.startswith('Engineering') else '## ')+'Overview\n\nSee [User Guide](https://docs.google.com/document/d/example/edit).\n\n'
-            if n=='User Guide':md+='## Command reference\n\n`arsnt doctor`\n'
+            if n=='User Guide':
+                md+='## Getting started\n\nInstall Core.\n\n## Working in ARSNT Studio\n\nOpen Studio.\n\n'
+                md+='## Learn with sample data\n\n### Recovering data from a deck\n\nUse Remaster.\n\n'
+                md+='## Command reference\n\n`arsnt doctor`\n'
             subprocess.run(['pandoc','-f','markdown','-t','docx','-o',str(self.src/('ARSNT — '+n+'.docx'))],input=md.encode(),check=True)
     def test_five_guides_and_private_link_rewrite(self):
         result=bw.build(self.src,self.out,'1.1.0'); self.assertEqual(len(result),5)
+        home = (self.out/'Home.md').read_text()
+        self.assertIn('[Install Core and start a SPE1 Study](User-Guide-Getting-started)', home)
+        self.assertIn('(User-Guide-Working-in-ARSNT-Studio)', home)
+        self.assertIn('(User-Guide-Learn-with-sample-data#recovering-data-from-a-deck)', home)
+        self.assertIn('## Recovering data from a deck', (self.out/'User-Guide-Learn-with-sample-data.md').read_text())
         self.assertTrue((self.out/'User-Guide-Command-reference.md').is_file())
         self.assertIn('`arsnt doctor`',(self.out/'User-Guide-Command-reference.md').read_text())
         self.assertIn('](User-Guide)',(self.out/'Developer-Guide-Overview.md').read_text())

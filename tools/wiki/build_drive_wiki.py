@@ -212,7 +212,21 @@ def build(src,out,version):
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.arsnt-wiki-',dir=out.parent) as tmp:
         work=Path(tmp); dest=work/'snapshot'; (dest/'images').mkdir(parents=True)
-        sidebar=['**[Home](Home)**','']; home=[f'# ARSNT {version}','','Open-source black-oil reservoir simulation workflow.','']; manifest={}; images=[]; pages=[]
+        sidebar=['**[Home](Home)**','']; manifest={}; images=[]; pages=[]
+        home = [
+            f'# ARSNT {version}', '',
+            'ARSNT integrates open-source engineering tools and optional AI agents to support reservoir simulation workflows. '
+            'OPM Flow runs the simulation. Engineers review the inputs, initial state and results.', '',
+            '## Start with a task', '',
+            '- [Install Core and start a SPE1 Study](User-Guide-Getting-started)',
+            '- [Inspect tasks, review a model or open ResInsight in Studio](User-Guide-Working-in-ARSNT-Studio)',
+            '- [Recover inputs from a deck with Remaster](User-Guide-Learn-with-sample-data#recovering-data-from-a-deck)',
+            '- [Look up a CLI command](User-Guide-Command-reference)',
+            '- [Check engineering assumptions](Engineering-Methods-and-References)',
+            '- [Review benchmark evidence](Test-Cases)',
+            '- [Diagnose an installation or workflow problem](Troubleshooting)', '',
+            '## All guides', '',
+        ]
         for name,path in paths.items():
             sections,stats,pics=load_guide(path,name,work,dest,version); manifest[name]=stats; images+=pics;
             if inventory is not None: stats.update({k:inventory[name][k] for k in ('modifiedTime','drive_version') if k in inventory[name]})
