@@ -1,6 +1,6 @@
 ## 1.1 Upstream physics reference
 
-**UPSTREAM REFERENCE. Use the [<u>OPM Flow Reference Manual</u>](https://opm-project.org/?page_id=955) for black-oil component conservation, Darcy flow, phase pressures, capillarity, PVT and well coupling. Select the manual matching the actual simulator binary; the Test Cases guide identifies Flow 2026.04 for the SPE10 run.**
+**UPSTREAM REFERENCE. Use the [<u>OPM Flow Reference Manual</u>](https://opm-project.org/?page_id=955) for black-oil component conservation, Darcy flow, phase pressures, capillarity, PVT and well coupling. Select the manual matching the actual simulator binary; the Test Cases guide identifies Flow 2026.04 for the SPE10 run.** For the ARSNT 1.2.0 verification run, the [<u>engineering report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-verify-1.2.0.md) records OPM Flow 2026.10, opm-tests 3cc7aa8 and Ubuntu 24.04.5 LTS.
 
 ## 1.2 ARSNT integration boundary
 

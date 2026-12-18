@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)
+- Update the wiki workflow guidance and preserve directory trees split across formatted text runs. (#414)
+
 - Explain how ARSNT integrates engineering tools and optional AI agents in the README. (#411)
 
 - Add a thumbnail gallery and browser player for all nine ARSNT 1.2.0 previews, including the SPE1 Remaster handoff. (#328)

@@ -47,15 +47,15 @@ Reverse deck round trip · import, approve, rebuild, run both, compare
 
 An import is marked round-trip verified only when the rebuilt deck matches the original at all three levels; the result is stored in each imported model's `qc_json`.
 
-| Level | What is compared | Pass (proposed, configurable) |
+| Level | What is compared | Default relative tolerance |
 |----|----|----|
-| 1\. Static | Both decks parsed by `opm.io`: grid geometry, active cells, every cell array, PVT and saturation tables, EQUIL, schedule events by date | Identical, floats within 1e-9 relative |
-| 2\. Initialisation | INIT file and first restart from a zero-step run: pore volumes, transmissibilities, initial pressure and saturations, fluids in place by region | Within 1e-6 relative |
-| 3\. Dynamic | Summary vectors over the full run: field, group and well rates and cumulatives, FPR, WBHP, water cut, GOR | Max difference per vector within 1e-4 relative |
+| 1\. Static | Static INIT arrays when available. Otherwise use `opm.io` to compare active cells, cell properties, depths and volumes from the parsed decks. | 1e-6 |
+| 2\. Initialisation | Pressure, saturations and Rs/Rv at report step 0, day 0. If either restart lacks that state, rerun both decks for time zero when possible. | 1e-6 |
+| 3\. Dynamic | Readable summary vectors shared by both runs at common times. | 1e-4 per vector |
 
-The levels run in order and stop at the first failure, because a static difference explains any later one. Results are not required to be bit-identical: rewritten keywords can change floating-point order slightly.
+The comparison stops at a confirmed difference (differs). An unavailable level does not stop later checks. If all three levels agree, the verdict is match. If none differs but a required comparison is unavailable, it is incomplete. See [<u>roundtrip.py</u>](https://github.com/agugun/arsnt/blob/v1.2.0/arsnt/deck/roundtrip.py).
 
-The report names the first difference it finds, e.g. "PERMX differs at cell (12,4,3): 153.2 vs 150.0 mD" or "PROD1 WCONPROD missing on 2027-03-01". The importer fixes its mapping and repeats; anything it can't fix comes to you with the report.
+Only pairs of finite samples enter the calculation. A difference over tolerance still fails when another sample is invalid. If invalid samples prevent a match and no difference is established, the level is unavailable. Inspect the report for affected arrays, vectors and reasons.
 
 ### A study from a deck, and the deck comparison
 

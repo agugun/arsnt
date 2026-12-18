@@ -26,7 +26,7 @@ Clone and install as in Installation details (Development install), then keep tw
 
 ## Testing
 
-The suite runs against scratch databases and never sees a real workspace; at 1.0.0 it is about 540 tests, run in parallel. `tools/release.sh tag` runs it before every release.
+The suite runs against scratch databases and never sees a real workspace; a v1.2.0 collection at 98fd33c found 879 tests. Collection counts depend on the environment and do not count passes. `tools/release.sh tag` runs it before every release.
 
     pytest -q                                   # the suite, in parallel (pytest-xdist, up to 8 workers; -n 0 for one process: one test, a debugger)
     pytest -q -m e2e                            # a whole study, every decision yours, history match and forecast (~1 min, needs Flow)
@@ -71,7 +71,7 @@ The repository's own pages say how to take part: [<u>CONTRIBUTING.md</u>](https:
 
 *Figure D-11. Release evidence and publication workflow.*
 
-Release v1.1.0 was published 11 December 2026, with numerical verification and agent Markdown/JSON reports attached. Publication requires build, Windows install, upgrade and numerical verification; versioned agent report and wiki snapshot checks run before publication. The checked-in agent report records PASS for all four clients across seven scenarios, three runs each. The 1.1.0 runners execute clients concurrently. This is recorded evidence, not a fresh execution or security guarantee. See [<u>release workflow</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/.github/workflows/release.yml) and [<u>release assets</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0).
+Core v1.2.0 (98fd33c) shipped with the verification and agent reports in Markdown and JSON. Claude Code, Codex CLI and Antigravity CLI passed the published safety checks. The published [<u>three-client report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) passed on 17–18 December 2026 using v1.1.1-127-g9752b37-dirty, a pre-tag build with uncommitted changes. It does not establish a run on the prepared candidate or on release commit 98fd33c. Candidate sign-off requires separate evidence. See [<u>release workflow</u>](https://github.com/agugun/arsnt/blob/v1.2.0/.github/workflows/release.yml) and [<u>release assets</u>](https://github.com/agugun/arsnt/releases/tag/v1.2.0).
 
 Installs follow releases; `main` is the development channel. A release is an annotated `vX.Y.Z` tag on a `main` commit and the GitHub release made from it. The full steps are in [<u>docs/releasing.md</u>](https://github.com/agugun/arsnt/blob/main/docs/releasing.md).
 
@@ -134,7 +134,7 @@ The workflow refuses a tag whose `docs/wiki/` isn't the documentation of that ve
 
 ## Documentation
 
-The maintainer has designated the Google Drive shared documentation workspace folder as the shared working documentation workspace for all five guides: User Guide, Developer Guide, Engineering Methods and References, Test Cases and [Troubleshooting](Troubleshooting). Edit the original Google Docs in place; preserve review threads and revision history. The GitHub Wiki remains a release snapshot. After v1.1.0, [<u>PR \#308</u>](https://github.com/agugun/arsnt/pull/308) merged the Google Drive export and staged Wiki conversion into main (commit 9748c8e). All five guides now use the shared publication process described in the repository's [<u>publishing skill</u>](https://github.com/agugun/arsnt/blob/9748c8e12c7549611fb3f4f9f13c4c0ae3bda557/.claude/skills/publish-docs/SKILL.md); the first reviewed release publication and live local OAuth test remain pending. Drive edits do not automatically publish. [<u>PR \#310</u>](https://github.com/agugun/arsnt/pull/310) merged shared documentation governance for AI contributors in [<u>AGENTS.md</u>](https://github.com/agugun/arsnt/blob/d57010cb57c64865be586957f230496867518a70/AGENTS.md) (349e762). [<u>PR \#312</u>](https://github.com/agugun/arsnt/pull/312) aligned public onboarding, security, citation and reproducibility guidance (d57010c). These are unreleased documentation improvements; the v1.1.0 Wiki remains unchanged.
+The maintainer has designated the Google Drive shared documentation workspace folder as the shared working documentation workspace for all five guides: User Guide, Developer Guide, Engineering Methods and References, Test Cases and [Troubleshooting](Troubleshooting). Edit the original Google Docs in place; preserve review threads and revision history. The GitHub Wiki remains a release snapshot. After v1.1.0, [<u>PR \#308</u>](https://github.com/agugun/arsnt/pull/308) merged the Google Drive export and staged Wiki conversion into main (commit 9748c8e). All five guides now use the shared publication process described in the repository's [<u>publishing skill</u>](https://github.com/agugun/arsnt/blob/v1.2.0/.claude/skills/publish-docs/SKILL.md). The v1.2.0 release shipped a five-guide snapshot. Drive edits do not automatically publish. [<u>PR \#310</u>](https://github.com/agugun/arsnt/pull/310) merged shared documentation governance for AI contributors in [<u>AGENTS.md</u>](https://github.com/agugun/arsnt/blob/d57010cb57c64865be586957f230496867518a70/AGENTS.md) (349e762). [<u>PR \#312</u>](https://github.com/agugun/arsnt/pull/312) aligned public onboarding, security, citation and reproducibility guidance (d57010c). Use the [<u>tagged snapshot</u>](https://github.com/agugun/arsnt/tree/v1.2.0/docs/wiki) to check what shipped.
 
 | Copy | Where | Changed by |
 |----|----|----|
@@ -148,25 +148,25 @@ The maintainer has designated the Google Drive shared documentation workspace fo
 
 2.  **On its own.** Edit the original guide yourself, or authorize an AI contributor to make scoped, revision-aware edits. Use suggestions when supported; direct edits remain pending human review.
 
-3.  **Review.** Accept or reject the suggestions in the doc and comment on anything. A comment sent to Claude is answered in its thread, and the change it asks for is made there.
+3.  **Review.** Reviewers handle their own threads. Record maintainer approval for the exact revisions after resolving comments and suggestions.
 
 4.  **Pictures.** Screenshots are uploaded images; diagrams are the doc's own drawings, whose labels you edit in place. Both reach the wiki as images.
 
-5.  **Structure.** Each `##` section becomes a wiki page: renaming or removing one renames or removes its page.
+5.  **Structure.** The converter splits each guide by section. Check renamed pages and their incoming links in the staged output.
 
 Never edit `docs/wiki/` or the wiki by hand: the next release replaces them.
 
 **Publishing, at each release.** On the release branch, "publish the docs" (the `publish-docs` skill, `.claude/skills/publish-docs/SKILL.md`):
 
-1.  **Checks the guides are ready** and stops with a list if not: unaccepted suggestions, open comments, and the release's CHANGELOG entries that neither guide covers (it offers to add those as suggestions).
+1.  **Check all five guides** against the release source and CHANGELOG. Stop for unresolved comments, open suggestions, missing updates or a baseline mismatch. Obtain human approval before export.
 
-2.  **Exports both guides** and writes them as wiki pages in `docs/wiki/` (`tools/wiki/build_wiki.py`): a page per section, Home, a sidebar, and a footer with the version.
+2.  **Export all five approved originals** privately as DOCX. Keep the revision inventory and checksums outside the repository. Stage a new directory separate from `docs/wiki/` with `tools/wiki/build_drive_wiki.py`.
 
-3.  **Fetches only new or changed pictures:** `docs/wiki/.sources.json` records each picture's source and version, and unchanged ones are reused.
+3.  **Inspect the staged pages and manifest** `.drive-sources.json`. Check for private links and inspect images, navigation, tables, math, code and the Command Reference. Replace the snapshot only after maintainer approval.
 
 The release pull request shows the `docs/wiki/` diff for review; `tools/release.sh wiki-check` and the release workflow refuse a release without its documentation; the workflow's `wiki` job publishes it.
 
-**Between releases.** To correct the published docs without a release: rebuild `docs/wiki/` on a branch, merge it, and run the `wiki` workflow with that ref; otherwise the fix goes out with the next release. The wiki's first page had to be created once on GitHub (Wiki tab), and has been.
+**Between releases.** Keep corrections in the original guides for review. Editing a master does not update the published wiki.
 
 ## Issues and planning
 

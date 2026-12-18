@@ -1,7 +1,7 @@
 | Message | Meaning | What to do |
 |----|----|----|
 | `fluid model version is not approved` (or geo, res, well) | A deck asked for a model that hasn't been approved | Review and approve it, or name an approved version |
-| `fluid and geo unit systems differ` | Models in METRIC and FIELD were mixed (outside a study: a study's models are always METRIC) | Rebuild one model in the other unit system |
+| `res and geo unit systems differ / well and geo unit systems differ` | The res or well model uses a different unit system from the geo model. | Rebuild the res or well model named in the message using the geo model’s units. |
 | `well model was built against a different geo model version` | IJK completions belong to another grid | Rebuild the well model on the deck's geo version (in a study, reopening geo reopens the well task), or use the geo version it was built on |
 | `... is qc_ready (frozen for review)` | The agent tried to edit a version under review | Expected; the agent moves it back to draft to revise |
 | `approve/reject only through the approvals table` | Something tried to approve without the reviewer tool | Review the current QC report and use the human reviewer session or arsnt review in your own terminal. Do not edit the database status. |

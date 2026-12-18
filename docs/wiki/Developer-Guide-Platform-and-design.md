@@ -54,7 +54,7 @@ All four servers are Python processes on the official MCP Python SDK (`mcp` 2.x,
       launcher.py   the arsnt on PATH: runs the right install, arsnt mode (tools/arsnt links to it)
     tools/          install.sh, create_workspace.sh, check_wheel.sh (the wheel installed and checked away from the source tree), install_resinsight.sh, fetch_open_data.sh (now calls arsnt samples fetch opm-tests),
                     get.sh, upgrade.sh, release.sh, upgrade_fixture.sh; deb/ (the apt package), windows/ (install-arsnt.ps1,
-                    check_wsl.sh), wiki/ (build_wiki.py)
+                    check_wsl.sh), wiki/ (build_drive_wiki.py, fetch_drive_docs.py, publish_wiki.sh, legacy build_wiki.py)
     testing/        scenarios to follow by hand or by script
 
 **Permission profiles.** The data server registers only the tools of the profile it was started with, so an agent cannot even see tools outside its role.
@@ -264,7 +264,7 @@ Workflow state transitions and validation gates are enforced in code. Agent acti
 
 ## 1.2.0 integration and release review
 
-Use arsnt contract --json to inspect the running pair. Core e1cf37b exposes contract 1 and database schema 25. Studio 5e04717 checks the contract and workspace state. The package version and schema_by identify builds and writers. A pending migration requires Core intervention before Studio can act. Preserve the review target, submission and QC report identity through both desktop and terminal decisions.
+Use arsnt contract --json to inspect the running pair. Core v1.2.0 ([<u>98fd33c</u>](https://github.com/agugun/arsnt/blob/v1.2.0/arsnt/contract.py)) exposes contract 1 and database schema 25. Studio v1.2.0 ([<u>cd6908f</u>](https://github.com/agugun/arsnt-studio/blob/v1.2.0/arsnt_studio/backend.py)) checks the contract and workspace state. The package version and schema_by identify builds and writers. A pending migration requires Core intervention before Studio can act. Preserve the review target, submission and QC report identity through both desktop and terminal decisions.
 
 To run Studio’s eight live integration cases, put the paired arsnt executable on PATH. Follow docs/handover/S02.md and S04.md in the Studio repository to create disposable workspaces. Set ARSNT_STUDIO_SPE1_CONFIG and ARSNT_STUDIO_PACKAGE_CONFIG to the absolute paths of their respective arsnt.toml files. From the Studio checkout run python -m pytest -q tests/test_spe1_integration.py tests/test_package_readiness.py. Only tests marked real_core can discover the installed CLI through the shared fixture. Without the workspace settings, expect two SPE1 and six package checks to skip.
 
@@ -272,7 +272,7 @@ A Study and Remaster may have the same name. Use the workflow type and project I
 
 Release Core and Studio independently. Studio is optional. Core does not build Studio, require its tag or wait for its release. Record the exact revisions used together, their package versions, the Core contract, the workspace schema and separate native and offscreen results. Use the contract and database state to decide compatibility. The published Core v1.1.1 lacks arsnt contract even though development Core e1cf37b reports the same version number.
 
-For Core, check the current milestone before preparing the release branch. Run the three-client verification on the prepared candidate and retain the versioned reports. Have a second client review the five guides and obtain maintainer approval before staging the wiki snapshot. Run agents-check and wiki-check for that version. Earlier development results cannot substitute for these checks.
+For Core, check the current milestone before preparing the release branch. Run the three-client verification on the prepared candidate and retain the versioned reports. Have a second client review the five guides and obtain maintainer approval before staging the wiki snapshot. Run agents-check and wiki-check for that version. Earlier development results cannot substitute for these checks. The published [<u>three-client report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) passed on 17–18 December 2026 using v1.1.1-127-g9752b37-dirty, a pre-tag build with uncommitted changes. It does not establish a run on the prepared candidate or on release commit 98fd33c. Candidate sign-off requires separate evidence.
 
 For Studio, follow docs/releasing.md in agugun/arsnt-studio. Its own release workflow checks the tag against pyproject.toml, runs the tests, builds the wheel, source archive and Ubuntu package, and signs a separate apt repository with ARSNT’s key. The package depends on arsnt without pinning a Core version. Confirm the installed executable and workspace contract after installation. Each repository requires its own maintainer release decision. Core’s get.sh uses WITH_STUDIO=1 to request Studio after Core installation. The Windows installer passes this choice through -Studio. For Studio packages built after \#91, check /usr/share/doc/arsnt-studio/copyright and the GPL, LGPL and Python license texts in /opt/arsnt-studio/licenses/. The Ubuntu installation test checks that these files are present and nonempty.
 

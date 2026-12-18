@@ -121,6 +121,11 @@ def promote_multiline_code(value):
     if not isinstance(value,dict): return value
     if value.get('t') in ('Para','Plain'):
         c=value.get('c',[])
+        # Docs may split one monospace paragraph at a character-format boundary.
+        if len(c)>1 and all(x.get('t')=='Code' and x['c'][0]==c[0]['c'][0] for x in c):
+            joined=''.join(x['c'][1] for x in c)
+            if '\n' in joined:
+                return {'t':'CodeBlock','c':[c[0]['c'][0],joined]}
         if len(c)==1 and c[0].get('t')=='Code' and '\n' in c[0]['c'][1]:
             return {'t':'CodeBlock','c':c[0]['c']}
     return {k:promote_multiline_code(v) for k,v in value.items()}

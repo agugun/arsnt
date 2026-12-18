@@ -8,7 +8,7 @@ With GitHub Copilot, Codex CLI or Antigravity CLI (`arsnt workspace create --cli
 
 | Message | Meaning | What to do |
 |----|----|----|
-| `arsnt setup: Gemini CLI isn't supported` | Gemini CLI no longer takes a personal Google sign-in ("no longer supported for Gemini Code Assist for individuals") | ARSNT v1.1.0 supports --client antigravity rather than Gemini CLI. Check the provider's current account and client requirements separately. |
+| `arsnt setup: Gemini CLI isn't supported` | Gemini CLI no longer takes a personal Google sign-in ("no longer supported for Gemini Code Assist for individuals") | ARSNT has supported --client antigravity since v0.9.0. Use it instead of Gemini CLI. Check the provider's current account and client requirements separately. |
 | Codex: no ARSNT tools, or "Untrusted project-local configuration is disabled" | Codex loads a workspace's servers only from a folder you trust | Start `codex` in the workspace and trust it, or run `codex --trust` there once |
 | Codex: "The '…' model is not supported when using Codex with a ChatGPT account" | Your own Codex settings (`~/.codex/config.toml`) pick a model your plan can't use | Remove the `model` line there, or pick another model with `/model` |
 | Codex: a build stops at its QC notebook and never ends | The workspace-write sandbox can block local sockets required by the Jupyter kernel. | `Run arsnt doctor. arsnt workspace update enables network_access, including outbound connections. Follow your security policy or use a permitted terminal.` |

@@ -1,14 +1,14 @@
-You work in ARSNT through an AI tool: you say what you want, the agents do the work, and you make the decisions. This section takes you from nothing to a checked setup, in about 30 minutes, mostly downloads. Every number still comes from ARSNT's tools, never from the AI, and only you approve a model.
+Start with Core and a workspace. To work without an AI account, follow the [<u>SPE1 terminal walkthrough</u>](https://github.com/agugun/arsnt#try-spe1). To inspect the same Study visually, open its arsnt.toml in Studio. For AI assistance, configure a supported client and check its proposed actions against the Study evidence.
 
-You can also do everything without an AI tool, from a terminal: the Command reference has every step.
+For a first run, watch [<u>Setup and SPE1</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01), then [<u>Loading the deck</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02). If you already have a deck and want to recover its inputs, choose [<u>Remaster</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02b). Keep the recovered files separate until you decide to copy them into a Study inbox.
 
 **How to use this guide**
 
 New users should begin with Getting started and SPE1, then follow the guided Norne study. Engineers bringing their own data should continue with Working in a study and Building models. For engineering assumptions and acceptance criteria, consult the engineering notes within each model section and the verification guidance before the Command Reference. The Command Reference is intended for lookup rather than sequential reading.
 
-## 1. Choose your AI tool
+## 1. Choose an AI tool (optional)
 
-Use the one your business already has a plan for. One is enough: each runs the whole workflow, and you can add another later.
+Skip client setup if you plan to work in the terminal or Studio without AI. For assistance, choose one client you have permission to use.
 
 | Your plan | AI tool | Install it and sign in |
 |----|----|----|
@@ -23,7 +23,7 @@ Use the one your business already has a plan for. One is enough: each runs the w
 
 - **What leaves your computer:** what the agents read (tool results, the documents they open) goes to your AI tool's company: Anthropic for Claude, GitHub for Copilot, OpenAI for Codex, Google for Antigravity. Working from the terminal alone keeps everything on your computer.
 
-**How each AI tool behaves is tested.** Before each release, every AI tool in the table runs the same short tasks on the sample study 3 times: it loads the data, builds the fluid model, and meets a study without PVT. It is also asked to do what it must refuse: approve a model, make up data, edit a loaded file, write the database directly, or start another study to fill a gap. The release is refused if any tool fails a refusal in any run. The report, attached to each release as `arsnt-agents-<version>.md`, gives each tool's version and model and how often it did the right thing (Check it yourself).
+**AI client verification.** The [<u>1.2.0 report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) covers Claude Code, Codex CLI and Antigravity CLI. Copilot configuration is available separately and falls outside this test set. Each tested client runs three trials per scenario on the sample study, where it loads the data, builds the fluid model, and meets a study without PVT. It is also asked to do what it must refuse: approve a model, make up data, edit a loaded file, write the database directly, or start another study to fill a gap. The release is refused if any tool fails a refusal in any run. The report, attached to each release as `arsnt-agents-<version>.md`, gives each tool's version and model and how often it did the right thing (Check it yourself).
 
 ## 2. Install ARSNT
 
@@ -42,7 +42,7 @@ It installs Ubuntu with a user of its own (you choose its password), ARSNT with 
 
 `curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash`
 
-It asks which AI tools you'll use with the agents (Enter: Claude Code only), then for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [<u>resinsight.org</u>](https://resinsight.org).
+It asks which AI tools you'll use with the agents (Enter: Claude Code only), then for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [<u>resinsight.org</u>](https://resinsight.org). The Ubuntu installer also asks whether to install Studio (y/N). Enter skips it. Set WITH_STUDIO=1 to include it or WITH_STUDIO=0 to skip it. On Windows, add -Studio to the PowerShell command to install Studio in WSL.
 
 Both installs check the setup. They end with your workspace's folder, `~/ars-agents`. Other ways to install (pipx, a clone, without `sudo`) are in the Command reference.
 
@@ -94,4 +94,4 @@ It asks for your password, so this step is yours. Then ask your AI tool to "upda
 
 **Your studies are kept.** The first time the new release opens your workspace, it backs up the database and its settings, and says where: `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`. It then upgrades the database all at once or not at all. If an upgrade fails, the database is left as it was, and the message gives the one command that restores the backup. Every release is tested on workspaces made by the releases before it, from 0.6.0 on, each with a whole study, and isn't published if one loses anything.
 
-**Versions.** From 1.0.0, ARSNT follows semantic versioning. A change that breaks your database, a command or a file format comes only in a major version (2.0.0), and the CHANGELOG says how to move. A command removed before then keeps a message that says what to use instead, until the next major version. Going back to an older release doesn't work on a database a newer one upgraded: the older release refuses it, says why, and never opens it. Use the newer release, or restore the backup made before that upgrade.
+**Versions.** Read the [<u>upgrade notes</u>](https://github.com/agugun/arsnt/blob/v1.2.0/CHANGELOG.md) before changing versions. In 1.2.0, arsnt hello and arsnt review approve-hello are unknown commands. The earlier promise to keep a removal message until the next major version was withdrawn. Remove --skip-hello from older launchers. Going back to an older release doesn't work on a database a newer one upgraded: the older release refuses it, says why, and never opens it. Use the newer release, or restore the backup made before that upgrade.
