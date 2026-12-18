@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Link the nine captioned ARSNT 1.2.0 video previews from the README, including the SPE1 Remaster handoff. (#328)
+
 ## 1.2.0 (2026-12-17)
 
 **Upgrade:** `arsnt hello` and `arsnt review approve-hello` are now unknown commands (argparse's usage message,

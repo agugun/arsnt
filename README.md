@@ -12,12 +12,34 @@
 Start with field data, inspect the assumptions behind each model, then compare production history and forecast scenarios.
 You can work entirely from the terminal. [ARSNT Studio](https://github.com/agugun/arsnt-studio) adds a desktop view of the same work.
 
-[Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Check the results](#check-the-results) · [Guides](#documentation)
+[Video previews](#video-previews) · [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Check the results](#check-the-results) · [Guides](#documentation)
 
 > **Which version should I use?** The [latest release](https://github.com/agugun/arsnt/releases/latest) and
 > [wiki](https://github.com/agugun/arsnt/wiki) cover published software. The 1.2.0 development pair adds Studio integration
 > and Remaster. The released **v1.1.1** CLI lacks `arsnt contract`. For the preview, use the
 > [paired setup](https://github.com/agugun/arsnt-studio#install) in a separate workspace.
+
+## Video previews
+
+Start with 01 for a new Study or 02B to recover inputs from an existing deck. The engineer chooses what to copy from Remaster into the Study inbox.
+
+**ARSNT 1.2.0** · 9 MP4 downloads · 16:11 total · English captions, no narration. Agent conversations are reconstructed.
+
+| Episode | Preview | Time |
+| --- | --- | ---: |
+| 01 | [Install Core, connect Codex and start a Study](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/01.mp4) | 3:11 |
+| 02 | [Check the inbox and load the SPE1 deck](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/02.mp4) | 1:48 |
+| 02B | [Remaster SPE1 and copy the recovered package into a new Study](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/02b.mp4) | 2:34 |
+| 03 | [Review the fluid model and gas viscosity](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/03.mp4) | 1:39 |
+| 04 | [Compare permeability across the three grid layers](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/04.mp4) | 1:27 |
+| 05 | [Read relative permeability curves and contact depths](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/05.mp4) | 1:11 |
+| 06 | [Locate the injector and producer completions](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/06.mp4) | 1:12 |
+| 07 | [Compare gas saturation, oil rate and pressure in OPM Flow](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/07.mp4) | 1:53 |
+| 08 | [Compare base and infill forecasts for Norne](https://github.com/agugun/arsnt/raw/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/08.mp4) | 1:16 |
+
+Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/spe1) (© 2015 Statoil, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). Episode 07 shows a separate Flow run of the original deck. Episode 08 uses archived Norne results.
+
+[Watch the earlier Troll West demo with Claude (1:33)](https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2)
 
 ## Choose a workflow
 
@@ -47,8 +69,6 @@ about the assembled deck at time zero. A successful simulation alone cannot esta
 | Review a model in the workbench | Inspect the QC report |
 | --- | --- |
 | [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
-
-[Watch the ARSNT demonstration](https://github.com/user-attachments/assets/16085eb3-0f7b-47c6-ab9e-38834cb6dfb2)
 
 ### Remaster
 
