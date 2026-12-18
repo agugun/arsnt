@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>ARSNT · Video previews</title>
+<style>
+*{box-sizing:border-box}body{background:#081621;color:#f2f9fc;font:16px/1.5 system-ui,sans-serif;margin:0 auto;padding:0 4vw;max-width:1680px}a{color:inherit;text-decoration:none}a:focus-visible,video:focus-visible{outline:3px solid #ffbe69}header,aside h2,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:23px 0;border-bottom:1px solid #294251;margin-bottom:32px}header strong{color:#58e0c2;letter-spacing:2px;font-size:22px}header a,footer a{color:#58e0c2;text-decoration:underline}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,30%);gap:30px}video{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px}small,footer,p{color:#aec6d3}h1{line-height:1.15;font-size:clamp(26px,2.5vw,42px);margin:9px 0}h2{font-size:17px;margin:0 0 12px}h2 small{font-weight:400}#episode{margin-top:22px;color:#ffbf65;letter-spacing:1.5px;font-weight:bold;font-size:13px}nav{display:grid;gap:6px}nav a{display:flex;align-items:center;gap:13px;border-radius:9px;padding:9px;border:1px solid transparent;font-weight:600;font-size:15px;line-height:1.3}nav img{width:32%;border-radius:4px}nav small{display:block;font-weight:400;margin-top:5px}nav a:hover{background:#193447}nav a[aria-current]{border-color:#58e0c2;background:#103137}footer{border-top:1px solid #294251;margin-top:26px;padding:18px 0;font-size:14px}#failure a{text-decoration:underline}#description{margin:8px 0 22px;color:#e2edf2}@media(max-width:900px){main{display:block}aside{margin-top:30px}header{font-size:13px;margin-bottom:17px;padding:14px 0}nav img{max-width:155px}footer{flex-wrap:wrap}}
+</style>
+<header><div><strong>ARSNT</strong> &nbsp; 1.2.0</div><a href="https://github.com/agugun/arsnt#video-previews">View on GitHub</a></header>
+<main><section>
+<video muted controls playsinline preload="auto" aria-label="ARSNT video preview"></video>
+<p id="failure" hidden>Playback unavailable. <a>Open the original MP4</a></p>
+<div id="episode"></div><h1></h1><p id="description"></p>
+<small>English captions · No narration · Reconstructed agent conversations</small>
+</section>
+<aside><h2>Video previews <small>9 episodes · 16:11</small></h2><nav aria-label="Episodes"></nav></aside></main>
+<footer><span>SPE1 and Norne · <a href="https://github.com/OPM/opm-tests">OPM test cases</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></span><a href="https://github.com/agugun/arsnt-studio">ARSNT Studio</a></footer>
+<noscript>Enable JavaScript to select and play an episode.</noscript>
+<script>
+const episodes=[
+ [
+  "01",
+  "Your first Study",
+  "3:11",
+  "Install Core, connect Codex and start a Study"
+ ],
+ [
+  "02",
+  "Load the SPE1 deck",
+  "1:48",
+  "Check the inbox and load the SPE1 deck"
+ ],
+ [
+  "02b",
+  "Remaster a deck",
+  "2:34",
+  "Remaster SPE1 and copy the recovered package into a new Study"
+ ],
+ [
+  "03",
+  "Fluid model review",
+  "1:39",
+  "Review the fluid model and gas viscosity"
+ ],
+ [
+  "04",
+  "Grid permeability",
+  "1:27",
+  "Compare permeability across the three grid layers"
+ ],
+ [
+  "05",
+  "Rock and fluid contacts",
+  "1:11",
+  "Read relative permeability curves and contact depths"
+ ],
+ [
+  "06",
+  "Well completions",
+  "1:12",
+  "Locate the injector and producer completions"
+ ],
+ [
+  "07",
+  "OPM Flow results",
+  "1:53",
+  "Compare gas saturation, oil rate and pressure in OPM Flow"
+ ],
+ [
+  "08",
+  "Norne forecasts",
+  "1:16",
+  "Compare base and infill forecasts for Norne"
+ ]
+]
+const root='https://raw.githubusercontent.com/agugun/arsnt/29d3e9d1b9f1142b17b1caea6eda46d5acb65151/docs/videos/1.2.0/'
+const find=s=>document.querySelector(s), player=find('video')
+const links=episodes.map(([key,name,time])=>{
+ const a=document.createElement('a')
+ a.href='#'+key
+ a.innerHTML='<img alt="" src="'+key+'.jpg"><span>'+name+'<small>'+key.toUpperCase()+' &nbsp; · &nbsp; '+time+'</small></span>'
+ a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.hash);show(true)}
+ find('nav').append(a)
+ return a
+})
+function show(play){
+ const i=Math.max(0,episodes.findIndex(r=>'#'+r[0]===location.hash))
+ const [key,name,time,description]=episodes[i]
+ links.forEach((a,j)=>j===i?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'))
+ find('#episode').textContent=key.toUpperCase()+'   /   '+(key==='08'?'NORNE · ARCHIVE':'SPE1 CASE 1')+'   /   '+time
+ find('h1').textContent=name
+ document.title=name+' · ARSNT'
+ find('#description').textContent=description+'.'+(key==='07'?' This reference run uses the original SPE1 deck outside the Study.':key==='08'?' These results come from the archived Norne example.':'')
+ find('#failure').hidden=true
+ player.src=root+key+'.mp4'
+ find('#failure a').href=player.src
+ window.scrollTo(0,0)
+ if(play)player.play().catch(()=>{})
+}
+player.onerror=()=>{find('#failure').hidden=false}
+window.onpopstate=()=>show(false)
+show(true)
+</script></html>
