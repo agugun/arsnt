@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain how ARSNT integrates engineering tools and optional AI agents in the README. (#411)
+
 - Add a thumbnail gallery and browser player for all nine ARSNT 1.2.0 previews, including the SPE1 Remaster handoff. (#328)
 - Guide readers to setup, Studio, Remaster and engineering checks from the generated wiki home page. (#413)
 
