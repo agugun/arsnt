@@ -1,3 +1,9 @@
+## Studio terminals and ResInsight
+
+Check that claude, codex or agy is available inside Studio’s environment. For terminal reuse, check tmux ls, the workspace and the active client. If the client exited, start a fresh session. For an authentication or quota refusal, check the same client directly before retrying. Review the project ID in the prompt preview.
+
+For ResInsight, select the Study and confirm that the grid, initial state or run exists. Remaster disables Study launch actions. Check the version, deck or run ID, the configured viewer executable and the launch log if the viewer exits. If it stays open, verify the selected case and date in the viewer before interpreting any values.
+
 With GitHub Copilot, Codex CLI or Antigravity CLI (`arsnt workspace create --client …`, see AI tools in the User Guide), these come up; `arsnt doctor` checks each tool's files.
 
 | Message | Meaning | What to do |

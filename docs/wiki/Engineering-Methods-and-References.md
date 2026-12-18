@@ -1,8 +1,8 @@
-*Engineering Methods and References for ARSNT 1.1.1.*
+*Engineering Methods and References for ARSNT 1.2.0.*
 
 11 December 2026 • Technical reference for reservoir engineers, developers and researchers
 
-Documentation baseline: ARSNT v1.1.1 (12 December 2026; source commit [<u>91e6d3f</u>](https://github.com/agugun/arsnt/commit/91e6d3faa51ae9f997d793001335ca33f7428e5c)). Working documents: shared documentation workspace. Selected algorithms, integration boundaries and configuration were inspected; tests were not rerun. Dated examples retain their original evidence context. See the [<u>v1.1.0 release</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0) and its reports.
+Documentation baseline: ARSNT v1.2.0 (17 December 2026; Core source commit 9752b37; paired with ARSNT Studio v1.2.0 at cd6908f). Working documents: shared documentation workspace. Selected algorithms, integration boundaries and configuration were inspected; tests were not rerun. Dated examples retain their original evidence context. See the [<u>v1.1.0 release</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0) and its reports.
 
 ## Contents
 

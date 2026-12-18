@@ -1,6 +1,6 @@
-*Test Cases for ARSNT 1.1.1.*
+*Test Cases for ARSNT 1.2.0.*
 
-Documentation baseline: ARSNT v1.1.1 (12 December 2026; source commit [<u>91e6d3f</u>](https://github.com/agugun/arsnt/commit/91e6d3faa51ae9f997d793001335ca33f7428e5c)). Dated examples retain their original evidence context. Working documents: shared documentation workspace. Companion guides: [User Guide](User-Guide); [Developer Guide](Developer-Guide); [Engineering Methods and References](Engineering-Methods-and-References); [Troubleshooting](Troubleshooting). Prior release and verification artifacts: [<u>v1.1.0 release</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0).
+Documentation baseline: ARSNT v1.2.0 (17 December 2026; Core source commit 9752b37; paired with ARSNT Studio v1.2.0 at cd6908f). Release verification and maintainer approval are pending. Previous published baseline: ARSNT v1.1.1 (12 December 2026; source commit 91e6d3f). Dated examples retain their original evidence context. Working documents: shared documentation workspace. Companion guides: [User Guide](User-Guide); [Developer Guide](Developer-Guide); [Engineering Methods and References](Engineering-Methods-and-References); [Troubleshooting](Troubleshooting). Prior release and verification artifacts: [<u>v1.1.0 release</u>](https://github.com/agugun/arsnt/releases/tag/v1.1.0).
 
 Every ARSNT test case on real open data: what it checks, how it runs, what it produced, and the data it used. The data is open data with clear terms, OPM's decks and Equinor's Volve, and each case's input is a folder you can copy into a study's inbox to get the same numbers (Case folders, below). Seven data-management cases take each data type, then Volve's whole study from its raw data, from raw files to the modelers and an OPM Flow run; eight engine scenarios check the deck path, the views, the reviews, history matching, forecast scenarios, the study report and an imported grid.
 
@@ -16,6 +16,7 @@ Source review (1.1.0): CASES in [<u>arsnt/verify/\_\_init\_\_.py</u>](https://gi
 
 ## Contents
 
+- [1.2.0 implementation and compatibility checks](Test-Cases-1-2-0-implementation-and-compatibility-checks)
 - [At a glance](Test-Cases-At-a-glance)
 - [How a test case runs](Test-Cases-How-a-test-case-runs)
 - [Data sources](Test-Cases-Data-sources)

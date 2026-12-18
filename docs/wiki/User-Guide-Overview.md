@@ -152,3 +152,13 @@ ARSNT uses only sample data with clear terms, so each test case's input can be s
 Eclipse and Petrel are trademarks of SLB, named only to say which files ARSNT reads and writes. ARSNT is not affiliated with SLB, Equinor or the OPM initiative.
 
 Release 1.1.0 note: the hello demo and approve-hello commands have been retired; use arsnt doctor to check installation and the SPE1 sample study to learn the workflow. Existing HELLO models and decks remain. After upgrade run arsnt workspace update and restart the AI tool. Missing deck INCLUDE files are now reported by name rather than stopping the agent server. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
+
+## Choose a workflow in 1.2.0
+
+Start a Study to build models from your inbox, review them, run a deck, match history and forecast. Start a Remaster to recover inputs from an existing simulation deck. You decide which files enter a Study. The two projects can share a name and remain independent.
+
+In Studio open the workspace’s arsnt.toml. The Study selector lists Studies first, then entries marked · Remaster. Use the overview to find the next action and the Workflow Graph to trace dependencies. A waiting task may need a model review or an upstream result. Check the last refresh before acting.
+
+For a Study, open the pending review and check the model version, findings and report. Use the plot to anchor a comment. Core checks the submission again when you decide. If the evidence has changed, refresh and review the current submission. Open the selected static grid, initial state or run results in ResInsight when the artifact is available.
+
+For AI help, choose Claude Code, Codex CLI or Antigravity CLI. Check the workflow, project ID and selected evidence in the preview before sending. Use a terminal or the Studio console. An agent response does not approve a model.

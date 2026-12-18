@@ -85,3 +85,15 @@ Each run makes a new workspace, as `arsnt setup` does, and gives the AI tool a s
 **Verification and validation framework**
 
 Use different tests for different questions: unit tests check individual algorithms; integration tests check data and service interfaces; numerical verification compares against known solutions or reference results; deck round-trip tests compare static properties, initialization and dynamic outputs; engineering validation compares against independent physical observations; agent behavioral tests check tool use and refusal rules; security tests check whether approval restrictions can be bypassed; regression tests check release-to-release consistency. SPE1 is a basic black-oil verification case, SPE9 exercises heterogeneous reservoir behavior, SPE10 Model 2 exercises grid scale and heterogeneity, Norne supports integrated field workflows, and Volve supports real-world data preparation and modeling. Use only datasets and configurations supported by the installed release and their applicable license terms. A successful benchmark is evidence for the tested configuration, not certification of every engineering workflow.
+
+## Recovering data from a deck
+
+Run a Remaster with Core. In Studio select its · Remaster entry to inspect the source hash, stages, reasons and outputs. The report is available even if an earlier stage failed. Use View report and Open recovered data folder. Studio leaves Study actions and ResInsight launches disabled for this selection.
+
+Look under the configured file store in remaster/NAME/raw/. For a whole-deck rebuild, manually copy NAME.deck-extract intact into the destination Study inbox. Core reads that package alone. For mixed sources, use an inbox without a package. Manually copy complete folders from datasets/ with their PROVENANCE.json files.
+
+Grid recovery requires Flow. Copy wells alongside controls or history. PVT, SCAL and completion details are available through the whole package. In a mixed Study supply those inputs independently. Check the source units and missing data, then run arsnt data check NAME and arsnt data load NAME. Recovered tables represent a model and may contain fitted values.
+
+A recognized EGRID, RESQML grid or corner-point GRDECL with COORD and ZCORN supplies the grid. Use arsnt study build geo NAME --import explicitly. Tops, LAS logs and a geo specification are optional for this route. The reservoir model still needs contacts. A DX/DY/DZ/TOPS grid uses the builder.
+
+The geological model sets deck units. Core converts fluid tables as needed. Rebuild reservoir and well models in the geological model’s units if they differ. For a new forecast well, name its group when the base has several. With one group Core can use that group. FIELD is not a valid explicit group here.

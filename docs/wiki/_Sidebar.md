@@ -4,6 +4,7 @@
 
 - [Overview](User-Guide-Overview)
 - [Getting started](User-Guide-Getting-started)
+- [Working in ARSNT Studio](User-Guide-Working-in-ARSNT-Studio)
 - [Learn with sample data](User-Guide-Learn-with-sample-data)
 - [Working in a study](User-Guide-Working-in-a-study)
 - [Approving a model](User-Guide-Approving-a-model)
@@ -29,6 +30,7 @@
 
 **[Test Cases](Test-Cases)**
 
+- [1.2.0 implementation and compatibility checks](Test-Cases-1-2-0-implementation-and-compatibility-checks)
 - [At a glance](Test-Cases-At-a-glance)
 - [How a test case runs](Test-Cases-How-a-test-case-runs)
 - [Data sources](Test-Cases-Data-sources)
@@ -61,3 +63,4 @@
 - [10. Prediction and scenario evaluation](Engineering-Methods-and-References-10-Prediction-and-scenario-evaluation)
 - [11. Engineering quality control and evidence](Engineering-Methods-and-References-11-Engineering-quality-control-and-evidence)
 - [12. Upstream manuals and technical references](Engineering-Methods-and-References-12-Upstream-manuals-and-technical-references)
+

@@ -1,0 +1,79 @@
+Use this walkthrough to find the next task in a Study, inspect its evidence and decide whether work can continue. The examples use SPE1 and SPE9. The toolbar still says Study when you select a Remaster.
+
+## Open a workspace and select a project
+
+Studio is optional and has its own release schedule. It uses an existing Core workspace. For the examples below, use a disposable workspace and a compatible Core. In the shell that starts Studio, run command -v arsnt to check which executable is on PATH. In the workspace, run arsnt contract --json. For the reviewed builds, expect contract 1, schema 25 and workspace.state = current. The published v1.1.1 CLI lacks this command. A development build may show the same version number.
+
+If you have already created MyFirstStudy with the Core README, open that Study and skip the two sample commands. Otherwise, fetch SPE1 and create StudioSPE1 below. The download needs internet access.
+
+`arsnt samples fetch --for spe1`
+
+`arsnt study init StudioSPE1 --sample spe1`
+
+Studio is optional on Ubuntu 24.04 or later. With the 1.2.0 installer and a published Studio package, answer y at the Studio prompt or run WITH_STUDIO=1 bash get.sh from the directory containing the downloaded installer. Press Enter or use WITH_STUDIO=0 to skip Studio. Unattended installs skip it by default. On Windows, add -Studio to the 1.2.0 PowerShell installer command to use Studio through WSLg. Earlier installers may lack these options. For development, use the source installation below.
+
+For a source installation, use Python 3.11 or later. Start outside the workspace and keep the compatible Core executable on PATH. If Studio is installed already, run only the launch command. Replace ~/ars-agents/arsnt.toml with the configuration file for the workspace you actually used.
+
+`git clone https://github.com/agugun/arsnt-studio.git`
+
+`cd arsnt-studio`
+
+`python3 -m venv .venv`
+
+`source .venv/bin/activate`
+
+`python -m pip install .`
+
+`arsnt-studio --config ~/ars-agents/arsnt.toml`
+
+Use Open Config… (Ctrl+O) to change workspaces. Choose StudioSPE1 or MyFirstStudy in the Study selector. Check the name and board state in Property Editor. Use Refresh (F5) after a change. If the board says STALE, restore the connection and refresh before acting.
+
+![User Guide illustration 2](images/user-guide-002-bb58d703a1b2.png)
+
+*Figure S1. A new SPE1 Study. The overview shows zero of ten applicable tasks complete. Data is ready to start. The other rows explain what each task is waiting for.*
+
+## Trace a task back to its inputs
+
+In Project Tree, open Workflow Graph. Select a task to see its prerequisites and the tasks that depend on it. Use the arrow keys to move between nodes. Enter opens the task in the workflow table. Use + and − to zoom and 0 to fit the graph.
+
+For example, select deck and follow each unfinished branch back to its first outstanding task. If a model needs approval, open Reviews. If a dataset is missing, open Data Readiness. The progress count tracks applicable tasks. Use the run log for simulator progress.
+
+To reach the first review from a newly initialized StudioSPE1, run arsnt data from-deck StudioSPE1 SPE1CASE1.DATA --complete in the workspace. Check the readiness findings, then run arsnt study build fluid StudioSPE1 and arsnt review list. With default review settings, the fluid version waits for a human decision. If you already built the model in MyFirstStudy, select the existing version in Reviews.
+
+![User Guide illustration 3](images/user-guide-003-8b1a3f5a30be.png)
+
+*Figure S2. The SPE9 graph shows parallel model tasks joining at deck. The task list on the right gives a text view of the graph. An unavailable workspace disables actions.*
+
+Under Data Readiness, choose Raw Inbox and Check raw inbox… to inspect files on disk. Choose Loaded Inventory and Read loaded inventory… to see what Core has already loaded. A file can appear in the first view before it appears in the second. After loading through Core, refresh and check the required findings again.
+
+## Review a model and record a decision
+
+Open Collaboration → Reviews, select the pending version and choose Open QC & Visualization. Verify the model name and version ID against the submission you want to review. Select a view, inspect the axes and units, and compare the plotted values with the QC findings. A message that no findings were recorded does not establish that QC passed.
+
+Click a finding or a plot point to pin it. Use Post Review Comment to describe the concern. Use a change comment when a correction is required. Open change comments block approval. After the modeler responds, reload the evidence and check the Human decision bar again.
+
+![User Guide illustration 4](images/user-guide-004-93415d435282.png)
+
+*Figure S3. A fluid review with an open change comment. The decision bar identifies the version and explains why approval is disabled. The example also shows the separate workspace status at the bottom.*
+
+When eligible, verify the target again, enter the confirmation shown and choose Approve or Reject. If Core refuses a changed submission, refresh and inspect the new report before trying again. Accepting a deck’s initial state is a separate human decision.
+
+## Ask an AI client about a specific observation
+
+Choose Claude Code, Codex CLI or Antigravity CLI and select Reuse terminal or In-Studio console. In QC & Visualization, pin the relevant point and choose Ask AI…. In Ask AI about Evidence, check the selected attachments. You can also add a selected task, feedback item or artifact.
+
+Choose a request, enter a question and select Build Preview. For example, ask “Which source values explain this jump, and what should I verify before I approve?” Check the workflow, project ID and version. Selected evidence can include comments, values and file paths. Remove confidential material before confirming Send. The client receives the displayed text and may transmit it to its provider. Recheck the board and evidence after the client finishes.
+
+## Inspect a Study in ResInsight
+
+Select a Study. In Open in ResInsight, choose Geo Static View for a geological version, Initial State for a deck at time zero or Run Results for a simulation. Check the ID beside the target. If it is unavailable, check the Study task and output file. After launch, confirm the case, property, units and report date in ResInsight before interpreting the result.
+
+## Inspect a Remaster without changing a Study
+
+Select the entry ending in · Remaster and confirm the project ID and source deck. Open Workflow Graph for stage dependencies. Read the Comparison badge beside stage progress. A completed stage can still report differences. For example, “differs (init)” with dynamic skipped means the initial states differed and production histories were left unchecked. Choose View report for the evidence. Read the initialization detail to check the recorded days for both runs. The SPE1 and SPE9 checks each showed day 0.0 vs 0.0. If the dynamic check has no shared times or usable vectors, Studio shows a partial comparison when the other levels agree. If a value is NaN or infinite, check the affected quantity in View report. A difference at another valid sample still counts. If no difference is established, the comparison remains partial.
+
+![User Guide illustration 5](images/user-guide-005-b4df9d55a8ee.png)
+
+*Figure S4. This earlier SPE1 capture shows four of six stages complete. The run omitted --rebuild, so the current badge would show “not run”. You can still inspect the recovered data.*
+
+Choose Open recovered data folder. To reuse data, follow Recovering data from a deck below and copy the selected files manually outside Studio. Return to the Study entry without the Remaster suffix and inspect Raw Inbox. Studio keeps the two projects separate, even when they share a name.
