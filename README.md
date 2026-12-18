@@ -8,31 +8,16 @@
 [![Antigravity CLI](docs/agent-report/badges/antigravity.svg)](docs/agent-report/)
 [![M8ven Score](https://m8ven.ai/badge/mcp/agugun-arsnt-6d4wzz?v=ac73c2348b4b3c342a8093caf98e5169)](https://m8ven.ai/mcp/agugun-arsnt-6d4wzz?s=readme)
 
-**ARSNT helps reservoir engineers build, review and run black-oil simulation studies with [OPM Flow](https://opm-project.org).**
-Start with field data, inspect the assumptions behind each model, then compare production history and forecast scenarios.
-You can work entirely from the terminal. [ARSNT Studio](https://github.com/agugun/arsnt-studio) adds a desktop view of the same work.
+**ARSNT integrates open-source engineering tools and optional AI agents to support reservoir simulation workflows.**
 
-[Video previews](#video-previews) · [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Check the results](#check-the-results) · [Guides](#documentation)
+ARSNT Core coordinates data preparation, model review, history matching and forecasting.
+[OPM Flow](https://opm-project.org) runs the black-oil simulation, NeqSim handles fluid calculations
+and [ResInsight](https://resinsight.org) displays grids and results. Engineers check assumptions and decide which models to use.
 
-> **Which version should I use?** The [latest release](https://github.com/agugun/arsnt/releases/latest) and
-> [wiki](https://github.com/agugun/arsnt/wiki) cover published software. The 1.2.0 development pair adds Studio integration
-> and Remaster. The released **v1.1.1** CLI lacks `arsnt contract`. For the preview, use the
-> [paired setup](https://github.com/agugun/arsnt-studio#install) in a separate workspace.
+[Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Video previews](#video-previews) · [Check the results](#check-the-results) · [Guides](#documentation)
 
-## Video previews
-
-Start with 01 for a new Study or 02B to recover inputs from an existing deck. The engineer chooses what to copy from Remaster into the Study inbox.
-
-**[▶ Watch the series](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01)** · ARSNT 1.2.0 · 9 episodes · 16:11 · English captions, no narration
-
-Select a thumbnail to open the player at that episode. Agent conversations are reconstructed.
-
-| [![Play Install Core, connect Codex and start a Study — 3:11](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/01.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01)<br>[01 · Your first Study](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01) · 3:11 | [![Play Check the inbox and load the SPE1 deck — 1:48](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/02.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02)<br>[02 · Load the SPE1 deck](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02) · 1:48 | [![Play Remaster SPE1 and copy the recovered package into a new Study — 2:34](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/02b.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02b)<br>[02B · Remaster a deck](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02b) · 2:34 |
-| :--- | :--- | :--- |
-| [![Play Review the fluid model and gas viscosity — 1:39](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/03.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03)<br>[03 · Fluid model review](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03) · 1:39 | [![Play Compare permeability across the three grid layers — 1:27](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/04.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04)<br>[04 · Grid permeability](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04) · 1:27 | [![Play Read relative permeability curves and contact depths — 1:11](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/05.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05)<br>[05 · Rock and fluid contacts](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05) · 1:11 |
-| [![Play Locate the injector and producer completions — 1:12](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/06.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06)<br>[06 · Well completions](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06) · 1:12 | [![Play Compare gas saturation, oil rate and pressure in OPM Flow — 1:53](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/07.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#07)<br>[07 · OPM Flow results](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#07) · 1:53 | [![Play Compare base and infill forecasts for Norne — 1:16](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/08.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#08)<br>[08 · Norne forecasts](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#08) · 1:16 |
-
-Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/spe1) (© 2015 Statoil, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). Episode 07 shows a separate Flow run of the original deck. Episode 08 uses archived Norne results.
+[Core 1.2.0](https://github.com/agugun/arsnt/releases/tag/v1.2.0) works from the terminal without an AI account.
+[Studio 1.2.0](https://github.com/agugun/arsnt-studio#install) adds a desktop workbench for the same workspace.
 
 ## Choose a workflow
 
@@ -65,7 +50,7 @@ about the assembled deck at time zero. A successful simulation alone cannot esta
 
 ### Remaster
 
-With the 1.2.0 workflow, run these commands from a configured workspace. Substitute the path to your deck,
+Run these commands from a configured workspace. Substitute the path to your deck,
 keep its include files accessible and choose a fresh name to preserve earlier results.
 
 ```bash
@@ -81,6 +66,21 @@ the levels compared and the shared vectors and times. A match applies only to th
 or a [supported dataset with its dependencies](docs/studio-contract.md#remaster-and-projects) into your chosen Study's inbox.
 Run `arsnt data check MyStudy` and review the findings before `arsnt data load MyStudy`, substituting your Study name.
 Nothing is loaded automatically. Reconstructed inputs cannot recover original laboratory measurements or well logs.
+
+## Video previews
+
+Start with 01 for a new Study or 02B to recover inputs from an existing deck. The engineer chooses what to copy from Remaster into the Study inbox.
+
+**[▶ Watch the series](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01)** · ARSNT 1.2.0 · 9 episodes · 16:11 · English captions, no narration
+
+Select a thumbnail to open the player at that episode. Agent conversations are reconstructed.
+
+| [![Play Install Core, connect Codex and start a Study — 3:11](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/01.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01)<br>[01 · Your first Study](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#01) · 3:11 | [![Play Check the inbox and load the SPE1 deck — 1:48](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/02.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02)<br>[02 · Load the SPE1 deck](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02) · 1:48 | [![Play Remaster SPE1 and copy the recovered package into a new Study — 2:34](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/02b.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02b)<br>[02B · Remaster a deck](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#02b) · 2:34 |
+| :--- | :--- | :--- |
+| [![Play Review the fluid model and gas viscosity — 1:39](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/03.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03)<br>[03 · Fluid model review](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03) · 1:39 | [![Play Compare permeability across the three grid layers — 1:27](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/04.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04)<br>[04 · Grid permeability](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04) · 1:27 | [![Play Read relative permeability curves and contact depths — 1:11](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/05.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05)<br>[05 · Rock and fluid contacts](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05) · 1:11 |
+| [![Play Locate the injector and producer completions — 1:12](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/06.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06)<br>[06 · Well completions](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06) · 1:12 | [![Play Compare gas saturation, oil rate and pressure in OPM Flow — 1:53](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/07.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#07)<br>[07 · OPM Flow results](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#07) · 1:53 | [![Play Compare base and infill forecasts for Norne — 1:16](https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/08.jpg)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#08)<br>[08 · Norne forecasts](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#08) · 1:16 |
+
+Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/spe1) (© 2015 Statoil, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). Episode 07 shows a separate Flow run of the original deck. Episode 08 uses archived Norne results.
 
 ## How the tools work together
 
@@ -122,6 +122,8 @@ curl -fL https://github.com/agugun/arsnt/releases/latest/download/get.sh -o get.
 less get.sh
 bash get.sh
 ```
+
+For **Core and Studio together**, run `WITH_STUDIO=1 bash get.sh` instead of the final command. For Core alone, decline the Studio prompt or set `WITH_STUDIO=0`.
 
 The installer sets up the apt package, Java 17, OPM Flow and a workspace at `~/ars-agents` by default.
 See [Studio installation](https://github.com/agugun/arsnt-studio#install) for the optional desktop companion.
@@ -188,8 +190,7 @@ Core backs up an older database before migration and refuses databases from a ne
 
 ## Check the results
 
-Every number comes from OPM Flow, NeqSim or ARSNT's tested Python, never from the AI. To check ARSNT on your own
-machine, run its test cases on the public sample data:
+Review the 1.2.0 [engineering checks](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-verify-1.2.0.md) and [AI client results](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) separately. To run engineering checks locally, use the public samples.
 
 ```bash
 arsnt samples fetch all --derive
@@ -229,7 +230,7 @@ In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
   Architecture, development setup, tests, releases, installation details, monitoring and troubleshooting.
 - **[Troubleshooting](https://github.com/agugun/arsnt/wiki/Troubleshooting)**: errors and recovery.
 - **[Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases)**: benchmark evidence and procedures.
-- **Engineering Methods and References** is prepared in the master documentation suite for the next reviewed Wiki publication.
+- [Engineering Methods and References](https://github.com/agugun/arsnt/wiki/Engineering-Methods-and-References) explains the methods, assumptions and limits of each integrated tool.
 - [Reproducibility](docs/reproducibility.md), [data and licensing](docs/data-and-licensing.md),
   [citation metadata](CITATION.cff), [CHANGELOG](CHANGELOG.md), and [release procedures](docs/releasing.md).
 
