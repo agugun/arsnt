@@ -2,7 +2,7 @@ Use this walkthrough to find the next task in a Study, inspect its evidence and 
 
 ## Open a workspace and select a project
 
-Studio is optional and has its own release schedule. It uses an existing Core workspace. For the examples below, use a disposable workspace and a compatible Core. In the shell that starts Studio, run command -v arsnt to check which executable is on PATH. In the workspace, run arsnt contract --json. For the reviewed builds, expect contract 1, schema 25 and workspace.state = current. The published v1.1.1 CLI lacks this command. A development build may show the same version number.
+Studio is optional and has its own release schedule. It uses an existing Core workspace. For the examples below, use a disposable workspace and a compatible Core. In the shell that starts Studio, run command -v arsnt to check which executable is on PATH. In the workspace, run arsnt contract --json. For Core and Studio 1.2.0, expect contract 1, schema 25 and workspace.state = current. Upgrade Core first if you have version 1.1.1 or earlier.
 
 If you have already created MyFirstStudy with the Core README, open that Study and skip the two sample commands. Otherwise, fetch SPE1 and create StudioSPE1 below. The download needs internet access.
 
@@ -10,7 +10,7 @@ If you have already created MyFirstStudy with the Core README, open that Study a
 
 `arsnt study init StudioSPE1 --sample spe1`
 
-Studio is optional on Ubuntu 24.04 or later. With the 1.2.0 installer and a published Studio package, answer y at the Studio prompt or run WITH_STUDIO=1 bash get.sh from the directory containing the downloaded installer. Press Enter or use WITH_STUDIO=0 to skip Studio. Unattended installs skip it by default. On Windows, add -Studio to the 1.2.0 PowerShell installer command to use Studio through WSLg. Earlier installers may lack these options. For development, use the source installation below.
+Studio is optional on Ubuntu 24.04 or later. With the 1.2.0 installer, answer y at the Studio prompt or run WITH_STUDIO=1 bash get.sh from the directory containing the downloaded installer. Press Enter or use WITH_STUDIO=0 to skip Studio. Unattended installs skip it by default. On Windows, add -Studio to the 1.2.0 PowerShell installer command to use Studio through WSLg. Earlier installers may lack these options. For development, use the source installation below.
 
 For a source installation, use Python 3.11 or later. Start outside the workspace and keep the compatible Core executable on PATH. If Studio is installed already, run only the launch command. Replace ~/ars-agents/arsnt.toml with the configuration file for the workspace you actually used.
 
@@ -48,7 +48,7 @@ Under Data Readiness, choose Raw Inbox and Check raw inbox… to inspect files o
 
 ## Review a model and record a decision
 
-Open Collaboration → Reviews, select the pending version and choose Open QC & Visualization. Verify the model name and version ID against the submission you want to review. Select a view, inspect the axes and units, and compare the plotted values with the QC findings. A message that no findings were recorded does not establish that QC passed.
+Open Collaboration → Reviews, select the pending version and choose Open QC & Visualization. Verify the model name and version ID against the submission you want to review. Select a view, inspect the axes and units, and compare the plotted values with the QC findings. A message that no findings were recorded does not establish that QC passed. SPE1 video previews cover the [<u>fluid model</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03), [<u>grid layers</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04), [<u>rock and fluid contacts</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05), and [<u>well completions</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06).
 
 Click a finding or a plot point to pin it. Use Post Review Comment to describe the concern. Use a change comment when a correction is required. Open change comments block approval. After the modeler responds, reload the evidence and check the Human decision bar again.
 
@@ -66,7 +66,7 @@ Choose a request, enter a question and select Build Preview. For example, ask �
 
 ## Inspect a Study in ResInsight
 
-Select a Study. In Open in ResInsight, choose Geo Static View for a geological version, Initial State for a deck at time zero or Run Results for a simulation. Check the ID beside the target. If it is unavailable, check the Study task and output file. After launch, confirm the case, property, units and report date in ResInsight before interpreting the result.
+Select a Study. In Open in ResInsight, choose Geo Static View for a geological version, Initial State for a deck at time zero or Run Results for a simulation. Check the ID beside the target. If it is unavailable, check the Study task and output file. After launch, confirm the case, property, units and report date in ResInsight before interpreting the result. Watch the [<u>independent SPE1 Flow run</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#07) or compare [<u>archived Norne forecasts</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#08). Each preview identifies its data source.
 
 ## Inspect a Remaster without changing a Study
 
@@ -76,4 +76,4 @@ Select the entry ending in · Remaster and confirm the project ID and source dec
 
 *Figure S4. This earlier SPE1 capture shows four of six stages complete. The run omitted --rebuild, so the current badge would show “not run”. You can still inspect the recovered data.*
 
-Choose Open recovered data folder. To reuse data, follow Recovering data from a deck below and copy the selected files manually outside Studio. Return to the Study entry without the Remaster suffix and inspect Raw Inbox. Studio keeps the two projects separate, even when they share a name.
+Choose Open recovered data folder. To reuse data, follow [<u>Recovering data from a deck</u>](https://github.com/agugun/arsnt/wiki/User-Guide-Learn-with-sample-data#recovering-data-from-a-deck) and copy the selected files manually outside Studio. Return to the Study entry without the Remaster suffix and inspect Raw Inbox. Studio keeps the two projects separate, even when they share a name.

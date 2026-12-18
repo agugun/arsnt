@@ -54,6 +54,19 @@ class TestBuild(unittest.TestCase):
     def test_multiline_code(self):
         obj={'t':'Para','c':[{'t':'Code','c':[['',[],[]],'line 1\nline 2']}]}
         self.assertEqual(bw.promote_multiline_code(obj),{'t':'CodeBlock','c':[['',[],[]],'line 1\nline 2']})
+    def test_split_directory_tree_keeps_its_indentation(self):
+        attrs = ['', [], []]
+        def code(text, style=attrs):
+            return {'t': 'Code', 'c': [style, text]}
+        parts = [code('tools/\n  '), code('wiki/'), code('\ntesting/')]
+        paragraph = {'t': 'Para', 'c': parts}
+        self.assertEqual(bw.promote_multiline_code(paragraph),
+                         {'t': 'CodeBlock', 'c': [attrs, 'tools/\n  wiki/\ntesting/']})
+        for runs in ([code('tools/'), code('wiki/')],
+                     [code('tools/\n'), code('wiki/', ['', ['other'], []])],
+                     [code('tools/\n'), {'t': 'Str', 'c': 'description'}]):
+            original = {'t': 'Para', 'c': runs}
+            self.assertEqual(bw.promote_multiline_code(original), original)
     def test_table_code_pipes_survive_render(self):
         md = '| Command | Meaning |\n| --- | --- |\n| `arsnt samples cases [build|check --to <folder>]` | description |\n'
         converted = bw.escape_table_code_pipes(md)

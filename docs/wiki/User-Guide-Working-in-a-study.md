@@ -131,9 +131,9 @@ After you approve the four models:
 
 4.  The deck builder rebuilds the deck from the approved models, both decks are run in OPM Flow, and the results are compared at three levels: static input, initial state, and summary vectors over time.
 
-5.  You get a **round-trip report**: pass/fail per level, and the first difference if any (e.g. a cell value or a missing schedule event).
+5.  You get a **round-trip report** showing which levels were compared and where a difference occurred. An unavailable level means there was insufficient evidence for that check.
 
-Only a passing import is marked round-trip verified. Imported models can then be used like any other, for new decks, sensitivities or edits as new versions.
+Only match marks the import as round-trip verified. A confirmed difference gives differs. If no difference is found but a required level is unavailable, the result is incomplete. Imported models can then be used like any other, for new decks, sensitivities or edits as new versions.
 
 **Tips**
 
@@ -143,7 +143,7 @@ Only a passing import is marked round-trip verified. Imported models can then be
 
 - Imported completions use grid cells, so the well model stays tied to the imported geo model.
 
-**Check the system yourself.** `~/arsnt/testing/spe9-reverse-loop.md` walks through the SPE9 reverse loop by hand, with the output to expect at each step; `~/arsnt/testing/spe9_loop.sh` runs it in about 30 seconds and prints PASS or FAIL per step.
+**Check the system yourself in a source checkout at ~/arsnt.** `~/arsnt/testing/spe9-reverse-loop.md` walks through the SPE9 reverse loop by hand, with the output to expect at each step; `~/arsnt/testing/spe9_loop.sh` runs it in about 30 seconds and prints PASS or FAIL per step. The apt installation in /opt/arsnt does not include these files.
 
 ## Your first own study
 
@@ -166,7 +166,7 @@ A study runs from its start date (the deck starts there, from equilibrium) to it
 
 ### Units
 
-The input conversion uses recognized units in column labels first, then study defaults. In FIELD, unlabeled gas volumes are Mscf (not scf), liquid volumes stb, depths ft and pressures psia. Gauge pressure conversions add standard atmospheric pressure, 1.01325 bar. Incompatible units block loading; use explicit source reference conditions when standard gas or oil volumes differ. See [<u>units.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/data/units.py).
+The input conversion uses recognized units in column labels first, then study defaults. In FIELD, unlabeled gas volumes are Mscf (not scf), liquid volumes stb, depths ft and pressures psia. Gauge pressure conversions add standard atmospheric pressure, 1.01325 bar. Incompatible units block loading; use explicit source reference conditions when standard gas or oil volumes differ. See [<u>units.py</u>](https://github.com/agugun/arsnt/blob/v1.2.0/arsnt/data/units.py).
 
 The models ARSNT builds from your data are METRIC (m, sm3, bar, °C). Your data may be in FIELD units: it is converted when it's loaded, and each conversion is said.
 
@@ -182,7 +182,7 @@ The models ARSNT builds from your data are METRIC (m, sm3, bar, °C). Your data 
 
 - **Refused:** a unit ARSNT doesn't convert (`Oil (kbbl)`), a unit of the wrong kind (`Gas (stb)`), and a rate column whose unit doesn't fit some of its rows (`Rate (stb/d)` with GRAT rows). The data manager says which column and what to give instead.
 
-A study's models, deck and results are METRIC whatever its unit system; a grid imported in feet is converted too.
+The deck uses the geo model’s unit system. Models read from a deck keep its units. For example, SPE1 uses FIELD. The builder converts a fluid model between FIELD and METRIC when needed. The reservoir and well models must use the geo model’s units.
 
 ### From other software
 
@@ -684,7 +684,7 @@ Your approval is tied to the exact QC report you reviewed. If the agent revises 
 
 *Figure U-17. Approved model versions, deck validation and initialization.*
 
-A newly built deck's cross-model checks include initial datum pressure and well BHP within the PVT range, constant region IDs within available tables and compatible geo references. Deck-derived/imported models may keep findings as warnings to preserve the source. Database consistency checks and OPM parsing still apply. If an INCLUDE is missing, v1.1.0 reports the filename; supply the real file and reload rather than inventing data.
+A newly built deck's cross-model checks include initial datum pressure and well BHP within the PVT range, constant region IDs within available tables and compatible geo references. Deck-derived/imported models may keep findings as warnings to preserve the source. Database consistency checks and OPM parsing still apply. If an INCLUDE is missing, ARSNT reports the filename; supply the real file and reload rather than inventing data.
 
 Describe the study you want; the deck builder picks the approved models, asks for anything missing, and returns a validated deck.
 
@@ -717,7 +717,7 @@ First accept the deck's initial state, at a terminal (below). Then ask for the r
 
 > *The run finished at report step 79 of 80, 1 October 2045, in 4 seconds. At the end: oil rate 300 sm3/d, field pressure 190 bar, water cut 3.4e-05.*
 
-**Accept the initial state first.** A deck runs in full only after you accept its initial state, the initialisation view made by every deck build. Ask to see it ("show deck 3 at time zero"), then accept it at a terminal with the command the agent gives you (`arsnt review accept-init 3`; see Approving a model). It shows the fluids in place, the average pressure and the contact checks first. If something is wrong, reject it (`reject-init`) with a comment for the model at fault: the comment goes to that model's review feedback. The agent's normal tool permissions exclude this decision. With auto-approve on, a deck whose checks all pass or are not applicable is accepted for you; warnings and failures require a decision. Forecast scenarios can carry over a directly accepted initial state when the fluid, geo and res versions and initial inventories/pressure agree within the configured check. A passed initialization is not a forecast approval. Source: [<u>arsnt/deck/init_review.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/deck/init_review.py#L121-L188).
+**Accept the initial state first.** A deck runs in full only after you accept its initial state, the initialisation view made by every deck build. Ask to see it ("show deck 3 at time zero"), then accept it at a terminal with the command the agent gives you (`arsnt review accept-init 3`; see Approving a model). Check that the view shows report step 0 at day 0. Review the fluids in place, average pressure and contact checks. Acceptance is tied to the deck file, its includes, Flow options and the view’s EGRID, INIT and UNRST files. If any change, regenerate the view and review it again. A view without report step 0 at day 0 needs a new review after upgrade. If something is wrong, reject it (`reject-init`) with a comment for the model at fault: the comment goes to that model's review feedback. The agent's normal tool permissions exclude this decision. With auto-approve on, a deck whose checks all pass or are not applicable is accepted for you; warnings and failures require a decision. Forecast scenarios can carry over a directly accepted initial state when the fluid, geo and res versions and initial inventories/pressure agree within the configured check. A passed initialization is not a forecast approval. Source: [<u>arsnt/deck/init_review.py</u>](https://github.com/agugun/arsnt/blob/v1.2.0/arsnt/deck/init_review.py).
 
 **What you see.** Norne's initialisation view in ResInsight ("show the Norne deck at time zero"): one time step (06 Nov 1997), oil saturation at time zero in the 3D view, the cell count and statistics in the info box, and the other initial results (PRESSURE, RS, SGAS, SOIL ...) under Result Property in the property editor.
 
@@ -798,7 +798,7 @@ It waits for your yes before it runs anything. Then:
 
 > *Proposal 1 for SYN: misfit 0 (base 1.2). geo: PERMX and PERMY x 0.5 in layer 1. res: Corey nw 3 in SATNUM 1 (was 2). Review it with arsnt review hm show 1.*
 
-The misfit example is Norne's base run; the setup and proposal are the hello box with a known answer.
+The misfit example is Norne's base run; the setup and proposal show the historical hello box example with a known answer.
 
 **What happens**
 
@@ -836,7 +836,7 @@ Treat history matching as an inverse problem. Several physically plausible param
 
 ### What the HM report shows
 
-The HM report is a notebook exported to HTML, like the QC reports. These pictures come from real runs: Norne's base run against its own 1997–2006 history (`arsnt hm report 1`), its sensitivity (`arsnt hm match-report NORNE_HM`), and the search on the hello box.
+The HM report is a notebook exported to HTML, like the QC reports. These pictures come from real runs: Norne's base run against its own 1997–2006 history (`arsnt hm report 1`), its sensitivity (`arsnt hm match-report NORNE_HM`), and the historical search on the hello box.
 
 **Findings.** The total misfit (Norne: 47.4 over 7,899 monthly values) and the worst terms in words: cumulative water far too high in D-1CH (+545 %), B-3H (+57 %) and E-3AH (+507 %), and water arriving early in 16 producers.
 

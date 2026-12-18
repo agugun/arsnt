@@ -1,14 +1,14 @@
 Source review (1.1.0, 11 December 2026): selected implementation claims checked against main commit 215df66. Hello demo commands are retired (internal synthetic test fixtures may still be used); agent verification runs clients concurrently; missing INCLUDE files are refused by name. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
 
-Ten agents turn your data and descriptions into approved simulation inputs, then into OPM Flow decks, runs and ResInsight views, working through one **study** at a time. No model reaches a deck until a human approves it (or you switch on auto-approve). This guide is for developing and running the system: its architecture and internals, the development setup, tests, releases, and the IT side (installation, monitoring, backup, troubleshooting). It describes ARSNT v1.1.0, with selected source-verified updates at main commit 215df66; dated examples and recorded results retain their original release context. Using it as a reservoir engineer is in the [User Guide](User-Guide).
+ARSNT Core manages workspace data, task dependencies and review rules. The CLI, Studio and optional AI agents use the same underlying workflow. NeqSim supports fluid calculations, OPM Flow runs the simulation and ResInsight displays the selected outputs. Engineers own model decisions and initial-state acceptance. This guide covers development, testing, installation, releases and operations. Earlier source reviews, including 215df66, retain their original scope. Using it as a reservoir engineer is in the [User Guide](User-Guide).
 
-**Objective.** Run the reservoir simulation workflow on free and open-source software and ARSNT's own custom logic, with agentic AI as the integrator and orchestrator. Each part has one job, and new work goes where its job is:
+**Integration responsibilities. Core coordinates the tools. An AI client may request work through role-specific tools, and Studio lets the engineer inspect evidence and submit review decisions.**
 
 | Part | Job | What it is |
 |----|----|----|
 | Free and open-source software | Does the engineering | OPM Flow (simulation), the OPM parser (deck checks), NeqSim (PVT), lasio and GSTools (geomodelling), segyio (the SEG-Y catalog), Jupyter, nbclient and Plotly (QC reports), ResInsight (viewing) |
 | Custom logic | Fills the gaps between the tools | The `arsnt` package: corner-point grid, deck builder and importer, validators and QC checks, history matching, the study database and its approval rules |
-| Agentic AI | Integrates and orchestrates | Agents in Claude Code (or GitHub Copilot CLI, Codex CLI or Antigravity): read messy field data, choose the next step and tool, call them through MCP, hand results along, explain findings; they never compute a number |
+| Agentic AI | Integrates and orchestrates | Claude Code, Codex CLI and Antigravity CLI are the tested clients. GitHub Copilot (setup only, VS Code Chat) is also available. Agents read messy field data, choose the next step and tool, call them through MCP, hand results along, and explain findings. ARSNT tools perform the calculations. |
 | The engineer | Decides | Starts each study; approves models, initial states and history-match changes |
 
 A new capability is an open-source engine if one does the job, custom logic if none does, and an agent's tool and skill so it can be orchestrated; never a calculation inside an agent's instructions.
@@ -191,7 +191,7 @@ Read top to bottom: you talk to agents in Claude Code; agents call tools; tools 
 | `arsnt/skills/` | One `SKILL.md` per agent, plus `study`, `opm-doctor` |
 | `tests/`, `testing/` | pytest suite; engineer-facing scenarios |
 | `tools/` | Install and upgrade (`get.sh`, `install.sh`, `upgrade.sh`), the `arsnt` launcher, `release.sh`, workspace, ResInsight, open data and schema scripts; `deb/` builds, signs and checks the apt package |
-| `.github/workflows/` | `tests.yml` (every pull request and push to `main`), `pr-issue.yml` (the issue check), `release.yml` (the GitHub release for each `vX.Y.Z` tag), `wiki.yml` (the docs again) |
+| `.github/workflows/` | `tests.yml` (every pull request and push to `main`), `pr-issue.yml` (the issue check), `release.yml` (the GitHub release for each `vX.Y.Z` tag), `wiki.yml` (wiki publication), docs-publication.yml (guide conversion), install-ubuntu.yml and install-windows.yml (installation checks) |
 | `docs/` | `releasing.md` and the design notes in `design/` |
 
 **How an agent is put together.** `arsnt setup` writes, for each agent, a definition file naming its data-server profile and any engine server, and copies its skill. The skill says how to do the stage's job; the profile decides which tools it can call; the database triggers decide what it may change. Adding an agent therefore means: a skill, a profile in `servers/data_server.py`, an entry in `setup.py`, its pipeline and validator in the package, and its tests.

@@ -20,4 +20,4 @@ By default, model versions, deck initial states and history-match proposals requ
 | A deck's initial state | `arsnt review accept-init <deck id>`, or `reject-init` |
 | A history-match proposal | `arsnt review hm accept <proposal>`, or `reject` |
 
-The agents can't approve anything: the command refuses to run without a person typing at the terminal.
+Agents’ normal permissions exclude these decisions. Terminal approval commands require interactive confirmation. These safeguards cannot verify who is typing.

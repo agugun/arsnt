@@ -30,7 +30,7 @@ A study takes field data to a forecast in eleven steps, listed in order in the t
 
 OPM Flow is the open-source reservoir simulator of the [<u>Open Porous Media (OPM) project</u>](https://opm-project.org). Flow needs many inputs before it can run: the grid and its rock properties (the static model), the fluid PVT tables, relative permeability and capillary pressure, rock compressibility, contacts and initial pressure, regions and aquifers, and the wells with their history and controls. All of these are written into one text file, the **deck** (`.DATA`), in fixed keyword sections (RUNSPEC, GRID, PROPS, REGIONS, SOLUTION, SUMMARY, SCHEDULE). Every piece must agree with the others: the same grid, the same unit system, completions in cells that exist. Flow also initialises the deck: a short step at time zero gives the initial pressures, saturations and fluids in place, which you look at and accept before the full run. Building and keeping that deck consistent is most of the work in a study.
 
-Each input in the deck comes from a mature open-source tool (pandas, lasio, GSTools, NeqSim, Jupyter, the OPM parser, SciPy, ResInsight), or from ARSNT's own code where no tool exists. The Developer Guide (Open-source tools) says what each one does.
+ARSNT integrates established engineering tools into a reservoir simulation workflow. Core tracks inputs, versions, tasks and review decisions. NeqSim supports fluid calculations, OPM Flow runs the simulation and ResInsight displays grids and results. Studio presents the evidence for review. Optional AI agents can call tools and explain findings. Engineers choose the assumptions and decide whether to proceed.
 
 ## An agentic AI approach
 
@@ -67,7 +67,7 @@ The OPM agent suite (`arsnt`) automates the workflow above: it takes you from ra
 
 **Your decisions.** The application gives each step in the table to an agent and stops at the decisions that are yours: starting each study, approving each model, accepting the deck's initial state, and accepting a history-match proposal. Nothing reaches a deck, a run or a model change without them.
 
-Everything is stored in one SQLite database with a file store beside it, and every write is in its audit log. You make the approvals yourself, at a terminal (Approving a model), so no agent can approve its own work.
+Everything is stored in one SQLite database with a file store beside it, and every write is in its audit log. By default, you review submissions in Studio or at the terminal (Approving a model). Restricted tools and confirmation prompts help prevent agent self-approval. They cannot verify who controls an unrestricted local session.
 
 **In scope**
 
