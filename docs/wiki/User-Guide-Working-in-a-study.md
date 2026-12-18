@@ -1,4 +1,4 @@
-![User Guide illustration 2](images/user-guide-002-f8fda5eab6f0.png)
+![User Guide illustration 6](images/user-guide-006-f8fda5eab6f0.png)
 
 *Figure U-2. Study workflow, model dependencies and decisions.*
 
@@ -109,17 +109,17 @@ When the input is a working OPM or Eclipse deck rather than raw files, the infor
 
 **Through the data manager, in a study.** Start a study and give the data manager the deck ("load the deck .../SPE9.DATA into study SPE9_RB"). It reverse-engineers the deck into the study's data, so each agent rebuilds its own part: the modelers build from that input as it is, the deck builder renders the deck, and the run agent proves the generated deck is the same simulation deck, first without a run, then by running both and comparing the results. A second study can take the same input ("take study SPE9_RB's input"). From a terminal: `arsnt data from-deck`, `arsnt study compare` and `arsnt deck compare` (Command reference › Data, Deck and import).
 
-**Through the deck importer.** Give the deck importer a working deck; it splits it into fluid, geo, res and well models, and proves the split is faithful by rebuilding the deck and comparing results with the original.
+**Through the deck importer. A working deck can supply four models for review. This example uses SPE1CASE1.DATA. After approval, compare the rebuilt deck with its source and read the result at every available level.**
 
-`> import decks/HELLO.DATA as HELLO_IMP`
+`> import decks/SPE1CASE1.DATA as SPE1_IMP`
 
-> *Imported HELLO.DATA as HELLO_IMP: fluid, geo, res and well models are waiting for your review. 26 keywords are carried verbatim; the schedule is modelled.*
+> *Imported SPE1CASE1.DATA as SPE1_IMP: fluid, geo, res and well models are waiting for your review. 24 keywords are carried verbatim; schedule is model.*
 
 After you approve the four models:
 
-`> verify the HELLO_IMP round trip`
+`> verify the SPE1_IMP round trip`
 
-> *Round trip passed: static, initial state and 38 summary vectors match the original within tolerance.*
+> *Check static, initial and dynamic results separately. If the restart files begin at different times, Core can run both decks briefly to compare report step 0 at day 0. If time zero is unavailable, read the reason before proceeding. If Core flags a previously accepted view made after the first step, regenerate it with arsnt deck init ID, inspect it with arsnt results open --deck ID --init and make a fresh review decision.*
 
 **What happens**
 
@@ -303,13 +303,13 @@ The captures below show what the report holds:
 
 **Geo: surfaces and well tops.** Gridded surfaces against the tops at each well, and zones pinched where surfaces were stopped from crossing.
 
-![Geo QC report: surfaces and well tops](images/user-guide-003-bdbdf2011143.png)
+![Geo QC report: surfaces and well tops](images/user-guide-007-bdbdf2011143.png)
 
 *Figure U-3. Geo QC report: surfaces and well tops*
 
 **Geo: cell properties.** PORO, PERMX and NTG maps of the top, middle and bottom layers, wells marked; checks for clipped values and the model porosity against the logs.
 
-![Geo QC report: PORO, PERMX and NTG layer maps](images/user-guide-004-d6a4d2c2844f.png)
+![Geo QC report: PORO, PERMX and NTG layer maps](images/user-guide-008-d6a4d2c2844f.png)
 
 *Figure U-4. Geo QC report: PORO, PERMX and NTG layer maps*
 
@@ -335,13 +335,13 @@ The captures below come from the review test scenario (`testing/geo_review_loop.
 
 **Geo: comments and a proposal.** The PORO layer map with the wells. On the right, comment \#2 and its thread: the proposal (kv/kh 0.1 to 0.05) with its preview, accepted, built as v3 and answered.
 
-![Geo review workbench: the step strip, the PORO layer map, and a comment thread with an accepted proposal](images/user-guide-005-aaba1ada16ee.png)
+![Geo review workbench: the step strip, the PORO layer map, and a comment thread with an accepted proposal](images/user-guide-009-aaba1ada16ee.png)
 
 *Figure U-5. Geo review workbench: the step strip, the PORO layer map, and a comment thread with an accepted proposal*
 
 **Geo: What-if.** The settings on the What-if tab and the preview of kv/kh 0.05 on v2: the PERMZ difference map, the numbers that change, the QC findings, and "Ask the geo agent to build this" below.
 
-![Geo review workbench: What-if preview, PERMZ difference from v2](images/user-guide-006-23590ff26bd9.png)
+![Geo review workbench: What-if preview, PERMZ difference from v2](images/user-guide-010-23590ff26bd9.png)
 
 *Figure U-6. Geo review workbench: What-if preview, PERMZ difference from v2*
 
@@ -421,13 +421,13 @@ Two steps: read the QC report, then comment and decide in the review workbench.
 
 **Fluid: summary.** Tuning checks against the tolerances first (saturation pressure within 2% here), then every table check OPM depends on.
 
-![Fluid QC report: summary and checks](images/user-guide-007-91a750f0af11.png)
+![Fluid QC report: summary and checks](images/user-guide-011-91a750f0af11.png)
 
 *Figure U-7. Fluid QC report: summary and checks*
 
 **Fluid: lab experiments.** Phase envelope with reservoir and separator conditions, then CCE and differential liberation curves; with lab data, measured points and error tables sit on the same plots.
 
-![Fluid QC report: phase envelope and lab experiments](images/user-guide-008-f151f8736d6d.png)
+![Fluid QC report: phase envelope and lab experiments](images/user-guide-012-f151f8736d6d.png)
 
 *Figure U-8. Fluid QC report: phase envelope and lab experiments*
 
@@ -477,7 +477,7 @@ Two steps: read the QC report, then go through the version with the res modeler 
 
 **Res: SCAL.** End points per SATNUM and the SWOF and SGOF curves; the report continues with regions, contacts and aquifers.
 
-![Res QC report: summary and SCAL curves](images/user-guide-009-0b7d5513bca3.png)
+![Res QC report: summary and SCAL curves](images/user-guide-013-0b7d5513bca3.png)
 
 *Figure U-9. Res QC report: summary and SCAL curves*
 
@@ -497,7 +497,7 @@ The review workbench (see Reviewing a model) opens the version in your browser: 
 
 **Res: What-if on a contact.** Preview \#3 moves the OWC from 2100 to 2060 m: cell depths per EQLNUM with the datum and contacts (v1's in grey), and the pore volume that moves from oil to water. On the right, the SCAL proposal \#4, accepted and built as v3.
 
-![Res review workbench: What-if preview of an OWC change, and a SCAL proposal thread](images/user-guide-010-1687bbe9eb26.png)
+![Res review workbench: What-if preview of an OWC change, and a SCAL proposal thread](images/user-guide-014-1687bbe9eb26.png)
 
 *Figure U-10. Res review workbench: What-if preview of an OWC change, and a SCAL proposal thread*
 
@@ -537,13 +537,13 @@ Two steps: read the QC report, then go through the version with the well modeler
 
 **Well: wells and trajectories.** Heads against surveys, wells inside the grid, dogleg and station spacing, and a plan view over the top layer's porosity.
 
-![Well QC report: summary, wells and trajectories](images/user-guide-011-f171c7cbdd66.png)
+![Well QC report: summary, wells and trajectories](images/user-guide-015-f171c7cbdd66.png)
 
 *Figure U-11. Well QC report: summary, wells and trajectories*
 
 **Well: history.** The volume the deck will apply against the measured volume per well and phase, missing months, spikes and missing BHP (a warning here: the injector has no BHP).
 
-![Well QC report: history the deck applies vs measured](images/user-guide-012-d72230b24765.png)
+![Well QC report: history the deck applies vs measured](images/user-guide-016-d72230b24765.png)
 
 *Figure U-12. Well QC report: history the deck applies vs measured*
 
@@ -565,7 +565,7 @@ A version built from an existing deck has no surveys: the workbench shows the sc
 
 **Well: perforated cells.** Each well's open layers, sized by perforated length and coloured by PERMX. On the right, comment \#5 on P1's perforation and the modeler's answer from its cells.
 
-![Well review workbench: perforated cells, and a thread on P1's perforation](images/user-guide-013-f1633508d4e2.png)
+![Well review workbench: perforated cells, and a thread on P1's perforation](images/user-guide-017-f1633508d4e2.png)
 
 *Figure U-13. Well review workbench: perforated cells, and a thread on P1's perforation*
 
@@ -575,7 +575,7 @@ Verify trajectory reference depths, completion-to-cell mapping, well status and 
 
 ### Reviewing a model
 
-![User Guide illustration 14](images/user-guide-014-70d6446ae293.png)
+![User Guide illustration 18](images/user-guide-018-70d6446ae293.png)
 
 *Figure U-14. Model review and approval loop.*
 
@@ -608,7 +608,7 @@ Agents don't start the workbench: it writes as you, so they give you the command
 
 Ask the modeler in Claude Code for a "review session on geo version 4" (or res, or well): it waits for you and wakes on each comment, and the workbench shows it as listening.
 
-![a review session · 7 steps between you and the modeler](images/user-guide-015-213a280b5a86.png)
+![a review session · 7 steps between you and the modeler](images/user-guide-019-213a280b5a86.png)
 
 Figure U-15. a review session · 7 steps between you and the modeler
 
@@ -642,7 +642,7 @@ While the version waits for review, the Decision box approves or rejects it, wit
 
 **The Decision box.** A workbench started from a terminal, here on geo v3: type GEO_REVIEW_TEST v3 to confirm, and write a comment to reject.
 
-![Geo review workbench started from a terminal, on v3: the step strip at Decide, the QC report tab with what changed from v2, and the Decision box](images/user-guide-016-00639dd61d05.png)
+![Geo review workbench started from a terminal, on v3: the step strip at Decide, the QC report tab with what changed from v2, and the Decision box](images/user-guide-020-00639dd61d05.png)
 
 *Figure U-16. Geo review workbench started from a terminal, on v3: the step strip at Decide, the QC report tab with what changed from v2, and the Decision box*
 
@@ -680,7 +680,7 @@ Your approval is tied to the exact QC report you reviewed. If the agent revises 
 
 ## Building a simulation deck
 
-![User Guide illustration 17](images/user-guide-017-059f9fdb1d56.png)
+![User Guide illustration 21](images/user-guide-021-059f9fdb1d56.png)
 
 *Figure U-17. Approved model versions, deck validation and initialization.*
 
@@ -721,7 +721,7 @@ First accept the deck's initial state, at a terminal (below). Then ask for the r
 
 **What you see.** Norne's initialisation view in ResInsight ("show the Norne deck at time zero"): one time step (06 Nov 1997), oil saturation at time zero in the 3D view, the cell count and statistics in the info box, and the other initial results (PRESSURE, RS, SGAS, SOIL ...) under Result Property in the property editor.
 
-![ResInsight: Norne's initialisation view at time zero, oil saturation](images/user-guide-018-a7513a7d6186.png)
+![ResInsight: Norne's initialisation view at time zero, oil saturation](images/user-guide-022-a7513a7d6186.png)
 
 *Figure U-18. ResInsight: Norne's initialisation view at time zero, oil saturation*
 
@@ -747,13 +747,13 @@ The deck build reports the fluids in place (oil, gas, water, average pressure) a
 
 **Summary plots.** A run opens with its summary vectors beside the grid. For a quick plot of a well against its history, ResInsight's own option makes one: `resinsight --summaryplot -h "WWPR:B-3H" <run folder>/NORNE_HM.SMSPEC` (`-h` adds the history vector). Below, Norne's B-3H: the simulated water (line) rises in 2001 to about 4,000 sm3/d while the history (crosses) stays low until 2003, the early water the HM report flags.
 
-![ResInsight summary plot: Norne well B-3H water production rate, simulated against history](images/user-guide-019-9260b73b0cfb.png)
+![ResInsight summary plot: Norne well B-3H water production rate, simulated against history](images/user-guide-023-9260b73b0cfb.png)
 
 *Figure U-19. ResInsight summary plot: Norne well B-3H water production rate, simulated against history*
 
 **A result at a time step.** A run opens on its first time step and the oil saturation. Pick another result under Result Property in the property editor (SWAT, PRESSURE ...) and move the time slider in the toolbar, or press its last-step button. Below, Norne's water saturation at the end of history (time step 64 of 64, 10 Oct 2006): water (red) has swept the north end and the eastern segment.
 
-![ResInsight: Norne water saturation at the end of history, 10 Oct 2006](images/user-guide-020-c51c09967693.png)
+![ResInsight: Norne water saturation at the end of history, 10 Oct 2006](images/user-guide-024-c51c09967693.png)
 
 *Figure U-20. ResInsight: Norne water saturation at the end of history, 10 Oct 2006*
 
@@ -778,7 +778,7 @@ A completed run is not necessarily an acceptable run. Inspect convergence warnin
 
 ## History matching
 
-![User Guide illustration 21](images/user-guide-021-3544d06dc0c5.png)
+![User Guide illustration 25](images/user-guide-025-3544d06dc0c5.png)
 
 *Figure U-21. Sensitivity, calibration and confirmation workflow.*
 
@@ -840,45 +840,45 @@ The HM report is a notebook exported to HTML, like the QC reports. These picture
 
 **Findings.** The total misfit (Norne: 47.4 over 7,899 monthly values) and the worst terms in words: cumulative water far too high in D-1CH (+545 %), B-3H (+57 %) and E-3AH (+507 %), and water arriving early in 16 producers.
 
-![HM report on Norne: total misfit and findings](images/user-guide-022-1ff3045a9072.png)
+![HM report on Norne: total misfit and findings](images/user-guide-026-1ff3045a9072.png)
 
 *Figure U-22. HM report on Norne: total misfit and findings*
 
 **Misfit per well.** Bars stack each well's misfit by quantity. The map puts it at the well positions (grid i, j), so a region that is off shows as a cluster. On Norne it is nearly all water, and D-1CH stands out.
 
-![HM report on Norne: misfit per well by quantity, and at the well positions](images/user-guide-023-76340391c9fe.png)
+![HM report on Norne: misfit per well by quantity, and at the well positions](images/user-guide-027-76340391c9fe.png)
 
 *Figure U-23. HM report on Norne: misfit per well by quantity, and at the well positions*
 
 **A well, observed against simulated.** Circles are the history, the line is the run, and the grey band is ±σ. The dashed line marks simulated water breakthrough and the dotted line the observed one: B-3H's water arrives 7 months early. The oil panel says in how many months Flow was given the oil rate (ORAT, not counted) and in how many it is matched (RESV).
 
-![HM report on Norne: well B-3H, observed against simulated oil, water and gas](images/user-guide-024-ff30cdf5c64d.png)
+![HM report on Norne: well B-3H, observed against simulated oil, water and gas](images/user-guide-028-ff30cdf5c64d.png)
 
 *Figure U-24. HM report on Norne: well B-3H, observed against simulated oil, water and gas*
 
 **Field.** Cumulative oil, water, gas and injection, observed against simulated over the same months. Norne's simulated water ends about 45 % above the observed.
 
-![HM report on Norne: field cumulatives, observed against simulated](images/user-guide-025-b0e5e7c006f8.png)
+![HM report on Norne: field cumulatives, observed against simulated](images/user-guide-029-b0e5e7c006f8.png)
 
 *Figure U-25. HM report on Norne: field cumulatives, observed against simulated*
 
 **Parameters and sensitivity.** In the match report: the parameters with their ranges and the best case's values (flagged at a bound), the tornado (each parameter at its low and high end against the base) and the ranking. Opening fault E_01 lowers the misfit most (−6.6); Garn and fault BC have no effect.
 
-![Match report on Norne: parameters, sensitivity tornado and ranking](images/user-guide-026-d9843618cd79.png)
+![Match report on Norne: parameters, sensitivity tornado and ranking](images/user-guide-030-d9843618cd79.png)
 
 *Figure U-26. Match report on Norne: parameters, sensitivity tornado and ranking*
 
 **Base and best case in ResInsight.** The same B-3H well, as a ResInsight summary plot of the base run (NORNE_HM) and the best sensitivity case (fault E_01 opened, rerun with its grid output kept). Opening E_01 cuts B-3H's early water from about 4,000 to about 1,000 sm3/d in 2001–02, much closer to the history (crosses); the later water barely changes.
 
-![ResInsight summary plot: B-3H water rate, base run against fault E_01 opened, with the history](images/user-guide-027-8e3ac5d8880d.png)
+![ResInsight summary plot: B-3H water rate, base run against fault E_01 opened, with the history](images/user-guide-031-8e3ac5d8880d.png)
 
 *Figure U-27. ResInsight summary plot: B-3H water rate, base run against fault E_01 opened, with the history*
 
-**Search.** After `hm optimise`: the misfit per evaluation and every case evaluated, best first. On hello the search finds PERMX ×0.5 and Corey nw 3 in 6 evaluations (18 cases).
+**After hm optimise, inspect misfit by evaluation and the ranked cases. The 1.2.0 SPE1 test uses layer 1 PERMX ×0.5 and krg_max 0.5 as its synthetic truth. The following figure records the earlier hello example.**
 
-![Match report on hello: parameters, cases evaluated and the search's convergence](images/user-guide-028-973700e12fa0.png)
+![Match report on hello: parameters, cases evaluated and the search's convergence](images/user-guide-032-973700e12fa0.png)
 
-*Figure U-28. Match report on hello: parameters, cases evaluated and the search's convergence*
+*Figure U-28. Historical match report on hello: parameters, cases evaluated and the search's convergence*
 
 ## Prediction
 
@@ -898,7 +898,7 @@ Before using a forecast for a decision, review the accepted base model, future c
 
 ## Forecast scenarios
 
-![User Guide illustration 29](images/user-guide-029-7465926674d7.png)
+![User Guide illustration 33](images/user-guide-033-7465926674d7.png)
 
 *Figure U-29. Scenario construction, execution and comparison.*
 

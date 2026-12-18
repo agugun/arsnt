@@ -2,7 +2,7 @@ By default, model versions, deck initial states and history-match proposals requ
 
 1.  **When.** The AI tool tells you a model is ready for review, with its QC report and the exact command to run, for example `arsnt review approve geo 3`. Read the report first: open it in your browser, or ask the agent about a finding.
 
-2.  **Open a terminal.** On Windows, **ARSNT** from the Start menu; on Ubuntu, Terminal (Ctrl+Alt+T). Paste the command and press Enter.
+2.  **In Studio, select the submitted version in Reviews and open QC & Visualization. Check the evidence and decision bar. Enter the confirmation exactly as shown. To reject, give a reason. If the submission changes, inspect the refreshed evidence before deciding. For the terminal route, open ARSNT from the Windows Start menu or Terminal on Ubuntu, paste the command and press Enter.**
 
 3.  **What you see.** The terminal names the model and its QC report, then asks `Type 'approve' to confirm:`. Type `approve` and press Enter. To look and decide in your browser instead, run `arsnt review open geo 3`: the review workbench, with the QC report, your comments with the modeler, and Approve or Reject; you confirm by typing the model's name and version.
 

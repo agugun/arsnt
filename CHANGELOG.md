@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-17)
 
 **Upgrade:** `arsnt hello` and `arsnt review approve-hello` are now unknown commands (argparse's usage message,
 exit code 2); 1.1.0 promised their message until 2.0.0 (#301), and this takes it back. `arsnt workspace create`

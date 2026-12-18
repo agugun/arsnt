@@ -2,7 +2,19 @@ Every `arsnt` command, in two groups, Setup and health and Workflow (by stage): 
 
 **How to read an entry.** Parameters in `<angle brackets>` are positional and required unless marked optional; `--options` are optional unless marked required. Every command also takes `--config <path>` (which workspace; default: `--config`, then `ARSNT_CONFIG`, then `./arsnt.toml`, then `~/.config/arsnt/arsnt.toml`) and `-h` for its help. Commands that print JSON exit with code 0 on success and 2 when something needs you.
 
-**Asking your AI tool instead.** In the workspace, the agents run these for you; each entry gives a sample prompt. Approvals are the exception: you make them yourself, in a terminal (Approving a model).
+**Asking your AI tool instead.** In the workspace, the agents run these for you; each entry gives a sample prompt. For human approval, use the supported controls in Studio or follow the terminal procedure in Approving a model.
+
+## Projects and Remaster commands
+
+arsnt projects --json lists each project’s type, ID, name, root and status. Use the ID and type to tell same-named projects apart.
+
+arsnt remaster run decks/SPE1CASE1.DATA --name SPE1 --rebuild
+
+The deck must exist. Choose a name containing letters, digits, underscores or hyphens. A rerun replaces that Remaster’s output. Omit --rebuild to skip the private rebuild and comparison. The six stages are inspect, extract, package, rebuild, compare and report.
+
+Use arsnt remaster list --json to list Remasters and arsnt remaster status SPE1 --json to inspect comparison.verdict. A match indicates agreement on the checks performed. For differs, inspect the failed level in reports/report.md. For incomplete, check what was unavailable. A run without --rebuild returns not_run. For not_recorded, preserve the earlier report and repeat under a new name with --rebuild. A skipped dynamic check provides no forecast validation.
+
+arsnt remaster remove SPE1 deletes the Remaster folder. Keep any required evidence before removal. The source deck and independent Study remain in place.
 
 ## Without an AI tool
 
@@ -326,7 +338,7 @@ No parameters besides `--config`.
 
 ### arsnt doctor
 
-Check prerequisites and the condition of each agent in the workspace.
+Check prerequisites and the condition of each agent in the workspace. Starting with the 1.2.0 installer changes, arsnt doctor also reports the optional Studio executable and version. An absent Studio produces an informational message. A failed version check produces a warning. Check the Core workspace contract separately.
 
 | Parameter | Required | Description |
 |----|----|----|
@@ -515,8 +527,7 @@ No parameters besides `--config`.
 
 **Output**
 
-      HELLO_RB                 active    0/9 tasks done  updated 2026-11-23 20:27:17
-      FieldA_WF                active    5/9 tasks done  updated 2026-11-23 20:26:38
+`  SPE1_RB                  active    0/10 tasks done  (illustrative listing)`
 
 **Ask your AI tool:** "Which studies are there?"
 
@@ -681,9 +692,9 @@ Each model's QC report (plots of what it holds), before any simulation. Prints o
 
 **Example**
 
-`arsnt study view HELLO_RB fluid geo --open`
+`arsnt study view SPE1_RB fluid geo --open`
 
-**Ask your AI tool:** "Show me the models of HELLO_RB."
+**Ask your AI tool: "Show me the models of SPE1_RB."**
 
 #### arsnt study compare
 
@@ -869,20 +880,13 @@ Reverse: read an existing deck into the study's data, so the study rebuilds it.
 
 **Example**
 
-`arsnt data from-deck HELLO_RB decks/HELLO.DATA`
+`arsnt data from-deck SPE1_RB decks/SPE1CASE1.DATA`
 
 **Output**
 
-    Read HELLO.DATA: grid 10 by 10 by 3 (300 active), 2 wells, 99 table rows; schedule model.
-      fluid  pvto 55, pvdg 13, pvtw 1, density 1, rsvd 2
-      geo
-      res    rock 1, swof 9, sgof 10, contacts 1
-      well   wells 2, well_completions 2, well_events 2
-      coverage: {'regenerated': 11, 'mapped': 90, 'passthrough': 26}  period 2026-01-01 to 2031-01-01
-        data  [warning] passthrough: 26 keyword(s) have no model home and are carried verbatim by the deck builder
-        data  [warning] period: the study period comes from the deck: 2026-01-01 to 2031-01-01 (the study said 2026-11-01)
+`Read SPE1CASE1.DATA: grid 10 by 10 by 3 (300 active), 2 wells, 64 table rows; schedule model.`
 
-**Ask your AI tool:** "Make a study HELLO_RB that rebuilds decks/HELLO.DATA."
+**Ask your AI tool: "Make a study SPE1_RB that rebuilds decks/SPE1CASE1.DATA."**
 
 #### arsnt data from-study
 
@@ -1083,7 +1087,7 @@ Import a grid made in other software as a geo model version: GRDECL, EGRID with 
 
 #### arsnt geo review
 
-Open a geo version in the review workbench, a page on 127.0.0.1 where you look at it, pin comments, go back and forth with the geo modeler, preview changes and approve or reject (see Reviewing a model). Runs until Ctrl-C. Only a workbench you start from a terminal can approve or reject.
+Open a geo version in the review workbench, a page on 127.0.0.1 where you look at it, pin comments, go back and forth with the geo modeler, preview changes and approve or reject (see Reviewing a model). Runs until Ctrl-C. This browser procedure uses a terminal-launched workbench. For desktop decisions, see Working in ARSNT Studio.
 
 | Parameter | Required | Description |
 |----|----|----|
@@ -1675,27 +1679,13 @@ Import a deck into fluid, geo, res and well drafts for review, with a coverage r
 
 **Example**
 
-`arsnt import deck --input decks/HELLO.DATA --name HELLO_IMP`
+`arsnt import deck --input decks/SPE1CASE1.DATA --name SPE1_IMP`
 
 **Output**
 
-    Imported HELLO.DATA as HELLO_IMP: fluid, geo, res and well models are waiting for your review. 26 keywords are carried verbatim; schedule is model.
-    {
-      "name": "HELLO_IMP",
-      "coverage": {
-        "regenerated": 11,
-        "mapped": 90,
-        "passthrough": 26
-      },
-      "schedule_mode": "model",
-      "versions": {
-        "fluid": 3,
-        "geo": 2,
-        "res": 2,
-        "well": 2
-    …
+`Imported SPE1CASE1.DATA as SPE1_IMP: fluid, geo, res and well models are waiting for your review. 24 keywords are carried verbatim; schedule is model.`
 
-**Ask your AI tool:** "Import decks/HELLO.DATA as HELLO_IMP."
+**Ask your AI tool: "Import decks/SPE1CASE1.DATA as SPE1_IMP."**
 
 #### arsnt import verify
 
@@ -1707,11 +1697,11 @@ After approval: rebuild, run both, compare.
 
 **Example**
 
-`arsnt import verify --name HELLO_IMP`
+`arsnt import verify --name SPE1_IMP`
 
 **Output:** *Needs the OPM Flow binary; not captured. Rebuilds the deck from the approved models, runs both and compares them.*
 
-**Ask your AI tool:** "Verify the HELLO_IMP round trip."
+**Ask your AI tool: "Verify the SPE1_IMP round trip."**
 
 ### Runs and results
 
@@ -1808,7 +1798,7 @@ Open a run, a geo static view or a deck's initialisation view in ResInsight.
 
 ### History matching
 
-The outputs below are real, captured on 2026-11-24 with OPM Flow: on Norne imported as a study (`observations` to `match-report`, against its own 1997–2006 history) and on the hello box with a synthetic truth (`optimise` to `confirm`: PERMX ×0.5 in layer 1 and Corey nw 3 to recover). Workspace paths are shortened to `~/hm-demo`. The History matching and Prediction sections of Working in a study shows how they fit together, from misfit to confirmation. Four options recur, with the same meaning everywhere:
+Historical examples follow. The current SPE1 fixture uses layer 1 PERMX ×0.5 and krg_max 0.5. The earlier outputs were captured on 2026-11-24 with OPM Flow: on Norne imported as a study (`observations` to `match-report`, against its own 1997–2006 history) and on the hello box with a synthetic truth (`optimise` to `confirm`: PERMX ×0.5 in layer 1 and Corey nw 3 to recover). Workspace paths are shortened to `~/hm-demo`. The History matching and Prediction sections of Working in a study shows how they fit together, from misfit to confirmation. Four options recur, with the same meaning everywhere:
 
 | Option | Meaning |
 |----|----|
@@ -2162,7 +2152,7 @@ Bounded least squares from the best case so far (foreground, restartable).
 
 `arsnt hm optimise SYN --start start --budget-runs 100`
 
-**Output** (hello, from the start values; the truth is kx_L1 0.5, nw 3)
+**Historical output (hello, from the start values**; the truth is kx_L1 0.5, nw 3)
 
     job 1: least squares, up to 100 case(s), 4 at a time
       case 1: done in 2 s
