@@ -44,9 +44,15 @@ Core stores model versions, review decisions and run references in a local SQLit
 A **QC report** helps you decide whether to approve a model. **Initial-state acceptance** is a separate decision
 about the assembled deck at time zero. A successful simulation alone cannot establish that the model represents the field.
 
-| Review a model in the workbench | Inspect the QC report |
-| --- | --- |
-| [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
+**Review the SPE1 sample in [ARSNT Studio](https://github.com/agugun/arsnt-studio)**
+
+1. In **Reviews**, select the pending fluid model `MyFirstStudy_Oil` v1.
+
+   [![Studio Reviews with the SPE1 fluid model selected and marked QC ready](docs/assets/studio-spe1-reviews.png)](docs/assets/studio-spe1-reviews.png)
+
+2. Choose **Open QC & Visualization**. Check the model version, FIELD units and assumptions from `SPE1CASE1.DATA` before deciding whether to approve it.
+
+   [![Studio QC summary for MyFirstStudy_Oil v1 showing FIELD units, deck assumptions and human decision controls](docs/assets/studio-spe1-qc.png)](docs/assets/studio-spe1-qc.png)
 
 ### Remaster
 
