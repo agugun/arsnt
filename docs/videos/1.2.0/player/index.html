@@ -79,9 +79,9 @@ const root='https://raw.githubusercontent.com/agugun/arsnt/29d3e9d1b9f1142b17b1c
 const find=s=>document.querySelector(s), player=find('video')
 const links=episodes.map(([key,name,time])=>{
  const a=document.createElement('a')
- a.href='#'+key
+ a.href=location.href.split('#')[0]+'#'+key
  a.innerHTML='<img alt="" src="'+key+'.jpg"><span>'+name+'<small>'+key.toUpperCase()+' &nbsp; · &nbsp; '+time+'</small></span>'
- a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.hash);show(true)}
+ a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.href);show(true)}
  find('nav').append(a)
  return a
 })
