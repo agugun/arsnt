@@ -38,7 +38,7 @@ sed -i 's/    assert all(s_ in ("done", "skipped") for s_ in tasks().values()), 
 "$SRC/venv/bin/python" -m pip install -q -e ".[dev,geo,opm]"
 
 rm -rf "$ROOT" && mkdir -p "$(dirname "$ROOT")"
-"$SRC/venv/bin/python" -m pytest -q -n 0 -m e2e -p no:cacheprovider --basetemp="$ROOT" \
+"$SRC/venv/bin/python" -m pytest -q -n 0 -m e2e -p no:cacheprovider -o tmp_path_retention_policy=all --basetemp="$ROOT" \
   tests/test_study_e2e.py::test_study_full_cycle
 
 WS="$ROOT/test_study_full_cycle0"
