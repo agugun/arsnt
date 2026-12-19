@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)
-- Simplify the social preview to describe the workflow and optional AI. (#428)
+- Show the ARSNT pronunciation, three workflow verbs and a schematic reservoir grid with wells in the social preview. (#428)
 - Update the wiki workflow guidance and preserve directory trees split across formatted text runs. (#414)
 
 - Explain how ARSNT integrates engineering tools and optional AI agents in the README. (#411)

@@ -2,7 +2,7 @@
 
     python docs/assets/social_preview.py docs/assets/social-preview.png
 
-The contour lines are decorative and do not represent study data.
+The grid and wells are schematic and do not represent study data.
 """
 import math
 import sys
@@ -10,33 +10,65 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT, SCALE = 1280, 640, 3
-NAVY, WHITE, MINT = "#102b3e", "#ffffff", "#8ee2d1"
+INK, TEAL, PAPER = "#10334a", "#00796f", "#f5faf9"
 
 
 def render():
-    canvas = Image.new("RGB", (WIDTH * SCALE, HEIGHT * SCALE), NAVY)
+    canvas = Image.new("RGB", (WIDTH * SCALE, HEIGHT * SCALE), PAPER)
     draw = ImageDraw.Draw(canvas)
 
-    def label(y, text, size, weight="Regular", color=WHITE):
+    def label(y, text, size, weight="Regular", color=INK):
         path = f"/usr/share/fonts/truetype/noto/NotoSans-{weight}.ttf"
         font = ImageFont.truetype(path, size * SCALE)
-        draw.text((84 * SCALE, y * SCALE), text, font=font, fill=color, anchor="lt")
+        draw.text((74 * SCALE, y * SCALE), text, font=font, fill=color, anchor="lt")
 
-    # Nested contours evoke a structure map without implying measured values.
-    for ring in range(12):
-        points = []
-        for degree in range(361):
-            t = math.radians(degree)
-            r = (38 + ring * 19) * (1 + .12 * math.sin(3 * t) + .06 * math.cos(5 * t))
-            x = 1030 + r * math.cos(t) * .9 + 2 * ring
-            y = 301 + r * (math.sin(t) * 1.17 - .54 * math.cos(t))
-            points.append((round(x * SCALE), round(y * SCALE)))
-        draw.line(points, fill=MINT if ring == 4 else "#47777e", width=SCALE * 3, joint="curve")
+    def line(points, color, width):
+        draw.line([(round(x*SCALE), round(y*SCALE)) for x, y in points],
+                  fill=color, width=round(width*SCALE), joint="curve")
 
-    label(119, "ARSNT", 153, "Bold")
-    label(304, "Reservoir simulation", 58)
-    label(383, "workflows", 58)
-    label(489, "Open-source tools · Optional AI", 36, "Bold", MINT)
+    def grid(i, j, k=0):
+        # Oblique view of a dipping, folded grid. Depth increases down the page.
+        crest = math.exp(-((i - 7 - .27*j) / 4.4)**2)
+        return 639 + i*20 + j*17, 343 - i*8 + j*11 - 68*crest + k*(17 + crest*2)
+
+    # Front and side faces share the same corner points as the top.
+    for face, length, layers in [
+        (lambda i, k: grid(0, i, k), 12, ["#c9eae5", "#a5d9d2", "#83c5bf"]),
+        (lambda i, k: grid(i, 12, k), 18, ["#e2f4ef", "#c4e8e0", "#a3d9d3"]),
+    ]:
+        for k in range(6):
+            for i in range(length):
+                cell = [face(i, k), face(i+1, k), face(i+1, k+1), face(i, k+1)]
+                draw.polygon([(round(x*SCALE), round(y*SCALE)) for x, y in cell],
+                             fill=layers[k//2])
+                line(cell + cell[:1], "#539e9e", 1.1)
+
+    for j in range(12):
+        for i in range(18):
+            cell = [grid(i, j), grid(i+1, j), grid(i+1, j+1), grid(i, j+1)]
+            draw.polygon([(round(x*SCALE), round(y*SCALE)) for x, y in cell],
+                         fill="#e0f5f0")
+            line(cell + cell[:1], "#439c9b", 1.3)
+
+    # A vertical well and a directional well, with open wellhead symbols.
+    for i, j, top, offset in [(4, 4, 137, 0), (14, 7, 78, -100)]:
+        x, y = grid(i, j)
+        bore = [(x, top), (x, y+26)]
+        for step in range(1, 21):
+            t = step/20
+            bore.append((x + offset*t*t, y + 26 + 64*t - (35 if offset else 0)*t*t))
+        line(bore, PAPER, 10)
+        line(bore, INK, 5)
+        line([(x-14, top+14), (x+14, top+14)], INK, 5)
+        for cy, radius, color in [(top, 9, INK), (y, 7, TEAL)]:
+            draw.ellipse(((x-radius)*SCALE, (cy-radius)*SCALE,
+                          (x+radius)*SCALE, (cy+radius)*SCALE),
+                         fill=PAPER, outline=color, width=4*SCALE)
+
+    label(143, "ARSNT", 150, "Bold")
+    label(292, "/ar-SENT/.", 40, color=TEAL)
+    label(357, "A Reservoir Simulation ageNT.", 37)
+    label(462, "Integrate · Review · Simulate", 36, "Bold", TEAL)
     return canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 
