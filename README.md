@@ -251,10 +251,9 @@ Open-source components include [OPM](https://opm-project.org) Flow and opm-commo
 Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
 Download samples from their sources. Volve requires access to Equinor’s share on Databricks or a local copy.
-Check the terms for each dataset
-(`arsnt samples list -v` shows each one's licence and credit). `arsnt samples cases build` makes each test case's
-input into a folder you can copy into a study's inbox to get the same result; its README and MANIFEST.csv say where
-each file comes from, and which are reverse-engineered from a deck rather than measured.
+Use `arsnt samples list -v` to check licences and credits. `arsnt samples cases build` prepares case folders.
+Read the case README and MANIFEST.csv before copying inputs to a Study inbox. They identify sources
+and distinguish reconstructed inputs from measurements. Compare results using the case’s stated tolerances.
 
 | Data | Licence | Credit |
 | --- | --- | --- |
