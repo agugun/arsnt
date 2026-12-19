@@ -65,6 +65,8 @@ def _setup(ws: Path, out=print, clients: list[str] | None = None) -> dict:
     for sub in ("inbox", "models", "decks", "qc", "debug", "runs", "imports"):
         (cfg.file_store / sub).mkdir(parents=True, exist_ok=True)
     ok(f"config {r['config']}, database {cfg.database}", out)
+    if not r["clients"]:
+        return {"toml": Path(r["config"]), "cli": True}
     ok(f"MCP servers ({len(r['servers'])}) in .mcp.json; agents and skills in .claude/; rules in CLAUDE.md", out)
     from .clients import NAMES
     if r["clients"][1:]:
@@ -398,14 +400,15 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
     if resinsight and not os.access(resinsight, os.X_OK):
         raise ToolError(INVALID_INPUT, f"--resinsight {resinsight} isn't an executable")
     _step(f"Workspace: {ws}", out)
-    toml = _setup(ws, out, clients)["toml"]
+    result = _setup(ws, out, clients)
+    toml = result["toml"]
     if auto_approve:
         _set_toml(toml, r"^auto_approve = false", "auto_approve = true")
         ok("auto-approve on: models that pass their validator are approved, recorded as 'auto (approval disabled)'", out)
     if resinsight:
         _set_toml(toml, r"^#? *resinsight_bin = .*", f'resinsight_bin = "{resinsight}"')
         ok(f"ResInsight: {resinsight}", out)
-    if approve:
+    if approve and not result.get("cli"):
         _approve(ws, out)
     if default:
         make_default(toml, out)
@@ -416,22 +419,25 @@ def create(ws: str | Path = DEFAULT_WS, *, auto_approve: bool = False, resinsigh
     if doctor:
         _step("Check (arsnt doctor)", out)
         _doctor(toml, ws)
-        if not approve:
+        if not approve and not result.get("cli"):
             note('(agents warn "server not approved" until Claude Code approves them: it asks once per server at', out)
             note(f" its first start in {ws}; leave out --no-approve-servers to approve them now)", out)
-    from .clients import NAMES, OPEN, installed
-    others = "".join(f"\n  {OPEN[c].format(ws=ws):<38}# {NAMES[c]}" for c in installed(ws) if c != "claude")
-    out(f"\nWorkspace ready: {ws}\n"
-        f"  cd {ws} && claude                      # start Claude Code here: the agents, skills and MCP servers are "
-        "picked up\n"
-        "  /agents                               # check: each agent sees only its own servers\n"
-        f"  /opm-doctor                           # or: arsnt doctor (in the workspace){others}\n"
-        f"Start with a sample study: cd {ws} && arsnt study init MyFirstStudy --sample spe1   (SPE1; the others: "
-        "arsnt samples studies)\n"
-        f"Reviewer (approve / reject): add the server in {ws}/reviewer-mcp.json to YOUR OWN client only, never to this "
-        "workspace:\n"
-        "  claude mcp add-json opm-reviewer '<the opm-reviewer entry of reviewer-mcp.json>'   (in a session you use "
-        "yourself)")
+    if result.get("cli"):
+        out(f"Command-line workspace ready. Run cd {ws} && arsnt --help")
+    else:
+        from .clients import NAMES, OPEN, installed
+        others = "".join(f"\n  {OPEN[c].format(ws=ws):<38}# {NAMES[c]}" for c in installed(ws) if c != "claude")
+        out(f"\nWorkspace ready: {ws}\n"
+            f"  cd {ws} && claude                      # start Claude Code here: the agents, skills and MCP servers are "
+            "picked up\n"
+            "  /agents                               # check: each agent sees only its own servers\n"
+            f"  /opm-doctor                           # or: arsnt doctor (in the workspace){others}\n"
+            f"Start with a sample study: cd {ws} && arsnt study init MyFirstStudy --sample spe1   (SPE1; the others: "
+            "arsnt samples studies)\n"
+            f"Reviewer (approve / reject): add the server in {ws}/reviewer-mcp.json to YOUR OWN client only, never to this "
+            "workspace:\n"
+            "  claude mcp add-json opm-reviewer '<the opm-reviewer entry of reviewer-mcp.json>'   (in a session you use "
+            "yourself)")
     remember(ws)
     return {"ok": True, "workspace": str(ws), "config": str(toml), "shell": shell}
 
@@ -461,10 +467,13 @@ def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = 
         raise ToolError(INVALID_INPUT, f"{ws} has no arsnt.toml: not a workspace (create it: arsnt workspace "
                                        "create)")
     _step(f"Update workspace: {ws}", out)
+    if clients is None and (ws / ".arsnt-cli").is_file():
+        clients = ["none"]
     was = servers_install(ws)
     if toml.name == "opmagent.toml":
         ok("opmagent.toml renamed arsnt.toml (the old name stays, a link to it)", out)
-    toml = _setup(ws, out, clients)["toml"]          # keeps arsnt.toml, and so the database and the data
+    result = _setup(ws, out, clients)
+    toml = result["toml"]          # keeps arsnt.toml, and so the database and the data
     now = servers_install(ws)
     if was and now and was != now:
         note(f"its MCP servers ran {was}; now {now} (this arsnt). `arsnt mode` switches user and dev modes "
@@ -472,13 +481,16 @@ def update(ws: str | Path | None = None, *, arsws: bool = True, approve: bool = 
     from .core import config as cfgmod
     cfg = cfgmod.load(toml)
     shell = register_ws(ws, cfg.file_store, out) if arsws else "skipped"
-    if approve:
+    if approve and not result.get("cli"):
         _approve(ws, out)
     os.environ["ARSNT_CONFIG"] = str(toml)
     if doctor:
         _step("Check (arsnt doctor)", out)
         _doctor(toml, ws)
-    out(f"\nWorkspace updated: {ws} (agents, skills, MCP servers, CLAUDE.md; arsnt.toml and the data kept).\n"
-        "Restart Claude Code in it so the agents pick up the new skills and tools.")
+    if result.get("cli"):
+        out(f"Command-line workspace ready. Run cd {ws} && arsnt --help")
+    else:
+        out(f"\nWorkspace updated: {ws} (agents, skills, MCP servers, CLAUDE.md; arsnt.toml and the data kept).\n"
+            "Restart Claude Code in it so the agents pick up the new skills and tools.")
     remember(ws)
     return {"ok": True, "workspace": str(ws), "config": str(toml), "shell": shell}

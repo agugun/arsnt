@@ -97,7 +97,6 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
   Open the selected case in [ResInsight](https://resinsight.org) to inspect the grid, initial state or simulation results in 3D.
 - **Optional AI clients** can coordinate tasks, investigate QC findings and propose changes.
   Release verification covers Claude Code (`claude`), Codex CLI (`codex`) and Antigravity CLI (`agy`).
-  Copilot setup remains available separately, outside the three-client gate.
 
 Human review is the default. Normal agent profiles cannot approve their own models. Explicit auto-approval
 policies cover qualifying model and initial-state checks. Keep reviewer credentials separate from agent sessions.
@@ -113,6 +112,10 @@ with 26 wells, **Norne** for history matching and forecasting, or **SPE10** for 
 Run `arsnt samples studies` to check data availability and requirements, or `arsnt samples studies norne` for a specific example.
 
 ## Install Core
+
+New workspaces require an explicit choice. Choose **2 — Command line only** during installation to use the full CLI without an AI client.
+For unattended setup use `CLIENT=none` on Ubuntu or `-Client none` on Windows.
+You can also run `arsnt workspace create ~/ars-work --client none`, then `cd ~/ars-work && arsnt --help`.
 
 ### Ubuntu 24.04 or newer
 

@@ -178,6 +178,10 @@ auto_approve = false
 """)
         created.append(str(cfg_path))
     c = str(cfg_path)
+    marker = ws / ".arsnt-cli"
+    if clients == ["none"]:
+        marker.touch()
+        return {"workspace": str(ws), "config": c, "created": created, "servers": [], "clients": []}
     servers = {f"opm-data-{prof}": {"command": _bin("arsnt-data"), "args": ["--profile", prof, "--config", c]}
                for prof in sorted({p for p, _, _ in AGENTS.values()})}
     servers["opm-pvt"] = {"command": _bin("arsnt-pvt"), "args": ["--config", c]}
@@ -226,5 +230,6 @@ Run `arsnt` commands with `--config {c}` if the working directory isn't the work
     from . import clients as clmod
     others = list(dict.fromkeys([c for c in clmod.installed(ws) if c != "claude"] + list(clients or [])))
     created += clmod.write_clients(ws, others, servers, c, repo_skills)
+    marker.unlink(missing_ok=True)
     return {"workspace": str(ws), "config": c, "created": created, "servers": sorted(servers),
             "reviewer": str(ws / "reviewer-mcp.json"), "clients": ["claude", *others]}

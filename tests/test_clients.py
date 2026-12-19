@@ -123,25 +123,27 @@ def test_workspace_create_and_update_end_with_doctor(ws, capsys):
 
 
 def test_which_ai_tools(monkeypatch):
-    """#288: the question of `arsnt workspace create` at a terminal: numbers or names; Enter is Claude Code only."""
-    assert cl.answer("") == [] and cl.answer("1") == [] and cl.answer("2,3") == ["copilot", "codex"]
-    assert cl.answer("Antigravity 2 2") == ["antigravity", "copilot"]
-    for bad in ("5", "chatgpt"):
+    """#288: the question of `arsnt workspace create` at a terminal: numbers or names; selection required."""
+    assert cl.answer("1") == [] and cl.answer("2") == ["none"]
+    assert cl.answer("Antigravity 3 3") == ["antigravity", "codex"]
+    for bad in ("", "5", "chatgpt", "copilot", "2,3", "none claude"):
         with pytest.raises(ValueError):
             cl.answer(bad)
     said = []
     answers = iter(["9", "codex"])
     assert cl.ask(read=lambda _: next(answers), out=said.append) == ["codex"]
     assert said[0] == cl.QUESTION and "choose 1 to 4" in said[1]
-    assert cl.ask(read=lambda _: "x", out=said.append) == [] and "Claude Code only" in said[-1]
+    with pytest.raises(ValueError):
+        cl.ask(read=lambda _: "x", out=said.append)
     def eof(_):
         raise EOFError
-    assert cl.ask(read=eof, out=said.append) == []
+    with pytest.raises(ValueError):
+        cl.ask(read=eof, out=said.append)
     # `arsnt workspace create`: asked at a terminal without --client; --client answers it; no terminal, no question
     from arsnt import workspace as wsmod
     seen = []
     monkeypatch.setattr(wsmod, "create", lambda ws, **k: seen.append(k["clients"]))
-    monkeypatch.setattr(cl, "ask", lambda: ["copilot"])
+    monkeypatch.setattr(cl, "ask", lambda: ["none"])
     class Terminal:
         tty = True
         def isatty(self):
@@ -151,5 +153,6 @@ def test_which_ai_tools(monkeypatch):
     main(["workspace", "create", "/tmp/x"])
     main(["workspace", "create", "/tmp/x", "--client", "claude"])
     term.tty = False
-    main(["workspace", "create", "/tmp/x"])
-    assert seen == [["copilot"], [], []]
+    with pytest.raises(SystemExit, match="--client"):
+        main(["workspace", "create", "/tmp/x"])
+    assert seen == [["none"], []]

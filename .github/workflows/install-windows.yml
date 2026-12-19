@@ -114,7 +114,7 @@ jobs:
         shell: powershell
         run: |
           .\tools\windows\install-arsnt.ps1 -AptRepo "$env:RUNNER_TEMP\apt\repo" -GetSh tools\get.sh `
-            -User arsnt -NoPassword -NoClaude
+            -User arsnt -NoPassword -NoClaude -Client claude
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: check_wsl.sh in WSL, as the user the installer made

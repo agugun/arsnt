@@ -8,10 +8,10 @@ OPM Flow has no Windows build, so ARSNT runs in Ubuntu 24.04 under WSL2, which i
   1. turns on WSL2 if it isn't (needs administrator rights, and a restart: then run this again);
   2. installs Ubuntu 24.04 in WSL, with a Linux user (you choose its password);
   3. installs ARSNT there as on Ubuntu: the apt package, Java 17 and OPM Flow (get.sh);
-  4. installs Claude Code in Ubuntu (the agents run there);
+  4. installs Claude Code in Ubuntu unless disabled or using command line only;
   5. installs ResInsight for Windows (the results viewer) in %LOCALAPPDATA%\Programs\ResInsight;
   6. creates the agents' workspace (~/ars-agents in Ubuntu), checked by arsnt doctor;
-  7. adds "ARSNT" to the Start menu: a terminal in the workspace, where you start Claude Code with `claude`.
+  7. adds "ARSNT" to the Start menu: a terminal in the workspace.
 
 Download it from the latest release and run it in PowerShell:
 
@@ -36,7 +36,7 @@ A local get.sh (tests) instead of the release's.
 .PARAMETER NoPassword
 Don't ask for the new Linux user's password (tests; set it later with: wsl -u root passwd <user>).
 .PARAMETER Client
-The AI tools the workspace is for besides Claude Code (always set up): copilot, codex, antigravity, comma-separated
+Use none for command line only, or claude, codex, antigravity, comma-separated
 (#288). Without it, asked at the start; 'claude' for Claude Code only, without the question.
 .PARAMETER NoClaude
 Don't install Claude Code in Ubuntu.
@@ -110,25 +110,30 @@ function Get-Distros {
 }
 
 # which AI tools (#288): asked now, before the long steps, as get.sh and `arsnt workspace create` ask it; not in CI
-# or without a person at the console (Claude Code only, as before)
+# unattended installations require -Client
 if (-not $PSBoundParameters.ContainsKey('Client') -and -not $env:CI -and [Environment]::UserInteractive `
         -and -not [Console]::IsInputRedirected) {
-    Write-Host "`nWhich AI tools will you use with the agents? (comma-separate; Enter: Claude Code)"
-    Write-Host '  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI'
-    $names = @{ '1' = 'claude'; '2' = 'copilot'; '3' = 'codex'; '4' = 'antigravity' }
-    $Client = 'claude'
+    Write-Host "`nChoose a workspace option (comma-separate AI clients, choose 2 alone)"
+    Write-Host '  1 Claude Code   2 Command line only (no AI client)   3 Codex CLI   4 Antigravity CLI'
+    $names = @{ '1' = 'claude'; '2' = 'none'; '3' = 'codex'; '4' = 'antigravity' }
     foreach ($try in 1..3) {
         $words = @((Read-Host '>') -split '[,\s]+' | Where-Object { $_ } |
                    ForEach-Object { $w = $_.ToLower(); if ($names.ContainsKey($w)) { $names[$w] } else { $w } })
-        if (-not ($words | Where-Object { $_ -notin $names.Values })) {
+        if ($words.Count -gt 0 -and -not ($words | Where-Object { $_ -notin $names.Values }) -and ($words.Count -le 1 -or $words -notcontains 'none')) {
             if ($words) { $Client = ($words | Select-Object -Unique) -join ',' }
             break
         }
         Write-Host '  choose 1 to 4, or the tools'' names'
-        if ($try -eq 3) { Write-Host '  Claude Code only (add the others later: arsnt workspace update --client <tool>)' }
     }
 }
+if ($Client -notmatch '^(none|(claude|codex|antigravity)(,(claude|codex|antigravity))*)$') {
+    Fail 'Choose -Client none alone, or claude, codex, antigravity'
+}
 $others = @(($Client -split ',') | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -and $_ -ne 'claude' })
+
+$cliOnly = ([string]$Client).Trim() -eq 'none'
+if ($cliOnly) { $NoClaude = $true }
+
 
 # ------------------------------------------------------------------ 1. WSL2
 Step 'WSL2'
@@ -272,11 +277,11 @@ if (-not $NoResInsight) {
 }
 
 # ------------------------------------------------------------------ 6. the workspace
-Step 'The agents'' workspace'
+Step 'ARSNT workspace'
 $ws = if ($Workspace -like '~/*') { '"$HOME"/' + (Q $Workspace.Substring(2)) } else { Q $Workspace }
 $code = Invoke-Wsl @"
 ws=$ws
-clients=$(Q ($others -join ','))
+clients=$(Q $Client)
 if [ -f "`$ws/arsnt.toml" ]; then verb=update; else verb=create; fi
 arsnt workspace "`$verb" "`$ws" `${clients:+--client "`$clients"} </dev/null
 "@ -As $linuxUser
@@ -292,16 +297,20 @@ if (-not $NoShortcut) {
     $s.TargetPath = Join-Path $env:SystemRoot 'System32\wsl.exe'
     $s.Arguments = "-d $Distro --cd $wsPath"
     $s.WorkingDirectory = $env:USERPROFILE
-    $s.Description = 'ARSNT: a terminal in the agents'' workspace (Ubuntu in WSL); start Claude Code with: claude'
+    $s.Description = 'ARSNT terminal in the workspace (Ubuntu in WSL)'
     $s.Save()
     Ok "Start menu: ARSNT ($lnk)"
 }
 
+if ($cliOnly) {
+    Write-Host 'Installed. Open ARSNT from the Start menu and run arsnt --help.'
+    return
+}
 Write-Host @"
 
 Installed. Open ARSNT from the Start menu (a terminal in the workspace), then start Claude Code:
   claude
-$(($others | ForEach-Object { @{ copilot = '  code .        # GitHub Copilot in VS Code'; codex = '  codex         # Codex CLI'; antigravity = '  agy           # Antigravity CLI' }[$_] }) -join "`n")
+$(($others | ForEach-Object { @{ codex = '  codex         # Codex CLI'; antigravity = '  agy           # Antigravity CLI' }[$_] }) -join "`n")
 Your Windows files are under /mnt/c in Ubuntu (C:\Users\$env:USERNAME is /mnt/c/Users/$env:USERNAME).
 Run this script again to repair or update the install; inside Ubuntu, sudo apt upgrade updates ARSNT.
 "@

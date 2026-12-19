@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require an explicit workspace choice during installation and replace Copilot with command-line-only setup. (#430)
+
 - Link NeqSim to its official website throughout the Core README. (#418)
 
 - Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)

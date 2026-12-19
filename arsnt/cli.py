@@ -110,6 +110,8 @@ def cmd_doctor(args):
         else:
             print(format_report(r, verbose=args.verbose))
         ok = ok and r["status"] != "fail"
+    elif ws and (ws / ".arsnt-cli").is_file() and not args.client:
+        print("[info] command-line workspace (no AI client)")
     elif args.workspace:
         ok = False
         print(f"[FAIL] agents: {ws} has no .mcp.json (not a workspace made by arsnt setup)")
@@ -1579,18 +1581,18 @@ def cmd_setup(args):
 def cmd_workspace(args):
     """`arsnt workspace create|update`: the agents' workspace in one command (see arsnt/workspace.py)."""
     from . import workspace as wsmod
-    from .clients import ask, parse
+    from .clients import ask, workspace_clients
     from .core.errors import ToolError
     try:
         if args.wcmd == "create":
-            # no --client at a terminal: ask which AI tools (#288); without one, Claude Code only, as before
-            clients = parse(args.client) if args.client or not sys.stdin.isatty() else ask()
+            # New workspaces require an explicit choice.
+            clients = workspace_clients(args.client) if args.client or not sys.stdin.isatty() else ask()
             wsmod.create(args.workspace, auto_approve=args.auto_approve, resinsight=args.resinsight,
                          approve=args.approve_servers, default=not args.no_default, arsws=not args.no_arsws,
                          clients=clients)
         elif args.wcmd == "update":
             wsmod.update(args.workspace, arsws=not args.no_arsws, approve=args.approve_servers,
-                         clients=parse(args.client))
+                         clients=workspace_clients(args.client) if args.client else None)
         elif args.wcmd == "switch":
             wsmod.switch(args.workspace)
         elif args.wcmd == "list":
@@ -2067,8 +2069,7 @@ def main(argv=None):
     # --no-opws: the name before 1.0, which arsnt mode still passes to installs of any version
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
                    help="don't add $ARSWS and its folder variables to the shell's startup file")
-    x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool: copilot, "
-                   "codex, antigravity (repeat or comma-separate); Claude Code is always set up. Without it, "
+    x.add_argument("--client", action="append", metavar="TOOL", help="none for command line only, or claude, codex, antigravity (comma-separated). Without it, "
                    "asked at a terminal (--client claude: Claude Code only, no question)")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("update", help="after an upgrade (tools/upgrade.sh): refresh the agents, skills, MCP servers and CLAUDE.md; keep "
@@ -2081,8 +2082,7 @@ def main(argv=None):
                         "--no-approve-servers: Claude Code asks)")
     x.add_argument("--no-arsws", "--no-opws", dest="no_arsws", action="store_true",
                    help="don't add or refresh the $ARSWS shell variables")
-    x.add_argument("--client", action="append", metavar="TOOL", help="also set up this AI tool (copilot, "
-                   "codex, antigravity); those already set up in the workspace are refreshed anyway")
+    x.add_argument("--client", action="append", metavar="TOOL", help="none for command line only, or claude, codex, antigravity")
     x.set_defaults(fn=cmd_workspace)
     x = wk.add_parser("switch", help="make another workspace the current one: the default workspace link and $ARSWS "
                                      "point to it")
