@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="644" viewBox="0 0 360 644" role="img" aria-labelledby="title desc">
+  <title id="title">How the tools work together</title>
+  <desc id="desc">An engineer can use the terminal, Studio or an optional AI client to interact with Core. Studio can send a confirmed preview to the AI client. Core manages local records and files, runs OPM Flow and opens cases in ResInsight.</desc>
+  <!-- Render with Inkscape and Liberation Sans: inkscape tools-flow.svg -w 1080 -o tools-flow.png -->
+  <style>
+    text { font-family: "Liberation Sans", sans-serif; font-size: 17px; font-weight: bold; fill: #153650 }
+    .detail { font-size: 14px; font-weight: normal; fill: #334e65 }
+    .light { fill: white }
+    .wire { fill: none; stroke: #48677e; stroke-linejoin: round; stroke-linecap: round; stroke-width: 2 }
+  </style>
+  <defs>
+    <path id="tip" class="wire" d="M-5-5 0 0-5 5"/>
+    <rect id="panel" width="280" height="60" rx="9"/>
+  </defs>
+  <rect width="360" height="644" fill="#f7fafc"/>
+  <g class="wire">
+    <path d="M18 62V280h18 M18 108h18 M18 184h18"/>
+    <path d="M320 108h22v218 M320 184h22 M320 280h22"/>
+    <path d="M18 386v214h18 M18 442h18 M18 518h18"/>
+  </g>
+  <use href="#tip" x="36" y="108"/>
+  <use href="#tip" x="36" y="184"/>
+  <use href="#tip" x="36" y="280"/>
+  <use href="#tip" transform="translate(342 326) rotate(90)"/>
+  <use href="#tip" x="36" y="442"/>
+  <use href="#tip" x="36" y="518"/>
+  <use href="#tip" x="36" y="600"/>
+  <rect x="8" y="12" width="344" height="50" rx="9" fill="#153650"/>
+  <rect x="8" y="330" width="344" height="56" rx="9" fill="#153650"/>
+  <g fill="#fff" stroke="#a6bbc9">
+    <use href="#panel" x="40" y="78"/>
+    <use href="#panel" x="40" y="154"/>
+    <use href="#panel" x="40" y="412"/>
+    <use href="#panel" x="40" y="488"/>
+    <rect x="40" y="564" width="280" height="68" rx="9"/>
+  </g>
+  <use href="#panel" x="40" y="250" fill="#dcf6ef" stroke="#5fae9f"/>
+  <g fill="none" stroke="#285d87" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="white" d="M63 26a5 5 0 1 1 0 10 5 5 0 1 1 0-10 M53 47q1-8 10-8t10 8"/>
+    <path d="M54 101l7 7-7 7 M64 115h8"/>
+    <rect x="53" y="175" width="20" height="15" rx="2"/>
+    <path d="M59 175v15 M63 190v4m-5 0h10"/>
+    <path stroke="#087769" d="M63 214v31m-5-5 5 5 5-5 M53 271h20v14H62l-6 5v-5h-3z M58 278h10"/>
+    <path stroke="white" d="M52 353l11-5 11 5-11 5z M52 358l11 5 11-5 M52 363l11 5 11-5"/>
+    <ellipse cx="63" cy="435" rx="9" ry="3"/>
+    <path d="M54 435v14c0 4 18 4 18 0v-14 M54 442c0 4 18 4 18 0"/>
+    <path d="M57 508l15 10-15 10z"/>
+    <path d="M53 593l10-6 10 6v11l-10 6-10-6z M53 593l10 6 10-6 M63 599v11"/>
+  </g>
+  <text x="86" y="43" class="light">Engineer</text>
+  <text x="86" y="104">Terminal</text>
+  <text x="86" y="124" class="detail">Run arsnt commands</text>
+  <text x="86" y="180">ARSNT Studio</text>
+  <text x="86" y="200" class="detail">Commands and review decisions</text>
+  <text x="86" y="237" style="font-size:14px;fill:#075f57">Preview and confirm</text>
+  <text x="86" y="276" style="fill:#075f57">Optional AI client</text>
+  <text x="86" y="296" class="detail">Use role-specific MCP tools</text>
+  <text x="86" y="364" class="light">ARSNT Core</text>
+  <text x="86" y="438">Local storage</text>
+  <text x="86" y="458" class="detail">Study records and files</text>
+  <text x="86" y="514">OPM Flow</text>
+  <text x="86" y="534" class="detail">Simulate the deck</text>
+  <text x="86" y="590">ResInsight</text>
+  <text x="86" y="611" class="detail">Inspect grid, initial state or results</text>
+</svg>

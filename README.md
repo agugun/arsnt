@@ -84,19 +84,11 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
 
 ## How the tools work together
 
-```mermaid
-flowchart TD
-    E[Engineer] --> T[Terminal]
-    E --> S[ARSNT Studio]
-    E --> A[Optional AI client]
-    S -->|Preview and confirm| A
-    T --> C[ARSNT Core]
-    S -->|Commands and review decisions| C
-    A -->|Role-specific MCP tools| C
-    C --> B[(Local study records and files)]
-    C --> O[OPM Flow]
-    C -->|Open grid, initial state or results| V[ResInsight]
-```
+<p align="center">
+  <a href="docs/assets/tools-flow.png">
+    <img src="docs/assets/tools-flow.png" width="400" alt="Engineers use terminal commands, Studio commands and review decisions, or an optional AI client with role-specific MCP tools to reach ARSNT Core. Studio lets engineers preview and confirm what they send to the client. Core manages local study records and files, runs OPM Flow and opens the grid, initial state or results in ResInsight.">
+  </a>
+</p>
 
 - **Core** validates inputs, builds models and enforces the approval rules. NeqSim handles fluid calculations,
   lasio reads logs and GSTools supports geological modelling. OPM Flow simulates the deck.
