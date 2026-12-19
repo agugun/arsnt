@@ -1,63 +1,86 @@
-"""ARSNT's social preview, docs/assets/social-preview.png (1280x640, uploaded in the repository's Settings >
-Social preview, #147): name, what it is, and a corner-point grid coloured like a saturation map.
+"""Render the repository's 1280 × 640 social preview with Pillow and Noto Sans.
 
-    uv run --no-project --with pillow python docs/assets/social_preview.py docs/assets/social-preview.png
+    python docs/assets/social_preview.py docs/assets/social-preview.png
+
+The grid and wells are schematic and do not represent study data.
 """
 import math
 import sys
+
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1280, 640
-S = 2                                   # drawn at twice the size, then scaled down (smooth edges)
-img = Image.new("RGB", (W * S, H * S), (13, 33, 48))
-d = ImageDraw.Draw(img)
-F = "/usr/share/fonts/truetype/noto/NotoSans-"
-font = lambda w, px: ImageFont.truetype(f"{F}{w}.ttf", px * S)
+WIDTH, HEIGHT, SCALE = 1280, 640, 3
+INK, TEAL, PAPER = "#10334a", "#00796f", "#f5faf9"
 
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
-STOPS = [(0.0, (31, 76, 140)), (0.45, (38, 150, 160)), (0.75, (120, 190, 90)), (1.0, (236, 178, 60))]
-def ramp(t):
-    t = min(max(t, 0), 1)
-    for (t0, c0), (t1, c1) in zip(STOPS, STOPS[1:]):
-        if t <= t1:
-            return lerp(c0, c1, (t - t0) / (t1 - t0))
-    return STOPS[-1][1]
+def render():
+    canvas = Image.new("RGB", (WIDTH * SCALE, HEIGHT * SCALE), PAPER)
+    draw = ImageDraw.Draw(canvas)
 
-# the grid: a tilted block of cells, a gentle anticline, cells coloured by a smooth saturation-like field
-NI, NJ = 22, 15
-ox, oy = 680, 170                     # top-left corner
-for j in range(NJ):
-    for i in range(NI):
-        def corner(ii, jj):
-            x = ox + ii * 23 + jj * 11
-            y = oy + jj * 22 - ii * 5 - 30 * math.exp(-((ii - 11) ** 2) / 60) + 4 * math.sin(jj * 0.7)
-            return (x * S, y * S)
-        quad = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)]
-        r = math.hypot((i - 7) / 8, (j - 6) / 6)
-        val = 0.95 - 0.55 * r + 0.08 * math.sin(i * 0.9) * math.cos(j * 0.6)
-        fade = min(1.0, (i + 1) / 6)          # fades into the background towards the text
-        col = lerp((13, 33, 48), ramp(val), 0.25 + 0.6 * fade)
-        d.polygon(quad, fill=col, outline=lerp((13, 33, 48), (200, 220, 230), 0.25 * fade))
-# two wells
-for (wi, wj, c) in ((7, 6, (255, 255, 255)), (16, 9, (120, 200, 255))):
-    x = (ox + wi * 23 + wj * 11 + 12) * S
-    y = (oy + wj * 22 - wi * 5 - 30 * math.exp(-((wi - 11) ** 2) / 60)) * S
-    d.line([(x, y - 140 * S), (x, y + 6 * S)], fill=c, width=4 * S)
-    d.ellipse([x - 9 * S, y - 148 * S, x + 9 * S, y - 130 * S], fill=c)
+    def label(y, text, size, weight="Regular", color=INK):
+        path = f"/usr/share/fonts/truetype/noto/NotoSans-{weight}.ttf"
+        font = ImageFont.truetype(path, size * SCALE)
+        draw.text((74 * SCALE, y * SCALE), text, font=font, fill=color, anchor="lt")
 
-# the text
-x0 = 72
-d.text((x0 * S, 120 * S), "ARSNT", font=font("Bold", 150), fill=(255, 255, 255))
-d.text((x0 * S, 300 * S), "A Reservoir Simulation ageNT", font=font("Regular", 40), fill=(186, 214, 230))
-lines = ["From field data to a history-matched model,", "on OPM Flow and open-source engines."]
-for k, ln in enumerate(lines):
-    d.text((x0 * S, (380 + 40 * k) * S), ln, font=font("Regular", 28), fill=(225, 235, 240))
-d.text((x0 * S, 478 * S), "AI agents orchestrate  ·  you approve every model", font=font("Bold", 28),
-       fill=(236, 178, 60))
-d.text((x0 * S, 566 * S), "github.com/agugun/arsnt  ·  free software, GPL-3.0", font=font("Regular", 22),
-       fill=(130, 160, 178))
+    def line(points, color, width):
+        draw.line([(round(x*SCALE), round(y*SCALE)) for x, y in points],
+                  fill=color, width=round(width*SCALE), joint="curve")
 
-img.resize((W, H), Image.LANCZOS).save(sys.argv[1], optimize=True)
-print("wrote", sys.argv[1])
+    def grid(i, j, k=0):
+        # Oblique view of a dipping, folded grid. Depth increases down the page.
+        crest = math.exp(-((i - 7 - .27*j) / 4.4)**2)
+        return 675 + i*19 + j*16, 343 - i*8 + j*11 - 68*crest + k*(17 + crest*2)
+
+    # Front and side faces share the same corner points as the top.
+    for face, length, layers in [
+        (lambda i, k: grid(0, i, k), 12, ["#c9eae5", "#a5d9d2", "#83c5bf"]),
+        (lambda i, k: grid(i, 12, k), 18, ["#e2f4ef", "#c4e8e0", "#a3d9d3"]),
+    ]:
+        for k in range(6):
+            for i in range(length):
+                cell = [face(i, k), face(i+1, k), face(i+1, k+1), face(i, k+1)]
+                draw.polygon([(round(x*SCALE), round(y*SCALE)) for x, y in cell],
+                             fill=layers[k//2])
+                line(cell + cell[:1], "#539e9e", 1.1)
+
+    for j in range(12):
+        for i in range(18):
+            cell = [grid(i, j), grid(i+1, j), grid(i+1, j+1), grid(i, j+1)]
+            draw.polygon([(round(x*SCALE), round(y*SCALE)) for x, y in cell],
+                         fill="#e0f5f0")
+            line(cell + cell[:1], "#439c9b", 1.3)
+
+    # A vertical well and a directional well, with open wellhead symbols.
+    for i, j, top, offset in [(4, 4, 137, 0), (14, 7, 78, -100)]:
+        x, y = grid(i, j)
+        bore = [(x, top), (x, y+26)]
+        for step in range(1, 21):
+            t = step/20
+            bore.append((x + offset*t*t, y + 26 + 64*t - (35 if offset else 0)*t*t))
+        line(bore, PAPER, 10)
+        line(bore, INK, 5)
+        line([(x-14, top+14), (x+14, top+14)], INK, 5)
+        for cy, radius, color in [(top, 9, INK), (y, 7, TEAL)]:
+            draw.ellipse(((x-radius)*SCALE, (cy-radius)*SCALE,
+                          (x+radius)*SCALE, (cy+radius)*SCALE),
+                         fill=PAPER, outline=color, width=4*SCALE)
+
+    label(84, "ARSNT", 145, "Bold")
+    label(218, "/ar-SENT/.", 36, color=TEAL)
+    label(274, "A Reservoir Simulation ageNT.", 36)
+    label(369, "Bring open-source tools and AI", 30, "Bold", TEAL)
+    label(412, "together for reservoir simulation.", 30, "Bold", TEAL)
+
+    font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 27 * SCALE)
+    x = 74 * SCALE
+    for tag in ("arsnt", "arsnt-studio"):
+        width = round(draw.textlength(tag, font=font)) + 46 * SCALE
+        draw.rounded_rectangle((x, 493*SCALE, x+width, 551*SCALE), radius=29*SCALE,
+                               fill="#dcefeb", outline="#a6d5cd", width=SCALE)
+        draw.text((x+width//2, 521*SCALE), tag, font=font, fill=INK, anchor="mm")
+        x += width + 15 * SCALE
+    return canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+
+
+if __name__ == "__main__":
+    render().save(sys.argv[1], optimize=True)

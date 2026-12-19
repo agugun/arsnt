@@ -5,6 +5,7 @@
 - Link NeqSim to its official website throughout the Core README. (#418)
 
 - Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)
+- Show the ARSNT pronunciation, a shared workflow message, repository tags and a schematic reservoir grid with wells in the social preview. (#428)
 - Update the wiki workflow guidance and preserve directory trees split across formatted text runs. (#414)
 - Replace the Core README Study flowchart with a vertical image for mobile readers. (#422)
 
