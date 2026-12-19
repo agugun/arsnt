@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="588" viewBox="0 0 360 588" role="img" aria-labelledby="title desc">
+  <title id="title">ARSNT agent and service architecture</title>
+  <desc id="desc">Terminal and Studio commands can reach Core directly. Optional AI clients use role-specific MCP tools. Core checks inputs, coordinates engineering tools and stores study records.</desc>
+  <!-- Render with Inkscape and Liberation Sans: inkscape services.svg -w 1080 -o services.png -->
+  <style>
+    text { font-family: "Liberation Sans", sans-serif; font-size: 17px; font-weight: bold; fill: #153650 }
+    .detail { font-size: 14px; font-weight: normal; fill: #334e65 }
+    .review { fill: #075f57 }
+    .light { fill: white }
+  </style>
+  <defs>
+    <path id="arrow" d="M0 0v17m-5-5 5 5 5-5" fill="none" stroke="#48677e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect id="step" x="14" width="332" height="48" rx="9"/>
+    <path id="check" d="M0-10 9-6v6q0 7-9 11-9-4-9-11v-6z M-4 0l3 3 5-6"/>
+  </defs>
+  <rect width="360" height="588" fill="#f7fafc"/>
+  <rect x="32" y="14" width="296" height="70" rx="9" fill="#153650" stroke="#a6bbc9"/>
+  <text x="180" y="43" text-anchor="middle" style="fill:white">Engineer</text>
+  <text x="180" y="65" text-anchor="middle" style="fill:white;font-weight:normal;font-size:14px">Choose a task and review evidence</text>
+  <use href="#arrow" x="180" y="88"/>
+  <rect x="32" y="110" width="296" height="70" rx="9" fill="#ffffff" stroke="#a6bbc9"/>
+  <text x="180" y="139" text-anchor="middle" style="fill:#153650">Terminal or ARSNT Studio</text>
+  <text x="180" y="161" text-anchor="middle" style="fill:#153650;font-weight:normal;font-size:14px">Send commands directly to Core</text>
+  <rect x="32" y="206" width="296" height="70" rx="9" fill="#dcf6ef" stroke="#a6bbc9"/>
+  <text x="180" y="235" text-anchor="middle" style="fill:#075f57">Optional AI client</text>
+  <text x="180" y="257" text-anchor="middle" style="fill:#075f57;font-weight:normal;font-size:14px">Use role-specific MCP tools</text>
+  <use href="#arrow" x="180" y="280"/>
+  <rect x="32" y="302" width="296" height="70" rx="9" fill="#153650" stroke="#a6bbc9"/>
+  <text x="180" y="331" text-anchor="middle" style="fill:white">ARSNT Core</text>
+  <text x="180" y="353" text-anchor="middle" style="fill:white;font-weight:normal;font-size:14px">Check inputs and apply review rules</text>
+  <use href="#arrow" x="180" y="376"/>
+  <rect x="32" y="398" width="296" height="70" rx="9" fill="#ffffff" stroke="#a6bbc9"/>
+  <text x="180" y="427" text-anchor="middle" style="fill:#153650">Engineering tools</text>
+  <text x="180" y="449" text-anchor="middle" style="fill:#153650;font-weight:normal;font-size:14px">Run calculations and inspect results</text>
+
+  <rect x="32" y="494" width="296" height="70" rx="9" fill="#ffffff" stroke="#a6bbc9"/>
+  <text x="180" y="523" text-anchor="middle" style="fill:#153650">Workspace</text>
+  <text x="180" y="545" text-anchor="middle" style="fill:#153650;font-weight:normal;font-size:14px">SQLite records and study files</text>
+  <g stroke="#48677e" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 49H13v192h15m-5-5 5 5-5 5"/>
+    <path d="M328 145h19v192h-15m5-5-5 5 5 5"/>
+    <path d="M32 337H13v192h15m-5-5 5 5-5 5"/>
+  </g>
+</svg>

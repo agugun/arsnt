@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="610" viewBox="0 0 360 610" role="img" aria-labelledby="title desc">
+  <title id="title">ARSNT Study workflow</title>
+  <desc id="desc">From the Study inbox, build and review models, build the deck, review the initial state and run OPM Flow. Forecast directly or match history first.</desc>
+  <!-- Render with Inkscape and Liberation Sans: inkscape study-flow.svg -w 1080 -o study-flow.png -->
+  <style>
+    text { font-family: "Liberation Sans", sans-serif; font-size: 17px; font-weight: bold; fill: #153650 }
+    .detail { font-size: 14px; font-weight: normal; fill: #334e65 }
+    .review { fill: #075f57 }
+    .light { fill: white }
+  </style>
+  <defs>
+    <path id="arrow" d="M0 0v17m-5-5 5 5 5-5" fill="none" stroke="#48677e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect id="step" x="14" width="332" height="48" rx="9"/>
+    <path id="check" d="M0-10 9-6v6q0 7-9 11-9-4-9-11v-6z M-4 0l3 3 5-6"/>
+  </defs>
+  <rect width="360" height="610" fill="#f7fafc"/>
+  <g fill="#153650">
+    <use href="#step" y="14"/>
+    <use href="#step" y="548"/>
+  </g>
+  <g fill="#fff" stroke="#a6bbc9">
+    <rect x="14" y="86" width="332" height="68" rx="9"/>
+    <use href="#step" y="250"/>
+    <use href="#step" y="394"/>
+    <rect x="14" y="472" width="211" height="48" rx="9"/>
+  </g>
+  <g fill="#dcf6ef" stroke="#5fae9f">
+    <use href="#step" y="178"/>
+    <use href="#step" y="322"/>
+  </g>
+  <use href="#arrow" x="180" y="65"/>
+  <use href="#arrow" x="180" y="157"/>
+  <use href="#arrow" x="180" y="229"/>
+  <use href="#arrow" x="180" y="301"/>
+  <use href="#arrow" x="180" y="373"/>
+  <path d="M120 442v6m0 72v5m166-83v34m0 40v9" stroke="#48677e" stroke-width="2"/>
+  <use href="#arrow" x="120" y="449"/>
+  <use href="#arrow" x="120" y="526"/>
+  <use href="#arrow" x="286" y="526"/>
+  <g fill="none" stroke="#285d87" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="white" d="M31 39l4-9h12l4 9v7H31z M31 39h6l2 3h4l2-3h6"/>
+    <path d="M30 115l11-5 11 5-11 5z M30 120l11 5 11-5 M30 125l11 5 11-5"/>
+    <use href="#check" x="41" y="202" stroke="#087769"/>
+    <path d="M34 264h10l5 5v15H34z M44 264v6h5 M38 275h7m-7 4h7"/>
+    <use href="#check" x="41" y="346" stroke="#087769"/>
+    <path d="M35 408l15 10-15 10z"/>
+    <path d="M32 495a9 9 0 1 1 2 7 M32 489v6h6 M41 491v6l4 2"/>
+    <path stroke="white" d="M31 562v20h21 M35 576l5-6 4 2 7-9 M45 563h6v6"/>
+  </g>
+  <text x="65" y="44" class="light">Study inbox</text>
+  <text x="65" y="115">Build models</text>
+  <text x="65" y="137" class="detail">Fluid, geology, reservoir and wells</text>
+  <text x="65" y="208" class="review">Review model QC</text>
+  <text x="65" y="280">Build the deck</text>
+  <text x="65" y="352" class="review">Review the initial state</text>
+  <text x="65" y="424">Run OPM Flow</text>
+  <text x="65" y="502">Match history</text>
+  <text x="286" y="492" text-anchor="middle" class="detail">Forecast</text>
+  <text x="286" y="509" text-anchor="middle" class="detail">directly</text>
+  <text x="65" y="578" class="light">Forecast production</text>
+</svg>
