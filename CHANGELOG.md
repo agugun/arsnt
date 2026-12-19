@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Isolate the Studio package fallback test from system-installed launchers. (#433)
+
 - Require an explicit workspace choice during installation and replace Copilot with command-line-only setup. (#430)
 
 - Link NeqSim to its official website throughout the Core README. (#418)
