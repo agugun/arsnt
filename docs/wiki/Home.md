@@ -1,4 +1,4 @@
-# ARSNT 1.2.0
+# ARSNT 1.2.1
 
 ARSNT integrates open-source engineering tools and optional AI agents to support reservoir simulation workflows. OPM Flow runs the simulation. Engineers review the inputs, initial state and results.
 
@@ -20,4 +20,4 @@ ARSNT integrates open-source engineering tools and optional AI agents to support
 - [Test Cases](Test-Cases)
 - [Engineering Methods and References](Engineering-Methods-and-References)
 
-This Wiki is the documentation of release 1.2.0. See the [repository](https://github.com/agugun/arsnt).
+This Wiki is the documentation of release 1.2.1. See the [repository](https://github.com/agugun/arsnt).

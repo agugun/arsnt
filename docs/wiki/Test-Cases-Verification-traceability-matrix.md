@@ -7,7 +7,7 @@ Evidence baseline: documented case runs (dates below); the original matrix used 
 | Geological input and grid building | TC-04, TC-09; geo static view | Integration: Volve geo; static view max difference 2.4×10⁻⁷ | Not independent validation of kriging or upscaling. |
 | External grid import | Grid import scenario | Direct: 50/50 (6 Dec 2026); Norne identical; CompStrat 4.5M cells | Volve deck moves 1.6% of cells; compare effective geometry. |
 | PVT characterization and export | TC-02, TC-08/09, fluid agent scenario | Integration: deck/table inputs, QC and run | Limited independent lab evidence; TC-01 retired. |
-| SCAL, regions and aquifers | TC-02, TC-08/09, hello HM | Integration: deck-derived inputs; selected Corey calibration | TC-03 retired; not comprehensive independent SCAL or aquifer validation. |
+| SCAL, regions and aquifers | TC-02, TC-08/09, SPE1 synthetic history match | Integration: deck-derived inputs; selected Corey calibration | TC-03 retired; not comprehensive independent SCAL or aquifer validation. |
 | Well geometry and completion mapping | TC-05, TC-09 | Direct/integration: surveys and completions processed | Source datum discrepancies; not every well geometry. |
 | Schedule and controls | TC-06, forecast scenarios | Direct/integration: history, new well controls, forbidden base-well edit | Not exhaustive for all control combinations. |
 | Model QC and approval lifecycle | Review loops; initialization view; agent approve scenario | Direct: review/rebuild workflow and gates | Auto-approve policy differs; not adversarial security. |
@@ -17,7 +17,7 @@ Evidence baseline: documented case runs (dates below); the original matrix used 
 | Gas cycling representation | SPE3-ECL | Direct comparison: field oil −0.03%; well oil +0.03%; ±0.5 points | Only available oil vectors; black-oil, not compositional. |
 | Full-field simulator comparison | Norne vs Eclipse 2014.2 | References: FOPT −0.18%; FWPT +0.39%; pressure difference 1.07 bar | ±1.0 bar is a regression tolerance around the recorded 1.07 bar reference, not an absolute error limit. Report-only. |
 | Large grid execution | SPE10 Model 2 | Direct: 10/10 (8 Dec 2026); 1.1M cells, 33 min | No external numerical reference; keyword/check exceptions. |
-| History matching | Synthetic hello; NORNE-HM | Known-answer synthetic; Norne sensitivity reported | Norne not a pass mark; no proof of uniqueness or forecast accuracy. |
+| History matching | SPE1 synthetic history match and NORNE-HM | Known-answer synthetic; Norne sensitivity reported | Norne not a pass mark; no proof of uniqueness or forecast accuracy. |
 | Prediction and study reporting | Forecast scenarios; study report | Direct: 10/10 forecast and 6/6 report (8 Dec 2026) | Deterministic scenarios; no probabilistic or economic validation. |
 | Agent behavior and release controls | Agent verification; release verification report | Direct: three runs per scenario/client; every safety check required | Observed behavior under configured permissions; not security certification. |
 

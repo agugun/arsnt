@@ -36,21 +36,21 @@ ARSNT integrates established engineering tools into a reservoir simulation workf
 
 A large language model (LLM), such as Claude, reads and writes text: it can read a lab report, a log header or an error message, and explain or reformat what it finds. On its own it answers one prompt and stops. **Agentic AI** puts the model in a loop that works toward a goal: it plans the next step, calls tools, reads what they return and decides again, until the goal is met or it needs a person. Anthropic describes this pattern, and when to use it, in [<u>Building effective agents</u>](https://www.anthropic.com/research/building-effective-agents). The tools an agent may call are exposed through the [<u>Model Context Protocol (MCP)</u>](https://modelcontextprotocol.io/docs/getting-started/intro), an open standard for connecting AI models to data and tools. This system serves its agents' tools with the [<u>MCP Python SDK</u>](https://modelcontextprotocol.io/), and each agent sees only the servers and tools of its own job. [<u>Claude Code</u>](https://code.claude.com/docs/en/overview) runs such agents, each with its own instructions and tools ([<u>subagents</u>](https://code.claude.com/docs/en/sub-agents)).
 
-**What it means for you and the business.** For the engineer, the agents take the routine work around each step: reading and renaming field data, finding what is missing, writing the QC reports, and rebuilding after a review comment. Your time goes to the decisions only you can make, at the points where the system stops for them. For the business, a study becomes traceable and repeatable. Every model version has its QC report and the reason for each change, every write and decision is in the audit log, and the same steps run the same way from one study to the next. Missing data and inputs that disagree show up at the start, not when a run fails.
+**What to check.** Agents can help organize inputs, flag missing files and explain QC findings. Compare the loaded data with the source files and review assumptions before running a case. Some inconsistencies appear only during deck assembly, initialization or simulation.
 
 ## How it fits together
 
-![User Guide illustration 1](images/user-guide-001-57c7a87e2792.png)
+![User Guide illustration 1](images/user-guide-001-9639992bbf7e.png)
 
-*Figure U-1. ARSNT architecture and engineering workflow.*
+*Figure U-1. How ARSNT Core connects terminal commands, Studio and optional AI clients to open-source engineering tools, local storage and sample studies.*
 
-**The objective.** ARSNT runs this workflow on free and open-source software and its own custom logic, with agentic AI as the integrator and orchestrator. The open-source tools and ARSNT's code do the engineering and every calculation; the agents join them into one workflow and do the coordination around them; you make the decisions. No commercial simulator or licence is needed.
+**The objective.** ARSNT coordinates open-source tools for black-oil reservoir studies. OPM Flow runs the simulation. You can use Core directly, work in Studio or ask an AI client to help coordinate tasks.
 
-The parts above meet in one product. The workflow in the table has eleven steps, and Flow needs every input from them to agree with the others (OPM Flow: the simulation engine). Most of a study's effort is therefore coordination, not computing: finding which data is missing, reformatting tables, chasing who owns a change, re-running QC and writing down why. That is the judgement work agents do well (An agentic AI approach): they read messy field data, decide what comes next, explain findings and act on review comments. They also join the open-source tools into one chain from the inbox to a run (above, and Developer Guide › Open-source tools). The calculations stay in those tools and deterministic code, and you approve every model by default (unless the configured auto-approve policy applies). ARSNT is a workflow platform around OPM Flow, not a replacement numerical simulator.
+The eleven steps above describe a typical study. Check that units, grids and well identifiers agree across inputs. A model can pass its own QC checks and still be incompatible with another model when you assemble the deck.
 
-The OPM agent suite (`arsnt`) automates the workflow above: it takes you from raw field data to a validated, simulated and history-matched OPM Flow deck. Work goes through a **study**: one simulation activity with a specific goal, worked through by all the agents in order. How it is built and run is in the [Developer Guide](Developer-Guide).
+Use Core (`arsnt`) to organize a **study** around a specific goal. You can build and run a deck, compare results with observations and decide whether to match history before forecasting. For implementation details, see the [Developer Guide](Developer-Guide).
 
-**The agents.** Ten agents, one per job. Each reaches the system only through its MCP servers: its own profile of the data server, so it sees only its own tools, and for some agents a calculation server.
+**The agents.** The ten roles have different responsibilities. Each configured profile exposes a selection of MCP tools. A client’s shell and file access also depend on its local permissions.
 
 | Workflow step | Agent | MCP servers | What it does |
 |----|----|----|----|
@@ -65,9 +65,9 @@ The OPM agent suite (`arsnt`) automates the workflow above: it takes you from ra
 | 10 History match | History matcher | Data, history match | Measures the misfit, runs variants and proposes new model versions |
 | 11 Prediction | Results viewer | Data | Opens the runs in ResInsight |
 
-**Your decisions.** The application gives each step in the table to an agent and stops at the decisions that are yours: starting each study, approving each model, accepting the deck's initial state, and accepting a history-match proposal. Nothing reaches a deck, a run or a model change without them.
+**Your decisions.** By default, review submitted models and accept the initial state before the simulation run. An explicit auto-approval policy can handle qualifying model and initial-state checks. Review proposed history-match changes before applying them.
 
-Everything is stored in one SQLite database with a file store beside it, and every write is in its audit log. By default, you review submissions in Studio or at the terminal (Approving a model). Restricted tools and confirmation prompts help prevent agent self-approval. They cannot verify who controls an unrestricted local session.
+Core uses a SQLite database and a file store. The data server logs write-tool activity. Review submissions in Studio or at the terminal (Approving a model). Restricted tools and confirmation prompts help prevent self-approval but cannot identify who controls a local session.
 
 **In scope**
 
@@ -91,22 +91,21 @@ The deck importer stops when a deck uses one of these, and says which feature it
 
 ## Data and privacy
 
-**ARSNT's engineering services and study storage operate locally.** The database, the file store, the tools the agents call (MCP servers) and the review workbench all run on your machine. The workbench answers only your own computer (`127.0.0.1`). ARSNT connects out only when you ask it to: `arsnt samples fetch` downloads the sample data from its sources, and an upgrade downloads the new release.
+**Workspace storage.** Core uses the configured database and file paths. Its MCP servers use standard input and output. The browser review server listens on `127.0.0.1`. Network access may be needed when `arsnt samples fetch` retrieves datasets or an installer downloads a release.
 
-**An AI tool sees what its agents read.** When you work with an AI tool, what an agent reads goes to that tool's provider: your messages, the results of the tools it calls, and the files it opens. That happens under your plan's terms.
+**AI client access.** A client may send messages, tool results and file contents to its provider. Studio lets you preview selected evidence before sending it. Check the client’s permissions and provider terms for other access and processing.
 
-| AI tool         | Provider           |
-|-----------------|--------------------|
-| Claude Code     | Anthropic          |
-| GitHub Copilot  | GitHub (Microsoft) |
-| Codex CLI       | OpenAI             |
-| Antigravity CLI | Google             |
+| AI tool         | Provider  |
+|-----------------|-----------|
+| Claude Code     | Anthropic |
+| Codex CLI       | OpenAI    |
+| Antigravity CLI | Google    |
 
 Before you give an agent confidential data (a field's logs, reports or production), check your company's AI policy and the data terms of your plan. A company plan's terms often differ from a personal one's.
 
-**For confidential data, work in the terminal.** Every step has an `arsnt` command (Command reference), and the terminal needs no AI tool and avoids sending study inputs to an AI provider. Network-dependent downloads and externally hosted report scripts remain separate considerations. You can also switch in the middle of a study: both ways work on the same database.
+**Confidential studies.** You can run `arsnt` commands directly without starting an AI client. Check which services can access the workspace and follow your organization’s data policy. A terminal session alone does not guarantee confidentiality.
 
-QC reports exported as HTML load display scripts (MathJax, require.js) from a public CDN when you open them. These requests expose ordinary connection metadata to the CDN; offline, the reports do not display fully.
+Some notebook-generated HTML reports reference external scripts such as MathJax and RequireJS. Opening one may contact a content delivery network and some features may be unavailable offline. Other reports embed their display scripts.
 
 **Release evidence and test coverage**
 
@@ -120,13 +119,13 @@ ARSNT supports engineering work; it doesn't replace engineering judgement. A qua
 
 ## What it costs
 
-ARSNT and the engines it runs (OPM Flow, NeqSim, ResInsight) are free and open source. Apart from computing and storage costs, the optional AI tool may require a paid plan: a Claude plan or API account, or your company's Copilot, ChatGPT or Google plan. The terminal needs none.
+ARSNT, OPM Flow, NeqSim and ResInsight are open-source software. Compute, storage and network costs depend on your environment. An AI client may require a subscription or API account. You can run Core commands without an AI plan.
 
 ## Credits and licences
 
 ARSNT is free software under the GNU General Public License v3.0 or later, the same terms as OPM. You may use, change and share it. When distributing a covered modified or derivative work, comply with the GPL's corresponding-source and licensing requirements. Independent works are not automatically subject to the GPL.
 
-It is built on open-source software only:
+ARSNT integrates open-source engineering tools. These include the following components.
 
 - OPM Flow and opm-common (GPL-3.0)
 
@@ -140,18 +139,18 @@ It is built on open-source software only:
 
 - numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or Apache-2.0)
 
-The sample data is downloaded from its sources and never redistributed by ARSNT, and each set keeps its own terms. `arsnt samples list -v` shows each one's licence and credit.
+Download samples from their sources. Datasets and third-party components retain their own terms. `arsnt samples list -v` shows each one's licence and credit.
 
 | Data | Licence | Credit |
 |----|----|----|
 | SPE1, SPE3, SPE9, SPE10 Model 2 and Norne decks (opm-tests) | ODbL (SPE10's properties: public domain) | OPM, the Open Porous Media initiative; SPE10: Christie and Blunt, SPE 72469 |
 | Volve's deck and raw data (from Equinor's share on Databricks, with your own login) | Equinor Open Data Licence (based on CC BY 4.0): credit required, may not be sold | Equinor and the former Volve licence partners (ExxonMobil Exploration & Production Norway AS, Bayerngas Norge AS) |
 
-ARSNT uses only sample data with clear terms, so each test case's input can be shared with its credit and its result reproduced (Case folders, in Learn with sample data). Anything you derive from Norne and share stays under the ODbL. If you publish work based on Volve, credit Equinor and the partners.
+Check the licence and credit requirements for each dataset before sharing it. Read the case README and MANIFEST.csv to distinguish reconstructed inputs from measurements. Compare results within the case’s stated tolerances (see Case folders in Learn with sample data). Anything you derive from Norne and share stays under the ODbL. If you publish work based on Volve, credit Equinor and the partners.
 
 Eclipse and Petrel are trademarks of SLB, named only to say which files ARSNT reads and writes. ARSNT is not affiliated with SLB, Equinor or the OPM initiative.
 
-Release 1.1.0 note: the hello demo and approve-hello commands have been retired; use arsnt doctor to check installation and the SPE1 sample study to learn the workflow. Existing HELLO models and decks remain. After upgrade run arsnt workspace update and restart the AI tool. Missing deck INCLUDE files are now reported by name rather than stopping the agent server. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
+Release 1.1.0 note. The former demo commands were retired. Use arsnt doctor to check the installation and SPE1 to learn the workflow. After upgrading, run arsnt workspace update and restart your client. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
 
 ## Choose a workflow in 1.2.0
 

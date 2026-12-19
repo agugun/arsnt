@@ -18,7 +18,7 @@ arsnt remaster remove SPE1 deletes the Remaster folder. Keep any required eviden
 
 ## Without an AI tool
 
-Every step works from the terminal alone, with no AI service; an AI tool adds the reading, writing and judgement around the steps. In the terminal you prepare each input yourself and move the study along; with an AI tool the agents do that, and you review and decide.
+You can use ARSNT Core from the terminal without an AI account. In the terminal you prepare each input yourself and move the study along; with an AI tool the agents do that, and you review and decide.
 
 | Step | In the terminal: you prepare | With an AI tool: the agent does |
 |----|----|----|
@@ -31,7 +31,7 @@ Every step works from the terminal alone, with no AI service; an AI tool adds th
 | History matching | `arsnt hm …`. You choose the parameters, ranges and cases. | The history matcher sets it up, runs the sensitivities, reads them and proposes a match for you to accept. |
 | The study | `arsnt study status`, `arsnt study task`. You hand each task on. | The `study` skill gives each agent its ready task. |
 
-**What stays the same.** Every number comes from ARSNT's tools, never from the AI. Only you approve or reject a model: the database refuses an agent. Agents read back before changing data or starting a run, and wait for your yes. Both ways use the same database and files, so you can switch between them in the middle of a study.
+**What stays the same.** Every number comes from ARSNT's tools, never from the AI. You decide whether to approve or reject a model. Normal agent permissions exclude these decisions. Agents read back before changing data or starting a run, and wait for your yes. Both ways use the same database and files, so you can switch between them in the middle of a study.
 
 ## Installing, upgrading and workspaces
 
@@ -48,7 +48,7 @@ Check these before you install. You don't install OPM Flow, Java or the Python p
 
 ### The Ubuntu install, step by step
 
-`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/ars-agents` (or updates it, if it's there already) and checks it with `arsnt doctor`. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. For a new workspace it first asks which AI tools it's for; `CLIENT=copilot,codex` before `bash` answers ahead (`CLIENT=claude`: Claude Code only). For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
+`get.sh` adds ARSNT's signed apt repository and the OPM PPA, then installs the `arsnt` package (ARSNT with its own Python, in `/opt/arsnt`), Java 17 and OPM Flow. Then it creates the workspace, `~/ars-agents` (or updates it, if it's there already) and checks it with `arsnt doctor`. `WORKSPACE=<folder>` before `bash` puts the workspace elsewhere; `NO_WORKSPACE=1` only installs. New workspaces require a choice. For unattended installation, set CLIENT=none before bash get.sh for command line only, or specify claude, codex or antigravity. For the clone install of earlier releases (developers), `INSTALL=clone` before `bash`.
 
 To create a workspace yourself (after the pipx install, or `NO_WORKSPACE=1`); it does the same checks:
 
@@ -122,7 +122,7 @@ The old folder keeps its database and data until you delete it with `rm -rf ~/ar
 
 ### On Windows
 
-The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under WSL2, then creates the workspace and adds the ARSNT terminal to the Start menu. It first asks which AI tools the workspace is for; `-Client copilot,codex` answers ahead (`-Client claude`: Claude Code only).
+The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under WSL2, then creates the workspace and adds the ARSNT terminal to the Start menu. Choose an option when prompted. For unattended installation, pass -Client none for command line only or specify claude, codex or antigravity.
 
 - **Your Windows files** are in Ubuntu under `/mnt/c`: `C:\Users\me\Exports` is `/mnt/c/Users/me/Exports`. The agents take either form of a path.
 
@@ -136,12 +136,11 @@ The Windows installer (Getting started) runs `get.sh` inside Ubuntu 24.04 under 
 
 ### AI tools: what setup writes
 
-Claude Code is always set up. At a terminal, `arsnt workspace create` asks which others to add, unless you name them: `--client copilot`, `--client codex` or `--client antigravity` on `arsnt workspace create` or `update` (repeat it, or comma-separate) adds another tool; a later update refreshes the tools already set up.
+Choose a workspace type explicitly. Use --client none alone for command line only. AI workspaces include Claude Code configuration and can also include Codex CLI and Antigravity CLI. A routine update retains the workspace type. To enable agents later, run arsnt workspace update --client claude or specify another supported client.
 
 | AI tool | Plan | What setup writes | Each role kept to its own servers |
 |----|----|----|----|
 | Claude Code | a Claude plan, or an Anthropic API account | `.mcp.json`, `.claude/agents`, `.claude/skills`, `CLAUDE.md` | yes |
-| GitHub Copilot in VS Code (agent mode) | Copilot Free or Pro, signed in with GitHub | `.mcp.json`, `.github/agents`, `.agents/skills`, `AGENTS.md` | yes |
 | Codex CLI | a ChatGPT plan (`codex login`) | `.codex/config.toml`, `.codex/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
 | Antigravity CLI (`agy`) | a personal Google account | `.agents/mcp_config.json`, `.agents/agents`, `.agents/skills`, `AGENTS.md` | no: every role sees every server |
 
@@ -155,7 +154,7 @@ Codex: setup lets Codex's sandbox use the network in this workspace (`.codex/con
 
 ### arsnt workspace create
 
-Create the agents' workspace in one step: its files (as `arsnt setup`), the default workspace link, the `$ARSWS` shell variables, then the doctor check. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
+Create a workspace in one step with the selected files, the default workspace link, the `$ARSWS` shell variables, then the doctor check. The folder must be new or empty. `tools/create_workspace.sh` does the same with the repo's own environment.
 
 | Parameter | Required | Description |
 |----|----|----|
@@ -165,11 +164,11 @@ Create the agents' workspace in one step: its files (as `arsnt setup`), the defa
 | `--approve-servers` |  | approve the workspace's MCP servers for Claude Code (`.claude/settings.local.json`); on by default, except servers you declined (`--no-approve-servers`: Claude Code asks) |
 | `--no-default` |  | don't make it the default workspace |
 | `--no-arsws` |  | don't add `$ARSWS` and its folder variables to the shell's startup file |
-| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate); Claude Code is always set up. Without it, asked at a terminal (`--client claude`: Claude Code only, no question) |
+| `--client TOOL` |  | Choose none for command line only, or claude, codex or antigravity for agent setup. You can repeat the flag or comma-separate AI clients. Interactive setup requires a selection. Without a terminal, supply --client explicitly. |
 
 **Example**
 
-`arsnt workspace create ~/ars-agents --client copilot`
+`arsnt workspace create ~/ars-agents --client codex`
 
 **Output** (the doctor's lines shortened)
 
@@ -191,14 +190,14 @@ Create the agents' workspace in one step: its files (as `arsnt setup`), the defa
 
 ### arsnt workspace update
 
-After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade, run it yourself): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$ARSWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$ARSWS`, else the default workspace. Restart Claude Code in the workspace afterwards.
+After an upgrade (`~/arsnt/tools/upgrade.sh` runs it for you; after apt upgrade, run it yourself): refresh the workspace's agents, skills, MCP servers and `CLAUDE.md`, and add or refresh the `$ARSWS` shell variables. Keeps `arsnt.toml`, the database and the data; a 0.3 workspace's `opmagent.toml` becomes `arsnt.toml`. With no folder it updates the current workspace: `$ARSWS`, else the default workspace. For a command-line workspace, the update skips agent files and server approval. If you use Claude Code, restart it afterwards.
 
 | Parameter | Required | Description |
 |----|----|----|
 | `<workspace>` | optional | the workspace (default: the current one) |
 | `--approve-servers` |  | approve the workspace's MCP servers for Claude Code, those a new release adds included; on by default, except servers you declined (`--no-approve-servers`: Claude Code asks) |
 | `--no-arsws` |  | don't add or refresh the `$ARSWS` shell variables |
-| `--client TOOL` |  | also set up this AI tool (copilot, codex, antigravity); those already set up in the workspace are refreshed anyway |
+| `--client TOOL` |  | Use none alone to skip agent setup or specify claude, codex or antigravity. Omitting --client keeps the workspace type. Existing client files are retained. |
 
 **Example**
 
@@ -305,7 +304,7 @@ Create a local agents workspace for Claude Code (MCP servers, agents, skills), a
 |----|----|----|
 | `<workspace>` | optional | folder to create (default `~/ars-agents`) |
 | `--force` |  | overwrite .mcp.json instead of merging |
-| `--client TOOL` |  | also set up this AI tool: copilot, codex or antigravity (repeat or comma-separate; see AI tools). Claude Code is always set up |
+| `--client TOOL` |  | also set up this AI tool: codex or antigravity (repeat or comma-separate; see AI tools). Claude Code is always set up |
 
 **Example**
 
@@ -346,7 +345,7 @@ Check prerequisites and the condition of each agent in the workspace. Starting w
 | `--deep` |  | also start each MCP server over stdio and list its tools |
 | `-v, --verbose` |  | every check, and each agent's tasks, requests, reviews, runs |
 | `--json` |  | the agents report as JSON |
-| `--client TOOL` |  | also check this AI tool's files (copilot, codex, antigravity), even if it isn't set up; those set up are always checked: their servers, roles, AGENTS.md and skills |
+| `--client TOOL` |  | also check this AI tool's files (codex, antigravity), even if it isn't set up; those set up are always checked: their servers, roles, AGENTS.md and skills |
 
 **Example**
 
@@ -457,7 +456,7 @@ Run the test cases on the sample data, with a report (Check it yourself).
 | `<cases>` | `all` (TC-02, TC-06, and Norne and SPE3 against Eclipse), volve (the cases on Volve's data, which all leaves out), or cases by name: `TC-02`, `tc2`, `2`, `NORNE-ECL`, SPE3-ECL, SPE10, `TC-09`, `NORNE-HM`; `list` shows them; or `agents`: what the agents do, with each AI tool installed here (`arsnt verify agents list` shows the tools and scenarios) |
 | `--out <folder>` | where the report and the workspaces go (default `./arsnt-verify-<date-time>`) |
 | `--keep` | keep every case's workspace, not only the failed ones |
-| `--client`, `--runs`, `--scenario`, `--model`, `--merge`, `--timeout` | agents only: the AI tools (`claude`, `copilot`, `codex`, `antigravity`; default all four), runs per scenario (default 3), only some scenarios, a tool's model (`codex=gpt-6.2-sol`), an earlier report to keep the other tools of, and a run's time limit |
+| `--client`, `--runs`, `--scenario`, `--model`, `--merge`, `--timeout` | agents only. For the three clients in the 1.2.0 report, repeat --client with `claude`, `codex` and `antigravity`. Also available are runs per scenario (default 3), scenario selection, a client model (`codex=gpt-6.2-sol`), an earlier report to keep the other tools of, and a run's time limit |
 
 It exits 0 on PASS, 1 on FAIL and 3 on INCOMPLETE (a case not run: its samples are missing).
 
@@ -510,10 +509,9 @@ A study started from a sample (`arsnt study init --sample`): put back the files 
 
 **Example**
 
-    arsnt study fill TW1
-    arsnt data load TW1 --complete
+`arsnt study fill MyFirstStudy`
 
-**Ask your AI tool:** "Fill study TW1 again from the sample."
+**Ask your AI tool:** "Restore the missing sample files for MyFirstStudy."
 
 #### arsnt study list
 
@@ -1381,7 +1379,7 @@ Execute an investigation notebook headlessly and export it to HTML next to it.
 
 ### Review (you only)
 
-These commands are yours; agents can't run approvals. `approve` and `reject` ask you to type the word to confirm, so they only work at a terminal. `review proposal accept` asks you to type `accept` the same way. The review workbench (`arsnt review open <kind>`, or `arsnt <kind> review`) decides in the page instead, but only when you started it from a terminal.
+Interactive confirmation helps prevent accidental approval. It does not establish who is typing. `approve` and `reject` ask you to type the word to confirm, so they only work at a terminal. `review proposal accept` asks you to type `accept` the same way. The review workbench (`arsnt review open <kind>`, or `arsnt <kind> review`) decides in the page instead, but only when you started it from a terminal.
 
 #### arsnt review list
 
@@ -1798,7 +1796,7 @@ Open a run, a geo static view or a deck's initialisation view in ResInsight.
 
 ### History matching
 
-Historical examples follow. The current SPE1 fixture uses layer 1 PERMX ×0.5 and krg_max 0.5. The earlier outputs were captured on 2026-11-24 with OPM Flow: on Norne imported as a study (`observations` to `match-report`, against its own 1997–2006 history) and on the hello box with a synthetic truth (`optimise` to `confirm`: PERMX ×0.5 in layer 1 and Corey nw 3 to recover). Workspace paths are shortened to `~/hm-demo`. The History matching and Prediction sections of Working in a study shows how they fit together, from misfit to confirmation. Four options recur, with the same meaning everywhere:
+Historical examples follow. The current SPE1 fixture uses layer 1 PERMX ×0.5 and krg_max 0.5. The earlier outputs were captured on 2026-11-24 with OPM Flow: on Norne imported as a study (`observations` to `match-report`, against its own 1997–2006 history) and on an earlier synthetic box model (`optimise` to `confirm`: PERMX ×0.5 in layer 1 and Corey nw 3 to recover). Workspace paths are shortened to `~/hm-demo`. The History matching and Prediction sections of Working in a study shows how they fit together, from misfit to confirmation. Four options recur, with the same meaning everywhere:
 
 | Option | Meaning |
 |----|----|
@@ -2152,7 +2150,7 @@ Bounded least squares from the best case so far (foreground, restartable).
 
 `arsnt hm optimise SYN --start start --budget-runs 100`
 
-**Historical output (hello, from the start values**; the truth is kx_L1 0.5, nw 3)
+**Historical output (earlier synthetic model, from the start values**; the truth is kx_L1 0.5, nw 3)
 
     job 1: least squares, up to 100 case(s), 4 at a time
       case 1: done in 2 s

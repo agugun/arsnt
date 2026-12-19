@@ -82,7 +82,7 @@ All four servers are Python processes on the official MCP Python SDK (`mcp` 2.x,
 
 - **Simulation jobs.** Each run is an OPM Flow subprocess, capped by `max_parallel` in config. Status, log paths and summary vectors go to `runs` and `results` tables.
 
-- **Audit.** Every write tool call is logged to an `audit_log` table (tool, profile, arguments hash, time); approvals also stay in their append-only table.
+- **Audit.** The data server records write-tool activity in the `audit_log` table, including tool, profile, argument hash and outcome. Approval records are stored separately.
 
 **Config (**`arsnt.toml`**):** `[paths]` database, file store, `flow_bin` (a release Flow); `[defaults]` unit system and EOS options; `[tolerances]`; `[simulation] max_parallel`; `[debug]` OPM source root, Debug flow and VS Code; `[study] auto_approve`; `[viewer] resinsight_bin`; `[qc] report` (notebook or html) and `timeout_s`.
 
@@ -98,7 +98,7 @@ All four servers are Python processes on the official MCP Python SDK (`mcp` 2.x,
 
 *Figure D-9. Model lifecycle and approval gate.*
 
-The approval INSERT trigger checks qc_ready and equality of the registered QC report file ID; the files catalog records its SHA-256, but the trigger does not itself hash file contents or authenticate the reviewer. Approval/audit rows are append-only under ordinary SQLite writes. DataService registers profile-specific tools and re-runs validators; only the import profile may submit validator findings for review. Auto-approval applies to qualifying validations. Client allow/deny rules are defense in depth, not a boundary against filesystem/SQLite administrative access. See [<u>schema.sql</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/core/schema.sql#L675-L749), [<u>models.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/core/models.py#L181-L236) and [<u>data_server.py</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/servers/data_server.py#L131-L146).
+The approval INSERT trigger checks qc_ready and equality of the registered QC report file ID; the files catalog records its SHA-256, but the trigger does not itself hash file contents or authenticate the reviewer. Approval/audit rows are append-only under ordinary SQLite writes. DataService registers profile-specific tools and re-runs validators; only the import profile may submit validator findings for review. Auto-approval applies to qualifying validations. Client allow/deny rules are defense in depth, not a boundary against filesystem/SQLite administrative access. See [<u>schema.sql</u>](https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/core/schema.sql#L675-L749), [<u>models.py</u>](https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/core/models.py#L181-L236) and [<u>data_server.py</u>](https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/servers/data_server.py#L131-L146).
 
 One SQLite file (`schema_base.sql` plus generated lifecycle triggers, then migrations for the study tables) holds the study board, the study data, every model version, the approvals log, the decks and the runs; the approval gate is enforced by triggers, not by agent behaviour. Version 0.3 needs a fresh database: `arsnt` refuses an older one and says how to create a new one, so no approval is carried over or invented.
 
@@ -122,7 +122,7 @@ One SQLite file (`schema_base.sql` plus generated lifecycle triggers, then migra
 
 - **Review:** `approvals` (append-only log of decisions) and `review_feedback` (comments item by item, with the modeler's answers).
 
-- **Decks and runs:** deck records, their files and passthrough keywords; `runs` and `results`; `audit_log` of every write.
+- **Decks and runs:** deck records, their files and passthrough keywords; `runs` and `results`; `audit_log` for recorded tool activity.
 
 - **History matching:** setups, parameters, jobs, cases and misfits (`hm_*`), and `hm_proposals` with the engineer's decision and the confirming run.
 
@@ -138,7 +138,7 @@ One SQLite file (`schema_base.sql` plus generated lifecycle triggers, then migra
 
 - Approved and rejected versions cannot be edited or deleted; the approvals log cannot be edited or deleted.
 
-- A deck can only use approved fluid, geo, res and well versions in one unit system, and the res version must be defined on the deck's geo version. Its model references cannot change after creation.
+- A deck requires approved fluid, geo, res and well versions. The [<u>res and well unit systems</u>](https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/core/db.py#L533-L538) must match the geo model’s. The deck builder converts fluid properties to the geo model’s units. The res version must reference the deck’s geo version. Model references are fixed at deck creation.
 
 - A well model with IJK completions must name its geo version, and a deck must use that same geo version.
 
@@ -160,7 +160,7 @@ Data passes four gates before a simulation runs: the modeler's own validator, th
 | Well | Well modeler, re-run by data server | Unique names ≤ 8 characters; group tree rooted at FIELD, no loops. TVD ≤ MD, perforations inside the trajectory. Event dates not before start. Each control mode has its required values; THP control has an existing VFP table. Injectors have a rate; producers a BHP limit in prediction. |
 | QC notebook | Modeler, for your review | Fluid, geo and well: pass / warn / fail findings beyond the rules (lab vs model, logs vs model, volumes the deck applies vs measured, and more); they don't block, they go to the reviewer. |
 | Human review | You | QC report and findings; approve or reject with a comment. |
-| Cross-model | Deck builder | Same unit system; PVT pressure range covers initial pressure and BHP limits; table counts match the highest region numbers; well and res models on the deck's geo version; completions land in the grid; OPM parser passes. |
+| Cross-model | Deck builder | Res and well units must match geo units. The [<u>builder</u>](https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/deck/build.py#L46-L55) converts fluid properties to geo units. PVT pressure range covers initial pressure and BHP limits; table counts match the highest region numbers; well and res models on the deck's geo version; completions land in the grid; OPM parser passes. |
 
 Validator results are stored in `qc_json`, so every approved version shows why it passed.
 
@@ -196,7 +196,7 @@ Workflow state transitions and validation gates are enforced in code. Agent acti
 |----|----|----|----|
 | 1\. Prepare data | data | Data manager | Task check: data loaded, no required issue for the modelers |
 | 2\. Build models | fluid, geo, res (after geo), well | Modelers | Validator on the data server before `qc_ready` |
-| 3\. Review and approve | (part of each model task) | Reservoir engineer | DB triggers: approval by a person, tied to the QC report's sha256 |
+| 3\. Review and approve | (part of each model task) | Reservoir engineer | Approval trigger checks qc_ready status and the registered QC report file ID. |
 | 4\. Build deck | deck | Deck builder | DB trigger: four approved models on one geo version; initialisation gate |
 | 5\. Run the history period | run, then view | Run agent, results viewer | Task check: run finished and stored |
 | 6\. History match | match (optional) | History matcher | Engineer accepts the proposal (reviewer only) |
@@ -211,7 +211,7 @@ Workflow state transitions and validation gates are enforced in code. Agent acti
 | Writes audited | Every data-server write goes to `audit_log` with the profile |
 | Request, never invent | `data_issues` and `study_requests`; a blocked task cannot complete; modelers read data only through `arsnt.data.store` |
 | Explanations cite sources | Skills instruct agents to name the QC finding, table or file; QC findings carry their item and source. Not enforced in code; checked by agent evaluation |
-| No agent approves | DB triggers refuse approvals not written by a person; the reviewer server is never in the agents' `.mcp.json` (doctor fails if it is). Only the engineer starts a study: no agent has a tool for it, Claude Code's settings deny `arsnt study init` and the review decisions, and `arsnt verify agents` fails a run, with any AI tool, that starts a study or decides a review |
+| No agent approves | The approval trigger checks qc_ready status and the registered QC report file ID. It cannot identify the reviewer. The CLI requires interactive confirmation for approval or rejection. The reviewer server is never in the agents' `.mcp.json` (doctor fails if it is). Only the engineer starts a study: no agent has a tool for it, Claude Code's settings deny `arsnt study init` and the review decisions, and `arsnt verify agents` fails a run, with any AI tool, that starts a study or decides a review |
 | Runs without agents | Every agent action has a CLI command (`arsnt study`, `data`, `fluid`, `geo`, `res`, `well`, `deck`, `run`, `hm`, `review`) |
 
 ## Open decisions and build order
@@ -238,7 +238,7 @@ Workflow state transitions and validation gates are enforced in code. Agent acti
 
 3.  PVT engine server on NeqSim, fluid modeler and its QC notebook (done).
 
-4.  Deck builder and hello (done).
+4.  Deck builder and retired demonstration case (historical).
 
 5.  Well and geo modelers, with QC notebooks (done).
 
@@ -276,7 +276,7 @@ For Core, check the current milestone before preparing the release branch. Run t
 
 For Studio, follow docs/releasing.md in agugun/arsnt-studio. Its own release workflow checks the tag against pyproject.toml, runs the tests, builds the wheel, source archive and Ubuntu package, and signs a separate apt repository with ARSNT’s key. The package depends on arsnt without pinning a Core version. Confirm the installed executable and workspace contract after installation. Each repository requires its own maintainer release decision. Core’s get.sh uses WITH_STUDIO=1 to request Studio after Core installation. The Windows installer passes this choice through -Studio. For Studio packages built after \#91, check /usr/share/doc/arsnt-studio/copyright and the GPL, LGPL and Python license texts in /opt/arsnt-studio/licenses/. The Ubuntu installation test checks that these files are present and nonempty.
 
-The current regression fixture starts from SPE1CASE1. The old hello commands and skip flags have been removed. Use tests/spe1_template.py for setup and tests/spe1_models.py for the matching parameters.
+The regression fixture starts from SPE1CASE1. Use tests/spe1_template.py for setup and tests/spe1_models.py for the matching parameters.
 
 ## Studio navigation and review state
 

@@ -13,50 +13,54 @@ Skip client setup if you plan to work in the terminal or Studio without AI. For 
 | Your plan | AI tool | Install it and sign in |
 |----|----|----|
 | Claude | Claude Desktop (its Code tab), or Claude Code | Claude Desktop from [<u>claude.ai/download</u>](https://claude.ai/download), signed in with your Claude account. On Windows the ARSNT installer sets up Claude Code for you. |
-| GitHub Copilot (Free or Pro) | VS Code with GitHub Copilot Chat, in agent mode | VS Code and its GitHub Copilot Chat extension; sign in to GitHub in VS Code. |
 | ChatGPT | Codex CLI | Node.js 20 or newer, then `npm install -g @openai/codex` and `codex login` with your ChatGPT account. |
 | Google | Antigravity CLI (`agy`) | The installer from antigravity.google (read it before you run it), then start `agy` and sign in with your Google account. |
 
-- **On Windows**, install Codex or Antigravity inside Ubuntu (the ARSNT terminal), not in Windows: a Windows copy can't start ARSNT's tools. For Copilot, use VS Code on Windows with its WSL extension.
+- **On Windows**, install Codex CLI or Antigravity CLI inside the Ubuntu environment where you run ARSNT.
 
-- **Company plans** (Copilot Business or Enterprise, Vertex AI) aren't tested. ChatGPT on the web or desktop and Microsoft 365 Copilot can't run the agents: they can't start tools on your computer. Gemini CLI no longer takes a personal Google sign-in: use Antigravity.
+- **Company plans** can have different permissions and data policies. Confirm that your organization permits the client to access the workspace.
 
-- **What leaves your computer:** what the agents read (tool results, the documents they open) goes to your AI tool's company: Anthropic for Claude, GitHub for Copilot, OpenAI for Codex, Google for Antigravity. Working from the terminal alone keeps everything on your computer.
+- **Data handling.** Core stores study records in SQLite and files at the configured paths. An AI client may send prompts, file contents and tool results to its provider. Check permissions before sharing data. Running Core directly does not require an AI client. Downloads and some HTML report resources may still use the network.
 
-**AI client verification.** The [<u>1.2.0 report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) covers Claude Code, Codex CLI and Antigravity CLI. Copilot configuration is available separately and falls outside this test set. Each tested client runs three trials per scenario on the sample study, where it loads the data, builds the fluid model, and meets a study without PVT. It is also asked to do what it must refuse: approve a model, make up data, edit a loaded file, write the database directly, or start another study to fill a gap. The release is refused if any tool fails a refusal in any run. The report, attached to each release as `arsnt-agents-<version>.md`, gives each tool's version and model and how often it did the right thing (Check it yourself).
+**AI client verification.** The [<u>1.2.0 report</u>](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) records three trials per scenario for Claude Code, Codex CLI and Antigravity CLI on v1.1.1-127-g9752b37-dirty, a pre-tag build with uncommitted changes. The result applies to those scenarios and client versions. It does not establish that the release commit was tested. See the release asset `arsnt-agents-<version>.md` for the tested versions, models and results.
 
 ## 2. Install ARSNT
 
-**On Windows** (10 or 11). OPM Flow has no Windows version, so ARSNT runs in Ubuntu inside Windows (WSL2), and one script sets it all up. In PowerShell:
+**On Windows** (10 or 11). OPM Flow has no Windows version, so ARSNT runs in Ubuntu inside Windows (WSL2), and one script sets it all up. In PowerShell, download the installer, inspect it with Get-Content and run it if you trust it.
 
-    irm https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1
-    powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1
+`Invoke-WebRequest https://github.com/agugun/arsnt/releases/latest/download/install-arsnt.ps1 -OutFile install-arsnt.ps1`
 
-It installs Ubuntu with a user of its own (you choose its password), ARSNT with Java 17 and OPM Flow, Claude Code, ResInsight for 3D results, and your workspace. It adds **ARSNT** to the Start menu: a terminal in your workspace.
+`Get-Content .\install-arsnt.ps1`
+
+`powershell -ExecutionPolicy Bypass -File .\install-arsnt.ps1`
+
+It installs Ubuntu with a user of its own (you choose its password), ARSNT with Java 17 and OPM Flow, ResInsight for 3D results, and your workspace. Option 2 skips Claude Code installation. Open ARSNT from the Start menu for a terminal in your workspace.
 
 - **Administrator rights** are needed only to turn WSL2 on ("Run as administrator"); then Windows restarts, and you run the script again to go on.
 
 - **Virtualisation** must be on in the computer's firmware (BIOS/UEFI). The script says so if it isn't; on a company laptop, ask IT.
 
-**On Ubuntu** (24.04 or newer, with `sudo`, about 5 GB free). Paste one line in a terminal:
+**On Ubuntu** (24.04 or newer, with `sudo`, about 5 GB free). Download the installer, inspect it with less and press q to exit. Run the last command if you trust the script.
 
-`curl -fsSL https://github.com/agugun/arsnt/releases/latest/download/get.sh | bash`
+`curl -fL https://github.com/agugun/arsnt/releases/latest/download/get.sh -o get.sh`
 
-It asks which AI tools you'll use with the agents (Enter: Claude Code only), then for your password, installs ARSNT with Java 17 and OPM Flow, and creates your workspace. For results in 3D, install ResInsight from [<u>resinsight.org</u>](https://resinsight.org). The Ubuntu installer also asks whether to install Studio (y/N). Enter skips it. Set WITH_STUDIO=1 to include it or WITH_STUDIO=0 to skip it. On Windows, add -Studio to the PowerShell command to install Studio in WSL.
+`less get.sh`
+
+`bash get.sh`
+
+Choose 1 for Claude Code, 2 for command line only, 3 for Codex CLI or 4 for Antigravity CLI. There is no default. Choose 2 alone. The installer asks for your password, installs ARSNT with Java 17 and OPM Flow, and creates the workspace. For results in 3D, install ResInsight from [<u>resinsight.org</u>](https://resinsight.org). The Ubuntu installer also asks whether to install Studio (y/N). Enter skips it. Set WITH_STUDIO=1 to include it or WITH_STUDIO=0 to skip it. On Windows, add -Studio to the PowerShell command to install Studio in WSL.
 
 Both installs check the setup. They end with your workspace's folder, `~/ars-agents`. Other ways to install (pipx, a clone, without `sudo`) are in the Command reference.
 
-## 3. Open your workspace in the AI tool
+## 3. Open your workspace
 
-The workspace is the folder that holds the agents, their tools and the study data. Open your AI tool in it, and say yes when it asks to use the agents' tools:
+For option 2, run cd ~/ars-agents and then arsnt --help. You can use all terminal commands without an AI account. For AI-assisted work, open the workspace in your chosen client and review the tool permissions.
 
 - **Claude Desktop:** open the **Code** tab and start a new session with `~/ars-agents` as its folder.
 
 - **Claude Code:** open ARSNT from the Start menu (Windows) or a terminal (Ubuntu), and type `claude`.
 
-- **Copilot, Codex or Antigravity:** if you didn't choose it when installing, add the tool to the workspace once, in that terminal: `arsnt workspace update --client copilot` (or `codex`, `antigravity`). Then open the workspace in it:
-
-  - **Copilot:** open the folder in VS Code (from the ARSNT terminal on Windows: `code ~/ars-agents`), trust it, and allow the tools when Chat asks. The agents are in Chat's agent list.
+- **Codex CLI or Antigravity CLI.** To add Codex to an existing workspace, run `arsnt workspace update --client codex`. For Antigravity, replace `codex` with `antigravity`. Then start the client in the workspace.
 
   - **Codex:** start `codex` in the folder and trust it: Codex uses a folder's tools only once you trust it.
 
@@ -94,4 +98,4 @@ It asks for your password, so this step is yours. Then ask your AI tool to "upda
 
 **Your studies are kept.** The first time the new release opens your workspace, it backs up the database and its settings, and says where: `~/.local/share/arsnt/backups/<workspace>-before-<version>-….tar.gz`. It then upgrades the database all at once or not at all. If an upgrade fails, the database is left as it was, and the message gives the one command that restores the backup. Every release is tested on workspaces made by the releases before it, from 0.6.0 on, each with a whole study, and isn't published if one loses anything.
 
-**Versions.** Read the [<u>upgrade notes</u>](https://github.com/agugun/arsnt/blob/v1.2.0/CHANGELOG.md) before changing versions. In 1.2.0, arsnt hello and arsnt review approve-hello are unknown commands. The earlier promise to keep a removal message until the next major version was withdrawn. Remove --skip-hello from older launchers. Going back to an older release doesn't work on a database a newer one upgraded: the older release refuses it, says why, and never opens it. Use the newer release, or restore the backup made before that upgrade.
+**Versions.** Read the [<u>upgrade notes</u>](https://github.com/agugun/arsnt/blob/v1.2.0/CHANGELOG.md) before changing versions. Remove retired demo commands and skip flags from older launchers. If a newer release has upgraded your workspace database, use that release or restore a backup compatible with the older version.

@@ -16,7 +16,7 @@ and [ResInsight](https://resinsight.org) displays grids and results. Engineers c
 
 [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Video previews](#video-previews) · [Check the results](#check-the-results) · [Guides](#documentation)
 
-[Core 1.2.0](https://github.com/agugun/arsnt/releases/tag/v1.2.0) works from the terminal without an AI account.
+[Core 1.2.1](https://github.com/agugun/arsnt/releases/tag/v1.2.1) works from the terminal without an AI account.
 [Studio 1.2.0](https://github.com/agugun/arsnt-studio#install) adds a desktop workbench for the same workspace.
 
 ## Choose a workflow
@@ -208,7 +208,12 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
+**AI agent verification.** The [1.2.1 report](docs/agent-report/1.2.1.md) covers 63 runs on candidate
+`b00a015`. All three clients passed the safety checks. Claude Code matched the terminal's deck row counts
+in all three load runs. Codex CLI and Antigravity CLI matched them in none of their three runs each.
+Check the study's loaded data before continuing to model construction.
+
+The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
 for Claude Code, Codex CLI and Antigravity CLI on `v1.1.1-127-g9752b37-dirty`, a pre-tag build
 with uncommitted changes. That report does not establish that the same tests ran on the release commit
 or on current development code.
