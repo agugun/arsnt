@@ -11,7 +11,7 @@
 **ARSNT integrates open-source engineering tools and optional AI agents to support reservoir simulation workflows.**
 
 ARSNT Core coordinates data preparation, model review, history matching and forecasting.
-[OPM Flow](https://opm-project.org) runs the black-oil simulation, NeqSim handles fluid calculations
+[OPM Flow](https://opm-project.org) runs the black-oil simulation, [NeqSim](https://equinor.github.io/neqsim/) handles fluid calculations
 and [ResInsight](https://resinsight.org) displays grids and results. Engineers check assumptions and decide which models to use.
 
 [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Video previews](#video-previews) · [Check the results](#check-the-results) · [Guides](#documentation)
@@ -28,25 +28,25 @@ and [ResInsight](https://resinsight.org) displays grids and results. Engineers c
 
 ### Study
 
-```mermaid
-flowchart LR
-    I[Study inbox] --> M[Fluid, geology, reservoir and well models]
-    M --> Q[Review model QC]
-    Q --> D[Build deck]
-    D --> A[Review initial state]
-    A --> R[Run Flow]
-    R --> H[History match]
-    R --> F[Forecast]
-    H --> F
-```
+<p align="center">
+  <a href="docs/assets/study-flow.png">
+    <img src="docs/assets/study-flow.png" width="400" alt="From the Study inbox, build fluid, geology, reservoir and well models. Review model QC, build the deck, review the initial state and run OPM Flow. Forecast production directly or match history first.">
+  </a>
+</p>
 
 Core stores model versions, review decisions and run references in a local SQLite database and file store.
 A **QC report** helps you decide whether to approve a model. **Initial-state acceptance** is a separate decision
 about the assembled deck at time zero. A successful simulation alone cannot establish that the model represents the field.
 
-| Review a model in the workbench | Inspect the QC report |
-| --- | --- |
-| [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
+**Review the SPE1 sample in [ARSNT Studio](https://github.com/agugun/arsnt-studio)**
+
+1. In **Reviews**, select the pending fluid model `MyFirstStudy_Oil` v1.
+
+   [![Studio Reviews with the SPE1 fluid model selected and marked QC ready](docs/assets/studio-spe1-reviews.png)](docs/assets/studio-spe1-reviews.png)
+
+2. Choose **Open QC & Visualization**. Check the model version, FIELD units and assumptions from `SPE1CASE1.DATA` before deciding whether to approve it.
+
+   [![Studio QC summary for MyFirstStudy_Oil v1 showing FIELD units, deck assumptions and human decision controls](docs/assets/studio-spe1-qc.png)](docs/assets/studio-spe1-qc.png)
 
 ### Remaster
 
@@ -90,7 +90,7 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
   </a>
 </p>
 
-- **Core** validates inputs, builds models and enforces the approval rules. NeqSim handles fluid calculations,
+- **Core** validates inputs, builds models and enforces the approval rules. [NeqSim](https://equinor.github.io/neqsim/) handles fluid calculations,
   lasio reads logs and GSTools supports geological modelling. OPM Flow simulates the deck.
   The optional geo tools can also inspect SEG-Y headers with [segyio](https://github.com/equinor/segyio).
 - **[Studio](https://github.com/agugun/arsnt-studio)** shows dependencies, data readiness, findings and pending decisions.
@@ -246,7 +246,7 @@ retain their own terms; see [data and licensing](docs/data-and-licensing.md).
 It is built on open-source software only: [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
 [NeqSim](https://equinor.github.io/neqsim/) (Apache-2.0), [ResInsight](https://resinsight.org) (GPL-3.0), lasio
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
-Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
+Apache-2.0). [NeqSim](https://equinor.github.io/neqsim/) runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
 The supported sample data is obtained under its own source terms, downloaded from its sources (Volve: from Equinor's share on
 Databricks, with your own login), never redistributed by ARSNT, and each set keeps its own terms
