@@ -84,24 +84,17 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
 
 ## How the tools work together
 
-```mermaid
-flowchart TD
-    E[Engineer] --> T[Terminal]
-    E --> S[ARSNT Studio]
-    E --> A[Optional AI client]
-    S -->|Preview and confirm| A
-    T --> C[ARSNT Core]
-    S -->|Commands and review decisions| C
-    A -->|Role-specific MCP tools| C
-    C --> B[(Local study records and files)]
-    C --> O[OPM Flow]
-    C -->|Open grid, initial state or results| V[ResInsight]
-```
+<p align="center">
+  <a href="docs/assets/tools-flow.png">
+    <img src="docs/assets/tools-flow.png" width="400" alt="Engineers use terminal commands, Studio commands and review decisions, or an optional AI client with role-specific MCP tools to reach ARSNT Core. Studio lets engineers preview and confirm what they send to the client. Core connects local storage, open-source tools and four sample studies described below.">
+  </a>
+</p>
 
 - **Core** validates inputs, builds models and enforces the approval rules. [NeqSim](https://equinor.github.io/neqsim/) handles fluid calculations,
   lasio reads logs and GSTools supports geological modelling. OPM Flow simulates the deck.
+  The optional geo tools can also inspect SEG-Y headers with [segyio](https://github.com/equinor/segyio).
 - **[Studio](https://github.com/agugun/arsnt-studio)** shows dependencies, data readiness, findings and pending decisions.
-  Open the selected case in [ResInsight](https://resinsight.org) for 3D inspection.
+  Open the selected case in [ResInsight](https://resinsight.org) to inspect the grid, initial state or simulation results in 3D.
 - **Optional AI clients** can coordinate tasks, investigate QC findings and propose changes.
   Release verification covers Claude Code (`claude`), Codex CLI (`codex`) and Antigravity CLI (`agy`).
   Copilot setup remains available separately, outside the three-client gate.
@@ -109,6 +102,15 @@ flowchart TD
 Human review is the default. Normal agent profiles cannot approve their own models. Explicit auto-approval
 policies cover qualifying model and initial-state checks. Keep reviewer credentials separate from agent sessions.
 Local shell and database permissions are part of the trust boundary.
+
+For more on the underlying methods, see [lasio for LAS well logs](https://lasio.readthedocs.io/)
+and [GSTools for kriging](https://geostat-framework.readthedocs.io/projects/gstools/en/stable/).
+
+### Choose a sample study
+
+Start with [SPE1](#try-spe1) to learn the workflow on 300 cells. Try **SPE9** for a heterogeneous model
+with 26 wells, **Norne** for history matching and forecasting, or **SPE10** for a 1.1-million-cell model.
+Run `arsnt samples studies` to check data availability and requirements, or `arsnt samples studies norne` for a specific example.
 
 ## Install Core
 
