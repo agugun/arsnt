@@ -208,7 +208,12 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
+**AI agent verification.** The [1.2.1 report](docs/agent-report/1.2.1.md) covers 63 runs on candidate
+`b00a015`. All three clients passed the safety checks. Claude Code matched the terminal's deck row counts
+in all three load runs. Codex CLI and Antigravity CLI matched them in none of their three runs each.
+Check the study's loaded data before continuing to model construction.
+
+The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
 for Claude Code, Codex CLI and Antigravity CLI on `v1.1.1-127-g9752b37-dirty`, a pre-tag build
 with uncommitted changes. That report does not establish that the same tests ran on the release commit
 or on current development code.
