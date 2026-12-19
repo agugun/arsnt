@@ -4,6 +4,7 @@
 
 - Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)
 - Update the wiki workflow guidance and preserve directory trees split across formatted text runs. (#414)
+- Replace the Core README Study flowchart with a vertical image for mobile readers. (#422)
 
 - Explain how ARSNT integrates engineering tools and optional AI agents in the README. (#411)
 

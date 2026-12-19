@@ -28,17 +28,11 @@ and [ResInsight](https://resinsight.org) displays grids and results. Engineers c
 
 ### Study
 
-```mermaid
-flowchart LR
-    I[Study inbox] --> M[Fluid, geology, reservoir and well models]
-    M --> Q[Review model QC]
-    Q --> D[Build deck]
-    D --> A[Review initial state]
-    A --> R[Run Flow]
-    R --> H[History match]
-    R --> F[Forecast]
-    H --> F
-```
+<p align="center">
+  <a href="docs/assets/study-flow.png">
+    <img src="docs/assets/study-flow.png" width="400" alt="From the Study inbox, build fluid, geology, reservoir and well models. Review model QC, build the deck, review the initial state and run OPM Flow. Forecast production directly or match history first.">
+  </a>
+</p>
 
 Core stores model versions, review decisions and run references in a local SQLite database and file store.
 A **QC report** helps you decide whether to approve a model. **Initial-state acceptance** is a separate decision
