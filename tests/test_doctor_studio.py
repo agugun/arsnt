@@ -26,7 +26,7 @@ def test_installed_on_path_gives_its_version(tmp_path, monkeypatch):
 
 def test_the_package_off_path_is_found(tmp_path, monkeypatch):
     exe = fake_studio(tmp_path / "opt", 'echo "arsnt-studio 1.3.0"')
-    monkeypatch.setenv("PATH", f"{tmp_path / 'empty'}{os.pathsep}/usr/bin:/bin")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     assert doctor.studio(exe) == ("ok", f"arsnt-studio 1.3.0 ({exe})")
 
 

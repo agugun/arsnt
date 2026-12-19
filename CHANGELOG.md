@@ -6,6 +6,8 @@
 or select **2** for command-line-only use. Unattended installs must specify a choice. Use `CLIENT=none` on
 Ubuntu, `-Client none` on Windows or `arsnt workspace create <folder> --client none` for command-line-only setup.
 
+- Isolate the Studio package fallback test from system-installed launchers. (#433)
+
 - Require an explicit workspace choice during installation and replace Copilot with command-line-only setup. (#430)
 
 - Link NeqSim to its official website throughout the Core README. (#418)
