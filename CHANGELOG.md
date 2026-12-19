@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Link NeqSim to its official website throughout the Core README. (#418)
+
 - Distinguish release evidence from historical runs in the five 1.2.0 guides. (#412)
 - Update the wiki workflow guidance and preserve directory trees split across formatted text runs. (#414)
 - Replace the Core README Study flowchart with a vertical image for mobile readers. (#422)
@@ -10,6 +12,7 @@
 
 - Add a thumbnail gallery and browser player for all nine ARSNT 1.2.0 previews, including the SPE1 Remaster handoff. (#328)
 - Guide readers to setup, Studio, Remaster and engineering checks from the generated wiki home page. (#413)
+- Show the SPE1 fluid model in Studio’s Reviews and QC & Visualization screens in the Core README. (#420)
 
 ## 1.2.0 (2026-12-17)
 
