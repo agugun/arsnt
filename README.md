@@ -11,7 +11,7 @@
 **ARSNT integrates open-source engineering tools and optional AI agents to support reservoir simulation workflows.**
 
 ARSNT Core coordinates data preparation, model review, history matching and forecasting.
-[OPM Flow](https://opm-project.org) runs the black-oil simulation, NeqSim handles fluid calculations
+[OPM Flow](https://opm-project.org) runs the black-oil simulation, [NeqSim](https://equinor.github.io/neqsim/) handles fluid calculations
 and [ResInsight](https://resinsight.org) displays grids and results. Engineers check assumptions and decide which models to use.
 
 [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Video previews](#video-previews) · [Check the results](#check-the-results) · [Guides](#documentation)
@@ -28,25 +28,25 @@ and [ResInsight](https://resinsight.org) displays grids and results. Engineers c
 
 ### Study
 
-```mermaid
-flowchart LR
-    I[Study inbox] --> M[Fluid, geology, reservoir and well models]
-    M --> Q[Review model QC]
-    Q --> D[Build deck]
-    D --> A[Review initial state]
-    A --> R[Run Flow]
-    R --> H[History match]
-    R --> F[Forecast]
-    H --> F
-```
+<p align="center">
+  <a href="docs/assets/study-flow.png">
+    <img src="docs/assets/study-flow.png" width="400" alt="From the Study inbox, build fluid, geology, reservoir and well models. Review model QC, build the deck, review the initial state and run OPM Flow. Forecast production directly or match history first.">
+  </a>
+</p>
 
 Core stores model versions, review decisions and run references in a local SQLite database and file store.
 A **QC report** helps you decide whether to approve a model. **Initial-state acceptance** is a separate decision
 about the assembled deck at time zero. A successful simulation alone cannot establish that the model represents the field.
 
-| Review a model in the workbench | Inspect the QC report |
-| --- | --- |
-| [![Geo review workbench](docs/assets/review-workbench.png)](docs/assets/review-workbench.png) | [![Fluid model QC report](docs/assets/qc-report.png)](docs/assets/qc-report.png) |
+**Review the SPE1 sample in [ARSNT Studio](https://github.com/agugun/arsnt-studio)**
+
+1. In **Reviews**, select the pending fluid model `MyFirstStudy_Oil` v1.
+
+   [![Studio Reviews with the SPE1 fluid model selected and marked QC ready](docs/assets/studio-spe1-reviews.png)](docs/assets/studio-spe1-reviews.png)
+
+2. Choose **Open QC & Visualization**. Check the model version, FIELD units and assumptions from `SPE1CASE1.DATA` before deciding whether to approve it.
+
+   [![Studio QC summary for MyFirstStudy_Oil v1 showing FIELD units, deck assumptions and human decision controls](docs/assets/studio-spe1-qc.png)](docs/assets/studio-spe1-qc.png)
 
 ### Remaster
 
@@ -84,24 +84,17 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
 
 ## How the tools work together
 
-```mermaid
-flowchart TD
-    E[Engineer] --> T[Terminal]
-    E --> S[ARSNT Studio]
-    E --> A[Optional AI client]
-    S -->|Preview and confirm| A
-    T --> C[ARSNT Core]
-    S -->|Commands and review decisions| C
-    A -->|Role-specific MCP tools| C
-    C --> B[(Local study records and files)]
-    C --> O[OPM Flow]
-    C -->|Open grid, initial state or results| V[ResInsight]
-```
+<p align="center">
+  <a href="docs/assets/tools-flow.png">
+    <img src="docs/assets/tools-flow.png" width="400" alt="Engineers use terminal commands, Studio commands and review decisions, or an optional AI client with role-specific MCP tools to reach ARSNT Core. Studio lets engineers preview and confirm what they send to the client. Core connects local storage, open-source tools and four sample studies described below.">
+  </a>
+</p>
 
-- **Core** validates inputs, builds models and enforces the approval rules. NeqSim handles fluid calculations,
+- **Core** validates inputs, builds models and enforces the approval rules. [NeqSim](https://equinor.github.io/neqsim/) handles fluid calculations,
   lasio reads logs and GSTools supports geological modelling. OPM Flow simulates the deck.
+  The optional geo tools can also inspect SEG-Y headers with [segyio](https://github.com/equinor/segyio).
 - **[Studio](https://github.com/agugun/arsnt-studio)** shows dependencies, data readiness, findings and pending decisions.
-  Open the selected case in [ResInsight](https://resinsight.org) for 3D inspection.
+  Open the selected case in [ResInsight](https://resinsight.org) to inspect the grid, initial state or simulation results in 3D.
 - **Optional AI clients** can coordinate tasks, investigate QC findings and propose changes.
   Release verification covers Claude Code (`claude`), Codex CLI (`codex`) and Antigravity CLI (`agy`).
   Copilot setup remains available separately, outside the three-client gate.
@@ -109,6 +102,15 @@ flowchart TD
 Human review is the default. Normal agent profiles cannot approve their own models. Explicit auto-approval
 policies cover qualifying model and initial-state checks. Keep reviewer credentials separate from agent sessions.
 Local shell and database permissions are part of the trust boundary.
+
+For more on the underlying methods, see [lasio for LAS well logs](https://lasio.readthedocs.io/)
+and [GSTools for kriging](https://geostat-framework.readthedocs.io/projects/gstools/en/stable/).
+
+### Choose a sample study
+
+Start with [SPE1](#try-spe1) to learn the workflow on 300 cells. Try **SPE9** for a heterogeneous model
+with 26 wells, **Norne** for history matching and forecasting, or **SPE10** for a 1.1-million-cell model.
+Run `arsnt samples studies` to check data availability and requirements, or `arsnt samples studies norne` for a specific example.
 
 ## Install Core
 
@@ -248,7 +250,7 @@ retain their own terms; see [data and licensing](docs/data-and-licensing.md).
 Open-source components include [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
 [NeqSim](https://equinor.github.io/neqsim/) (Apache-2.0), [ResInsight](https://resinsight.org) (GPL-3.0), lasio
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
-Apache-2.0). NeqSim runs on OpenJDK (GPL-2.0 with the Classpath exception).
+Apache-2.0). [NeqSim](https://equinor.github.io/neqsim/) runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
 Download samples from their sources. Volve requires access to Equinor’s share on Databricks or a local copy.
 Use `arsnt samples list -v` to check licences and credits. `arsnt samples cases build` prepares case folders.
