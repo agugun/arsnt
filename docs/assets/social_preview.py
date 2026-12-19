@@ -69,7 +69,7 @@ def render():
     label(218, "/ar-SENT/.", 36, color=TEAL)
     label(274, "A Reservoir Simulation ageNT.", 36)
     label(369, "ARSNT integrates open-source tools and AI", 27, "Bold", TEAL)
-    label(412, "to build and review reservoir models.", 27, "Bold", TEAL)
+    label(412, "to run and review reservoir simulations.", 27, "Bold", TEAL)
 
     font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 27 * SCALE)
     x = 74 * SCALE
