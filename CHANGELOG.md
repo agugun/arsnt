@@ -12,6 +12,7 @@
 - Show Core’s open-source tools and sample studies in a vertical README diagram for mobile readers. (#424)
 
 - Add a thumbnail gallery and browser player for all nine ARSNT 1.2.0 previews, including the SPE1 Remaster handoff. (#328)
+- Clarify data handling and AI test coverage and illustrate how Core connects to optional clients. (#426)
 - Guide readers to setup, Studio, Remaster and engineering checks from the generated wiki home page. (#413)
 - Show the SPE1 fluid model in Studio’s Reviews and QC & Visualization screens in the Core README. (#420)
 

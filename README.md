@@ -180,15 +180,15 @@ Core backs up an older database before migration and refuses databases from a ne
 
 ## Your data
 
-- **Local engineering and storage.** The database, file store, MCP servers and review workbench run on your
-  machine. The workbench binds to `127.0.0.1`. Downloads, upgrades, provider integrations and externally hosted
-  report assets may require network access.
-- **An AI tool sees what its agents read.** A client can send tool results, documents and selected evidence such as
-  comments and paths to its provider under your plan's terms. Review the prompt and attachments first. Check your company's AI policy before you give an agent confidential data.
-- **For confidential data, use the terminal if permitted by your organization.** Every step has an `arsnt` command,
-  avoiding AI-provider submission of study inputs. Check network-dependent features separately.
-- HTML QC reports load display scripts (MathJax, require.js) from a public CDN, exposing ordinary connection
-  metadata to that service; they may not display fully offline.
+- **Workspace storage.** Core uses a SQLite database and a file store at the configured paths.
+  Its browser review server listens on `127.0.0.1`.
+- **Optional AI.** You can run Core commands directly without starting an AI client.
+  If you use one, it may send prompts, tool results and file contents to its provider.
+  Studio lets you preview selected evidence before sending it. Check the client’s permissions
+  and your organization’s data policy before giving it access to a confidential workspace.
+- **Network access.** Installers, updates and sample downloads may contact external services.
+  Some notebook reports load scripts from a public CDN and may display incompletely offline.
+  Other reports embed their scripts.
 
 ## Check the results
 
@@ -205,9 +205,13 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** Each badge names the release tested. A passing badge for an earlier release gives no result for the development branch. Every release must also pass `arsnt verify agents` across all three verified AI clients
-(Claude Code, Codex CLI and Antigravity CLI) with zero safety failures; this release gate is
-mandatory and is never skipped. These runs use real provider accounts and may pause when quota runs out. Check the [versioned reports](docs/agent-report/) for coverage and limitations. Contributors with available quota on a blocked client can continue verification for that client and
+**AI agent verification.** The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
+for Claude Code, Codex CLI and Antigravity CLI on `v1.1.1-127-g9752b37-dirty`, a pre-tag build
+with uncommitted changes. That report does not establish that the same tests ran on the release commit
+or on current development code.
+
+The release procedure requires zero safety failures across the three clients. Runs require provider
+accounts and may pause when quota runs out. Contributors with available quota on a blocked client can continue verification for that client and
 merge its results into the version's report. For example, with VERSION set to the prepared candidate version, rerun Codex.
 
 ```bash
@@ -227,9 +231,9 @@ services, hardware, storage, networking or cloud infrastructure may incur costs.
 In the [wiki](https://github.com/agugun/arsnt/wiki), for the latest release:
 
 - **[User Guide](https://github.com/agugun/arsnt/wiki/User-Guide)**: for the reservoir engineer. What ARSNT
-  does, installing and checking it, and working through a study with a client and from the terminal, with every command.
+  does, installing and checking it, and working through a study with a client and from the terminal, with a command reference.
 - **[Developer Guide](https://github.com/agugun/arsnt/wiki/Developer-Guide)**: for developing and running it.
-  Architecture, development setup, tests, releases, installation details, monitoring and troubleshooting.
+  [Service architecture](docs/assets/services.png), development setup, tests, releases and installation details.
 - **[Troubleshooting](https://github.com/agugun/arsnt/wiki/Troubleshooting)**: errors and recovery.
 - **[Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases)**: benchmark evidence and procedures.
 - [Engineering Methods and References](https://github.com/agugun/arsnt/wiki/Engineering-Methods-and-References) explains the methods, assumptions and limits of each integrated tool.
@@ -243,16 +247,15 @@ may use and modify it privately. When conveying covered software or modified ver
 GPL terms, including corresponding-source and notice obligations. Separate datasets and third-party components
 retain their own terms; see [data and licensing](docs/data-and-licensing.md).
 
-It is built on open-source software only: [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
+Open-source components include [OPM](https://opm-project.org) Flow and opm-common (GPL-3.0),
 [NeqSim](https://equinor.github.io/neqsim/) (Apache-2.0), [ResInsight](https://resinsight.org) (GPL-3.0), lasio
 (MIT), GSTools and segyio (LGPL-3.0), and numpy, scipy, pandas, Jupyter, Plotly and the MCP SDK (BSD, MIT or
 Apache-2.0). [NeqSim](https://equinor.github.io/neqsim/) runs on OpenJDK (GPL-2.0 with the Classpath exception).
 
-The supported sample data is obtained under its own source terms, downloaded from its sources (Volve: from Equinor's share on
-Databricks, with your own login), never redistributed by ARSNT, and each set keeps its own terms
-(`arsnt samples list -v` shows each one's licence and credit). `arsnt samples cases build` makes each test case's
-input into a folder you can copy into a study's inbox to get the same result; its README and MANIFEST.csv say where
-each file comes from, and which are reverse-engineered from a deck rather than measured.
+Download samples from their sources. Volve requires access to Equinor’s share on Databricks or a local copy.
+Use `arsnt samples list -v` to check licences and credits. `arsnt samples cases build` prepares case folders.
+Read the case README and MANIFEST.csv before copying inputs to a Study inbox. They identify sources
+and distinguish reconstructed inputs from measurements. Compare results using the case’s stated tolerances.
 
 | Data | Licence | Credit |
 | --- | --- | --- |
