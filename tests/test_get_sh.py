@@ -41,6 +41,8 @@ def run_get_sh(tmp_path, os_release, **env):
         f.chmod(0o755)
     (tmp_path / "os-release").write_text(os_release)
     log = tmp_path / "curl.log"
+    if "ARSNT_TTY" not in env:
+        env.setdefault("CLIENT", "claude")
     e = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(tmp_path), "STUB_LOG": str(log),
          "ARSNT_LOG": str(tmp_path / "arsnt.log"),
          "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0", "APT_LOG": str(tmp_path / "apt.log"),
@@ -137,32 +139,32 @@ def test_the_workspace_is_created(tmp_path):
     r, _ = run_get_sh(tmp_path, NOBLE)
     ws = tmp_path / "ars-agents"
     assert r.returncode == 0, r.stdout + r.stderr
-    assert workspace_calls(tmp_path) == [f"workspace create {ws}"]
+    assert workspace_calls(tmp_path) == [f"workspace create {ws} --client claude"]
     assert f"Installed, with the agents' workspace: {ws}" in r.stdout
-    assert f"cd {ws} && claude" in r.stdout and "--client copilot" in r.stdout
+    assert f"cd {ws} && claude" in r.stdout
     assert "arsnt workspace create ~/ars-agents" not in r.stdout          # nothing left to do by hand
 
 
 def test_the_ai_tools_are_asked_for_a_new_workspace(tmp_path):
     """#288: get.sh asks which AI tools at the terminal (/dev/tty: `curl | bash` reads the script on stdin)."""
     ws = tmp_path / "ars-agents"
-    (tmp_path / "tty").write_text("chatgpt\n2, 3\n")                  # not understood, then Copilot and Codex
+    (tmp_path / "tty").write_text("2,3\n2\n")                  # reject mixed selection, then CLI only
     r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_TTY=str(tmp_path / "tty"))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "Which AI tools" in r.stderr and "choose 1 to 4" in r.stderr
-    assert workspace_calls(tmp_path) == [f"workspace create {ws} --client copilot,codex"]
-    assert f"code {ws}" in r.stdout and f"cd {ws} && codex" in r.stdout and f"cd {ws} && claude" in r.stdout
-    assert "--client copilot   # or" not in r.stdout                   # chosen already: no hint
+    assert "Choose a workspace" in r.stderr and "choose 1 to 4" in r.stderr
+    assert workspace_calls(tmp_path) == [f"workspace create {ws} --client none"]
+    assert "arsnt --help" in r.stdout and "&& claude" not in r.stdout and "Copilot" not in r.stderr
+    assert "--client codex   # or" not in r.stdout                   # chosen already: no hint
 
 
-@pytest.mark.parametrize("answer, env, client", [("\n", {}, ""), ("4\n", {"CLIENT": "claude"}, ""),
+@pytest.mark.parametrize("answer, env, client", [("\n1\n", {}, " --client claude"), ("4\n", {"CLIENT": "claude"}, " --client claude"),
                                                  ("", {"CLIENT": "antigravity"}, " --client antigravity")])
 def test_claude_code_only_or_client_given(tmp_path, answer, env, client):
-    """Enter: Claude Code only. CLIENT answers ahead of time, without the question (claude: Claude Code only)."""
+    """Blank input retries. CLIENT answers ahead of time, without the question (claude: Claude Code only)."""
     (tmp_path / "tty").write_text(answer)
     r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_TTY=str(tmp_path / "tty"), **env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert ("Which AI tools" in r.stderr) == (not env)
+    assert ("Choose a workspace" in r.stderr) == (not env)
     assert workspace_calls(tmp_path) == [f"workspace create {tmp_path / 'ars-agents'}{client}"]
 
 
@@ -174,7 +176,7 @@ def test_an_existing_workspace_is_updated(tmp_path):
     r, _ = run_get_sh(tmp_path, NOBLE, WORKSPACE="~/studies/ws", ARSNT_TTY=str(tmp_path / "tty"))
     assert r.returncode == 0, r.stdout + r.stderr
     assert workspace_calls(tmp_path) == [f"workspace update {ws}"]       # keeps its AI tools: no question (#288)
-    assert "Which AI tools" not in r.stderr
+    assert "Choose a workspace" not in r.stderr
 
 
 def test_no_workspace(tmp_path):
@@ -243,7 +245,7 @@ def installed(tmp_path) -> list[str]:
 def test_studio_is_installed_when_asked_for(tmp_path, env, tty, studio, asked):
     if tty is not None:
         (tmp_path / "tty").write_text(tty)
-        env = {**env, "ARSNT_TTY": str(tmp_path / "tty")}
+        env = {"CLIENT": "claude", **env, "ARSNT_TTY": str(tmp_path / "tty")}
     r, _ = run_get_sh(tmp_path, NOBLE, **env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert installed(tmp_path) == (["arsnt", "arsnt-studio"] if studio else ["arsnt"])
@@ -258,7 +260,7 @@ def test_studio_comes_from_its_own_source_and_a_failure_leaves_arsnt(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert installed(tmp_path) == ["arsnt", "arsnt-studio"]
     assert "warn ARSNT Studio did not install (see above); ARSNT is installed" in r.stdout
-    assert workspace_calls(tmp_path) == [f"workspace create {tmp_path / 'ars-agents'}"]
+    assert workspace_calls(tmp_path) == [f"workspace create {tmp_path / 'ars-agents'} --client claude"]
     (tmp_path / "again").mkdir()
     r, _ = run_get_sh(tmp_path / "again", NOBLE, WITH_STUDIO="1")
     assert "ARSNT Studio (arsnt-studio, from https://github.com/agugun/arsnt-studio/releases/latest/download/)" \
@@ -279,3 +281,12 @@ def test_a_given_with_studio_never_waits_at_a_terminal(tmp_path, with_studio):
 def test_install_arsnt_ps1_always_decides_studio():
     ps1 = (Path(__file__).resolve().parents[1] / "tools" / "windows" / "install-arsnt.ps1").read_text()
     assert "if ($Studio) { $envs += 'export WITH_STUDIO=1' } else { $envs += 'export WITH_STUDIO=0' }" in ps1
+
+
+@pytest.mark.parametrize("choice", ["", "\n\n\n", "2,3\n", "copilot\n"])
+def test_no_implicit_client(tmp_path, choice):
+    tty = tmp_path / "tty"
+    tty.write_text(choice)
+    r, _ = run_get_sh(tmp_path, NOBLE, ARSNT_TTY=str(tty))
+    assert r.returncode != 0 and not workspace_calls(tmp_path)
+    assert "CLIENT=" in r.stdout

@@ -83,23 +83,36 @@ def parse(values) -> list[str]:
 # how each one is started in the workspace, for the closing message of create and the installers (#288)
 OPEN = {"claude": "cd {ws} && claude", "copilot": "code {ws}", "codex": "cd {ws} && codex",
         "antigravity": "cd {ws} && agy"}
-QUESTION = ("Which AI tools will you use with the agents? (comma-separate; Enter: Claude Code)\n"
-            "  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI")
+OPTIONS = ("claude", "none", "codex", "antigravity")
+QUESTION = ("Choose a workspace option (comma-separate AI clients, choose 2 alone)\n"
+            "  1 Claude Code   2 Command line only (no AI client)   3 Codex CLI   4 Antigravity CLI")
 
 
 def answer(text: str) -> list[str]:
     """The answer to QUESTION -> the other clients, as parse() gives them: numbers or names, comma- or
-    space-separated; empty is Claude Code only. Raises ValueError for anything else."""
-    names = [CLIENTS[int(w) - 1] if w.isdigit() and 1 <= int(w) <= len(CLIENTS) else w
+    space-separated; empty is invalid. Raises ValueError for anything else."""
+    names = [OPTIONS[int(w) - 1] if w.isdigit() and 1 <= int(w) <= len(OPTIONS) else w
              for w in str(text).replace(",", " ").split()]
     if any(w.isdigit() for w in names):
-        raise ValueError(f"choose 1 to {len(CLIENTS)}, or the tools' names")
+        raise ValueError(f"choose 1 to {len(OPTIONS)}, or the tools' names")
+    return workspace_clients(names)
+
+
+def workspace_clients(values):
+    names = [name.strip().lower() for value in values or [] for name in value.split(",") if name.strip()]
+    if not names:
+        raise ValueError("choose 1 to 4 or pass --client claude, none, codex or antigravity")
+    if "none" in names:
+        if len(names) != 1:
+            raise ValueError("choose none by itself")
+        return names
+    if "copilot" in names:
+        raise ValueError("choose claude, none, codex or antigravity")
     return parse(names)
 
 
 def ask(read=input, out=print, tries: int = 3) -> list[str]:
-    """Ask QUESTION at a terminal (#288): `arsnt workspace create` with no --client. Claude Code is always set up;
-    after `tries` answers it doesn't understand, Claude Code only."""
+    """Require a valid selection before creating a workspace."""
     out(QUESTION)
     for _ in range(tries):
         try:
@@ -108,8 +121,7 @@ def ask(read=input, out=print, tries: int = 3) -> list[str]:
             out(f"  {e}")
         except EOFError:
             break
-    out("  Claude Code only (add the others later: arsnt workspace update --client <tool>)")
-    return []
+    raise ValueError("workspace selection required (--client claude, none, codex or antigravity)")
 
 
 def agents_md() -> str:

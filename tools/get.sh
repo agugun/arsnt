@@ -22,9 +22,8 @@
 #
 #   WORKSPACE=<folder>  the workspace (default: ~/ars-agents)
 #   NO_WORKSPACE=1      only install; no workspace
-#   CLIENT=<tools>      the AI tools it's for besides Claude Code (always set up): copilot, codex, antigravity,
-#                       comma-separated (#288). Unset: asked at the terminal for a new workspace (Enter: Claude Code
-#                       only); without a terminal, Claude Code only. CLIENT=claude: Claude Code only, no question.
+#   CLIENT=<tools>      required without a terminal for new workspaces: none for command line only,
+#                       or claude, codex, antigravity (comma-separated)
 #   ARSNT_TTY=          where the questions are asked (default: /dev/tty; for the tests)
 #
 # ARSNT Studio, the desktop workbench (#402), is optional, like OPM Flow: it has its own releases and apt repository
@@ -88,7 +87,11 @@ install_apt() {
   if [ -z "${NO_WORKSPACE:-}" ] && [ -z "${CLIENT+x}" ]; then
     local w="${WORKSPACE:-$HOME/ars-agents}"
     w="${w/#\~/$HOME}"
-    [ -f "$w/arsnt.toml" ] || CLIENT="$(ask_clients)"
+    [ -f "$w/arsnt.toml" ] || CLIENT="$(ask_clients)" || die "Choose CLIENT=claude, none, codex or antigravity"
+  fi
+  if [ -z "${NO_WORKSPACE:-}" ] && [ -n "${CLIENT+x}" ]; then
+    CLIENT="${CLIENT,,}"
+    [[ "$CLIENT" =~ ^(none|(claude|codex|antigravity)(,(claude|codex|antigravity))*)$ ]] || die "Choose CLIENT=claude, none, codex or antigravity"
   fi
   [ -n "${WITH_STUDIO:-}" ] || WITH_STUDIO="$(ask_studio)"
 
@@ -141,33 +144,33 @@ make_workspace() {
   local arsnt="$1" ws="${2/#\~/$HOME}" verb=create clients c
   [ -f "$ws/arsnt.toml" ] && verb=update
   clients="${CLIENT-}"                         # the AI tools besides Claude Code: asked in install_apt (#288)
-  [ "$clients" = claude ] && clients=""
   printf '\nThe agents'"'"' workspace: arsnt workspace %s %s%s\n' "$verb" "$ws" "${clients:+ --client $clients}"
   "$arsnt" workspace "$verb" "$ws" ${clients:+--client "$clients"} </dev/null \
     || die "ARSNT is installed, but the workspace wasn't ${verb}d (see above). Again: arsnt workspace $verb $ws"
+  if [ "$clients" = none ] || [ -f "$ws/.arsnt-cli" ]; then
+    printf 'Command-line workspace ready. Run cd %q && arsnt --help\n' "$ws"
+    return
+  fi
   printf '\nInstalled, with the agents'"'"' workspace: %s\n' "$ws"
   printf 'Open your AI tool in that folder: the agents, their tools and the skills are there.\n'
   printf '  %-43s# %s\n' "cd $ws && claude" "Claude Code"
   for c in ${clients//,/ }; do
     case "$c" in
-      copilot) printf '  %-43s# %s\n' "code $ws" "GitHub Copilot in VS Code" ;;
       codex) printf '  %-43s# %s\n' "cd $ws && codex" "Codex CLI" ;;
       antigravity) printf '  %-43s# %s\n' "cd $ws && agy" "Antigravity CLI" ;;
     esac
   done
-  [ -n "$clients" ] || printf '  %s   # or: copilot (VS Code), codex, antigravity; then open the folder in it\n' \
-    "arsnt workspace update $ws --client copilot"
+  [ -n "$clients" ] || printf '  %s   # or: antigravity; then open the folder in it\n' \
+    "arsnt workspace update $ws --client codex"
   printf 'Upgrade later with: sudo apt update && sudo apt upgrade, then: arsnt workspace update\n'
 }
 
-# The question `arsnt workspace create` asks (arsnt/clients.py, QUESTION), asked here: `curl | bash` reads the
-# script on stdin, so the terminal is /dev/tty. Prints the tools besides Claude Code, comma-separated: nothing for
-# Claude Code only, or when there's no terminal. After three answers it doesn't understand, Claude Code only.
+# Read from the terminal because curl | bash uses stdin.
 ask_clients() {
   local tty="${ARSNT_TTY:-/dev/tty}" a w out tries=0
-  { exec 3<"$tty"; } 2>/dev/null || return 0
-  printf '\nWhich AI tools will you use with the agents? (comma-separate; Enter: Claude Code)\n' >&2
-  printf '  1 Claude Code   2 GitHub Copilot (VS Code)   3 Codex CLI   4 Antigravity CLI\n' >&2
+  { exec 3<"$tty"; } 2>/dev/null || return 1
+  printf '\nChoose a workspace option (comma-separate AI clients, choose 2 alone)\n' >&2
+  printf '  1 Claude Code   2 Command line only (no AI client)   3 Codex CLI   4 Antigravity CLI\n' >&2
   while [ "$tries" -lt 3 ]; do
     tries=$((tries + 1))
     printf '> ' >&2
@@ -175,18 +178,21 @@ ask_clients() {
     out=""
     for w in ${a//,/ }; do
       case "${w,,}" in
-        1|claude) ;;
-        2|copilot) out="$out,copilot" ;;
+        1|claude) out="$out,claude" ;;
+        2|none) out="$out,none" ;;
         3|codex) out="$out,codex" ;;
         4|antigravity) out="$out,antigravity" ;;
         *) out="?"; break ;;
       esac
     done
-    if [ "$out" != "?" ]; then exec 3<&-; printf '%s' "${out#,}"; return 0; fi
+    case "$out," in
+      *,none,*) [ "$out" = ",none" ] || out="?" ;;
+    esac
+    if [ -n "$out" ] && [ "$out" != "?" ]; then exec 3<&-; printf '%s' "${out#,}"; return 0; fi
     printf '  choose 1 to 4, or the tools'"'"' names\n' >&2
   done
   exec 3<&-
-  printf '  Claude Code only (add the others later: arsnt workspace update --client <tool>)\n' >&2
+  return 1
 }
 
 # ARSNT Studio from its own apt source (#402), signed with ARSNT's key (the keyring just installed): optional, so a

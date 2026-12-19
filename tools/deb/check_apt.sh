@@ -31,7 +31,7 @@ USERHOME="$(mktemp -d)"
 export HOME="$USERHOME"
 WS="$HOME/ars-agents"
 cd "$HOME"
-ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor (#239)
+CLIENT=claude ARSNT_APT_URL="file://$SERVED/" bash "$HERE/tools/get.sh"       # and the workspace, with doctor (#239)
 v1="$(dpkg-query -W -f '${Version}' arsnt)"
 ok "Ubuntu $VERSION_ID: arsnt $v1 installed by get.sh; java $(java -version 2>&1 | head -1 | cut -d'"' -f2), flow $(command -v flow)"
 command -v flow >/dev/null || die "no OPM Flow: the package recommends it, from the OPM PPA"

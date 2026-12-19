@@ -128,15 +128,15 @@ def test_cli(monkeypatch):
     seen = []
     monkeypatch.setattr(wsmod, "create", lambda ws, **k: seen.append(("create", ws, k)))
     monkeypatch.setattr(wsmod, "update", lambda ws, **k: seen.append(("update", ws, k)))
-    cli.main(["workspace", "create", "/tmp/x", "--auto-approve", "--approve-servers", "--no-arsws"])
+    cli.main(["workspace", "create", "/tmp/x", "--client", "claude", "--auto-approve", "--approve-servers", "--no-arsws"])
     cli.main(["workspace", "update"])
-    cli.main(["workspace", "create", "/tmp/z", "--no-approve-servers"])
+    cli.main(["workspace", "create", "/tmp/z", "--client", "claude", "--no-approve-servers"])
     cli.main(["workspace", "update", "--no-approve-servers"])
     monkeypatch.setattr(wsmod, "switch", lambda ws, **k: seen.append(("switch", ws, k)))
     cli.main(["workspace", "switch", "/tmp/y"])
     assert seen[0] == ("create", "/tmp/x", {"auto_approve": True, "resinsight": None, "approve": True,
                                              "default": True, "arsws": False, "clients": []})
-    assert seen[1] == ("update", None, {"arsws": True, "approve": True, "clients": []})      # no folder: the current workspace
+    assert seen[1] == ("update", None, {"arsws": True, "approve": True, "clients": None})      # no folder: the current workspace
     assert seen[2][2]["approve"] is False and seen[3][2]["approve"] is False      # --no-approve-servers (#287)
     assert seen[4] == ("switch", "/tmp/y", {})
 
@@ -264,3 +264,16 @@ def test_workspace_ready_names_the_chosen_tools(home, tmp_path):
     ready = "\n".join(lines).split("Workspace ready")[1]
     assert f"cd {ws} && claude" in ready and f"code {ws}" in ready and f"cd {ws} && agy" in ready
     assert "codex" not in ready
+
+
+def test_command_line_workspace(home, capsys):
+    ws = home / "terminal"
+    cli.main(["workspace", "create", str(ws), "--client", "none"])
+    cli.main(["workspace", "update", str(ws)])
+    assert (ws / "data/opm.db").is_file()
+    assert (ws / "data/files/inbox").is_dir()
+    assert "auto_approve = false" in (ws / "arsnt.toml").read_text()
+    for name in (".claude", ".mcp.json", "reviewer-mcp.json", "CLAUDE.md", ".agents"):
+        assert not (ws / name).exists()
+    output = capsys.readouterr().out
+    assert "arsnt --help" in output and "Claude Code" not in output
