@@ -1,4 +1,4 @@
-![User Guide illustration 6](images/user-guide-006-f8fda5eab6f0.png)
+![User Guide illustration 6](images/user-guide-006-57154d38a318.png)
 
 *Figure U-2. Study workflow, model dependencies and decisions.*
 
@@ -44,7 +44,7 @@ Put the data in the study's inbox (see Preparing model inputs), then:
 
 > *FieldA_WF: 5 of 10 tasks done. Data, fluid, geo, res and well are done; the deck builder is next.*
 
-Every step also works from a terminal, without an AI tool: Command reference › Studies.
+For terminal commands that manage a study, see Command reference › Studies.
 
 The res task starts after geo, because the res model sits on its grid (the well model uses that grid too when geo is done); the deck waits for all four models. A modeler that lacks data raises a request to the data manager and waits; the board shows it, and you resolve it by adding the file and loading again.
 
@@ -259,7 +259,7 @@ Res is built after geo, and the deck after all four. An accepted review proposal
 
 **QC notebooks.** Every fluid, geo, res and well version gets a QC report that is a Jupyter notebook; the HTML you review is its export, and the findings (pass, warn, fail) are listed at the top and in the spoken summary. The res notebook checks what Flow sees on the grid: the SCAL end points and how SWOF and SGOF agree, region values against their tables, pore volume per region, the datum and contacts against the cells, and the aquifers' connections and size. To dig into a finding, ask the modeler to investigate it ("investigate the model porosity against the logs per layer"): it writes and runs an investigation notebook next to the report. A change to the model is always a new build.
 
-Each report opens with a summary of every check (pass, warn, fail, worst first), then one section per topic with tables and interactive plots. Open the HTML in a browser (it's the registered report your approval is tied to), or the `.ipynb` in VS Code to re-run cells. The captures below are from real builds: the hello demo for fluid and res, and the test suite's synthetic fields for geo and well.
+Review the summary and the checks that apply to your model. Open the HTML report in a browser. If the model has a notebook, open the `.ipynb` file to inspect its calculations. The examples below use synthetic inputs. They do not establish the quality of a field model.
 
 ### Geo model
 
@@ -417,19 +417,19 @@ Two steps: read the QC report, then comment and decide in the review workbench.
 
 `> show me the QC report of fluid FieldA_WF_Oil version 2`
 
-> *The report is at ~/ars-agents/data/files/qc/fluid_FieldA_WF_Oil_v2/fluid_qc.html. Overall pass: 14 checks pass, none warn or fail; 5 don't apply because the lab report has no CCE, DL or viscosity data.*
+> *Illustrative FieldA_WF output. The report is at ~/ars-agents/data/files/qc/fluid_FieldA_WF_Oil_v2/fluid_qc.html. Overall pass: 14 checks pass, none warn or fail; 5 don't apply because the lab report has no CCE, DL or viscosity data.*
 
-**Fluid: summary.** Tuning checks against the tolerances first (saturation pressure within 2% here), then every table check OPM depends on.
+**Fluid: summary.** Check the reported tolerances and identify which laboratory data were available. A missing experiment cannot establish agreement with measurements.
 
-![Fluid QC report: summary and checks](images/user-guide-011-91a750f0af11.png)
+![User Guide illustration 11](images/user-guide-011-a58808593ecd.png)
 
-*Figure U-7. Fluid QC report: summary and checks*
+*Figure U-7. ExampleOil v1. Fluid QC checks for the synthetic template oil.*
 
-**Fluid: lab experiments.** Phase envelope with reservoir and separator conditions, then CCE and differential liberation curves; with lab data, measured points and error tables sit on the same plots.
+**Fluid: lab experiments.** Check the phase envelope and experiment plots. Distinguish model curves from measured data. The template oil illustrates the report layout.
 
-![Fluid QC report: phase envelope and lab experiments](images/user-guide-012-f151f8736d6d.png)
+![User Guide illustration 12](images/user-guide-012-90a0b64700d1.png)
 
-*Figure U-8. Fluid QC report: phase envelope and lab experiments*
+*Figure U-8. ExampleOil v1. Phase envelope for the synthetic template oil.*
 
 **2. Comment and decide in the workbench**
 
@@ -473,13 +473,13 @@ Two steps: read the QC report, then go through the version with the res modeler 
 
 `> show me the QC report of res FieldA_WF_Res version 2`
 
-> *The report is at ~/ars-agents/data/files/qc/res_FieldA_WF_Res_v2/res_qc.html. Overall warn: 9 checks pass and 1 warns. The datum (2000 m) lies above the region's cells, which start at 2004 m. There are no aquifers in this model.*
+> *Illustrative FieldA_WF output. The report is at ~/ars-agents/data/files/qc/res_FieldA_WF_Res_v2/res_qc.html. Overall warn: 9 checks pass and 1 warns. The datum (2000 m) lies above the region's cells, which start at 2004 m. There are no aquifers in this model.*
 
-**Res: SCAL.** End points per SATNUM and the SWOF and SGOF curves; the report continues with regions, contacts and aquifers.
+**Res: SCAL.** Inspect the endpoint checks for each saturation region. Review any warnings before interpreting the relative permeability and capillary pressure curves.
 
-![Res QC report: summary and SCAL curves](images/user-guide-013-0b7d5513bca3.png)
+![User Guide illustration 13](images/user-guide-013-fc63541c6431.png)
 
-*Figure U-9. Res QC report: summary and SCAL curves*
+*Figure U-9. GEO_REVIEW_RES v1. Synthetic two-region model with one QC warning.*
 
 **2. Discuss and decide in the workbench**
 
@@ -798,7 +798,7 @@ It waits for your yes before it runs anything. Then:
 
 > *Proposal 1 for SYN: misfit 0 (base 1.2). geo: PERMX and PERMY x 0.5 in layer 1. res: Corey nw 3 in SATNUM 1 (was 2). Review it with arsnt review hm show 1.*
 
-The misfit example is Norne's base run; the setup and proposal show the historical hello box example with a known answer.
+The misfit example uses the Norne base run. The setup and proposal illustrate a separate historical synthetic case.
 
 **What happens**
 
@@ -828,7 +828,7 @@ The misfit example is Norne's base run; the setup and proposal show the historic
 
 6.  The matcher checks that this run equals the proposal; only then does the match task complete.
 
-From a terminal, every step is an `arsnt hm` command: Command reference › History matching.
+For terminal examples using `arsnt hm`, see Command reference › History matching.
 
 **Engineering review: calibration and uncertainty**
 
@@ -836,7 +836,7 @@ Treat history matching as an inverse problem. Several physically plausible param
 
 ### What the HM report shows
 
-The HM report is a notebook exported to HTML, like the QC reports. These pictures come from real runs: Norne's base run against its own 1997–2006 history (`arsnt hm report 1`), its sensitivity (`arsnt hm match-report NORNE_HM`), and the historical search on the hello box.
+The history-match report is an HTML export of a notebook. The following figures show the Norne base run against 1997–2006 history (`arsnt hm report 1`), its sensitivity (`arsnt hm match-report NORNE_HM`), and a separate sensitivity test using synthetic SPE1 inputs.
 
 **Findings.** The total misfit (Norne: 47.4 over 7,899 monthly values) and the worst terms in words: cumulative water far too high in D-1CH (+545 %), B-3H (+57 %) and E-3AH (+507 %), and water arriving early in 16 producers.
 
@@ -874,11 +874,11 @@ The HM report is a notebook exported to HTML, like the QC reports. These picture
 
 *Figure U-27. ResInsight summary plot: B-3H water rate, base run against fault E_01 opened, with the history*
 
-**After hm optimise, inspect misfit by evaluation and the ranked cases. The 1.2.0 SPE1 test uses layer 1 PERMX ×0.5 and krg_max 0.5 as its synthetic truth. The following figure records the earlier hello example.**
+In this SPE1-based test, the synthetic reference uses layer 1 PERMX ×0.5 and krg_max 0.5. The test compares a base case and ten single-parameter variations. Reducing the layer 1 permeability multiplier and the gas endpoint gave the two largest reductions in misfit. This ranks sensitivities for this case only.
 
-![Match report on hello: parameters, cases evaluated and the search's convergence](images/user-guide-032-973700e12fa0.png)
+![User Guide illustration 32](images/user-guide-032-c669973415a0.png)
 
-*Figure U-28. Historical match report on hello: parameters, cases evaluated and the search's convergence*
+*Figure U-28. Synthetic SPE1 sensitivity test. OPM Flow 2024.10 initialized the case. The simulations used the OPM Flow 2026.10 Python bindings. Negative bars show lower misfit than the base case. These results show sensitivity only and do not validate a forecast.*
 
 ## Prediction
 

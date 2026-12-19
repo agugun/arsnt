@@ -4,7 +4,7 @@ Check that claude, codex or agy is available inside Studio’s environment. For 
 
 For ResInsight, select the Study and confirm that the grid, initial state or run exists. Remaster disables Study launch actions. Check the version, deck or run ID, the configured viewer executable and the launch log if the viewer exits. If it stays open, verify the selected case and date in the viewer before interpreting any values.
 
-With GitHub Copilot, Codex CLI or Antigravity CLI (`arsnt workspace create --client …`, see AI tools in the User Guide), these come up; `arsnt doctor` checks each tool's files.
+If setup repeats the question, choose an option explicitly. Choose 2 alone for command line only. For unattended setup use CLIENT=none on Ubuntu, -Client none on Windows or --client none with arsnt workspace create. A new command-line workspace has no .mcp.json or .claude directory. Run arsnt doctor to check the installation. To add agents, run arsnt workspace update --client claude. Substitute codex or antigravity as needed. The Copilot guidance below applies to existing configurations.
 
 | Message | Meaning | What to do |
 |----|----|----|

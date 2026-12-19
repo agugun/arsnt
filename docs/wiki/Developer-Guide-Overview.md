@@ -1,4 +1,4 @@
-Source review (1.1.0, 11 December 2026): selected implementation claims checked against main commit 215df66. Hello demo commands are retired (internal synthetic test fixtures may still be used); agent verification runs clients concurrently; missing INCLUDE files are refused by name. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
+Source review (1.1.0, 11 December 2026): selected implementation claims checked against main commit 215df66. Legacy demo commands are retired (internal synthetic test fixtures may still be used); agent verification runs clients concurrently; missing INCLUDE files are refused by name. See [<u>CHANGELOG 1.1.0</u>](https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/CHANGELOG.md).
 
 ARSNT Core manages workspace data, task dependencies and review rules. The CLI, Studio and optional AI agents use the same underlying workflow. NeqSim supports fluid calculations, OPM Flow runs the simulation and ResInsight displays the selected outputs. Engineers own model decisions and initial-state acceptance. This guide covers development, testing, installation, releases and operations. Earlier source reviews, including 215df66, retain their original scope. Using it as a reservoir engineer is in the [User Guide](User-Guide).
 
@@ -17,15 +17,15 @@ A new capability is an open-source engine if one does the job, custom logic if n
 
 **Design principles**
 
-- **The database is the hub.** Agents never talk to each other; each reads and writes versioned records in one SQLite database.
+- **The database is the hub.** Agents can coordinate through versioned records and requests in the workspace database.
 
-- **The LLM interprets, code computes.** Agents turn descriptions into structured specs. Deterministic scripts and engines (NeqSim, OPM) do every number.
+- **The LLM interprets, code computes.** Agents can turn descriptions into structured specifications. Check those inputs before relying on calculations from NeqSim or OPM Flow.
 
-- **Validation is code, enforced twice.** Each agent runs its validator; the data server runs it again before anything is frozen for review.
+- **Validation depends on the operation.** The data server checks model submissions. Passing a validator does not establish that the assumptions represent the field.
 
-- **Humans approve, agents propose.** Only an approval record written by a person moves a model to approved.
+- **Review is manual by default.** Normal agent profiles exclude reviewer tools. Configured auto-approval can approve eligible models and accept eligible initial states when the required checks pass. Local permissions still matter.
 
-- **Everything is traceable.** Every deck names the exact fluid, geo, res and well versions it used, and every version names its source files.
+- **Trace model versions.** Use the deck’s model version references to identify its inputs. For models reconstructed from a deck, the deck can be the earliest available source.
 
 **Companion documentation**
 
@@ -51,7 +51,7 @@ Flow runs the deck, but each input in it comes from its own discipline, and each
 
 **arsnt's own code** covers the steps that have no open-source tool. It builds the corner-point grid (each zone split into its layers on vertical pillars), the res model (Corey SCAL tables, contacts, regions and aquifers on the geo grid) and the well model (trajectories and perforations placed in grid cells, with the history and the controls). Like the tools, it is deterministic, and each model's QC report checks what it built.
 
-[**<u>Jupyter</u>**](https://jupyter.org/) is where QC happens. Every fluid, geo, res and well version gets a QC notebook, run without a person and exported to the HTML report the engineer reviews; the approval is tied to that exact report. A modeler can also write an investigation notebook to dig into one finding. The notebooks' charts are [<u>Plotly</u>](https://plotly.com/python/), so they are interactive, and the review workbench draws its views with it too.
+[**<u>Jupyter</u>**](https://jupyter.org/) runs notebook-based QC reports. Models reconstructed from a deck can instead have HTML reports generated directly from the imported data. Inspect the report for the specific model version before deciding. Some reports use [<u>Plotly</u>](https://plotly.com/python/) for interactive charts.
 
 **The [<u>OPM parser</u>](https://opm-project.org/)** (opm.io) is the same parser Flow uses. The deck builder parses every deck it writes, so a deck is stored as validated only if Flow will read it. The deck importer uses it to read an existing OPM or Eclipse deck into models, and the run agent and history matcher use it to read a run's summary vectors.
 
@@ -59,17 +59,17 @@ Flow runs the deck, but each input in it comes from its own discipline, and each
 
 [**<u>ResInsight</u>**](https://resinsight.org/) is OPM's 3D viewer. The results viewer opens a geo version's static view, a deck's initial state or a finished run in it, with the run's summary vectors beside the grid.
 
-None of these tools talks to the others. Each has its own inputs, units and conventions, and getting one tool's output into the next one's input, on the same grid and in the same units, is usually done by hand and checked by eye. That joining is the work the agents take over (User Guide › How it fits together). The numbers still come from these tools, never from the agents.
+ARSNT coordinates tools with different input formats, units and conventions. Check the grid, units and assumptions at each handoff. An optional AI client can help organize this work (User Guide › How it fits together).
 
 ## Architecture
 
-![Developer Guide illustration 1](images/developer-guide-001-bf9e17c0f29b.png)
+![Developer Guide illustration 1](images/developer-guide-001-63c91af040e2.png)
 
 *Figure D-1. Agent and service architecture.*
 
 ![System architecture by workflow stage · 8 stages, 10 agents, 1 database, human gates at stages 3 and 6](images/developer-guide-002-44d060443d79.png)
 
-*Figure D-2. System architecture by workflow stage · 8 stages, 10 agents, 1 database, human gates at stages 3 and 6*
+*Figure D-2. Historical overview of the workflow stages. The current workflow also includes initial-state acceptance before the full simulation.*
 
 System architecture by workflow stage · 8 stages, 10 agents, 1 database, human gates at stages 3 and 6
 
@@ -111,7 +111,7 @@ The architecture follows the eight stages of a simulation study. Each agent exis
 <th>4. Build deck</th>
 <th>Four approved models must become one valid deck</th>
 <th><p>Deck builder</p>
-<p>Source-verified boundary. Database triggers require four approved versions, consistent units, matching res/geo and well/geo when set, and immutable deck references. The builder checks datum pressure/BHP within PVT range and constant region IDs within available tables; imported/deck-derived models retain these as warnings. OPM Parser, EclipseState, Schedule and SummaryConfig run in a separate process (300-second timeout). Validated status means parsing succeeded, not physical correctness or convergence. See <a href="https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/deck/build.py#L33-L168"><u>build.py</u></a> and <a href="https://github.com/agugun/arsnt/blob/215df661ded4fd048a40a24331542bb1048c085e/arsnt/core/schema.sql#L675-L749"><u>schema.sql</u></a>.</p></th>
+<p>Source-verified boundary. Database triggers require four approved versions, res and well units matching geo units, matching geo references where required, and immutable deck references. The builder converts fluid properties to geo units and checks datum pressure/BHP within PVT range and constant region IDs within available tables; imported/deck-derived models retain these as warnings. OPM Parser, EclipseState, Schedule and SummaryConfig run in a separate process (300-second timeout). Validated status means parsing succeeded, not physical correctness or convergence. See <a href="https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/deck/build.py#L33-L168"><u>build.py</u></a> and <a href="https://github.com/agugun/arsnt/blob/98fd33c3453bdb62a03f4629b2ab4dddedd4a591/arsnt/core/schema.sql#L675-L749"><u>schema.sql</u></a>.</p></th>
 <th>Writes the deck spec from the study requirement; reads cross-model checks</th>
 </tr>
 <tr>
@@ -150,7 +150,7 @@ The eight architecture stages group the eleven engineering steps in the User Gui
 
 ## Code structure and framework
 
-The system is one Python package (`arsnt`, Python 3.11+) behind four MCP servers, driven by agents defined for Claude Code. The split is strict: agents reach the system only through MCP tools or the `arsnt` CLI, so every number is computed by tested code and every write passes the same checks.
+The system is one Python package (`arsnt`, Python 3.11+) with four MCP servers. Client profiles expose role-specific tools. Local users can also invoke the `arsnt` CLI. Review workspace and shell permissions separately from the MCP profiles.
 
 ![Code structure · 6 layers, AI above the tool boundary, code below](images/developer-guide-003-44bb901ac16a.png)
 
