@@ -29,7 +29,7 @@ def render():
     def grid(i, j, k=0):
         # Oblique view of a dipping, folded grid. Depth increases down the page.
         crest = math.exp(-((i - 7 - .27*j) / 4.4)**2)
-        return 639 + i*20 + j*17, 343 - i*8 + j*11 - 68*crest + k*(17 + crest*2)
+        return 675 + i*19 + j*16, 343 - i*8 + j*11 - 68*crest + k*(17 + crest*2)
 
     # Front and side faces share the same corner points as the top.
     for face, length, layers in [
@@ -65,10 +65,20 @@ def render():
                           (x+radius)*SCALE, (cy+radius)*SCALE),
                          fill=PAPER, outline=color, width=4*SCALE)
 
-    label(143, "ARSNT", 150, "Bold")
-    label(292, "/ar-SENT/.", 40, color=TEAL)
-    label(357, "A Reservoir Simulation ageNT.", 37)
-    label(462, "Integrate · Review · Simulate", 36, "Bold", TEAL)
+    label(84, "ARSNT", 145, "Bold")
+    label(218, "/ar-SENT/.", 36, color=TEAL)
+    label(274, "A Reservoir Simulation ageNT.", 36)
+    label(369, "Build and review reservoir models", 28, "Bold", TEAL)
+    label(412, "with open-source tools and optional AI.", 28, "Bold", TEAL)
+
+    font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 27 * SCALE)
+    x = 74 * SCALE
+    for tag in ("arsnt", "arsnt-studio"):
+        width = round(draw.textlength(tag, font=font)) + 46 * SCALE
+        draw.rounded_rectangle((x, 493*SCALE, x+width, 551*SCALE), radius=29*SCALE,
+                               fill="#dcefeb", outline="#a6d5cd", width=SCALE)
+        draw.text((x+width//2, 521*SCALE), tag, font=font, fill=INK, anchor="mm")
+        x += width + 15 * SCALE
     return canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 
