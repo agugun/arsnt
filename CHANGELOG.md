@@ -8,6 +8,7 @@
 - Explain how ARSNT integrates engineering tools and optional AI agents in the README. (#411)
 
 - Add a thumbnail gallery and browser player for all nine ARSNT 1.2.0 previews, including the SPE1 Remaster handoff. (#328)
+- Clarify data handling and AI test coverage and illustrate how Core connects to optional clients. (#426)
 - Guide readers to setup, Studio, Remaster and engineering checks from the generated wiki home page. (#413)
 
 ## 1.2.0 (2026-12-17)
