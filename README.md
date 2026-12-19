@@ -16,7 +16,7 @@ and [ResInsight](https://resinsight.org) displays grids and results. Engineers c
 
 [Install Core](#install-core) · [Try SPE1](#try-spe1) · [Choose a workflow](#choose-a-workflow) · [Video previews](#video-previews) · [Check the results](#check-the-results) · [Guides](#documentation)
 
-[Core 1.2.0](https://github.com/agugun/arsnt/releases/tag/v1.2.0) works from the terminal without an AI account.
+[Core 1.2.1](https://github.com/agugun/arsnt/releases/tag/v1.2.1) works from the terminal without an AI account.
 [Studio 1.2.0](https://github.com/agugun/arsnt-studio#install) adds a desktop workbench for the same workspace.
 
 ## Choose a workflow

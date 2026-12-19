@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 (2026-12-19)
+
+**Upgrade** — Existing workspaces keep their settings on routine updates. For new workspaces, choose a client
+or select **2** for command-line-only use. Unattended installs must specify a choice. Use `CLIENT=none` on
+Ubuntu, `-Client none` on Windows or `arsnt workspace create <folder> --client none` for command-line-only setup.
 
 - Require an explicit workspace choice during installation and replace Copilot with command-line-only setup. (#430)
 
