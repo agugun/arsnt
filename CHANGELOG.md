@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
+
 ## 1.2.1 (2026-12-19)
 
 **Upgrade** — Existing workspaces keep their settings on routine updates. For new workspaces, choose a client

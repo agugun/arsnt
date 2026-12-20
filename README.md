@@ -97,6 +97,7 @@ Episodes 01–07 use [SPE1 Case 1](https://github.com/OPM/opm-tests/tree/master/
   Open the selected case in [ResInsight](https://resinsight.org) to inspect the grid, initial state or simulation results in 3D.
 - **Optional AI clients** can coordinate tasks, investigate QC findings and propose changes.
   Release verification covers Claude Code (`claude`), Codex CLI (`codex`) and Antigravity CLI (`agy`).
+  Before using confidential data, review your AI client’s permissions and data-handling policies.
 
 Human review is the default. Normal agent profiles cannot approve their own models. Explicit auto-approval
 policies cover qualifying model and initial-state checks. Keep reviewer credentials separate from agent sessions.
@@ -180,18 +181,6 @@ to continue `MyFirstStudy`. Use `arsnt samples studies` to explore larger exampl
 Back up the workspace and file store first. Use `sudo apt update && sudo apt upgrade` or `pipx upgrade arsnt`, then run `arsnt workspace update`
 in the workspace and restart your client. Read the [changelog](CHANGELOG.md) for migration instructions.
 Core backs up an older database before migration and refuses databases from a newer schema.
-
-## Your data
-
-- **Workspace storage.** Core uses a SQLite database and a file store at the configured paths.
-  Its browser review server listens on `127.0.0.1`.
-- **Optional AI.** You can run Core commands directly without starting an AI client.
-  If you use one, it may send prompts, tool results and file contents to its provider.
-  Studio lets you preview selected evidence before sending it. Check the client’s permissions
-  and your organization’s data policy before giving it access to a confidential workspace.
-- **Network access.** Installers, updates and sample downloads may contact external services.
-  Some notebook reports load scripts from a public CDN and may display incompletely offline.
-  Other reports embed their scripts.
 
 ## Check the results
 
