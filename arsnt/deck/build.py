@@ -11,7 +11,7 @@ from pathlib import Path
 from ..core.errors import INVALID_INPUT, ToolError
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
-from .render import RenderError, combine, render, sat_regions
+from .render import RenderError, combine, pvt_regions, render, sat_regions
 
 
 def _ok(r: dict) -> dict:
@@ -49,8 +49,9 @@ def unit_system(fluid: dict, geo: dict, res: dict, well: dict) -> str:
     return want
 
 
-def cross_checks(fluid: dict, geo: dict, well: dict) -> list[str]:
-    """Checks no single modeler can make. Returns a list of problems. The fluid in the deck's unit system (#368)."""
+def cross_checks(fluid: dict, geo: dict, well: dict, passthrough: dict | None = None) -> list[str]:
+    """Checks no single modeler can make. Returns a list of problems. The fluid in the deck's unit system (#368).
+    passthrough: the spec's passthrough keywords by section (a deck read back from its data may carry ROCKOPTS)."""
     from .units import convert_fluid, labels
     fluid = convert_fluid(fluid, geo["header"]["unit_system"])
     bar = labels(geo["header"]["unit_system"])["pressure"]
@@ -71,6 +72,16 @@ def cross_checks(fluid: dict, geo: dict, well: dict) -> list[str]:
         p = next((p for p in geo["tables"]["geo_properties"] if p["keyword"] == kw and p["const_value"] is not None), None)
         if p and int(p["const_value"]) > n:
             probs.append(f"{kw} uses region {int(p['const_value'])} but only {n} table set(s) exist")
+    # the deck writes one ROCK record per res rock row and no ROCKOPTS: OPM then reads exactly NTPVT records and
+    # selects them by PVTNUM (opm-common keyword ROCK, RockConfig.cpp), so the counts must agree (#482)
+    nrock = len(geo["tables"].get("rock") or [])
+    ntpvt = pvt_regions(ft)
+    rockopts = any(str(item.get("raw_text", "")).lstrip().upper().startswith("ROCKOPTS")
+                   for item in (passthrough or {}).get("PROPS", []))
+    if nrock and nrock != ntpvt and not rockopts:
+        probs.append(f"ROCK has {nrock} record(s) but the fluid has {ntpvt} PVT region(s): without ROCKOPTS, Flow "
+                     f"reads one ROCK record per PVTNUM region, so the res model's rock regions are PVTNUM regions; "
+                     f"give the res model {ntpvt} rock record(s), or use a fluid with {nrock} PVT region(s)")
     wv = well["header"].get("geo_version_id")
     if wv and wv != geo["header"]["id"]:
         probs.append(f"well model was built for a different geo version ({wv}, the deck's is {geo['header']['id']}): "
@@ -130,7 +141,7 @@ def build_deck(spec: dict, cfg, *, origin: str | None = None, carry: bool = Fals
     if "end_date" not in spec:
         s = date.fromisoformat(spec["start_date"])
         spec["end_date"] = s.replace(year=s.year + int(spec.get("years", 1))).isoformat()
-    probs = cross_checks(fluid, geo, well)
+    probs = cross_checks(fluid, geo, well, spec.get("passthrough"))
     # imported, or rebuilt from a deck's data (a study's reverse process): the data ran in OPM as it is
     imported = any(m["header"]["origin"] == "imported" or m["header"].get("source_deck_file_id")
                    for m in (fluid, geo_only, res, well))

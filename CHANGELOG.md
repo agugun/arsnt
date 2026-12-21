@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse a deck build whose res model has a different number of ROCK records than its fluid has PVT regions, naming both counts: built decks write no ROCKOPTS, so Flow reads one ROCK record per PVTNUM region and the OPM parser refused such decks only after they were written; the res spec and res-modeler skill now say rock regions are PVTNUM regions. No cell's ROCK record changes. (#482)
+
 - Add OPM Flow's relative permeability and capillary pressure endpoints (KRW, KRWR, KRG, KRGR, KRO, KRORW, KRORG, PCW, PCG) to the rock QA/QC dataset's simulator endpoints, with OPM's table interpolation, phase activity inferred from the stored tables and explicit not-applicable and not-evaluated states; no rule, threshold or approval change. (#479)
 
 - Add OPM Flow's unscaled saturation-table endpoints (SWL, SWCR, SWU, SGL, SGCR, SGU, SOWCR, SOGCR) per SATNUM to the rock QA/QC dataset as derived evidence, reproduced from opm-common with TOLCRIT's simulator default and explicit not-applicable and not-evaluated states; no rule, threshold or approval change. (#477)

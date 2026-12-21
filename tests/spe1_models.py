@@ -98,6 +98,15 @@ def build_res(cfg, geo_version_id: int, origin: str = "built", name: str = RES) 
                                  "contacts": {"datum_depth": DATUM_DEPTH, "datum_pressure": DATUM_P, "owc_depth": OWC}})
 
 
+def build_res_model_with(cfg, geo_version_id: int, name: str = "SPE1M_RES_ROCK", **spec) -> int:
+    """build_res's model with spec entries replaced (for example rock as a list), submitted for review; its id."""
+    from arsnt.res.pipeline import build_res_model
+    base = {"scal": {"swc": 0.12, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05}, "rock": {"p_ref": 14.7 * PSI, "cr": 3e-6 / PSI},
+            "contacts": {"datum_depth": DATUM_DEPTH, "datum_pressure": DATUM_P, "owc_depth": OWC}}
+    return _ok(build_res_model(cfg, name=name, geo_version_id=geo_version_id, description="build_res, varied",
+                               spec=base | spec))["version_id"]
+
+
 def build_wells(cfg, geo_version_id: int, name: str = WELLS) -> dict:
     svc = DataService("well", cfg)
     D = lambda n, **k: _ok(dwrap(svc, n)(**k))  # noqa: E731

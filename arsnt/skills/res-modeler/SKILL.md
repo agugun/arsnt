@@ -8,7 +8,9 @@ description: Build a reservoir-engineering (res) model on a geo grid: relative p
 The res model is the dynamic half of the reservoir model, defined on one **geo version's grid**. The geo model
 holds the static half (grid, porosity, permeability, NTG, faults); you hold:
 - **SCAL**: SWOF and SGOF per SATNUM, from measured tables or Corey parameters (say which, and the source);
-- **rock**: compressibility and reference pressure per region;
+- **rock**: compressibility and reference pressure per region. In the built deck these are PVTNUM regions (Flow's
+  default without ROCKOPTS), not ROCKNUM: give one record per PVT region of the fluid the deck will use, or the
+  deck build refuses (#482);
 - **contacts and initial pressure**: datum depth and pressure, OWC, GOC per EQLNUM (they feed EQUIL);
 - **region arrays**: SATNUM, EQLNUM, FIPNUM, ROCKNUM, by zone of the geo grid or by layer range.
 

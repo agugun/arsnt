@@ -5,7 +5,8 @@ The res model is the dynamic half of the reservoir model, defined on one geo ver
   scal      one rock type as Corey parameters {swc, sorw, sorg, sgc, nw, now, ng, nog, krw_max, krg_max}, or a list
             of rock types [{"satnum": 1, ...Corey...}, {"satnum": 2, "swof": [...], "sgof": [...]}] (measured tables
             as rows {sw, krw, krow, pcow} / {sg, krg, krog, pcog})
-  rock      {p_ref, cr} or a list of them per region
+  rock      {p_ref, cr} or a list of them per region: a PVTNUM region in the built deck, which writes no ROCKOPTS,
+            so a deck needs one record per PVT region of its fluid (#482)
   contacts  {datum_depth, datum_pressure, owc_depth, goc_depth} or a list of them per EQLNUM ("eqlnum": n)
   aquifers  optional, a list of analytical aquifers, each Fetkovich or Carter-Tracy, connected to grid faces:
               {"type": "fetkovich", "ct": 1e-4, "water_volume": 5e8, "productivity_index": 50,
