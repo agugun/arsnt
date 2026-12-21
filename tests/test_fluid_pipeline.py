@@ -1,6 +1,7 @@
 """Fluid modeler end to end: Excel -> tuned EOS -> tables -> draft -> QC report -> qc_ready."""
 import json
 import random
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -66,6 +67,17 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     assert all(c["passed"] for c in r["checks"].values())
     html = open(r["qc_report"]).read()
     assert "FieldA_Oil version 1" in html and "within tolerance" in html
+    # Captured experiment evidence is available independently of rendered HTML.
+    # The source is the actual pipeline payload, not a regenerated EOS or PVTO.
+    from arsnt.validators.fluid_lab_match import evaluate_lab_matches
+    evidence = evaluate_lab_matches(r["version_id"], (Path(r["qc_report"]).parent / "payload.json").read_bytes())
+    assert evidence.source_state == "captured_payload" and evidence.version_id == r["version_id"]
+    dl_bo = next(s for s in evidence.series if s.rule.lab_series == "dl" and s.rule.lab_column == "bo")
+    viscosity = next(s for s in evidence.series if s.rule.lab_series == "viscosity")
+    assert dl_bo.statistics.lab_count == len(fi["dl"]) and dl_bo.statistics.matched_count > 0
+    assert viscosity.statistics.lab_count == len(fi["viscosity"]) and viscosity.statistics.matched_count > 0
+    assert all(pair.model_candidates[0].pointer.startswith("/model/dl_lab_steps/")
+               for pair in dl_bo.pairs if pair.state == "matched")
     pend = DataService("reviewer", cfg).list_pending_reviews()
     assert pend["pending"][0]["model_name"] == "FieldA_Oil"
 
