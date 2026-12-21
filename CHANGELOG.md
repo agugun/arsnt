@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Study reports trace imported PVT table row counts to the fluid model revision and distinguish them from notebook QC metrics. (#447)
+
 - Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
 
 ## 1.2.1 (2026-12-19)

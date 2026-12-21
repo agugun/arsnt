@@ -65,8 +65,7 @@ def test_every_number_traces_to_its_record(cfg, spe1_study, spe1_run):
         assert f"(#{x['n']})'>{x['shown']}<" in page.replace("&#x27;", "'"), x
     tables = {x["src"].get("table") for x in trace}
     assert {"results", "init_reviews", "data_sources"} <= tables, tables
-    # the models' QC metrics: from their notebooks, stand-ins unless the run has --real-qc (the template is shared);
-    # the study's forecast length: SPE1's study has dates, not years
+    # SPE1 is deck-derived even when notebooks are enabled.
     from tests import template
     if template.REAL_QC:
         assert "fluid_model_versions" in tables, tables
@@ -76,6 +75,65 @@ def test_every_number_traces_to_its_record(cfg, spe1_study, spe1_run):
     con.execute("UPDATE results SET value = value * 1.01 WHERE run_id = ? AND vector = ? AND time_days = ?",
                 (w["run_id"], w["vector"], w["time_days"]))
     assert R.read_source(con, fopt[0]["src"]) != pytest.approx(fopt[0]["value"])
+
+
+def test_imported_pvt_counts_trace_to_the_run_deck(cfg, spe1_study, spe1_run):
+    con = spe1_study
+    vid = con.execute("SELECT d.fluid_version_id FROM runs r JOIN decks d ON d.id = r.deck_id WHERE r.id = ?",
+                      (spe1_run,)).fetchone()[0]
+    r = R.write(cfg, con, "SPE1")
+    page = open(r["html"]).read()
+    assert "Imported PVT tables" in page and "not measured properties" in page
+    assert "Fluid model metrics (notebook QC)" not in page
+    counts = {"pvto": 11, "pvdg": 10, "pvtw": 1, "density": 1, "rsvd": 2}
+    entries = [x for x in json.load(open(r["trace"])) if x["src"].get("table") == "fluid_model_versions"]
+    assert len(entries) == len(counts)
+    for x in entries:
+        src = x["src"]
+        key = src["path"][-1]
+        assert src == {"table": "fluid_model_versions", "where": {"id": vid},
+                       "column": "qc_json", "path": ["metrics", "tables", key]}
+        assert x["value"] == R.read_source(con, src) == counts[key]
+        assert R.where(src) in page and key.upper() in page
+    tables = [t for t in Document(r["docx"]).tables if t.cell(0, 0).text == "Deck keyword"]
+    assert len(tables) == 1
+    assert {row.cells[0].text.lower(): int(row.cells[1].text) for row in tables[0].rows[1:]} == counts
+
+
+def test_imported_pvt_evidence_changes_or_goes_missing(cfg, spe1_study):
+    con = spe1_study
+    # Copy to a draft so the accepted revision stays immutable.
+    vid = con.execute("INSERT INTO fluid_model_versions(fluid_model_id, unit_system, phases, source_deck_file_id, qc_json) "
+                      "SELECT fluid_model_id, unit_system, phases, source_deck_file_id, qc_json FROM fluid_model_versions "
+                      "WHERE status = 'approved'").lastrowid
+    studies.init_study(con, cfg.studies_dir, "Draft", "Check PVT evidence")
+    con.execute("UPDATE study_tasks SET result_json = ? WHERE task = 'fluid' AND study_id = "
+                "(SELECT id FROM studies WHERE name = 'Draft')", (json.dumps({"version_id": vid}),))
+
+    def fluid_nums():
+        doc = R.build(cfg, con, "Draft")
+        return [x for x in doc.nums if x.src.get("table") == "fluid_model_versions"]
+
+    pvto = next(x for x in fluid_nums() if x.src["path"][-1] == "pvto")
+    assert pvto.src["where"] == {"id": vid}
+    con.execute("UPDATE fluid_model_versions SET qc_json = json_set(qc_json, '$.metrics.tables.pvto', 10) "
+                "WHERE id = ?", (vid,))
+    assert R.read_source(con, pvto.src) == 10 != pvto.value
+
+    # Invalid entries are unavailable. An actual recorded zero is distinct from missing evidence.
+    bad = {"pvto": False, "pvtw": -1, "pvdg": None, "density": 0}
+    con.execute("UPDATE fluid_model_versions SET qc_json = json_set(qc_json, '$.metrics.tables', json(?)) "
+                "WHERE id = ?", (json.dumps(bad), vid))
+    assert [(x.src["path"][-1], x.value) for x in fluid_nums()] == [("density", 0)]
+    assert R.to_html(R.build(cfg, con, "Draft")).count("unavailable") == 3
+
+    con.execute("UPDATE fluid_model_versions SET qc_json = json_set(qc_json, '$.metrics.tables', 42) "
+                "WHERE id = ?", (vid,))
+    assert not fluid_nums()
+    con.execute("UPDATE fluid_model_versions SET qc_json = NULL WHERE id = ?", (vid,))
+    assert R.read_source(con, pvto.src) is None
+    assert not fluid_nums()
+    assert "row counts unavailable" in R.to_html(R.build(cfg, con, "Draft"))
 
 
 def test_the_scenarios_and_the_decisions_are_in_it(cfg, spe1_study):
