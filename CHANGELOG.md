@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add OPM Flow's unscaled saturation-table endpoints (SWL, SWCR, SWU, SGL, SGCR, SGU, SOWCR, SOGCR) per SATNUM to the rock QA/QC dataset as derived evidence, reproduced from opm-common with TOLCRIT's simulator default and explicit not-applicable and not-evaluated states; no rule, threshold or approval change. (#477)
+
 - Declare `arsnt res qc-data <version_id> --json`, the read-only rock (SCAL) QA/QC dataset command for Studio, with registry-verified region arrays and no writes, migration or approval changes; the dataset's scope gap now names only the missing QC-run binding. (#475)
 
 - Report the res QC notebook's two SGOF checks as n/a, not as NaN warnings, for a SATNUM that has SWOF but no SGOF while another SATNUM has SGOF; SATNUMs with SGOF and models without SGOF are unchanged. (#473)

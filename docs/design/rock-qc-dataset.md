@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -33,6 +33,7 @@ gates. This module reproduces its comparators so the outcomes are traceable to i
 | `region_sources` | SATNUM and ROCKNUM provenance, array read state and distinct values (below) |
 | `rocknum_rock_evidence` | ROCKNUM values beside the ROCK regions, evidence only (#471) |
 | `derived_end_points` | the QC notebook's per-SATNUM end points, labelled derived (#471) |
+| `simulator_endpoints` | OPM Flow's unscaled table endpoints SWL…SGU per SATNUM, derived evidence (#477) |
 | `stored_source_fingerprint` | format `arsnt.rock_qc_source.v1`, `sha256` |
 | `tables` | the six source populations in the order above, even when empty |
 | `rule_catalog` | 86 rule identities/versions (62 from #469, 18 region and 6 notebook from #471) with family, legacy key/severity, `legacy_source` and definition |
@@ -130,6 +131,9 @@ review status change does not.
 - `unsupported_keyword_families_not_stored`: SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE1/2, EHYSTR/IMBNUM.
 - `region_contact_aquifer_rules_not_mapped`: the remaining `validators.res` rules (regions, SWATINIT, contacts,
   aquifers) belong to initialization and reservoir QC.
+- `deck_tolcrit_and_endpoint_scaling_not_read` (#477): `simulator_endpoints` use TOLCRIT's simulator default and
+  are table endpoints; a deck's own TOLCRIT or ENDSCALE arrays sit in its pass-through keywords, which a res
+  version does not see.
 - `immutable_run_binding_not_implemented` (before #475: `transport_and_immutable_run_binding_not_implemented`; the
   transport now exists, a QC-run binding does not), `engineering_policy_and_acceptance_not_evaluated`.
 
@@ -243,6 +247,46 @@ writable connection; first and second family, SWOF only and an empty model; miss
 symlinked arrays as explicit states with exit 0; missing, older, newer and pending workspaces, unknown, zero and
 other-kind version IDs as exit 1 with no stdout; non-integer IDs; one snapshot under a concurrent WAL writer.
 
+## Simulator table endpoints — M0A.4d (#477)
+
+`simulator_endpoints` holds, per SATNUM of the model's saturation family, the raw (unscaled) table endpoints as
+OPM Flow derives them, reproduced in `arsnt/validators/rock_endpoints.py` from opm-common
+`opm/input/eclipse/EclipseState/Grid/SatfuncPropertyInitializers.cpp` at commit
+`c5d350e7fa29e4515d72707c2092bb05928d5542`:
+
+| Endpoint | Family I (SWOF/SGOF) | Family II (SWFN/SGFN/SOF3) | OPM function |
+| --- | --- | --- | --- |
+| SWL | first Sw of SWOF | first Sw of SWFN | `findMinWaterSaturation` |
+| SWU | last Sw of SWOF | last Sw of SWFN | `findMaxWaterSaturation` |
+| SWCR | last Sw with Krw ≤ TOLCRIT | same, SWFN | `findCriticalWater` |
+| SGL | first Sg of SGOF | first Sg of SGFN | `findMinGasSaturation` |
+| SGU | last Sg of SGOF | last Sg of SGFN | `findMaxGasSaturation` |
+| SGCR | last Sg with Krg ≤ TOLCRIT | same, SGFN | `findCriticalGas` |
+| SOWCR | 1 − (first Sw with Krow ≤ TOLCRIT) | last So with Krow ≤ TOLCRIT (SOF3) | `findCriticalOilWater` |
+| SOGCR | 1 − (first Sg with Krog ≤ TOLCRIT + SWL) | last So with Krog ≤ TOLCRIT (SOF3) | `findCriticalOilGas` |
+
+- The critical scans are OPM's `std::lower_bound` (`crit_sat_increasing_KR`, `crit_sat_decreasing_KR`),
+  reproduced step by step: a Kr column that does not rise or fall steadily gets what Flow's binary search gives
+  (the existing table rules report the ordering). SOGCR sums Sg and SWL before subtracting from one, as OPM does.
+- TOLCRIT is the OPM Flow keyword's default, 1e-6, recorded per entry in `simulator_constants` with its source;
+  it is not an ARSNT threshold.
+- Each endpoint has `state` (`evaluated`, `not_applicable`, `not_evaluated`), `reason`, `value` (typed, with a
+  plotting `number`), `unit` (`fraction`), `source_rows` (typed row references; SOGCR also cites SWL's row),
+  `definition` and `opm_function`. Reasons: `read_from_table`, `derived_from_table`;
+  `no_water_table_for_satnum`, `no_gas_table_for_satnum`, `no_oil_table_for_satnum` (family II without SOF3);
+  `no_immobile_state` where OPM's scan has no answer (an increasing Kr already above TOLCRIT at the first row or
+  never above it, a decreasing Kr never at or below it: OPM asserts or reads out of range); `invalid_input` with
+  the invalid cells (the schema's CHECKs normally prevent these); `swl_<reason>` for family I SOGCR when SWL is
+  not evaluated.
+- No saturation tables, or a mixed family (which OPM refuses; the presence rules report it): an empty list.
+- Evidence only: no rule, outcome, threshold, ordering or feasibility check, or severity. These are not the QC
+  notebook's `derived_end_points` (its Sgc, for example, is the last Sg); both are kept, each labelled.
+
+`tests/test_rock_endpoints.py` (#477): each endpoint of both families traced to its OPM function (TOLCRIT itself
+immobile, a value just above it), SOGCR's summation order (Sg + SWL = 1 gives 0), OPM's binary search on an uneven
+Krw, no immobile state (three ways), missing water, gas and SOF3 tables, invalid cells, empty and mixed families,
+and no added rule or outcome.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
@@ -250,4 +294,5 @@ References (rock source/evidence boundaries, Pc sign and unit labels; #471 end p
 constants as diagnostics, region populations) and Test Cases (verification record): planned. The master Google Docs are not
 edited in this package. User Guide and Troubleshooting: not affected until a Studio view exists.
 Command Reference: not affected; `res qc-data` (#475) is documented in `docs/studio-contract.md` and flagged
-for owner review, the master is not edited.
+for owner review, the master is not edited. #477: Engineering Methods and References (endpoint definitions, OPM
+source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: planned.
