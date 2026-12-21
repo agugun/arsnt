@@ -256,9 +256,16 @@ LABELS = {"rock.notebook.scal.mobile_oil_window": "mobile oil window",
 
 
 def dataset_findings(ds):
+    """The notebook lists a SATNUM's SGOF checks as n/a only when another SATNUM has SGOF (#473)."""
     out = {}
+    any_sgof = any(o["rule_id"] == "rock.notebook.scal.kro_connate" and o["result"] != "not_applicable"
+                   for o in ds["outcomes"])
     for o in ds["outcomes"]:
-        if o["family"] != "notebook" or o["result"] in ("not_applicable", "not_evaluated"):
+        if o["family"] != "notebook" or o["result"] == "not_evaluated":
+            continue
+        if o["result"] == "not_applicable":
+            if any_sgof and o["reason"] == "no_sgof_table_for_satnum":
+                out[f"SATNUM {o['scope']['satnum']['value']}: {LABELS[o['rule_id']]}"] = "n/a"
             continue
         status = o["evidence"]["legacy_status"] or "pass"
         if o["rule_id"] == "rock.notebook.scal.swof_present":
@@ -281,6 +288,7 @@ NB_CASES = [
     ("sgof_beyond_room", "METRIC", lambda c, v: family1(c, v, sgof=[(0, 0, 1, 0), (0.9, 0.7, 0, 0)]), 4.5e-5),
     ("pcow_rises", "METRIC", lambda c, v: family1(c, v, swof=[(0.2, 0, 1, 1), (0.8, 0.5, 0, 2)]), 4.5e-5),
     ("swof_only", "METRIC", lambda c, v: family1(c, v, sgof=[]), 4.5e-5),
+    ("satnum_without_sgof", "METRIC", lambda c, v: (family1(c, v), family1(c, v, satnum=2, sgof=[])), 4.5e-5),
     ("no_saturation_functions", "METRIC", lambda c, v: None, 4.5e-5),
     ("family2", "METRIC", lambda c, v: family2(c, v), 4.5e-5),
     ("cr_low_metric", "METRIC", lambda c, v: family1(c, v), 1e-7),
@@ -323,13 +331,14 @@ def test_end_points_are_the_notebook_s_and_labelled_derived(con):
     assert mob["definition"]["role"] == "qc_report_diagnostic" and mob["legacy_source"].endswith("res_qc_lib.py")
 
 
-def test_a_satnum_without_sgof_is_not_applicable_not_a_nan_warning(con):
+def test_a_satnum_without_sgof_is_not_applicable_in_both(con):
     vid = version(con, "NAN")
     family1(con, vid)
     family1(con, vid, satnum=2, sgof=[])
     rock(con, vid)
-    nbf = notebook_findings(con, vid)
-    assert nbf["SATNUM 2: kro at connate water, SWOF and SGOF"] == "warn"     # the notebook compares with NaN
+    nbf = notebook_findings(con, vid)                                         # n/a, no longer a NaN warning (#473)
+    assert nbf["SATNUM 2: kro at connate water, SWOF and SGOF"] == nbf["SATNUM 2: SGOF ends within 1 - Swc"] == "n/a"
+    assert nbf["SATNUM 1: kro at connate water, SWOF and SGOF"] == "pass"
     ds = read_rock_qc_dataset(con, vid)
     for rid in ("rock.notebook.scal.kro_connate", "rock.notebook.scal.sgof_within_room"):
         o = get(ds, rid, satnum={"kind": "integer", "value": "2"})

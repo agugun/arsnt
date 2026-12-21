@@ -64,6 +64,23 @@ def test_contacts_against_cell_faces():
     assert by(f, "datum within")["status"] == "warn" and by(f, "GOC above OWC")["status"] == "fail"
 
 
+def test_a_satnum_without_sgof_is_na_not_a_nan_warning():                   # #473
+    two = [dict(r, satnum=n) for n in (1, 2) for r in _data()["tables"]["swof"]]
+    one_sgof = _data()["tables"]["sgof"]
+    f = qc.scal_checks(_data(swof=two, sgof=one_sgof))
+    s = {x["check"]: (x["status"], x["detail"]) for x in f}
+    for check in ("kro at connate water, SWOF and SGOF", "SGOF ends within 1 - Swc"):
+        assert s[f"SATNUM 2: {check}"] == ("n/a", "no SGOF table for this SATNUM")
+        assert s[f"SATNUM 1: {check}"][0] == "pass"
+    assert not any("nan" in x["detail"] for x in f), f
+    assert s["SATNUM 2: mobile oil window"][0] == s["SATNUM 2: Pcow does not rise with Sw"][0] == "pass"
+    both = qc.scal_checks(_data(swof=two, sgof=one_sgof + [dict(r, satnum=2) for r in one_sgof]))
+    assert len(both) == len(f) and all(x["status"] == "pass" for x in both), both
+    none = qc.scal_checks(_data(swof=two, sgof=[]))                           # no SGOF anywhere: not listed
+    assert [x["check"] for x in none] == [f"SATNUM {n}: {c}" for n in (1, 2)
+                                          for c in ("mobile oil window", "Pcow does not rise with Sw")]
+
+
 def test_rock_range():
     assert qc.rock_checks(_data(rock=[{"region": 1, "p_ref": 200, "cr": 0.01}]))[0]["status"] == "warn"
 

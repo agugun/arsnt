@@ -6,9 +6,8 @@ it). The diagnostics restate ``scal_checks`` and ``rock_checks`` with the notebo
 (``MOBILE_WARN``, ``KRO_TOL``, ``CR_RANGE``) and status on a violation. They are QC-report diagnostics,
 not validator gates, and not engineering acceptance criteria.
 
-One difference is deliberate: the notebook runs ``end_points`` over every SATNUM at once, so a SATNUM with SWOF
-but no SGOF, in a model where another SATNUM has SGOF, compares against NaN and is reported as a warning. Here
-each SATNUM is projected on its own and those two checks are not applicable for it.
+Each SATNUM is projected on its own. A SATNUM with SWOF but no SGOF, in a model where another SATNUM has SGOF,
+has the two SGOF checks not applicable; the notebook lists them as ``n/a`` (#473; it used to compare with NaN).
 """
 from __future__ import annotations
 
