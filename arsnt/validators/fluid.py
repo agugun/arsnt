@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from ._util import Issues, contiguous_regions, non_decreasing, non_increasing, rows, strictly_increasing
+from .fluid_presence import evaluate_presence
 
 # plausible surface densities: METRIC kg/m3, FIELD lb/ft3
 DENSITY_RANGE = {
@@ -19,7 +20,6 @@ def validate(con, vid: int) -> list[dict]:
         iss.error("exists", f"fluid version {vid} not found")
         return iss
     h = hdr[0]
-    phases = {p.strip().upper() for p in h["phases"].split(",")}
 
     pvto = rows(con, "SELECT * FROM pvto WHERE version_id=? ORDER BY pvtnum, rs, pressure", vid)
     pvdo = rows(con, "SELECT * FROM pvdo WHERE version_id=? ORDER BY pvtnum, pressure", vid)
@@ -30,18 +30,14 @@ def validate(con, vid: int) -> list[dict]:
     rsvd = rows(con, "SELECT * FROM rsvd WHERE version_id=? ORDER BY eqlnum, depth", vid)
     pbvd = rows(con, "SELECT * FROM pbvd WHERE version_id=? ORDER BY eqlnum, depth", vid)
 
-    # --- required tables
-    if "OIL" in phases:
-        if h["has_disgas"] and not pvto:
-            iss.error("required", "DISGAS is on but PVTO is empty")
-        if not h["has_disgas"] and not pvdo:
-            iss.error("required", "dead oil needs PVDO")
-    if "GAS" in phases and not (pvtg if h["has_vapoil"] else pvdg):
-        iss.error("required", "gas phase needs " + ("PVTG" if h["has_vapoil"] else "PVDG"))
-    if "WATER" in phases and not pvtw:
-        iss.error("required", "water phase needs PVTW")
-    if not dens:
-        iss.error("required", "DENSITY is empty")
+    # --- required tables (one calculation, unchanged legacy issue projection)
+    counts = {name: len(table) for name, table in (
+        ("pvto", pvto), ("pvdo", pvdo), ("pvtg", pvtg), ("pvdg", pvdg),
+        ("pvtw", pvtw), ("density", dens),
+    )}
+    for observation in evaluate_presence(h, counts):
+        if observation.legacy_error is not None:
+            iss.error("required", observation.legacy_error)
 
     # --- PVTO
     by_region = defaultdict(lambda: defaultdict(list))

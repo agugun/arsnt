@@ -12,6 +12,8 @@
 
 - Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
 
+- Share phase-aware fluid PVT table-presence calculations with explicit rule outcomes and row-count evidence while preserving the legacy validator findings and gates. (#453)
+
 ## 1.2.1 (2026-12-19)
 
 **Upgrade** — Existing workspaces keep their settings on routine updates. For new workspaces, choose a client
