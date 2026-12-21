@@ -64,6 +64,59 @@ declares `review list` (step 3). Otherwise it keeps reading the tables.
   - A row without `decidable` and `next` is from a Core before #349 (step 3): offer the decision, and show Core's
     refusal if there is one.
 
+## Read-only model review readiness (#449)
+
+`arsnt review readiness <kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json`
+is an additive command (contract 1, schema unchanged). Use it only when Core declares it.
+It reads one exact revision (`fluid`, `geo`, `res`, `well`) from a current database in a read-only
+snapshot. It does not build, submit, accept, adopt, migrate or create anything. Exit 0 is a valid
+snapshot, including a blocked version; exit 1 is a refusal (no JSON; diagnose stderr).
+
+Illustrative response for a submitted fluid revision (IDs and hash are illustrative):
+
+```json
+{
+  "kind": "fluid",
+  "version_id": 3,
+  "model_name": "Field_Oil",
+  "version": 2,
+  "status": "qc_ready",
+  "qc_ready_at": "2026-12-21 08:00:00.000001",
+  "qc_report": {"id": 42, "path": "/workspace/files/qc/report.html", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "open_change_comments": [],
+  "recorded_decision": null,
+  "legacy_review": {
+    "guard_passed": true,
+    "reason": null,
+    "message": "Current review guards passed; a decision must still be made through the reviewer."
+  },
+  "engineering_acceptance": {
+    "state": "not_evaluated",
+    "reason": "versioned_policy_unavailable",
+    "message": "Versioned rule, evidence and dependency eligibility is not yet evaluated."
+  }
+}
+```
+
+- `status` is the existing persisted version state. `qc_report` is the registered file metadata
+  (null when unavailable); its hash is the **registered** hash, not an assertion of current bytes.
+- Passing optional report/submission identities asks whether those previously shown still match.
+  If omitted, the guards check the currently stored submission; this does not prove a person reviewed it.
+- `legacy_review.guard_passed` only describes existing technical approval guards at this snapshot. First
+  refusal is reported as `not_qc_ready`, `report_required`, `stale_report`, `stale_submission`,
+  `report_missing`, `report_changed`, `report_unreadable` or `open_change_comments`. Show the
+  message and refresh the evidence instead of retrying a stale decision. The writer revalidates
+  inside its transaction; files may also change after the read. Open change comment IDs are
+  listed separately even if an earlier guard refused.
+- `recorded_decision` is null or the original decision record (`id`, `decision`, `reviewer`,
+  `comment`, `qc_report_file_id`, `decided_at`, `provenance` = `legacy_auto` or
+  `recorded_reviewer`). A recorded reviewer name is not independent authentication. Historic
+  approval does not establish unchanged case dependencies.
+- **Do not use this command to enable new-policy acceptance.** `engineering_acceptance.state` is
+  always `not_evaluated` until Core implements versioned rules, evidence, warning acknowledgment
+  and dependency eligibility (#439, #446). No new writer is exposed; the existing authorized
+  review paths and established gates are unchanged.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
