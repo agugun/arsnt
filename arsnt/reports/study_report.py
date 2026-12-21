@@ -170,6 +170,21 @@ def _qc_summary(con, v: dict) -> tuple[dict | None, int | None]:
     return json.loads(p.read_text()), (f["id"] if f else None)
 
 
+def _imported_pvt_counts(doc: Doc, metrics: dict, vsrc: dict):
+    """Deck builds record table sizes, not measured properties or notebook results."""
+    counts = metrics.get("tables")
+    if not isinstance(counts, dict) or not counts:
+        doc.p("Imported PVT table row counts unavailable.")
+        return
+    rows = []
+    for key, count in counts.items():
+        src = {**vsrc, "column": "qc_json", "path": ["metrics", "tables", key]}
+        value = doc.num(count, src, "d") if type(count) is int and count >= 0 else "unavailable"
+        rows.append([key.upper(), value])
+    doc.p("Imported PVT tables (row counts, not measured properties)")
+    doc.table(["Deck keyword", "Rows"], rows)
+
+
 def _last(con, run_id: int, vector: str) -> dict | None:
     r = con.execute("SELECT time_days, value FROM results WHERE run_id = ? AND vector = ? ORDER BY time_days DESC "
                     "LIMIT 1", (run_id, vector)).fetchone()
@@ -273,9 +288,14 @@ def build(cfg, con, study: str) -> Doc:
                                        doc.num(n, {**vsrc, "column": "qc_json", "path": ["metrics", "qc_findings", c]},
                                                "d"), f" {c}")] or "-"],
             ["QC report", _link(_file_path(con, v.get("qc_report_file_id")), out_dir, "open the QC report")]])
+        if k == "fluid" and ("from_deck" in m or v.get("source_deck_file_id")):
+            _imported_pvt_counts(doc, m, vsrc)
+            # A malformed scalar in the table-count field is not a QC metric.
+            m = {key: val for key, val in m.items() if key not in ("tables", "from_deck")}
         keys = [(key, val) for key, val in m.items() if isinstance(val, (int, float)) and not isinstance(val, bool)]
         if keys:
-            doc.p("Key numbers (the QC metrics):")
+            doc.p("Fluid model metrics (notebook QC):" if k == "fluid" and m.get("qc_notebook_sha256")
+                  else "Key numbers (the QC metrics):")
             doc.table(["Metric", "Value"], [[key.replace("_", " "),
                                              doc.num(val, {**vsrc, "column": "qc_json", "path": ["metrics", key]})]
                                             for key, val in keys])

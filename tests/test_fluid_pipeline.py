@@ -1,13 +1,16 @@
 """Fluid modeler end to end: Excel -> tuned EOS -> tables -> draft -> QC report -> qc_ready."""
+import json
 import random
 
 import pytest
 from openpyxl import load_workbook
 
+from arsnt.core import db, studies
 from arsnt.fluid.excel import read_lab_report, write_template
 from arsnt.fluid.pipeline import build_fluid_model
 from arsnt.pvt.defaults import default_spec
 from arsnt.pvt.engine import FluidSpec, saturation_pressure, simulate_dl, simulate_viscosity
+from arsnt.reports import study_report
 from arsnt.servers.data_server import DataService
 from arsnt.servers.pvt_server import PVTService
 
@@ -65,6 +68,18 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     assert "FieldA_Oil version 1" in html and "within tolerance" in html
     pend = DataService("reviewer", cfg).list_pending_reviews()
     assert pend["pending"][0]["model_name"] == "FieldA_Oil"
+
+    # Trace the actual notebook-backed version, before a deck exists.
+    con = db.connect(cfg.database)
+    studies.init_study(con, cfg.studies_dir, "Lab", "Fluid QC")
+    con.execute("UPDATE study_tasks SET result_json = ? WHERE task = 'fluid'",
+                (json.dumps({"version_id": r["version_id"]}),))
+    doc = study_report.build(cfg, con, "Lab")
+    page = study_report.to_html(doc)
+    assert "Fluid model metrics (notebook QC)" in page and "Imported PVT" not in page
+    metric = next(x for x in doc.nums if x.src.get("path") == ["metrics", "psat_error_pct"])
+    assert metric.src["table"] == "fluid_model_versions" and metric.src["where"] == {"id": r["version_id"]}
+    assert study_report.read_source(con, metric.src) == metric.value == round(r["metrics"]["psat_error_pct"], 4)
 
 
 def test_tolerance_miss_stops_for_decision(tmp_path, cfg, pvt, truth):
