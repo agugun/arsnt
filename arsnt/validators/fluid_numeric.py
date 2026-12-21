@@ -34,6 +34,9 @@ class NumericRule:
 
     version = 1
 
+    def failure(self, value) -> str | None:
+        return _failure(value, self.bound)
+
     def unit(self, system: str) -> str:
         if system not in units.SYSTEMS:
             raise ValueError(f"unknown stored unit system {system!r}")
@@ -98,7 +101,7 @@ class StoredValue:
     value: str
 
 
-def _stored(value) -> StoredValue:
+def stored_value(value) -> StoredValue:
     if value is None:
         return StoredValue("null", "NULL")
     if type(value) is int:
@@ -112,6 +115,11 @@ def _stored(value) -> StoredValue:
     if type(value) is bool:  # not a numeric value in this evaluator
         return StoredValue("boolean", str(value))
     raise ValueError("source contains a value outside supported SQLite scalar types")
+
+
+def stored_row_key(table: str, row) -> tuple[tuple[str, StoredValue], ...]:
+    """Type-tagged full SQLite composite key shared by source projections."""
+    return tuple((column, stored_value(row[column])) for column in _KEYS[table])
 
 
 @dataclass(frozen=True)
@@ -179,7 +187,7 @@ def evaluate_numeric(version_id: int, unit_system: str, tables: dict) -> tuple[N
         for row in rows:
             if type(row["version_id"]) is not int or row["version_id"] != version_id:
                 raise ValueError(f"{table} row belongs to another version")
-            key = tuple((column, _stored(row[column])) for column in _KEYS[table])
+            key = stored_row_key(table, row)
             if key in seen:
                 raise ValueError(f"{table} duplicate composite row key")
             seen.add(key)
@@ -192,10 +200,10 @@ def evaluate_numeric(version_id: int, unit_system: str, tables: dict) -> tuple[N
             counts = Counter()
             for key, row in keyed:
                 value = row[column]  # missing column is a source error, not a NULL
-                reason = _failure(value, bound)
+                reason = rule.failure(value)
                 if reason is not None:
                     counts[reason] += 1
-                    invalid.append(CellIssue(key, _stored(value), reason))
+                    invalid.append(CellIssue(key, stored_value(value), reason))
                 if reason is None or reason == "bound_violation":
                     finite.append(value)
             n = len(keyed)

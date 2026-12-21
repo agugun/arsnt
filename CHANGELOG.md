@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Map existing RSVD/PBVD depth-profile exclusivity and global PVTO range comparisons to read-only revision-scoped evidence, preserving legacy severity and tolerances. (#459)
+
 - Add immutable versioned QA/QC policy and eligibility primitives for exact rule, profile, run, evidence and warning acknowledgment identities; no production approval or threshold changes. (#451)
 
 - Map finite numeric validity and existing physical sign constraints across all stored fluid PVT numeric columns with revision-scoped cell evidence, without changing existing approval gates. (#455)
