@@ -42,8 +42,13 @@ def read_array(path: str | Path) -> list[float]:
     Skips '--' comments, keyword lines (alphabetic first token) and the '/' terminator;
     expands Eclipse repeat syntax 'N*value'.
     """
+    return parse_array(Path(path).read_text())
+
+
+def parse_array(text: str) -> list[float]:
+    """read_array's parser on text already read (the rock QC dataset parses the bytes it verified, #471)."""
     out: list[float] = []
-    for line in Path(path).read_text().splitlines():
+    for line in text.splitlines():
         line = line.split("--", 1)[0].strip()
         if not line:
             continue

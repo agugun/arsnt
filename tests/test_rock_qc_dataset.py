@@ -9,7 +9,7 @@ import pytest
 from arsnt.core import db, models
 from arsnt.validators import res as legacy
 from arsnt.validators.rock_qc_dataset import (
-    FINGERPRINT_HEADER, RULES, SCHEMA_NAME, SCHEMA_VERSION, SOURCE_FORMAT, TABLE_RULES, TABLES, read_rock_qc_dataset,
+    ALL_RULES, FINGERPRINT_HEADER, SCHEMA_NAME, SCHEMA_VERSION, SOURCE_FORMAT, TABLE_RULES, TABLES, read_rock_qc_dataset,
 )
 
 SWOF = [(0.2, 0.0, 1.0, 3.0), (0.5, 0.1, 0.4, 1.0), (0.8, 0.5, 0.0, 0.0)]
@@ -115,8 +115,8 @@ def test_envelope_identity_units_and_strict_json(con):
     assert [t["table"] for t in ds["tables"]] == list(TABLES)
     assert ds["saturation_family"] == "SWOF"
     assert ds["engineering_eligibility"] == "not_evaluated"
-    assert {r["rule_id"] for r in ds["rule_catalog"]} == {r.rule_id for r in RULES}
-    assert len({r.rule_id for r in RULES}) == len(RULES)
+    assert [r["rule_id"] for r in ds["rule_catalog"]] == [r.rule_id for r in ALL_RULES]
+    assert len({r.rule_id for r in ALL_RULES}) == len(ALL_RULES)
     swof = next(t for t in ds["tables"] if t["table"] == "swof")
     units = {c["name"]: c["unit"] for c in swof["columns"]}
     assert units == {"version_id": None, "satnum": None, "sw": "fraction", "krw": "dimensionless",
@@ -141,7 +141,7 @@ def test_field_units_label_stored_values_without_conversion(con):
     assert rock_rows[0]["values"]["p_ref"]["number"] == 3800.0
 
 
-def test_region_sources_report_registration_without_reading_arrays(con, tmp_path):
+def test_a_missing_registered_array_is_unavailable_not_a_default(con, tmp_path):
     vid = version(con)
     family1(con, vid)
     rock(con, vid)
@@ -149,15 +149,20 @@ def test_region_sources_report_registration_without_reading_arrays(con, tmp_path
                 (str(tmp_path / "missing_satnum.bin"), "ab" * 32))
     con.execute("INSERT INTO res_properties(version_id, keyword, file_id, min_value, max_value) "
                 "VALUES (?, 'SATNUM', 77, 1, 2)", (vid,))
-    ds = read_rock_qc_dataset(con, vid)       # the registered file does not exist: it is not opened
+    ds = read_rock_qc_dataset(con, vid)       # the registered file does not exist
     sat, rocknum = ds["region_sources"]
+    assert sat["array"] == {"state": "unavailable", "reason": "file_missing", "read_size_bytes": None}
+    assert get(ds, "rock.region.satnum.array_read")["result"] == "fail"
+    cover = get(ds, "rock.region.satnum.tables_cover.swof")
+    assert (cover["result"], cover["reason"]) == ("not_evaluated", "array_unavailable")   # never "1 region"
     assert sat["keyword"] == "SATNUM" and sat["source"] == "file" and sat["file_id"] == 77
     assert sat["registered_sha256"] == "ab" * 32 and sat["values_read"] is False
     assert sat["recorded_max"] == {"kind": "real", "value": "2.0"}
     assert rocknum == {"keyword": "ROCKNUM", "source": "absent", "const_value": None, "file_id": None,
                        "file_kind": None, "registered_sha256": None, "registered_size_bytes": None,
-                       "recorded_min": None, "recorded_max": None, "values_read": False}
-    assert "region_array_coverage_not_evaluated" in ds["scope_gaps"]
+                       "recorded_min": None, "recorded_max": None, "values_read": False,
+                       "array": {"state": "not_applicable", "reason": "absent_source_default_1",
+                                 "read_size_bytes": None}, "distinct_values": None}
 
 
 # ------------------------------------------------------------------ legacy parity

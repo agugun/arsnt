@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -29,17 +29,20 @@ gates. This module reproduces its comparators so the outcomes are traceable to i
 | `schema` | `{"name": "arsnt.rock_qc_dataset", "version": 1}` |
 | `revision` | res version `id`, `res_model_id`, `version`, `model_name`, `unit_system`, `geo_version_id`, `origin`, captured `status` (not acceptance) |
 | `saturation_family` | `SWOF`, `SWFN`, `mixed` or `none`, from which tables hold rows |
-| `region_sources` | SATNUM and ROCKNUM provenance (below) |
+| `grid_cells` | nx·ny·nz of the res version's geo grid (#471) |
+| `region_sources` | SATNUM and ROCKNUM provenance, array read state and distinct values (below) |
+| `rocknum_rock_evidence` | ROCKNUM values beside the ROCK regions, evidence only (#471) |
+| `derived_end_points` | the QC notebook's per-SATNUM end points, labelled derived (#471) |
 | `stored_source_fingerprint` | format `arsnt.rock_qc_source.v1`, `sha256` |
 | `tables` | the six source populations in the order above, even when empty |
-| `rule_catalog` | 62 rule identities/versions with family, legacy key/severity and definition |
+| `rule_catalog` | 86 rule identities/versions (62 from #469, 18 region and 6 notebook from #471) with family, legacy key/severity, `legacy_source` and definition |
 | `outcomes` | one entry per evaluated scope, including N/A and not evaluated |
 | `counts` | totals by result and by applicability; instances, not distinct rules |
 | `scope_gaps` | what this dataset does not evaluate (below) |
 | `engineering_eligibility` | always `not_evaluated` |
 
 No overall severity, pass/fail or acceptance is computed. A rule fail is a predicate result, not a policy
-decision, and the 62 rules are not a complete rock engineering catalog.
+decision, and the rules are not a complete rock engineering catalog.
 
 ## Stored tables, references and units
 
@@ -71,7 +74,8 @@ flagged: no rule or schema constraint forbids it.
 For SATNUM and ROCKNUM: `source` is `constant` (with the typed `const_value`), `file` (with `file_id`,
 `file_kind`, the registry's `registered_sha256` and `registered_size_bytes`, and the recorded `recorded_min` and
 `recorded_max`), or `absent` (the simulator default of one region; the legacy validator also assumes 1).
-`values_read` is always false: the arrays are not read, and region coverage is not evaluated here.
+Since #471 each also has `array` (`state`, `reason`, `read_size_bytes`), `values_read` (true only for a verified
+file) and `distinct_values` (`[{value, cells}]`; a constant covers every grid cell). See the region section below.
 
 ## Rules and outcomes
 
@@ -117,10 +121,10 @@ review status change does not.
 
 ## Scope gaps (reported in the envelope)
 
-- `region_array_coverage_not_evaluated`: the legacy SATNUM coverage rules (a table for every SATNUM value; tables
-  beyond them) need the region array values. No existing rule ties ROCK rows to ROCKNUM values; none is added.
-- `notebook_scal_and_rock_diagnostics_not_mapped`: `res_qc_lib` mobile oil window (0.2), SGOF within 1 − Swc and
-  the compressibility range keep their notebook behavior.
+- `rocknum_rock_correspondence_has_no_rule`: no existing rule ties ROCK rows to ROCKNUM values. Since #471 they
+  are shown side by side in `rocknum_rock_evidence`, with no outcome.
+- `notebook_static_view_region_checks_not_mapped`: the notebook's region checks (SATNUM/EQLNUM tables against
+  Flow's active cells, FIPNUM pore volume) need the Flow static view; contacts and aquifers belong to #441.
 - `laboratory_scal_not_persisted`: no laboratory SCAL samples or measurements are stored, so no lab overlay or
   match statistics exist.
 - `unsupported_keyword_families_not_stored`: SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE1/2, EHYSTR/IMBNUM.
@@ -138,9 +142,83 @@ ROCK, text and noninteger region keys) with strict JSON; FIELD/METRIC labels; re
 access; fingerprint recomputation and change scope; unknown version; caller transaction; concurrent WAL writer.
 A source-level test is not field UAT or engineering validation.
 
+## Region arrays and SATNUM coverage — M0A.4b (#471)
+
+`rock_regions` maps the SATNUM/ROCKNUM rules of `validators.res.validate` (sites res.003–005 and res.007–010 in
+Studio #100's inventory) over the validator's population: every cell of the res version's geo grid.
+
+**Verified read.** `read_rock_qc_dataset` captures each registered array's `files` record (path, kind,
+SHA-256, size) in the same read transaction as the tables. After the transaction it opens only that registered
+path (`O_NOFOLLOW`), reads the bytes once, and parses those same bytes with the validator's parser
+(`_util.parse_array`, split out of `read_array` with no change in behavior). `build()` itself does no I/O.
+
+| `array.state` | `reason` | Effect |
+| --- | --- | --- |
+| `verified` | `registered_bytes_match` | values used |
+| `unavailable` | `file_missing`, `unparseable` | `array_read` fails, as the validator's "cannot read" error |
+| `refused` | `invalid_registration` (kind not `property`, bad digest or path), `symlink`, `not_regular_file`, `file_unreadable`, `size_mismatch`, `hash_mismatch` | `array_read` not evaluated; stricter than the validator, which reads the path as it is |
+| `not_read` | `not_read` | `build()` called without reads |
+| `not_applicable` | `constant_source`, `absent_source_default_1` | no file |
+
+**Rules** (`family: region`, `legacy_source: arsnt/validators/res.py`, legacy key, severity and message kept):
+
+| Rule | Validator site | Result |
+| --- | --- | --- |
+| `rock.region.<kw>.array_read` | res.003/004 `array_read` error | file sources only |
+| `rock.region.<kw>.array_length` | res.005 `array_length` error | file sources only |
+| `rock.region.<kw>.integer_values` | res.007 `range` error | only once the length is right, as the validator |
+| `rock.region.<kw>.contiguous` | res.008 `regions` error | every value set the validator holds |
+| `rock.region.satnum.tables_cover.<table>` | res.009 `regions` error | per saturation table with rows |
+| `rock.region.satnum.tables_used.<table>` | res.010 `regions` warning | only when no table is missing (the validator's `elif`) |
+
+Deliberate differences, where the validator would fall back silently: when the SATNUM array is unavailable,
+refused or has invalid values, the validator uses `max(SATNUM)` of whatever it holds or one region; here coverage is
+`not_evaluated` with that reason. An absent SATNUM uses one region (`satnum_basis = absent_source_default_1`), as
+the simulator and the validator do. ROCKNUM has no coverage rule: `rocknum_rock_evidence` lists its distinct values
+and the ROCK regions, with `rule: null`.
+
+## Notebook end points and diagnostics — M0A.4b (#471)
+
+`rock_diagnostics` restates the res QC notebook's SCAL and ROCK diagnostics (`notebooks/res_qc_lib.py`,
+`scal_checks` and `rock_checks`), with `family: notebook`, `legacy_source` the notebook, `legacy_key` the check
+label and `legacy_severity` the notebook's status on a violation (`warn`, or `fail` for "SWOF present"). The
+catalog lists each constant with its value and `role: qc_report_diagnostic`: they are recorded diagnostic
+constants, not engineering acceptance criteria.
+
+| Rule | Notebook check | Criterion |
+| --- | --- | --- |
+| `rock.notebook.scal.swof_present` | SWOF present | end points can be read |
+| `rock.notebook.scal.mobile_oil_window` | mobile oil window | 1 − Swc − Sorw ≥ `MOBILE_WARN` (0.2) |
+| `rock.notebook.scal.kro_connate` | kro at connate water, SWOF and SGOF | \|Δ\| ≤ `KRO_TOL` (1e-6) |
+| `rock.notebook.scal.sgof_within_room` | SGOF ends within 1 − Swc | last Sg ≤ 1 − Swc + 1e-6 |
+| `rock.notebook.scal.pcow_trend` | Pcow does not rise with Sw | each step ≤ 1e-12 |
+| `rock.notebook.rock.cr_range` | compressibility in the usual range | `CR_RANGE`: METRIC 1e-6–1e-3 1/bar, FIELD 7e-8–7e-5 1/psi |
+
+`derived_end_points` holds, per SATNUM with SWOF-shaped rows, the output of `res_qc_lib.end_points` itself (Swc,
+Sorw, krw at Sorw, kro at Swc from SWOF and SGOF, mobile oil, Pc maximum and at maximum Sw, Sgc, Sg maximum, Sorg),
+its `basis` (stored SWOF/SGOF rows, or SWFN/SGFN with krow/krog interpolated from SOF3 by `core.satfun.swof_sgof`,
+as the notebook loads them) and the stored source rows. These are derived values, not stored rows.
+
+Deliberate differences: each SATNUM is projected on its own, with the model's saturation family as the notebook
+chooses it. The notebook runs `end_points` over all SATNUMs together, so a SATNUM with SWOF but no SGOF, in a model
+where another has SGOF, is compared with NaN and reported as two warnings; here those two checks are
+`not_applicable / no_sgof_table_for_satnum`. A SATNUM or ROCK row with a null, text, BLOB or nonfinite input
+value is `not_evaluated / invalid_input` (the notebook would raise), and the others are still evaluated.
+
+## Verification (#471)
+
+`tests/test_rock_regions_diagnostics.py`: region parity with `validators.res` on 12 fixtures with real registered
+array files and constants (absent, two regions, missing and unused tables, wrong length, gaps, constants, ROCKNUM
+file, gaps and length, second family), validator output unchanged; distinct-value and coverage evidence; ROCKNUM/
+ROCK evidence without an outcome; changed bytes (hash and size), symlink, unparseable file and wrong registration
+kind; notebook parity with `scal_checks`/`rock_checks` on 16 fixtures (mobile window below and at 0.2, kro,
+room, Pcow, SWOF-only, no saturation functions, second family, compressibility at and beyond both ends in METRIC
+and FIELD); end points equal to `end_points`; the NaN difference; invalid inputs.
+
 ## Documentation impact
 
-Developer Guide (data adapters and versioning), Engineering Methods and References (rock source/evidence
-boundaries, Pc sign and unit labels) and Test Cases (verification record): planned. The master Google Docs are not
+Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
+References (rock source/evidence boundaries, Pc sign and unit labels; #471 end point definitions, notebook
+constants as diagnostics, region populations) and Test Cases (verification record): planned. The master Google Docs are not
 edited in this package. User Guide and Troubleshooting: not affected until a transport and Studio view exist.
 Command Reference: not affected (no command).

@@ -1,4 +1,4 @@
-"""Versioned read-only rock (SCAL) QA/QC source dataset (#469).
+"""Versioned read-only rock (SCAL) QA/QC source dataset (#469, #471).
 
 One SQLite snapshot of a res version's stored saturation functions (SWOF,
 SGOF, SWFN, SGFN, SOF3) and ROCK, with exact typed row references, stored unit
@@ -7,6 +7,9 @@ rules of ``validators.res`` as explicit per-scope outcomes. A source
 projection, not a complete rule catalog, persisted QC run, acceptance decision
 or public transport endpoint. ``validators.res.validate`` is unchanged and stays
 the production check; this module reproduces its comparators, it adds none.
+#471 adds the SATNUM/ROCKNUM array rules and SATNUM table coverage
+(``rock_regions``) and the existing QC notebook end points and diagnostics
+(``rock_diagnostics``).
 """
 from __future__ import annotations
 
@@ -17,6 +20,8 @@ from collections import Counter
 from dataclasses import dataclass
 
 from ..deck import units
+from . import rock_diagnostics as diagnostics
+from . import rock_regions as regions_mod
 from .fluid_numeric import StoredValue, stored_value
 
 SCHEMA_NAME = "arsnt.rock_qc_dataset"
@@ -32,8 +37,8 @@ FINGERPRINT_HEADER = ("id", "res_model_id", "version", "unit_system", "geo_versi
 # The tolerance validators.res uses for kro at connate water (|difference| > 1e-6 warns).
 KRO_TOLERANCE = 1e-6
 SCOPE_GAPS = (
-    "region_array_coverage_not_evaluated",          # res.009/res.010 need SATNUM values; ROCKNUM-ROCK has no rule
-    "notebook_scal_and_rock_diagnostics_not_mapped",  # res_qc_lib: mobile oil window, SGOF within 1-Swc, CR range
+    "rocknum_rock_correspondence_has_no_rule",       # evidence only (rocknum_rock_evidence), no outcome (#471)
+    "notebook_static_view_region_checks_not_mapped",  # res_qc_lib region checks use Flow's active cells
     "laboratory_scal_not_persisted",
     "unsupported_keyword_families_not_stored",      # SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE, EHYSTR/IMBNUM
     "region_contact_aquifer_rules_not_mapped",
@@ -156,6 +161,7 @@ REGION_KEY_RULES = tuple(Rule(f"rock.region_key.{t}.{_KEYS[t][1]}", "region_key"
 TABLE_RULES = tuple(Rule(f"rock.table.{t}.{n}", "table", t, crit, key, sev, kind=k, columns=cols)
                     for t, n, k, cols, key, sev, crit in _TABLE_SPECS)
 RULES = (*PRESENCE_RULES, *NUMERIC_RULES, *REGION_KEY_RULES, *TABLE_RULES)
+ALL_RULES = (*RULES, *regions_mod.RULES, *diagnostics.RULES)
 
 
 # ------------------------------------------------------------------ values and references
@@ -242,6 +248,20 @@ def _outcome(rule, scope, applicability, result, reason, evidence):
             "legacy_key": rule.legacy_key, "legacy_severity": rule.legacy_severity,
             "scope": {"table": rule.table, **({"column": rule.column} if rule.column else {}), **scope},
             "applicability": applicability, "result": result, "reason": reason, "evidence": evidence}
+
+
+def _tuple_outcome(rule, scope, applicability, result, reason, evidence, legacy):
+    """Outcomes of the region (#471) and notebook families, in the same shape as the others."""
+    out = {"family": rule.family, "rule_id": rule.rule_id, "rule_version": rule.version,
+           "legacy_key": getattr(rule, "legacy_key", None) or getattr(rule, "check", None),
+           "legacy_severity": getattr(rule, "legacy_severity", None) or getattr(rule, "status_on_violation", None),
+           "scope": {"table": scope.get("table", rule.table),
+                     **({"keyword": rule.keyword} if rule.family == "region" else {}),
+                     **{k: v for k, v in scope.items() if k != "table"}},
+           "applicability": applicability, "result": result, "reason": reason, "evidence": evidence}
+    # copy: an evidence dict can be shared by two outcomes (SATNUM coverage)
+    out["evidence"] = {**evidence, ("legacy_message" if rule.family == "region" else "legacy_status"): legacy}
+    return out
 
 
 def _family(tables):
@@ -427,6 +447,16 @@ def _table_rules(tables, family):
 # ------------------------------------------------------------------ catalog, sources, fingerprint
 def _catalog(system):
     out = []
+    for r in regions_mod.RULES:
+        out.append({"rule_id": r.rule_id, "rule_version": r.version, "family": r.family, "legacy_key": r.legacy_key,
+                    "legacy_severity": r.legacy_severity, "legacy_source": "arsnt/validators/res.py",
+                    "definition": {"table": r.table, "keyword": r.keyword, "check": r.check,
+                                   "criterion": r.criterion, "population": "every geo grid cell"}})
+    for r in diagnostics.RULES:
+        out.append({"rule_id": r.rule_id, "rule_version": r.version, "family": r.family, "legacy_key": r.check,
+                    "legacy_severity": r.status_on_violation, "legacy_source": diagnostics.SOURCE,
+                    "definition": {"table": r.table, "criterion": r.criterion, "role": "qc_report_diagnostic",
+                                   "constants": [{"name": n, "value": v} for n, v in r.constants]}})
     for r in RULES:
         definition = {"table": r.table, "criterion": r.criterion}
         if r.family == "numeric":
@@ -438,8 +468,11 @@ def _catalog(system):
             if r.kind in ("swof_sgof_kro", "last_equal"):
                 definition["tolerance"] = KRO_TOLERANCE
         out.append({"rule_id": r.rule_id, "rule_version": r.version, "family": r.family,
-                    "legacy_key": r.legacy_key, "legacy_severity": r.legacy_severity, "definition": definition})
-    return out
+                    "legacy_key": r.legacy_key, "legacy_severity": r.legacy_severity,
+                    "legacy_source": "arsnt/validators/res.py" if r.legacy_key else None,
+                    "definition": definition})
+    order = {r.rule_id: i for i, r in enumerate(ALL_RULES)}
+    return sorted(out, key=lambda e: order[e["rule_id"]])
 
 
 def _table_data(table, rows, system):
@@ -451,22 +484,47 @@ def _table_data(table, rows, system):
                      for r in rows]}
 
 
-def _region_sources(props):
+def _region_sources(props, reads, ncell):
     out = []
     for kw in REGION_KEYWORDS:
         p = props.get(kw)
         if p is None:
             out.append({"keyword": kw, "source": "absent", "const_value": None, "file_id": None,
                         "file_kind": None, "registered_sha256": None, "registered_size_bytes": None,
-                        "recorded_min": None, "recorded_max": None, "values_read": False})
+                        "recorded_min": None, "recorded_max": None, "values_read": False,
+                        "array": {"state": "not_applicable", "reason": "absent_source_default_1",
+                                  "read_size_bytes": None},
+                        "distinct_values": None})
             continue
-        out.append({"keyword": kw, "source": "constant" if p["file_id"] is None else "file",
-                    "const_value": _typed(p["const_value"]) if p["file_id"] is None else None,
+        source = "constant" if p["file_id"] is None else "file"
+        read = reads.get(kw)
+        if source == "constant":
+            array = {"state": "not_applicable", "reason": "constant_source", "read_size_bytes": None}
+            const = p["const_value"]
+            values = (float(const),) if type(const) in (int, float) else None
+        else:
+            read = read or regions_mod.ArrayRead("not_read", "not_read")
+            array = {"state": read.state, "reason": read.reason, "read_size_bytes": read.read_size_bytes}
+            values = read.values
+        out.append({"keyword": kw, "source": source,
+                    "const_value": _typed(p["const_value"]) if source == "constant" else None,
                     "file_id": p["file_id"], "file_kind": p["file_kind"],
                     "registered_sha256": p["sha256"], "registered_size_bytes": p["size_bytes"],
                     "recorded_min": _typed(p["min_value"]), "recorded_max": _typed(p["max_value"]),
-                    "values_read": False})
+                    "values_read": source == "file" and read.state == "verified",
+                    "array": array,
+                    "distinct_values": regions_mod.distinct(values, ncell if source == "constant" else None)})
     return out
+
+
+def _rocknum_rock(regions, tables):
+    """ROCKNUM values beside the ROCK regions: evidence only, no rule exists to compare them (#471)."""
+    src = next(r for r in regions if r["keyword"] == "ROCKNUM")
+    return {"rocknum_source": src["source"], "rocknum_array_state": src["array"]["state"],
+            "rocknum_values": src["distinct_values"] if src["source"] != "absent" else None,
+            "rocknum_basis": "absent_source_default_1" if src["source"] == "absent" else src["source"] + "_source",
+            "rock_regions": [_typed(r["region"]) for r in tables["rock"]],
+            "rule": None, "note": "no existing rule ties ROCK rows to ROCKNUM values; shown side by side only"}
 
 
 def _fingerprint(header, source, regions):
@@ -488,8 +546,13 @@ def _counts(outcomes, field, values):
     return {v: observed[v] for v in values}
 
 
-def build(header: dict, props: dict, tables: dict) -> dict:
-    """Project captured rows; no database access. Raise on malformed source structure."""
+def build(header: dict, props: dict, tables: dict, reads: dict | None = None) -> dict:
+    """Project captured rows and region arrays already read; no database or file access.
+
+    ``reads`` maps SATNUM/ROCKNUM to ``rock_regions.ArrayRead`` (read_rock_qc_dataset reads them); a
+    registered array not supplied is ``not_read`` and its rules are not evaluated. Raise on malformed source.
+    """
+    reads = reads or {}
     vid, system = header["id"], header["unit_system"]
     for name in ("id", "res_model_id", "version", "geo_version_id"):
         if type(header[name]) is not int or header[name] < 0 or (name != "version" and header[name] < 1):
@@ -501,18 +564,30 @@ def build(header: dict, props: dict, tables: dict) -> dict:
             raise ValueError(f"invalid revision {name}")
     if set(tables) != set(TABLES):
         raise ValueError("dataset requires all six stored source populations")
+    ncell = header["grid_cells"]
+    if type(ncell) is not int or ncell < 1:
+        raise ValueError("invalid geo grid cell count")
     tables = {t: _ordered_rows(t, tables[t], vid) for t in TABLES}
     family = _family(tables)
+    regions = _region_sources(props, reads, ncell)
+    sources = {r["keyword"]: {"source": r["source"],
+                              "const_raw": props[r["keyword"]]["const_value"] if r["source"] == "constant" else None}
+               for r in regions}
+    end_points, notebook = diagnostics.evaluate(tables, family, system, _ref, _typed)
     outcomes = [*_presence(tables, family), *_numeric(tables, system), *_region_keys(tables),
-                *_table_rules(tables, family)]
+                *_table_rules(tables, family),
+                *(_tuple_outcome(*o) for o in regions_mod.evaluate(sources, reads, ncell, tables)),
+                *(_tuple_outcome(*o) for o in notebook)]
     source = [_table_data(t, tables[t], system) for t in TABLES]
-    regions = _region_sources(props)
     result = {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
         "revision": {k: header[k] for k in ("id", "res_model_id", "version", "model_name", "unit_system",
                                             "geo_version_id", "origin", "status")},
         "saturation_family": family,
+        "grid_cells": ncell,
         "region_sources": regions,
+        "rocknum_rock_evidence": _rocknum_rock(regions, tables),
+        "derived_end_points": end_points,
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),
@@ -539,14 +614,15 @@ def _capture(con, version_id):
     try:
         header = con.execute(
             "SELECT v.id, v.res_model_id, v.version, v.unit_system, v.geo_version_id, v.origin, v.status, "
-            "m.name AS model_name FROM res_model_versions v JOIN res_models m ON m.id = v.res_model_id "
+            "m.name AS model_name, g.nx * g.ny * g.nz AS grid_cells FROM res_model_versions v "
+            "JOIN res_models m ON m.id = v.res_model_id JOIN geo_model_versions g ON g.id = v.geo_version_id "
             "WHERE v.id = ?", (version_id,)).fetchone()
         if header is None:
             raise LookupError(f"res version {version_id} not found")
         header = dict(header)
         props = {r["keyword"]: dict(r) for r in con.execute(
             "SELECT p.keyword, p.const_value, p.file_id, p.min_value, p.max_value, f.kind AS file_kind, "
-            "f.sha256, f.size_bytes FROM res_properties p LEFT JOIN files f ON f.id = p.file_id "
+            "f.sha256, f.size_bytes, f.path FROM res_properties p LEFT JOIN files f ON f.id = p.file_id "
             "WHERE p.version_id = ? AND p.keyword IN ('SATNUM', 'ROCKNUM')", (version_id,)).fetchall()}
         tables = {t: tuple(dict(r) for r in con.execute(
             f"SELECT {', '.join(_columns(t))} FROM {t} WHERE version_id = ?", (version_id,)).fetchall())
@@ -568,4 +644,8 @@ def read_rock_qc_dataset(con, version_id: int) -> dict:
     version or malformed source structure raises; no partial dataset.
     """
     header, props, tables = _capture(con, version_id)
-    return build(header, props, tables)
+    # Read registered SATNUM/ROCKNUM arrays after the read transaction, against the registry
+    # record captured in it; only the registered path, and only bytes that match its digest.
+    reads = {kw: regions_mod.read_registered_array(p["path"], p["sha256"], p["size_bytes"], p["file_kind"])
+             for kw, p in props.items() if p["file_id"] is not None}
+    return build(header, props, tables, reads)
