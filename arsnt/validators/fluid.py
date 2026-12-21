@@ -5,12 +5,7 @@ from ._util import Issues, contiguous_regions, rows
 from .fluid_curves import group_pvto, group_regions, monotonic_values, present_region_sets
 from .fluid_presence import evaluate_presence
 from .fluid_depth import exceeds_profile_limit, max_pvto_pressure, max_saturated_rs, overlapping_eqlnums
-
-# plausible surface densities: METRIC kg/m3, FIELD lb/ft3
-DENSITY_RANGE = {
-    "METRIC": {"oil": (600, 1100), "water": (950, 1250), "gas": (0.5, 5.0)},
-    "FIELD": {"oil": (37, 69), "water": (59, 78), "gas": (0.03, 0.31)},
-}
+from .fluid_plausibility import BW_RANGE, MU_W_RANGE, DENSITY_RANGE, outside_range
 
 
 def validate(con, vid: int) -> list[dict]:
@@ -85,9 +80,9 @@ def validate(con, vid: int) -> list[dict]:
 
     # --- PVTW plausibility
     for r in pvtw:
-        if not 0.9 <= r["bw"] <= 1.2:
+        if outside_range(r["bw"], BW_RANGE):
             iss.warn("pvtw_bw", f"Bw={r['bw']:g} is unusual (expected 0.9-1.2)", f"PVTW region {r['pvtnum']}")
-        if not 0.1 <= r["mu_w"] <= 2.0:
+        if outside_range(r["mu_w"], MU_W_RANGE):
             iss.warn("pvtw_mu", f"water viscosity {r['mu_w']:g} cP is unusual", f"PVTW region {r['pvtnum']}")
 
     # --- DENSITY plausibility
@@ -95,7 +90,7 @@ def validate(con, vid: int) -> list[dict]:
     for r in dens:
         for ph in ("oil", "water", "gas"):
             lo, hi = rng[ph]
-            if not lo <= r[ph] <= hi:
+            if outside_range(r[ph], (lo, hi)):
                 iss.warn("density_range", f"{ph} density {r[ph]:g} outside {lo}-{hi}", f"DENSITY region {r['pvtnum']}")
 
     # --- one table set per PVT region
