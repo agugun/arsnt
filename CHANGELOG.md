@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Consolidate the mapped fluid QA/QC source projections, exact stored rows and separate captured experiment evidence in a versioned read-only dataset. (#465)
+
 - Project captured laboratory PVT and EOS experiment pairs into descriptive residuals, fit statistics and coverage evidence, preserving the existing tuning and review gates. (#463)
 
 - Map existing PVTW and surface DENSITY plausibility warnings to read-only region and property evidence, preserving stored-unit bounds and legacy warning behavior. (#461)

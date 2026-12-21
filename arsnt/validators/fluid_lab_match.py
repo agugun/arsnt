@@ -85,6 +85,9 @@ class MatchSeries:
     pairs: tuple[Pair, ...]
     invalid_model_pressures: tuple[Observation, ...]
     statistics: FitStatistics
+    # All model observations in the permitted experiment series, including
+    # unmatched grid points, for native overlays without rerunning EOS.
+    model_observations: tuple[Observation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -226,7 +229,7 @@ def _match(rule, payload):
         state = "partial"
     else:
         state = "complete"
-    return MatchSeries(rule, state, len(model), pairs, invalid_model_pressures, statistics)
+    return MatchSeries(rule, state, len(model), pairs, invalid_model_pressures, statistics, model)
 
 
 def _unique_keys(pairs):

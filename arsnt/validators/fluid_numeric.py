@@ -117,9 +117,14 @@ def stored_value(value) -> StoredValue:
     raise ValueError("source contains a value outside supported SQLite scalar types")
 
 
+def source_key_columns(table: str) -> tuple[str, ...]:
+    """Ordered composite key columns of a mapped fluid source table."""
+    return _KEYS[table]
+
+
 def stored_row_key(table: str, row) -> tuple[tuple[str, StoredValue], ...]:
     """Type-tagged full SQLite composite key shared by source projections."""
-    return tuple((column, stored_value(row[column])) for column in _KEYS[table])
+    return tuple((column, stored_value(row[column])) for column in source_key_columns(table))
 
 
 @dataclass(frozen=True)
