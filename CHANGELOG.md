@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a versioned read-only rock (SCAL) QA/QC source dataset: stored SWOF/SGOF/SWFN/SGFN/SOF3 and ROCK rows with typed row references and stored units, SATNUM/ROCKNUM registrations, finite-value checks and the existing saturation-function rules as explicit outcomes, without changing the validator or approval gates. (#469)
+
 - Declare the read-only fluid QA/QC dataset CLI for Studio, with conservative registered lab artifact verification and no approval changes. (#467)
 
 - Consolidate the mapped fluid QA/QC source projections, exact stored rows and separate captured experiment evidence in a versioned read-only dataset. (#465)
