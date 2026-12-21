@@ -286,6 +286,35 @@ def _review_proposal(rv, args):
                                  " The comment is in its threads."))
 
 
+def cmd_review_readiness(args):
+    """Read existing model-review guards without opening a writable reviewer service."""
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    from .contract import database_state
+    from .core import models
+    from .core.errors import ToolError
+
+    cfg = cfgmod.load(args.config)
+    state = database_state(cfg.database)
+    if state["state"] != "current":
+        raise SystemExit(state["message"])
+    try:
+        with closing(sqlite3.connect(cfg.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as con:
+            con.row_factory = sqlite3.Row
+            con.execute("PRAGMA query_only = ON")
+            con.execute("BEGIN")  # all rows from one snapshot, even if a writer submits another revision
+            # Recheck inside that snapshot: the workspace could have been upgraded after database_state().
+            if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
+                raise SystemExit("Workspace schema changed; run arsnt contract --json and refresh.")
+            out = models.review_readiness(con, args.kind, args.version_id,
+                                          qc_report_file_id=args.qc_report, qc_ready_at=args.submitted)
+    except (sqlite3.Error, ToolError) as e:
+        raise SystemExit(str(e)) from None
+    print(json.dumps(out, indent=2))
+
+
 def cmd_review(args):
     """Human review from the terminal (uses the reviewer profile)."""
     import json
@@ -2147,6 +2176,13 @@ def main(argv=None):
     x.add_argument("--json", action="store_true", help="as JSON: versions and decks (each deck's since: why it waits "
                                                        "again, null for no decision yet)")
     x.set_defaults(fn=cmd_review)
+    x = rv.add_parser("readiness", help="read an exact model version and its existing review guards (not approval)")
+    x.add_argument("kind", choices=list(MODEL_KINDS))
+    x.add_argument("version_id", type=int)
+    x.add_argument("--qc-report", type=int, metavar="FILE_ID", help="the report previously shown")
+    x.add_argument("--submitted", metavar="QC_READY_AT", type=_given, help="the submission previously shown")
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_review_readiness)
     for name in ("approve", "reject"):
         x = rv.add_parser(name)
         x.add_argument("kind", choices=list(MODEL_KINDS))
