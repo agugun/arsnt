@@ -9,7 +9,7 @@ or public transport endpoint. ``validators.res.validate`` is unchanged and stays
 the production check; this module reproduces its comparators, it adds none.
 #471 adds the SATNUM/ROCKNUM array rules and SATNUM table coverage
 (``rock_regions``) and the existing QC notebook end points and diagnostics
-(``rock_diagnostics``).
+(``rock_diagnostics``). #477 adds OPM Flow's unscaled table endpoints (``rock_endpoints``).
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from ..deck import units
 from . import rock_diagnostics as diagnostics
+from . import rock_endpoints as endpoints_mod
 from . import rock_regions as regions_mod
 from .fluid_numeric import StoredValue, stored_value
 from .rock_qc_schema import SCHEMA_NAME, SCHEMA_VERSION  # noqa: F401  (re-exported)
@@ -41,6 +42,7 @@ SCOPE_GAPS = (
     "laboratory_scal_not_persisted",
     "unsupported_keyword_families_not_stored",      # SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE, EHYSTR/IMBNUM
     "region_contact_aquifer_rules_not_mapped",
+    "deck_tolcrit_and_endpoint_scaling_not_read",    # simulator_endpoints: TOLCRIT default, unscaled (#477)
     "immutable_run_binding_not_implemented",          # `res qc-data` transport exists (#475); no QC-run binding
     "engineering_policy_and_acceptance_not_evaluated",
 )
@@ -587,6 +589,7 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
         "region_sources": regions,
         "rocknum_rock_evidence": _rocknum_rock(regions, tables),
         "derived_end_points": end_points,
+        "simulator_endpoints": endpoints_mod.evaluate(tables, family, _ref, _typed, _cell),
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),

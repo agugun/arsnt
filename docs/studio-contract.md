@@ -175,6 +175,10 @@ check the schema identity and the exact `revision.id` before displaying the resu
   coverage outcomes `not_evaluated` as unknown, never as one region.
 - For native views, keep the declared units, SATNUM keys, typed row references and the label of
   `derived_end_points` as derived values (not stored rows). Do not replace null or invalid cells with zero.
+- `simulator_endpoints` (#477) are OPM Flow's unscaled table endpoints (SWL, SWCR, SWU, SGL, SGCR, SGU, SOWCR,
+  SOGCR) per SATNUM, with TOLCRIT's simulator default: use them for endpoint tables and range bars, label them
+  as unscaled table endpoints (a deck's ENDSCALE or TOLCRIT is not seen), and show each `state`/`reason`. They
+  carry no pass/fail; do not derive ordering verdicts in Studio.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
   engineering acceptance, policy severity, freshness or a QC run identity
   (`immutable_run_binding_not_implemented`). Keep the established review workflow unchanged.
