@@ -228,7 +228,7 @@ def _fingerprint(header, tables):
             "sha256": hashlib.sha256(_canonical(canonical_source).encode("utf-8")).hexdigest()}
 
 
-def _build(header, tables, payload_bytes):
+def _build(header, tables, lab_match):
     vid, system = header["id"], header["unit_system"]
     for name in ("id", "fluid_model_id", "version"):
         if type(header[name]) is not int or header[name] < 1:
@@ -255,8 +255,10 @@ def _build(header, tables, payload_bytes):
     revision = {k: header[k] for k in ("id", "fluid_model_id", "version", "model_name", "unit_system",
                                       "model_type", "phases", "origin", "status")}
     revision.update(has_disgas=_typed(header["has_disgas"]), has_vapoil=_typed(header["has_vapoil"]))
-    lab_evidence = _encode(lab.evaluate_lab_matches(vid, payload_bytes))
-    lab_evidence["artifact_trust"] = ("caller_supplied_unverified" if payload_bytes is not None else "unavailable")
+    if lab_match.version_id != vid:
+        raise ValueError("lab evidence belongs to another fluid version")
+    lab_evidence = _encode(lab_match)
+    lab_evidence["artifact_trust"] = ("caller_supplied_unverified" if lab_match.payload_sha256 is not None else "unavailable")
     result = {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
         "revision": revision, "stored_source_fingerprint": _fingerprint(header, source),
@@ -276,13 +278,8 @@ def _build(header, tables, payload_bytes):
     return result
 
 
-def read_fluid_qc_dataset(con, version_id: int, *, lab_payload_bytes: bytes | None = None) -> dict:
-    """Capture one SQLite snapshot then project it without DB writes.
-
-    The caller must supply an original, selected captured lab payload if
-    available; never follow file paths inside it. No implicit approval,
-    persistence or freshness assertion. Caller transactions are left open.
-    """
+def _capture_stored_source(con, version_id: int):
+    """Materialize the header and eight populations; leave caller transactions open."""
     if type(version_id) is not int or version_id < 1:
         raise ValueError("fluid version ID must be a positive integer")
     own = not con.in_transaction
@@ -291,7 +288,7 @@ def read_fluid_qc_dataset(con, version_id: int, *, lab_payload_bytes: bytes | No
     try:
         header = con.execute(
             "SELECT v.id, v.fluid_model_id, v.version, v.unit_system, v.model_type, "
-            "v.phases, v.has_disgas, v.has_vapoil, v.origin, v.status, m.name AS model_name "
+            "v.phases, v.has_disgas, v.has_vapoil, v.origin, v.status, v.qc_report_file_id, m.name AS model_name "
             "FROM fluid_model_versions v JOIN fluid_models m ON m.id = v.fluid_model_id "
             "WHERE v.id = ?", (version_id,),
         ).fetchone()
@@ -313,4 +310,16 @@ def read_fluid_qc_dataset(con, version_id: int, *, lab_payload_bytes: bytes | No
     # Rows are detached. Release our read lock before CPU-heavy projection;
     # without ever reading mutable source tables again. Caller may hold its
     # own transaction. Write/publish must reverify freshness in future work.
-    return _build(header, tables, lab_payload_bytes)
+    return header, tables
+
+
+def read_fluid_qc_dataset(con, version_id: int, *, lab_payload_bytes: bytes | None = None) -> dict:
+    """Capture one SQLite snapshot then project it without DB writes.
+
+    The caller must supply an original, selected captured lab payload if
+    available; never follow file paths inside it. No implicit approval,
+    persistence or freshness assertion. Caller transactions are left open.
+    A supplied malformed payload is still a source error.
+    """
+    header, tables = _capture_stored_source(con, version_id)
+    return _build(header, tables, lab.evaluate_lab_matches(version_id, lab_payload_bytes))

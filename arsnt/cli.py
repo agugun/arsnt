@@ -161,6 +161,23 @@ def cmd_fluid_build(args):
     raise SystemExit(0 if r.get("ok") else 2)
 
 
+def cmd_fluid_qc_data(args):
+    """Declared read-only dataset transport for Studio, never a QC/approval writer."""
+    import json
+    import sqlite3
+
+    from .fluid.qc_data import read_workspace_fluid_qc_data
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_fluid_qc_data(cfg, args.version_id)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_model_notebook(args):
     """QC notebooks (fluid or geo): re-run the standard QC, start or run an investigation (same rules as the
     MCP tools)."""
@@ -2160,6 +2177,10 @@ def main(argv=None):
     x.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free one)")
     x.add_argument("--no-open", action="store_true", help="print the link only (e.g. for the Claude desktop browser pane)")
     x.set_defaults(fn=cmd_geo_review, review_kind="fluid")
+    x = fl.add_parser("qc-data", help="read the versioned fluid QA/QC dataset (no build, QC run, or approval)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_qc_data)
     x = fl.add_parser("qc", help="re-run the standard QC notebook for a draft version (prints the new report's file id)")
     x.add_argument("version_id", type=int)
     x.set_defaults(fn=cmd_model_notebook)
