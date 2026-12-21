@@ -4,6 +4,8 @@
 
 - Add immutable versioned QA/QC policy and eligibility primitives for exact rule, profile, run, evidence and warning acknowledgment identities; no production approval or threshold changes. (#451)
 
+- Map finite numeric validity and existing physical sign constraints across all stored fluid PVT numeric columns with revision-scoped cell evidence, without changing existing approval gates. (#455)
+
 - Expose read-only model review readiness and share existing decision guards; distinguish legacy review checks from not-yet-evaluated versioned engineering eligibility. (#449)
 
 - Map existing PVT curve, saturation-branch and region checks to explicit ordered row evidence while sharing legacy comparators and preserving existing validator findings. (#457)
