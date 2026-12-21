@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -33,7 +33,7 @@ gates. This module reproduces its comparators so the outcomes are traceable to i
 | `region_sources` | SATNUM and ROCKNUM provenance, array read state and distinct values (below) |
 | `rocknum_rock_evidence` | ROCKNUM values beside the ROCK regions, evidence only (#471) |
 | `derived_end_points` | the QC notebook's per-SATNUM end points, labelled derived (#471) |
-| `simulator_endpoints` | OPM Flow's unscaled table endpoints SWL…SGU per SATNUM, derived evidence (#477) |
+| `simulator_endpoints` | OPM Flow's unscaled table endpoints per SATNUM: SWL…SGU (#477), KRW…PCG (#479); derived evidence |
 | `stored_source_fingerprint` | format `arsnt.rock_qc_source.v1`, `sha256` |
 | `tables` | the six source populations in the order above, even when empty |
 | `rule_catalog` | 86 rule identities/versions (62 from #469, 18 region and 6 notebook from #471) with family, legacy key/severity, `legacy_source` and definition |
@@ -287,6 +287,47 @@ immobile, a value just above it), SOGCR's summation order (Sg + SWL = 1 gives 0)
 Krw, no immobile state (three ways), missing water, gas and SOF3 tables, invalid cells, empty and mixed families,
 and no added rule or outcome.
 
+## Relative permeability and capillary pressure endpoints — M0A.4e (#479)
+
+Each `simulator_endpoints` entry also holds KRW, KRWR, KRG, KRGR, KRO, KRORW, KRORG, PCW and PCG, from the same
+pinned `SatfuncPropertyInitializers.cpp`, with OPM's `TableColumn::lookup`/`eval` (`Tables/TableColumn.cpp` at
+the same commit) for the interpolated ones:
+
+| Endpoint | Family I (SWOF/SGOF) | Family II (SWFN/SGFN/SOF3) | OPM function |
+| --- | --- | --- | --- |
+| KRW | last Krw of SWOF | last Krw of SWFN | `findMaxKrw` |
+| KRWR | Krw at Sw = 1 − (SOWCR + SGL) | same, SWFN | `findKrwr` |
+| KRG | last Krg of SGOF | last Krg of SGFN | `findMaxKrg` |
+| KRGR | Krg at Sg = 1 − (SOGCR + SWL) | same, SGFN | `findKrgr` |
+| KRO | first Krow of SWOF (first Krog of SGOF without water) | last Krow of SOF3 | `findMaxKro` |
+| KRORW | Krow at Sw = SWCR + SGL | SOF3 Krow at So = 1 − SWCR − SGL | `findKrorw` |
+| KRORG | Krog at Sg = SGCR | SOF3 Krog at So = 1 − SGCR − SWL | `findKrorg` |
+| PCW | first Pcow of SWOF | first Pcow of SWFN | `findMaxPcow` |
+| PCG | last Pcog of SGOF | last Pcog of SGFN | `findMaxPcog` |
+
+- Interpolation: an argument at or beyond the column's largest value takes that row, at or below its smallest
+  that row (weight 1); otherwise OPM's interval bisection with `w1 = 1 − (x − x_i)/(x_{i+1} − x_i)`, evaluated as
+  `y_i·w1 + y_{i+1}·(1 − w1)`. An argument equal to an interior table value lands on the interval below with
+  weight 0, as in OPM. Each argument keeps OPM's order of arithmetic. Interpolated entries add `interpolation`
+  (`argument`, `argument_column`, `weight1`), cite the bracketing rows and the rows of the #477 endpoints they
+  use, and list those in `depends_on`.
+- Units: Kr `dimensionless`, Pc the stored label (`bar`, `psi`).
+- Phase activity (a res version stores no phase list) is inferred model-wide and recorded per entry as
+  `phase_activity`: water if the model has SWOF/SWFN rows, gas if SGOF/SGFN rows, oil always. An inactive
+  phase's connate or critical saturation is OPM's 0 inside dependent calculations (SGL in KRWR/KRORW of an
+  oil–water model; SWL, also inside SOGCR, in KRGR of an oil–gas model); #477's own entries keep their states.
+- States: `not_applicable / water_phase_inactive|gas_phase_inactive` for an inactive phase's own endpoint (OPM's
+  placeholder 0 is not reported); `not_applicable / no_<phase>_table_for_satnum`; `not_evaluated /
+  sof2_not_stored` where OPM reads SOF2 (family II: KRO unless water and gas are active, KRORW without gas, KRORG
+  without water); `not_evaluated / <endpoint>_<reason>` when a #477 endpoint it uses is not evaluated or not
+  applicable in an active phase; `not_evaluated / invalid_input`.
+- Evidence only: no rule or comparison (for example KRO against Krog at Sg = 0).
+
+`tests/test_rock_endpoints.py` (#479): `lookup`/`eval` (clamping at both ends, bisection weights, an interior hit);
+both families' values against hand calculations; an argument beyond the table; oil–water and oil–gas models with
+OPM's 0; the family II SOF2 cases; dependencies not evaluated; a SATNUM without a gas table in a gas model;
+invalid Pc and FIELD units.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
@@ -295,4 +336,5 @@ constants as diagnostics, region populations) and Test Cases (verification recor
 edited in this package. User Guide and Troubleshooting: not affected until a Studio view exists.
 Command Reference: not affected; `res qc-data` (#475) is documented in `docs/studio-contract.md` and flagged
 for owner review, the master is not edited. #477: Engineering Methods and References (endpoint definitions, OPM
-source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: planned.
+source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: planned. #479: Engineering Methods and
+References (kr/Pc endpoint definitions, interpolation, phase basis), Developer Guide and Test Cases: planned.

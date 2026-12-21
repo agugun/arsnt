@@ -29,10 +29,10 @@ def con(cfg):
         c.close()
 
 
-def version(con, name="E"):
+def version(con, name="E", unit="METRIC"):
     geo = models.create_version(con, "geo", f"G{name}", dict(
-        unit_system="METRIC", grid_type="cartesian", nx=2, ny=2, nz=2, dx=100, dy=100, dz=10, tops=2600))["version_id"]
-    return models.create_version(con, "res", name, dict(unit_system="METRIC", geo_version_id=geo))["version_id"]
+        unit_system=unit, grid_type="cartesian", nx=2, ny=2, nz=2, dx=100, dy=100, dz=10, tops=2600))["version_id"]
+    return models.create_version(con, "res", name, dict(unit_system=unit, geo_version_id=geo))["version_id"]
 
 
 def insert(con, vid, table, **values):
@@ -50,10 +50,10 @@ def sgof(con, vid, rows=SGOF, satnum=1):
         insert(con, vid, "sgof", satnum=satnum, sg=sg, krg=krg, krog=krog, pcog=pc)
 
 
-def family2(con, vid, sof3=True):
-    for sw, krw, pc in SWFN:
+def family2(con, vid, sof3=True, swfn=SWFN, sgfn=SGFN):
+    for sw, krw, pc in swfn:
         insert(con, vid, "swfn", satnum=1, sw=sw, krw=krw, pcow=pc)
-    for sg, krg, pc in SGFN:
+    for sg, krg, pc in sgfn:
         insert(con, vid, "sgfn", satnum=1, sg=sg, krg=krg, pcog=pc)
     for so, krow, krog in SOF3 if sof3 else ():
         insert(con, vid, "sof3", satnum=1, so=so, krow=krow, krog=krog)
@@ -205,3 +205,142 @@ def test_endpoints_add_no_outcome_or_rule(con):
     assert all(set(e) >= {"state", "reason", "value", "unit", "source_rows", "definition", "opm_function"}
                for r in ds["simulator_endpoints"] for e in r["values"].values())
     assert list(ds["simulator_endpoints"][0]["values"]) == list(ep.ENDPOINTS)
+
+
+# ------------------------------------------------------------------ kr and Pc endpoints (#479)
+def entry(record, name):
+    return record["values"][name]
+
+
+def test_lookup_and_eval_follow_opm_table_column():
+    assert ep.lookup([0.2, 0.5], 0.1) == (0, 1.0)            # at or below the smallest: its row
+    assert ep.lookup([0.2, 0.5], 0.9) == (1, 1.0)            # at or beyond the largest: its row
+    assert ep.lookup([0.2, 0.5], 0.5) == (1, 1.0)
+    i, w1 = ep.lookup([0.1, 0.2, 0.3, 0.4, 0.5], 0.35)       # bisection, w1 = 1 - (x - x_i)/(x_i+1 - x_i)
+    assert i == 2 and w1 == pytest.approx(0.5)
+    assert ep.lookup([0.0, 0.05, 0.1, 0.5, 0.85], 0.5) == (2, 0.0)   # an interior hit lands on the interval below
+    assert ep.evaluate_at([1.0, 3.0], (0, 0.25)) == 1.0 * 0.25 + 0.75 * 3.0
+    assert ep.evaluate_at([1.0, 3.0], (1, 1.0)) == 3.0
+
+
+def test_family_one_kr_pc_endpoints_follow_opm(con):
+    vid = version(con)
+    swof(con, vid)
+    sgof(con, vid)
+    (rec,) = endpoints(con, vid).values()
+    assert rec["phase_activity"] == {"water": True, "gas": True, "oil": True, "basis": "inferred_from_stored_tables"}
+    assert value(rec, "KRW") == 0.5 and value(rec, "KRG") == 0.9 and value(rec, "KRO") == 1.0   # last, last, first
+    assert value(rec, "PCW") == 4.0 and value(rec, "PCG") == 0.8                                 # first, last
+    assert entry(rec, "PCW")["unit"] == "bar" and entry(rec, "KRW")["unit"] == "dimensionless"
+    # KRGR: Krg at Sg = 1 - (SOGCR + SWL) = 1 - (0.35 + 0.15) = 0.5, OPM's interval below with weight 0
+    krgr = entry(rec, "KRGR")
+    assert krgr["value"]["number"] == 0.4 and krgr["reason"] == "interpolated_from_table"
+    assert krgr["interpolation"]["weight1"] == 0.0 and krgr["interpolation"]["argument_column"] == "sg"
+    assert krgr["depends_on"] == ["SOGCR", "SWL"] and krgr["opm_function"] == "findKrgr"
+    assert [r["table"] for r in krgr["source_rows"]] == ["sgof", "sgof", "sgof", "swof", "swof"]
+    # KRWR: Krw at Sw = 1 - (SOWCR + SGL) = 0.8, the last row
+    assert value(rec, "KRWR") == 0.5
+    assert entry(rec, "KRORW")["value"]["number"] == pytest.approx(0.3)     # Krow at Sw = SWCR + SGL = 0.3
+    assert entry(rec, "KRORG")["value"]["number"] == pytest.approx(0.6)     # Krog at Sg = SGCR = 0.05
+    assert list(rec["values"]) == list(ep.ENDPOINTS) and len(ep.ENDPOINTS) == 17
+
+
+def test_family_two_kr_pc_endpoints_interpolate(con):
+    vid = version(con)
+    family2(con, vid)
+    (rec,) = endpoints(con, vid).values()
+    assert value(rec, "KRW") == 1.0 and value(rec, "KRG") == 0.9 and value(rec, "PCW") == 2.0
+    assert value(rec, "PCG") == 0.6 and value(rec, "KRO") == 1.0           # KRO: last Krow of SOF3
+    krwr = entry(rec, "KRWR")                                              # Sw = 1 - (0.2 + 0) = 0.8
+    assert krwr["interpolation"]["weight1"] == pytest.approx(0.5)
+    assert krwr["value"]["number"] == pytest.approx(0.3 * 0.5 + 1.0 * 0.5)
+    assert value(rec, "KRGR") == pytest.approx(0.3 * 0.75 + 0.9 * 0.25)    # Sg = 1 - (0.3 + 0.2) = 0.5
+    assert value(rec, "KRORW") == pytest.approx(0.2 * 0.2 + 1.0 * 0.8)     # So = 1 - 0.3 - 0 = 0.7
+    assert value(rec, "KRORG") == pytest.approx(1e-6 * 0.2 + 1.0 * 0.8)    # So = 1 - 0.1 - 0.2 = 0.7
+    assert entry(rec, "KRORG")["source_rows"][0]["table"] == "sof3"
+
+
+def test_an_argument_beyond_the_table_takes_the_end_row(con):
+    vid = version(con)
+    family2(con, vid, swfn=[(0.2, 0.0, 2.0), (0.3, 1e-6, 1.0), (0.7, 0.6, 0.0)])   # 1 - SOWCR = 0.8 > 0.7
+    (rec,) = endpoints(con, vid).values()
+    krwr = entry(rec, "KRWR")
+    assert krwr["value"]["number"] == 0.6 and krwr["interpolation"]["weight1"] == 1.0
+    assert [k["value"] for k in krwr["source_rows"][0]["key"]][2] == "0.7"
+
+
+def test_oil_water_model_uses_opm_s_zero_for_gas(con):
+    vid = version(con)
+    swof(con, vid)
+    (rec,) = endpoints(con, vid).values()
+    assert rec["phase_activity"]["gas"] is False
+    for name in ("KRG", "KRGR", "KRORG", "PCG"):
+        assert state(rec, name) == ("not_applicable", "gas_phase_inactive")
+    assert value(rec, "KRWR") == 0.5                                      # SGL taken as 0
+    assert entry(rec, "KRORW")["value"]["number"] == pytest.approx(0.3)   # SWCR + 0
+    assert entry(rec, "KRORW")["depends_on"] == ["SWCR", "SGL"]
+    assert state(rec, "SGL") == ("not_applicable", "no_gas_table_for_satnum")   # #477's own state unchanged
+
+
+def test_oil_gas_model_uses_opm_s_zero_for_water(con):
+    vid = version(con)
+    sgof(con, vid)
+    (rec,) = endpoints(con, vid).values()
+    for name in ("KRW", "KRWR", "KRORW", "PCW"):
+        assert state(rec, name) == ("not_applicable", "water_phase_inactive")
+    assert value(rec, "KRO") == 1.0                                       # first Krog of SGOF without water
+    assert entry(rec, "KRO")["source_rows"][0]["table"] == "sgof"
+    # KRGR: SOGCR with Swco = 0 is 1 - 0.5 = 0.5, so Sg = 1 - (0.5 + 0) = 0.5
+    assert value(rec, "KRGR") == pytest.approx(0.4)
+    assert state(rec, "SOGCR") == ("not_applicable", "no_water_table_for_satnum")   # #477 unchanged
+
+
+@pytest.mark.parametrize("tables,states", [
+    ("swfn_sof3", {"KRO": ("not_evaluated", "sof2_not_stored"), "KRORW": ("not_evaluated", "sof2_not_stored"),
+                   "KRORG": ("not_applicable", "gas_phase_inactive")}),
+    ("sgfn_sof3", {"KRO": ("not_evaluated", "sof2_not_stored"), "KRORG": ("not_evaluated", "sof2_not_stored"),
+                   "KRORW": ("not_applicable", "water_phase_inactive")}),
+])
+def test_family_two_two_phase_cases_need_sof2(con, tables, states):
+    vid = version(con)
+    if tables == "swfn_sof3":
+        family2(con, vid, sgfn=())
+    else:
+        family2(con, vid, swfn=())
+    (rec,) = endpoints(con, vid).values()
+    for name, expected in states.items():
+        assert state(rec, name) == expected
+        assert entry(rec, name)["value"] is None
+
+
+def test_a_dependency_not_evaluated_is_named(con):
+    vid = version(con)
+    swof(con, vid, [(0.2, 0.0, 1.0, 0.0), (0.8, 0.5, 0.01, 0.0)])          # Krow never immobile
+    sgof(con, vid)
+    (rec,) = endpoints(con, vid).values()
+    assert state(rec, "KRWR") == ("not_evaluated", "sowcr_no_immobile_state")
+    assert value(rec, "KRORW") == 1.0      # Sw = SWCR + SGL = 0.2 + 0, the smallest Sw: its row
+
+
+def test_a_satnum_without_gas_table_in_a_gas_model(con):
+    vid = version(con)
+    swof(con, vid)
+    sgof(con, vid)
+    swof(con, vid, satnum=2)                                              # gas is active model-wide
+    rec = endpoints(con, vid)["2"]
+    for name in ("KRG", "KRGR", "KRORG", "PCG"):
+        assert state(rec, name) == ("not_applicable", "no_gas_table_for_satnum")
+    assert state(rec, "KRWR") == ("not_evaluated", "sgl_no_gas_table_for_satnum")
+    assert value(rec, "KRW") == 0.5
+
+
+def test_invalid_pc_and_field_units(con):
+    vid = version(con, unit="FIELD")
+    swof(con, vid)
+    sgof(con, vid)
+    con.execute("UPDATE swof SET pcow = 'x' WHERE version_id = ? AND sw = 0.15", (vid,))
+    (rec,) = endpoints(con, vid).values()
+    assert state(rec, "PCW") == ("not_evaluated", "invalid_input")
+    assert entry(rec, "PCW")["invalid_cells"][0]["observed"] == {"kind": "text", "value": "x"}
+    assert entry(rec, "PCG")["unit"] == "psi" and value(rec, "PCG") == 0.8
+    assert value(rec, "KRW") == 0.5 and value(rec, "SWL") == 0.15

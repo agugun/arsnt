@@ -179,6 +179,10 @@ check the schema identity and the exact `revision.id` before displaying the resu
   SOGCR) per SATNUM, with TOLCRIT's simulator default: use them for endpoint tables and range bars, label them
   as unscaled table endpoints (a deck's ENDSCALE or TOLCRIT is not seen), and show each `state`/`reason`. They
   carry no pass/fail; do not derive ordering verdicts in Studio.
+- Since #479 each entry also has KRW, KRWR, KRG, KRGR, KRO, KRORW, KRORG, PCW and PCG (Kr dimensionless, Pc in
+  the stored unit), with `interpolation` and `depends_on` where OPM interpolates, and `phase_activity`, inferred
+  from the stored tables. Show `not_applicable` (inactive phase, missing table) and `not_evaluated` (for example
+  `sof2_not_stored`) as such, never as zero.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
   engineering acceptance, policy severity, freshness or a QC run identity
   (`immutable_run_binding_not_implemented`). Keep the established review workflow unchanged.
