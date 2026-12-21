@@ -4,6 +4,7 @@ from __future__ import annotations
 from ._util import Issues, contiguous_regions, rows
 from .fluid_curves import group_pvto, group_regions, monotonic_values, present_region_sets
 from .fluid_presence import evaluate_presence
+from .fluid_depth import exceeds_profile_limit, max_pvto_pressure, max_saturated_rs, overlapping_eqlnums
 
 # plausible surface densities: METRIC kg/m3, FIELD lb/ft3
 DENSITY_RANGE = {
@@ -108,17 +109,17 @@ def validate(con, vid: int) -> list[dict]:
             iss.error("regions", f"{name} covers regions {sorted(s)}, expected {sorted(all_regs)}")
 
     # --- RSVD / PBVD
-    both = {r["eqlnum"] for r in rsvd} & {r["eqlnum"] for r in pbvd}
+    both = overlapping_eqlnums(rsvd, pbvd)
     if both:
         iss.error("rsvd_pbvd", f"EQLNUM {sorted(both)} has both RSVD and PBVD; use one")
     if pvto:
-        max_rs = max(r["rs"] for r in pvto if r["is_saturated"])
-        max_p = max(r["pressure"] for r in pvto)
+        max_rs = max_saturated_rs(pvto)
+        max_p = max_pvto_pressure(pvto)
         # Rs above the PVTO's highest saturated Rs: Flow caps Rs at saturation at the cell's pressure, so the deck
         # runs (Volve, #168); a warning per region names what is capped
         above: dict[int, list] = {}
         for r in rsvd:
-            if r["rs"] > max_rs * (1 + 1e-9):
+            if exceeds_profile_limit(r["rs"], max_rs):
                 above.setdefault(r["eqlnum"], []).append(r)
         for e, rr in sorted(above.items()):
             d = [r["depth"] for r in rr]
@@ -126,6 +127,6 @@ def validate(con, vid: int) -> list[dict]:
                                    f"{min(d):g} to {max(d):g}, up to {max(r['rs'] for r in rr):g}: Flow caps Rs at "
                                    f"saturation at the cell's pressure", f"RSVD eqlnum {e}")
         for r in pbvd:
-            if r["pb"] > max_p * (1 + 1e-9):
+            if exceeds_profile_limit(r["pb"], max_p):
                 iss.error("pbvd_range", f"Pb {r['pb']:g} at depth {r['depth']:g} exceeds PVTO pressure range {max_p:g}", f"PBVD eqlnum {r['eqlnum']}")
     return iss
