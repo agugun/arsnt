@@ -6,6 +6,8 @@
 
 - Expose read-only model review readiness and share existing decision guards; distinguish legacy review checks from not-yet-evaluated versioned engineering eligibility. (#449)
 
+- Map existing PVT curve, saturation-branch and region checks to explicit ordered row evidence while sharing legacy comparators and preserving existing validator findings. (#457)
+
 - Study reports trace imported PVT table row counts to the fluid model revision and distinguish them from notebook QC metrics. (#447)
 
 - Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
