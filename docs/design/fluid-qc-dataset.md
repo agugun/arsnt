@@ -1,6 +1,6 @@
 # Consolidated fluid QA/QC source dataset — M0A.3c (#465)
 
-This is the first internal versioned data adapter under #439/#440. It
+This began as the first internal versioned data adapter under #439/#440. It
 assembles the already implemented fluid table presence (#453), numerical
 validity (#455), curve/branch/region (#457), RSVD/PBVD (#459), PVTW/DENSITY
 plausibility (#461) and captured laboratory experiment fit (#463)
@@ -12,8 +12,8 @@ acceptance decision.
 `arsnt.validators.fluid_qc_dataset.read_fluid_qc_dataset(con, version_id,
 lab_payload_bytes=None)` returns a strict-JSON-compatible Python dictionary.
 The optional lab input is original bytes selected by the caller, not a
-path or arbitrary lab/model curves. This is not yet a public CLI, API,
-MCP call or Studio data-access endpoint. There is no database migration,
+path or arbitrary lab/model curves. The internal function remains available;
+#467 adds a declared read-only CLI transport described below. There is no database migration,
 file or DB write, model regeneration, HTML interpretation, or run
 persistence.
 
@@ -142,8 +142,8 @@ interpolation or EOS evaluations. Preserve the descriptive projection's
 coverage and reason codes; no pass/warn/fail for lab statistics. Missing
 captured payload yields explicit unavailable series.
 
-The captured source is caller-supplied and unverified as a registered
-artifact, explicitly labeled `caller_supplied_unverified`. It may have
+In the internal adapter, the captured source is caller-supplied and unverified
+as a registered artifact, explicitly labeled `caller_supplied_unverified`. It may have
 a different unit basis from stored FIELD tables and has no inferred
 PVTNUM binding, freshness or trusted relationship to current table
 content. Do not overlay values across incompatible physical bases or
@@ -152,12 +152,13 @@ lab-matching design and the legacy notebook/tuning behavior.
 
 ## Consumers and remaining work
 
-Studio can later display the declared source rows as native plots/tables,
+Studio can display the declared source rows as native plots/tables once its
+consumer is implemented,
 select by region/branch, overlay actual error points from rule evidence,
 and link findings to exact source rows. The lab result remains a
 separate experiment workspace. No Studio engineering calculation or
 HTML-based data transport. Persisted QC run and rule-set identities,
-trusted file selection, dependency freshness, additional rule mapping,
+authenticated immutable run binding, dependency freshness, additional rule mapping,
 automatic QC, policy severity/acknowledgment and acceptance are separate
 future integration. The currently authoritative approval behavior has
 not changed. No direct Studio DB writes.
@@ -178,3 +179,73 @@ References / source and evidence boundaries, and Test Cases / verification
 records are planned. User Guide/Troubleshooting deferred to UI integration.
 Original master Google Docs not edited or approved; generated Wiki and
 Command Reference unchanged.
+
+## Declared read-only transport — M0A.3d (#467)
+
+`arsnt --config <workspace.toml> fluid qc-data <version_id> --json` exposes the
+same envelope v1 through the existing contract 1. Feature detection and exit
+behavior are defined in the [Core–Studio contract](../studio-contract.md).
+Core opens only a current workspace using SQLite `mode=ro` and `query_only`;
+the eight table populations, header and artifact registry metadata share a read
+snapshot. After releasing the transaction and closing the connection, Core
+verifies detached file metadata against the same bytes it evaluates. It does
+not open HTML, execute a notebook, invoke EOS, run a migration, register a file
+or change an acceptance or revision state. The scoped table fingerprint is unchanged.
+
+### Selection and verification of optional lab evidence
+
+Only this revision's exact `qc_report_file_id` link is considered. Its registry
+record must be `qc_report` and point to `fluid_qc.html` directly within one
+folder under the configured `file_store/qc` root. Core considers only the exact
+sibling `payload.json` canonical path and requires one registry row for that
+path, kind `qc_report`, and the existing pipeline note
+`QC payload, fluid version <version_id>`. No model-name search, latest-file
+fallback, directory scan, or caller-supplied path is allowed. The original
+HTML file does not have to exist. Core rejects noncanonical/symlinked payload
+paths, nonregular files, wrong size/hash, and wrong-schema/wrong-revision or
+malformed captured data. These are local workspace consistency checks, not a
+race-proof sandbox against malicious concurrent filesystem changes.
+
+The transport adds `laboratory_matching.artifact_selection`:
+
+| Key | Meaning |
+| --- | --- |
+| `state` | `verified`, `unavailable`, or `refused` |
+| `reason` | Machine-readable selection or verification result |
+| `report_file_id` | Selected revision's linked registry ID, or null |
+| `payload_file_id` | Selected matching registry ID, or null |
+| `registered_sha256` | Recorded valid SHA-256, or null |
+| `registered_size_bytes` | Recorded valid positive byte length, or null |
+
+| State | Reason codes |
+| --- | --- |
+| verified | `registered_bytes_match` |
+| unavailable | `no_linked_report`, `notebook_report_not_linked`, `payload_unregistered`, `payload_missing` |
+| refused | `invalid_report_registration`, `outside_qc_root`, `ambiguous_payload_registration`, `payload_registration_not_for_revision`, `invalid_payload_registration`, `symlink_or_noncanonical_payload_path`, `payload_not_regular_file`, `payload_size_mismatch`, `payload_hash_mismatch`, `payload_unreadable`, `payload_invalid_for_revision` |
+
+`artifact_trust = registry_bytes_verified` means that the uniquely selected
+registry record's size and SHA-256 match the bytes parsed by the existing lab
+evaluator, and the payload has the expected schema/revision. It is not
+independent authentication, a signed binding to the current stored table
+fingerprint, a persisted immutable run, or an acceptance/freshness assertion.
+Otherwise `artifact_trust = unavailable`, `source_state = payload_unavailable`
+and all lab series have explicit unavailable states; stored source and rule
+outcomes are still delivered. Do not interpret absence as good fit or silently
+choose another artifact. The internal explicit caller-provided byte API retains
+its strict error behavior for wrong-version or malformed data.
+
+### Transport verification
+
+Tests cover declaration and envelope parity, exact revision and source selection,
+registry-digest validation with missing HTML, read-only database and file
+checks, invalid and ambiguous registry entries, imported/HTML-only versions,
+strict JSON refusal, schema mismatch/pending/missing workspace, and a concurrent
+writer between source and registry reads. Existing table, curve and lab predicates
+and review guards remain unchanged. No Studio client, persisted QC run, new
+approval decision or engineering UAT is implemented in this slice.
+
+Developer Guide (CLI contract and dataset versioning), Engineering Methods and
+References (artifact consistency and limitations), and Test Cases (transport and
+regression evidence) updates are planned. User Guide and Troubleshooting native
+view details follow Studio implementation. Command Reference: owner review is
+required for the new command; the protected master is not edited here.

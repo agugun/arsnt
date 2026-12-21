@@ -117,6 +117,41 @@ Illustrative response for a submitted fluid revision (IDs and hash are illustrat
   and dependency eligibility (#439, #446). No new writer is exposed; the existing authorized
   review paths and established gates are unchanged.
 
+## Read-only native fluid QA/QC data (#467)
+
+`arsnt --config <workspace.toml> fluid qc-data <version_id> --json` is an additive
+command, with contract 1 and the database schema unchanged. Feature-detect the
+`commands["fluid qc-data"]` entry **and** its `dataset_schema` (`name` =
+`arsnt.fluid_qc_dataset`, `version` = 1) before using it. Older Core versions
+may declare the same contract without this command; retain the existing report
+view in that case. If the dataset schema is unsupported, do not guess its format.
+Use the existing configured Core launcher in a background task; validate the JSON
+schema identity and exact `revision.id` before displaying the result.
+
+- Exit 0: one strict JSON dataset, even for failed predicates or missing laboratory
+  evidence. It includes eight stored table populations with typed cells, 60 mapped
+  predicate identities, exact row anchors, counts, a scoped source fingerprint and
+  five descriptive lab series. See the [dataset v1 specification](design/fluid-qc-dataset.md).
+- Exit 1: no partial JSON; show the reason on stderr with a refresh/recovery action.
+  Do not create or upgrade the workspace using this read operation. An unknown
+  revision, unreadable workspace or invalid required stored source is a refusal.
+- For native visualizations, preserve the declared units, region keys, branch keys,
+  exact source-row identifiers and the separation of captured lab data from stored
+  PVT tables. Missing or refused lab evidence does not invalidate available table
+  plots. Display the explicit `laboratory_matching.artifact_selection` state and
+  reason; do not replace absent points with zero or synthesize matches.
+- `engineering_eligibility` remains `not_evaluated`. Predicate outcomes, the stored
+  fingerprint, and even a verified registry digest are not engineering acceptance,
+  policy severity, freshness or a QC run identity. Keep the established review
+  workflow unchanged until the separate acceptance integration is implemented.
+
+Core owns the read, rule evaluations and artifact selection. No HTML parsing,
+notebook execution, EOS recomputation, write, new database schema, or new server
+is needed. The selected revision's linked report is used only as registry metadata;
+the HTML bytes need not exist. Studio must not autonomously select payloads from
+files or recalculate engineering rules. This command is independent of the existing
+report display and can be used for built and imported fluid model revisions.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)

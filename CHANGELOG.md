@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Declare the read-only fluid QA/QC dataset CLI for Studio, with conservative registered lab artifact verification and no approval changes. (#467)
+
 - Consolidate the mapped fluid QA/QC source projections, exact stored rows and separate captured experiment evidence in a versioned read-only dataset. (#465)
 
 - Project captured laboratory PVT and EOS experiment pairs into descriptive residuals, fit statistics and coverage evidence, preserving the existing tuning and review gates. (#463)
