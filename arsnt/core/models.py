@@ -278,19 +278,100 @@ def open_change_comments(con, kind: str, version_id: int) -> list[int]:
                                       "status = 'open' AND severity = 'change' ORDER BY id", (kind, version_id))]
 
 
+class _ReviewGuardError(ToolError):
+    """Stable preflight reason, without changing the existing decision error payload."""
+
+    def __init__(self, code: str, reason: str, message: str):
+        super().__init__(code, message)
+        self.reason = reason
+
+
 def _still_as_submitted(con, name: str, file_id: int) -> None:
-    """The version's QC report is still the file submitted (#379): on disk, its bytes the registered ones. One
-    overwritten since (another model's QC run on a shared path, before 1.2.0) isn't what the reviewer should
-    decide on."""
+    """The version's QC report is still the file submitted (#379): on disk, its bytes the registered ones."""
     from pathlib import Path
     from .files import sha256_of
     f = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (file_id,)).fetchone()
-    what = ("is no longer on disk" if f is None or not Path(f["path"]).is_file() else
-            "has changed since it was submitted" if sha256_of(Path(f["path"])) != f["sha256"] else None)
+    reason = what = None
+    try:
+        if f is None or not Path(f["path"]).is_file():
+            reason, what = "report_missing", "is no longer on disk"
+        elif sha256_of(Path(f["path"])) != f["sha256"]:
+            reason, what = "report_changed", "has changed since it was submitted"
+    except OSError:
+        reason, what = "report_unreadable", "could not be read"
     if what:
-        raise ToolError(INVALID_INPUT, f"{name}'s QC report (file {file_id}) {what}, so what you looked at may not be "
-                                       f"what was submitted: the modeler returns the version to draft, runs QC again "
-                                       f"and resubmits; nothing was recorded")
+        raise _ReviewGuardError(INVALID_INPUT, reason,
+                                f"{name}'s QC report (file {file_id}) {what}, so what you looked at may not be "
+                                "what was submitted: the modeler returns the version to draft, runs QC again "
+                                "and resubmits; nothing was recorded")
+
+
+def _check_review_guard(con, kind: str, h: dict, decision: str, qc_report_file_id: int | None,
+                        qc_ready_at: str | None) -> None:
+    """Common existing decision guards. Caller supplies a header from its current DB transaction.
+
+    This is the legacy review policy, not the new versioned engineering eligibility policy (#439).
+    The actual writer calls this again in its write transaction, never trusting a prior read.
+    """
+    name = f"{kind} {h['model_name']} v{h['version']}"
+    if h["status"] != "qc_ready":
+        raise _ReviewGuardError(FORBIDDEN, "not_qc_ready", f"{name} is {h['status']}; needs ['qc_ready']")
+    if not qc_report_file_id:
+        raise _ReviewGuardError(INVALID_INPUT, "report_required",
+                                f"say which QC report of {name} you decided on (qc_report_file_id "
+                                f"{h['qc_report_file_id']} is its report)")
+    if int(qc_report_file_id) != h["qc_report_file_id"]:
+        raise _ReviewGuardError(INVALID_INPUT, "stale_report",
+                                f"{name}'s QC report changed since you looked at it (now file "
+                                f"{h['qc_report_file_id']}, you were shown file {qc_report_file_id}): "
+                                "look at the new report, then decide; nothing was recorded")
+    if qc_ready_at and qc_ready_at != h["qc_ready_at"]:
+        raise _ReviewGuardError(INVALID_INPUT, "stale_submission",
+                                f"{name} was resubmitted since you looked at it (at {h['qc_ready_at']}, "
+                                f"you were shown the one submitted at {qc_ready_at}): look at it again, "
+                                "then decide; nothing was recorded")
+    _still_as_submitted(con, name, h["qc_report_file_id"])
+    blockers = open_change_comments(con, kind, h["id"]) if decision == "approved" else []
+    if blockers:
+        raise _ReviewGuardError(INVALID_INPUT, "open_change_comments", f"open change comment(s) on {name}: "
+                                + ", ".join(f"#{i}" for i in blockers)
+                                + "; they are answered first (or reject the version)")
+
+
+def review_readiness(con, kind: str, version_id: int, *, qc_report_file_id: int | None = None,
+                     qc_ready_at: str | None = None) -> dict:
+    """Read the exact version in the caller's read snapshot. No approvals or other writes.
+
+    Omitted identities mean the current submission was queried, not that an engineer saw it.
+    A successful legacy guard is neither engineering eligibility under #439 nor authorization.
+    """
+    h = header(con, kind, version_id)
+    f = con.execute("SELECT id, path, sha256 FROM files WHERE id = ?", (h["qc_report_file_id"],)).fetchone()
+    record = con.execute(
+        "SELECT id, decision, reviewer, comment, qc_report_file_id, decided_at FROM approvals "
+        "WHERE model_kind = ? AND version_id = ? ORDER BY id DESC LIMIT 1", (kind, version_id)).fetchone()
+    history = dict(record) if record else None
+    if history:
+        # A stored reviewer name is historical provenance, not proof of human identity.
+        history["provenance"] = ("legacy_auto" if history["reviewer"] == "auto (approval disabled)"
+                                 else "recorded_reviewer")
+    try:
+        _check_review_guard(con, kind, h, "approved",
+                            h["qc_report_file_id"] if qc_report_file_id is None else qc_report_file_id,
+                            qc_ready_at)
+    except _ReviewGuardError as e:
+        legacy = {"guard_passed": False, "reason": e.reason, "message": e.message}
+    else:
+        legacy = {"guard_passed": True, "reason": None,
+                  "message": "Current review guards passed; a decision must still be made through the reviewer."}
+    return {
+        "kind": kind, "version_id": version_id, "model_name": h["model_name"], "version": h["version"],
+        "status": h["status"], "qc_ready_at": h["qc_ready_at"], "qc_report": dict(f) if f else None,
+        "open_change_comments": open_change_comments(con, kind, version_id),
+        "recorded_decision": history, "legacy_review": legacy,
+        "engineering_acceptance": {"state": "not_evaluated", "reason": "versioned_policy_unavailable",
+                                   "message": "Versioned rule, evidence and dependency eligibility is not yet evaluated."},
+    }
 
 
 def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_report_file_id: int,
@@ -306,25 +387,8 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
     if decision == "rejected" and not (comment or "").strip():
         raise ToolError(INVALID_INPUT, "a rejection needs a comment")
     with atomic(con):
-        h = _require_status(con, kind, version_id, {"qc_ready"})
-        name = f"{kind} {h['model_name']} v{h['version']}"
-        if not qc_report_file_id:
-            raise ToolError(INVALID_INPUT, f"say which QC report of {name} you decided on (qc_report_file_id "
-                                           f"{h['qc_report_file_id']} is its report)")
-        if int(qc_report_file_id) != h["qc_report_file_id"]:
-            raise ToolError(INVALID_INPUT, f"{name}'s QC report changed since you looked at it (now file "
-                                           f"{h['qc_report_file_id']}, you were shown file {qc_report_file_id}): "
-                                           "look at the new report, then decide; nothing was recorded")
-        if qc_ready_at and qc_ready_at != h["qc_ready_at"]:
-            raise ToolError(INVALID_INPUT, f"{name} was resubmitted since you looked at it (at {h['qc_ready_at']}, "
-                                           f"you were shown the one submitted at {qc_ready_at}): look at it again, "
-                                           "then decide; nothing was recorded")
-        _still_as_submitted(con, name, h["qc_report_file_id"])
-        blockers = open_change_comments(con, kind, version_id) if decision == "approved" else []
-        if blockers:
-            raise ToolError(INVALID_INPUT, f"open change comment(s) on {name}: "
-                                           + ", ".join(f"#{i}" for i in blockers)
-                            + "; they are answered first (or reject the version)")
+        h = header(con, kind, version_id)
+        _check_review_guard(con, kind, h, decision, qc_report_file_id, qc_ready_at)
         _db(con.execute, "INSERT INTO approvals(model_kind, version_id, decision, reviewer, comment, "
                          "qc_report_file_id) VALUES (?,?,?,?,?,?)",
             (kind, version_id, decision, reviewer, comment, qc_report_file_id))

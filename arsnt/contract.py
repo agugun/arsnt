@@ -60,6 +60,12 @@ COMMANDS = {
                        "json": None, "exit": _DONE},
     "review thread": {"args": "<feedback_id> --reply <text>", "json": None, "exit": _DONE},
     # --qc-report/--submitted and --view-sha256: what the engineer was shown; refused if it changed (#339)
+    "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
+                         "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
+                                  "qc_report", "open_change_comments", "recorded_decision", "legacy_review",
+                                  "engineering_acceptance"],
+                         "exit": {"0": "readiness snapshot (including blocked versions)",
+                                  "1": "refused or failed, the reason on stderr"}},
     "review approve": {"args": "<kind> <version_id> [--comment TEXT] [--qc-report FILE_ID] [--submitted QC_READY_AT]",
                        "json": None, "exit": _DONE},
     "review reject": {"args": "<kind> <version_id> --comment TEXT [--qc-report FILE_ID] [--submitted QC_READY_AT]",
