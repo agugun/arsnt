@@ -152,6 +152,37 @@ the HTML bytes need not exist. Studio must not autonomously select payloads from
 files or recalculate engineering rules. This command is independent of the existing
 report display and can be used for built and imported fluid model revisions.
 
+## Read-only native rock (SCAL) QA/QC data (#475)
+
+`arsnt --config <workspace.toml> res qc-data <version_id> --json` is an additive command, with contract 1 and
+the database schema unchanged. Feature-detect the `commands["res qc-data"]` entry **and** its `dataset_schema`
+(`name` = `arsnt.rock_qc_dataset`, `version` = 1) before using it. Older Core versions may declare the same
+contract without this command; keep the existing res report view in that case. If the dataset schema is
+unsupported, do not guess its format. Run it with the existing configured Core launcher in a background task, and
+check the schema identity and the exact `revision.id` before displaying the result.
+
+- Exit 0: one strict JSON dataset with exactly the declared top-level keys, even when it holds failed checks,
+  not-evaluated outcomes or region arrays that could not be read. It includes the five stored saturation tables
+  and ROCK with typed cells and units, SATNUM/ROCKNUM provenance, the validator's and the QC notebook's checks as
+  outcomes, derived end points, counts and a scoped source fingerprint. See the
+  [dataset v1 specification](design/rock-qc-dataset.md).
+- Exit 1: no partial JSON; show the reason on stderr with a refresh/recovery action. An unknown res revision,
+  a missing, older or newer workspace, pending migrations or invalid stored structure is a refusal. This read
+  never creates or upgrades the workspace.
+- Region arrays: the only files read are the SATNUM/ROCKNUM arrays the revision registers, at their registered
+  path, and only when their size and SHA-256 match the registry (no symlink, regular files only). A missing,
+  changed or refused array is not a refusal: display `region_sources[*].array.state` and `reason`, and treat
+  coverage outcomes `not_evaluated` as unknown, never as one region.
+- For native views, keep the declared units, SATNUM keys, typed row references and the label of
+  `derived_end_points` as derived values (not stored rows). Do not replace null or invalid cells with zero.
+- `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
+  engineering acceptance, policy severity, freshness or a QC run identity
+  (`immutable_run_binding_not_implemented`). Keep the established review workflow unchanged.
+
+Core owns the read and the rule evaluations. There is no laboratory artifact to select (no lab SCAL is stored),
+and the res QC report HTML is not read. No notebook execution, write, new database schema or new server is
+needed.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
