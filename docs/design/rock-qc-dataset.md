@@ -1,10 +1,10 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
 stores, with the existing deterministic saturation-function rules as explicit outcomes. It adds no engineering
-predicate, threshold, tolerance or review decision, and it is not a public transport: there is no CLI command,
-contract declaration or Studio consumer in this package.
+predicate, threshold, tolerance or review decision. Its declared transport for Studio is `arsnt res qc-data`
+(#475, below).
 
 ## Entry point and read boundary
 
@@ -130,7 +130,28 @@ review status change does not.
 - `unsupported_keyword_families_not_stored`: SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE1/2, EHYSTR/IMBNUM.
 - `region_contact_aquifer_rules_not_mapped`: the remaining `validators.res` rules (regions, SWATINIT, contacts,
   aquifers) belong to initialization and reservoir QC.
-- `transport_and_immutable_run_binding_not_implemented`, `engineering_policy_and_acceptance_not_evaluated`.
+- `immutable_run_binding_not_implemented` (before #475: `transport_and_immutable_run_binding_not_implemented`; the
+  transport now exists, a QC-run binding does not), `engineering_policy_and_acceptance_not_evaluated`.
+
+## Transport: `res qc-data` (#475)
+
+`arsnt --config <workspace.toml> res qc-data <version_id> --json` prints this dataset, declared in
+`arsnt contract --json` as `commands["res qc-data"]` with `dataset_schema` `{name: "arsnt.rock_qc_dataset",
+version: 1}`, its top-level keys and exit codes (0: the dataset, failed checks and unread arrays included; 1:
+refused, reason on stderr, nothing on stdout). `arsnt.res.qc_data.read_workspace_rock_qc_data(cfg, version_id)`:
+
+- accepts only a positive integer version ID and a `current` workspace (`database_state`); never creates or
+  migrates one;
+- opens the database read-only (`?mode=ro`, `PRAGMA query_only`), rechecks the schema version and pending
+  migrations in its read transaction and captures the rows and registry records there (`_capture`);
+- reads the registered SATNUM/ROCKNUM arrays after that transaction (`read_arrays`, #471's verification) and
+  builds the same envelope as `read_rock_qc_dataset`.
+
+No location rule is added for array files: registered `property` files legitimately live outside the file store
+(deck imports, res specs), so the registered path, regular-file, no-symlink, size and SHA-256 checks apply as in
+#471. There is no laboratory artifact selection (nothing is persisted), and the res QC report is not read. The
+schema identity lives in `rock_qc_schema.py` so `arsnt contract` does not import the dataset's notebook code.
+The Studio side is in [studio-contract.md](../studio-contract.md).
 
 ## Verification
 
@@ -216,10 +237,17 @@ kind; notebook parity with `scal_checks`/`rock_checks` on 17 fixtures (mobile wi
 room, Pcow, SWOF-only, a SATNUM without SGOF, no saturation functions, second family, compressibility at and beyond both ends in METRIC
 and FIELD); end points equal to `end_points`; invalid inputs.
 
+`tests/test_rock_qc_contract.py` (#475): the declaration (schema, keys, exit codes, contract 1) and a light
+contract import; output equal to the in-process reader with no database, WAL, registry or file change and no
+writable connection; first and second family, SWOF only and an empty model; missing, changed, resized and
+symlinked arrays as explicit states with exit 0; missing, older, newer and pending workspaces, unknown, zero and
+other-kind version IDs as exit 1 with no stdout; non-integer IDs; one snapshot under a concurrent WAL writer.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
 References (rock source/evidence boundaries, Pc sign and unit labels; #471 end point definitions, notebook
 constants as diagnostics, region populations) and Test Cases (verification record): planned. The master Google Docs are not
-edited in this package. User Guide and Troubleshooting: not affected until a transport and Studio view exist.
-Command Reference: not affected (no command).
+edited in this package. User Guide and Troubleshooting: not affected until a Studio view exists.
+Command Reference: not affected; `res qc-data` (#475) is documented in `docs/studio-contract.md` and flagged
+for owner review, the master is not edited.

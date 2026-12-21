@@ -23,9 +23,8 @@ from ..deck import units
 from . import rock_diagnostics as diagnostics
 from . import rock_regions as regions_mod
 from .fluid_numeric import StoredValue, stored_value
+from .rock_qc_schema import SCHEMA_NAME, SCHEMA_VERSION  # noqa: F401  (re-exported)
 
-SCHEMA_NAME = "arsnt.rock_qc_dataset"
-SCHEMA_VERSION = 1
 SOURCE_FORMAT = "arsnt.rock_qc_source.v1"
 TABLES = ("swof", "sgof", "swfn", "sgfn", "sof3", "rock")
 FAMILY_1 = ("swof", "sgof")
@@ -42,7 +41,7 @@ SCOPE_GAPS = (
     "laboratory_scal_not_persisted",
     "unsupported_keyword_families_not_stored",      # SLGOF, SOF2, ROCKTAB, ENDSCALE, STONE, EHYSTR/IMBNUM
     "region_contact_aquifer_rules_not_mapped",
-    "transport_and_immutable_run_binding_not_implemented",
+    "immutable_run_binding_not_implemented",          # `res qc-data` transport exists (#475); no QC-run binding
     "engineering_policy_and_acceptance_not_evaluated",
 )
 
@@ -644,8 +643,11 @@ def read_rock_qc_dataset(con, version_id: int) -> dict:
     version or malformed source structure raises; no partial dataset.
     """
     header, props, tables = _capture(con, version_id)
-    # Read registered SATNUM/ROCKNUM arrays after the read transaction, against the registry
-    # record captured in it; only the registered path, and only bytes that match its digest.
-    reads = {kw: regions_mod.read_registered_array(p["path"], p["sha256"], p["size_bytes"], p["file_kind"])
-             for kw, p in props.items() if p["file_id"] is not None}
-    return build(header, props, tables, reads)
+    return build(header, props, tables, read_arrays(props))
+
+
+def read_arrays(props: dict) -> dict:
+    """Read registered SATNUM/ROCKNUM arrays after the read transaction, against the registry record captured
+    in it: only the registered path, and only bytes that match its digest."""
+    return {kw: regions_mod.read_registered_array(p["path"], p["sha256"], p["size_bytes"], p["file_kind"])
+            for kw, p in props.items() if p["file_id"] is not None}

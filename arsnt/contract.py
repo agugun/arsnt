@@ -13,6 +13,7 @@ from pathlib import Path
 from . import __version__
 from .core import db
 from .validators.fluid_qc_dataset import SCHEMA_NAME as FLUID_QC_SCHEMA, SCHEMA_VERSION as FLUID_QC_VERSION
+from .validators.rock_qc_schema import SCHEMA_NAME as ROCK_QC_SCHEMA, SCHEMA_VERSION as ROCK_QC_VERSION
 
 CONTRACT = 1
 
@@ -66,6 +67,13 @@ COMMANDS = {
                       "dataset_schema": {"name": FLUID_QC_SCHEMA, "version": FLUID_QC_VERSION},
                       "exit": {"0": "read-only dataset (including failed checks or unavailable lab evidence)",
                                "1": "refused or failed, the reason on stderr"}},
+    "res qc-data": {"args": "<version_id> --json",
+                    "json": ["schema", "revision", "saturation_family", "grid_cells", "region_sources",
+                             "rocknum_rock_evidence", "derived_end_points", "stored_source_fingerprint", "tables",
+                             "rule_catalog", "outcomes", "counts", "scope_gaps", "engineering_eligibility"],
+                    "dataset_schema": {"name": ROCK_QC_SCHEMA, "version": ROCK_QC_VERSION},
+                    "exit": {"0": "read-only dataset (including failed checks or unavailable region arrays)",
+                             "1": "refused or failed, the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
                                   "qc_report", "open_change_comments", "recorded_decision", "legacy_review",

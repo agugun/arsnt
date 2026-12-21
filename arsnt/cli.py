@@ -178,6 +178,23 @@ def cmd_fluid_qc_data(args):
     print(rendered)
 
 
+def cmd_res_qc_data(args):
+    """Declared read-only rock dataset transport for Studio, never a QC/approval writer (#475)."""
+    import json
+    import sqlite3
+
+    from .res.qc_data import read_workspace_rock_qc_data
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_rock_qc_data(cfg, args.version_id)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_model_notebook(args):
     """QC notebooks (fluid or geo): re-run the standard QC, start or run an investigation (same rules as the
     MCP tools)."""
@@ -2535,6 +2552,10 @@ def main(argv=None):
     x.add_argument("--description")
     x.add_argument("--scal", help="a SCAL workbook (arsnt res template): its rock types replace the spec's scal")
     x.set_defaults(fn=cmd_res_build)
+    x = rs.add_parser("qc-data", help="read the versioned rock (SCAL) QA/QC dataset (no build, QC run, or approval)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_res_qc_data)
     x = rs.add_parser("qc", help="re-run the standard QC notebook for a draft res version")
     x.add_argument("version_id", type=int)
     x.set_defaults(fn=cmd_model_notebook, nb_kind="res")
