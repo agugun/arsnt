@@ -9,7 +9,7 @@ or public transport endpoint. ``validators.res.validate`` is unchanged and stays
 the production check; this module reproduces its comparators, it adds none.
 #471 adds the SATNUM/ROCKNUM array rules and SATNUM table coverage
 (``rock_regions``) and the existing QC notebook end points and diagnostics
-(``rock_diagnostics``). #477 adds OPM Flow's unscaled table endpoints (``rock_endpoints``).
+(``rock_diagnostics``). #477 and #479 add OPM Flow's unscaled table endpoints (``rock_endpoints``).
 """
 from __future__ import annotations
 
@@ -589,7 +589,8 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
         "region_sources": regions,
         "rocknum_rock_evidence": _rocknum_rock(regions, tables),
         "derived_end_points": end_points,
-        "simulator_endpoints": endpoints_mod.evaluate(tables, family, _ref, _typed, _cell),
+        "simulator_endpoints": endpoints_mod.evaluate(tables, family, _ref, _typed, _cell,
+                                                      lambda column: unit_label(column, system)),
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),
