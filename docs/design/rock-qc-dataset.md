@@ -199,10 +199,11 @@ Sorw, krw at Sorw, kro at Swc from SWOF and SGOF, mobile oil, Pc maximum and at 
 its `basis` (stored SWOF/SGOF rows, or SWFN/SGFN with krow/krog interpolated from SOF3 by `core.satfun.swof_sgof`,
 as the notebook loads them) and the stored source rows. These are derived values, not stored rows.
 
-Deliberate differences: each SATNUM is projected on its own, with the model's saturation family as the notebook
-chooses it. The notebook runs `end_points` over all SATNUMs together, so a SATNUM with SWOF but no SGOF, in a model
-where another has SGOF, is compared with NaN and reported as two warnings; here those two checks are
-`not_applicable / no_sgof_table_for_satnum`. A SATNUM or ROCK row with a null, text, BLOB or nonfinite input
+Each SATNUM is projected on its own, with the model's saturation family as the notebook chooses it. A SATNUM
+with SWOF but no SGOF, in a model where another has SGOF, has those two checks
+`not_applicable / no_sgof_table_for_satnum`; the notebook lists them as `n/a` (before #473 it compared with NaN
+and reported two warnings). Where no SATNUM has SGOF the notebook does not list them. The deliberate difference
+that remains: a SATNUM or ROCK row with a null, text, BLOB or nonfinite input
 value is `not_evaluated / invalid_input` (the notebook would raise), and the others are still evaluated.
 
 ## Verification (#471)
@@ -211,9 +212,9 @@ value is `not_evaluated / invalid_input` (the notebook would raise), and the oth
 array files and constants (absent, two regions, missing and unused tables, wrong length, gaps, constants, ROCKNUM
 file, gaps and length, second family), validator output unchanged; distinct-value and coverage evidence; ROCKNUM/
 ROCK evidence without an outcome; changed bytes (hash and size), symlink, unparseable file and wrong registration
-kind; notebook parity with `scal_checks`/`rock_checks` on 16 fixtures (mobile window below and at 0.2, kro,
-room, Pcow, SWOF-only, no saturation functions, second family, compressibility at and beyond both ends in METRIC
-and FIELD); end points equal to `end_points`; the NaN difference; invalid inputs.
+kind; notebook parity with `scal_checks`/`rock_checks` on 17 fixtures (mobile window below and at 0.2, kro,
+room, Pcow, SWOF-only, a SATNUM without SGOF, no saturation functions, second family, compressibility at and beyond both ends in METRIC
+and FIELD); end points equal to `end_points`; invalid inputs.
 
 ## Documentation impact
 

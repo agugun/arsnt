@@ -142,12 +142,16 @@ def scal_checks(data: dict) -> list[dict]:
     ep = end_points(data)
     if not len(ep):
         return [finding("scal", "SWOF present", "fail", "no SWOF rows")]
+    any_sgof = "kro_sgof" in ep.columns                 # some SATNUM has SGOF: the others are n/a, not NaN (#473)
     for r in ep.to_dict("records"):
         s = f"SATNUM {r['satnum']}"
         mob = r["mobile_oil"]
         out.append(finding("scal", f"{s}: mobile oil window", "warn" if mob < MOBILE_WARN else "pass",
                            f"1 - Swc - Sorw = {mob:.3f} (Swc {r['swc']:.3f}, Sorw {r['sorw']:.3f})"))
-        if "kro_sgof" in r and r.get("kro_sgof") is not None:
+        if any_sgof and pd.isna(r.get("kro_sgof")):
+            for check in ("kro at connate water, SWOF and SGOF", "SGOF ends within 1 - Swc"):
+                out.append(finding("scal", f"{s}: {check}", "n/a", "no SGOF table for this SATNUM"))
+        elif any_sgof:
             d = abs(r["kro_swof"] - r["kro_sgof"])
             out.append(finding("scal", f"{s}: kro at connate water, SWOF and SGOF", "pass" if d <= KRO_TOL else "warn",
                                f"SWOF krow {r['kro_swof']:.4f}, SGOF krog {r['kro_sgof']:.4f}"))

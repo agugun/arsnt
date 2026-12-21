@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report the res QC notebook's two SGOF checks as n/a, not as NaN warnings, for a SATNUM that has SWOF but no SGOF while another SATNUM has SGOF; SATNUMs with SGOF and models without SGOF are unchanged. (#473)
+
 - Extend the rock QA/QC dataset with SATNUM/ROCKNUM array and SATNUM table-coverage outcomes read from registry-verified array files, and the QC notebook's per-SATNUM end points and SCAL/ROCK diagnostics with their recorded constants; ROCKNUM and ROCK are shown side by side without a rule, and no validator, notebook or approval behavior changes. (#471)
 
 - Add a versioned read-only rock (SCAL) QA/QC source dataset: stored SWOF/SGOF/SWFN/SGFN/SOF3 and ROCK rows with typed row references and stored units, SATNUM/ROCKNUM registrations, finite-value checks and the existing saturation-function rules as explicit outcomes, without changing the validator or approval gates. (#469)
