@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Map existing PVTW and surface DENSITY plausibility warnings to read-only region and property evidence, preserving stored-unit bounds and legacy warning behavior. (#461)
+
 - Map existing RSVD/PBVD depth-profile exclusivity and global PVTO range comparisons to read-only revision-scoped evidence, preserving legacy severity and tolerances. (#459)
 
 - Add immutable versioned QA/QC policy and eligibility primitives for exact rule, profile, run, evidence and warning acknowledgment identities; no production approval or threshold changes. (#451)
