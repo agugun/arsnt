@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add immutable versioned QA/QC policy and eligibility primitives for exact rule, profile, run, evidence and warning acknowledgment identities; no production approval or threshold changes. (#451)
+
 - Study reports trace imported PVT table row counts to the fluid model revision and distinguish them from notebook QC metrics. (#447)
 
 - Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
