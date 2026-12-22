@@ -183,6 +183,10 @@ check the schema identity and the exact `revision.id` before displaying the resu
   the stored unit), with `interpolation` and `depends_on` where OPM interpolates, and `phase_activity`, inferred
   from the stored tables. Show `not_applicable` (inactive phase, missing table) and `not_evaluated` (for example
   `sof2_not_stored`) as such, never as zero.
+- `rock_pore_volume` (#481): OPM Flow's formula (`1 + x + x²/2`, `x = cr·(p − p_ref)`, only when `cr > 0`; not
+  `exp`) and each ROCK record's stored `p_ref` and `cr` with units and row reference. Plot the multiplier from the
+  formula over the range shown; Core samples no curve. `record_selection.res_version_basis` is `not_determined`:
+  do not label ROCK records as ROCKNUM regions.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
   engineering acceptance, policy severity, freshness or a QC run identity
   (`immutable_run_binding_not_implemented`). Keep the established review workflow unchanged.
