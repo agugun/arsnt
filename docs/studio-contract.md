@@ -188,6 +188,11 @@ check the schema identity and the exact `revision.id` before displaying the resu
   formula over the range shown; Core samples no curve. Label ROCK records by
   `record_selection.stored_selector` (#487): with `ROCKNUM`, record n is ROCKNUM region n; with `PVTNUM`, do not
   label them as ROCKNUM regions. `revision.rock_selector` gives the same value.
+- `rock_record_selection_qc` (#490): the selector's provenance, ROCKNUM coverage against the ROCK records
+  (`missing_records`, `numbering`, `problems` mirroring the deck build's #485 checks) with explicit
+  `not_evaluated`/`not_determined` states, and `deck_behaviour` (`not_determined`: a deck's pass-through ROCKOPTS
+  or ROCKCOMP is not visible to a res version). Evidence only: show `problems` as context, not as QC outcomes;
+  they change no outcome, count or eligibility.
 - The stored-source fingerprint is format `arsnt.rock_qc_source.v2` since #487 (it covers `rock_selector`):
   compare fingerprints only within one format.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
