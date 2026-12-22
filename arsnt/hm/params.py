@@ -74,17 +74,12 @@ def zones(geo: dict) -> dict[str, tuple[int, int]]:
 
 def corey_types(res: dict) -> dict[int, dict]:
     """SATNUM -> Corey parameters (defaults filled in), for the rock types the res spec gives as Corey."""
-    from ..res.pipeline import COREY_DEFAULTS
+    from ..res.corey import COREY_DEFAULTS, is_tabulated, rock_types
     scal = _res_scal(res)
     if scal is None:
         return {}
-    types = scal if isinstance(scal, list) else [dict(scal, satnum=1)]
-    out = {}
-    for n, t in enumerate(types, start=1):
-        if t.get("swof") or t.get("sgof"):
-            continue
-        out[int(t.get("satnum", n))] = {**COREY_DEFAULTS, **{k: t[k] for k in COREY_DEFAULTS if k in t}}
-    return out
+    return {s: {**COREY_DEFAULTS, **{k: t[k] for k in COREY_DEFAULTS if k in t}}
+            for s, t in rock_types(scal) if not is_tabulated(t)}
 
 
 # ---------------------------------------------------------------- arrays

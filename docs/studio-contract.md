@@ -193,6 +193,9 @@ check the schema identity and the exact `revision.id` before displaying the resu
   `not_evaluated`/`not_determined` states, and `deck_behaviour` (`not_determined`: a deck's pass-through ROCKOPTS
   or ROCKCOMP is not visible to a res version). Evidence only: show `problems` as context, not as QC outcomes;
   they change no outcome, count or eligibility.
+- `rock_table_origin` (#489): per SATNUM, `corey` (parameters `given` or `defaulted`, with the default used),
+  `measured_tables` (name, source and `pc_not_given` row references: those stored 0s are stand-ins, not
+  measurements; don't plot them as measured Pc), `imported_deck`, `not_recorded` or `invalid`, each with a reason.
 - The stored-source fingerprint is format `arsnt.rock_qc_source.v2` since #487 (it covers `rock_selector`):
   compare fingerprints only within one format.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not

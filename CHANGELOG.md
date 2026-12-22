@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report each SATNUM's table origin in the rock QA/QC dataset (`res qc-data`): Corey (each parameter given or defaulted, with the default used), measured tables (name, source and the stored rows whose Pc wasn't given and is stored as 0), imported, not recorded or invalid. Read with the res build's own rock-type reading, now shared in `res.corey`. Evidence only: outcomes, counts and the fingerprint are unchanged. (#489)
+
 - Add ROCK record selection QA/QC evidence to the rock dataset (`res qc-data`): where the stored selector came from (res spec, imported deck ROCKOPTS or the PVTNUM default), ROCKNUM coverage against the ROCK records (missing records, numbering) mirroring the deck build's checks, PVTNUM coverage as not determined, and a deck's own ROCKOPTS/ROCKCOMP behaviour stated as not visible to a res version. Evidence only: outcomes, counts, fingerprint and approval are unchanged. (#490)
 
 - Report the res version's stored ROCK record selector (PVTNUM or ROCKNUM, #485) in the rock QA/QC dataset: in `revision`, the pore-volume record selection (with what built decks do for it and how to label the records) and the ROCKNUM evidence, and in the stored-source fingerprint, whose format becomes `arsnt.rock_qc_source.v2`; the scope gap narrows to decks whose own ROCKOPTS overrides the stored selector. No rule or outcome change. (#487)
