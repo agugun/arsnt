@@ -638,6 +638,14 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         files.append(str(p))
         return str(p)
 
+    # the source deck's ROCK record selector (#485): ROCKOPTS item 3 = ROCKNUM is stored with the res version, so
+    # the rebuilt deck keeps ROCKNUM selection and TABDIMS NTROCC; ROCKOPTS itself stays a pass-through keyword. Its
+    # ROCKNUM array is then mapped onto the res model like SATNUM (#493); other decks keep ROCKNUM as pass-through
+    # (ROCKCOMP/ROCKTAB, ROCKOPTS ... SATNUM, or a ROCKNUM that selects nothing)
+    opts = [p for p in passthrough.get("PROPS", []) if p["keyword"] == "ROCKOPTS"]
+    rocknum_selects = bool(opts) and rockopts_table_type(opts[-1]["raw_text"]) == "ROCKNUM"
+    rock_header = {"rock_selector": "ROCKNUM"} if rocknum_selects else {}
+
     props = []
     for name in GRID_PROPS + ["SWATINIT"]:
         try:
@@ -653,7 +661,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             props.append({"keyword": name, "const_value": float(arr[0])})
         else:
             props.append({"keyword": name, "file": write_array(name, si, factor=factor)})
-    for name in REGION_PROPS:
+    for name in REGION_PROPS + (["ROCKNUM"] if rocknum_selects else []):
         try:
             arr = fp.get_int_array(name)
         except Exception:  # noqa: BLE001
@@ -664,6 +672,12 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
             props.append({"keyword": name, "const_value": float(arr[0])})
         else:
             props.append({"keyword": name, "file": write_array(name, arr, is_int=True, fill=1)})
+    rocknum_mapped = any(p["keyword"] == "ROCKNUM" for p in props)
+    if rocknum_mapped:      # the final array is the res model's now: not written again as pass-through (#493)
+        passthrough["REGIONS"] = [p for p in passthrough["REGIONS"] if p["keyword"] != "ROCKNUM"]
+        for c in coverage:
+            if c["keyword"] == "ROCKNUM" and c["handling"] == "passthrough":
+                c["handling"] = "mapped"
     # passthrough region-type arrays that edit operators may have touched (e.g. FLUXNUM, IMBNUM)
     touched_in: dict[str, str] = {}   # array name -> section of the edit operator that set it
     for (sec, n), ks in kws.items():
@@ -680,7 +694,7 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
                 continue  # regenerated below from final arrays
             keep.append(p)
         passthrough[sec] = keep
-    extra_mapped = set(GRID_PROPS + REGION_PROPS + ["SWATINIT", "ACTNUM"])
+    extra_mapped = set(GRID_PROPS + REGION_PROPS + ["SWATINIT", "ACTNUM"] + (["ROCKNUM"] if rocknum_mapped else []))
     eps_assigned = _assigned_cells(deck, sorted((touched - extra_mapped) & ENDPOINT_KWS), nx, ny, nz)
     kept_edits: set[str] = set()
     for name in sorted(touched - extra_mapped):
@@ -977,12 +991,6 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         passthrough["SCHEDULE"] = []
     summary_pt = passthrough.pop("SUMMARY", [])
 
-    # the source deck's ROCK record selector (#485): ROCKOPTS item 3 = ROCKNUM is stored with the res version, so
-    # the rebuilt deck keeps ROCKNUM selection and TABDIMS NTROCC; ROCKOPTS itself stays a pass-through keyword
-    rock_header = {}
-    opts = [p for p in passthrough.get("PROPS", []) if p["keyword"] == "ROCKOPTS"]
-    if opts and rockopts_table_type(opts[-1]["raw_text"]) == "ROCKNUM":
-        rock_header = {"rock_selector": "ROCKNUM"}
     spec = {"name": None, "title": title, "start_date": start.isoformat(),
             "end_date": (report_dates[-1] if report_dates else start + timedelta(days=1)).isoformat(),
             "report_dates": [d.isoformat() for d in report_dates], "schedule_mode": schedule_mode,

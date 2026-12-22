@@ -160,8 +160,8 @@ def test_an_imported_rocknum_deck(cfg, tmp_path):
                         "WHERE m.name = 'RNSEL_RES'").fetchone()[0]
         s = read_rock_qc_dataset(c, vid)["rock_record_selection_qc"]
     assert s["provenance"]["basis"] == "imported_deck_rockopts"
-    # its ROCKNUM stays a pass-through REGIONS keyword: not seen, so not evaluated, and no "no ROCKNUM array" problem
+    # since #493 the importer maps its ROCKNUM onto the res version: coverage is evaluated from the stored array
     c = s["coverage"]
-    assert (c["state"], c["numbering"], c["problems"]) == ("not_evaluated", "contiguous_from_1", [])
-    assert c["reason"].startswith("imported: the source deck's ROCKNUM is kept as a pass-through")
+    assert (c["state"], c["numbering"], c["problems"]) == ("evaluated", "contiguous_from_1", [])
+    assert c["array"]["state"] == "verified" and c["value_coverage"]["region_values"] == [1, 2]
     assert s["deck_behaviour"]["deck_build_checks"]["applies_to_this_version"] == "imported_models"
