@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481), M0A.4g (#487)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -35,7 +35,7 @@ gates. This module reproduces its comparators so the outcomes are traceable to i
 | `derived_end_points` | the QC notebook's per-SATNUM end points, labelled derived (#471) |
 | `simulator_endpoints` | OPM Flow's unscaled table endpoints per SATNUM: SWL…SGU (#477), KRW…PCG (#479); derived evidence |
 | `rock_pore_volume` | OPM Flow's ROCK pore-volume formula, the stored coefficients per ROCK record and the record-selection rule (#481); evidence |
-| `stored_source_fingerprint` | format `arsnt.rock_qc_source.v1`, `sha256` |
+| `stored_source_fingerprint` | format `arsnt.rock_qc_source.v2` (v1 before #487), `sha256` |
 | `tables` | the six source populations in the order above, even when empty |
 | `rule_catalog` | 86 rule identities/versions (62 from #469, 18 region and 6 notebook from #471) with family, legacy key/severity, `legacy_source` and definition |
 | `outcomes` | one entry per evaluated scope, including N/A and not evaluated |
@@ -114,7 +114,7 @@ Pc; the dataset reports it as invalid and keeps evaluating the unaffected column
 
 SHA-256 over the UTF-8 bytes of `json.dumps(..., ensure_ascii=True, sort_keys=True, separators=(",", ":"),
 allow_nan=False)` of `{format, header, regions, tables}`: the header fields `id`, `res_model_id`, `version`,
-`unit_system`, `geo_version_id`, `origin` as typed scalars; per region keyword `keyword`, `source`,
+`unit_system`, `geo_version_id`, `origin` and, since format v2 (#487), `rock_selector` as typed scalars; per region keyword `keyword`, `source`,
 `const_value`, `file_id`, `registered_sha256`; and each table's rows in dataset order, every column as
 `{kind, value}`. It excludes plotting numbers, model name, status, description, spec/assumption JSON, QC report
 files, rules and outcomes. It is a scoped content fingerprint, not full model identity, artifact authenticity,
@@ -137,8 +137,10 @@ review status change does not.
   version does not see.
 - `deck_rockopts_rockcomp_not_read` (#481): a deck's ROCKOPTS (STORE reference pressure, record selector) and
   ROCKTAB/ROCKCOMP compaction sit in its pass-through keywords, which a res version does not see.
-- `rock_record_selector_not_determined` (#481): which ROCK record a cell uses depends on the deck (see
-  `rock_pore_volume.record_selection`); `rock.region` is ARSNT's record key, not necessarily ROCKNUM.
+- `deck_rockopts_may_override_stored_selector` (#487; before it `rock_record_selector_not_determined`, #481): a
+  deck rebuilt from imported data may carry its source's own ROCKOPTS (imports made before #485, `ROCKOPTS …
+  SATNUM`), which the deck builder follows over the stored selector (`render.rock_selector`); a res version does
+  not see it.
 - `immutable_run_binding_not_implemented` (before #475: `transport_and_immutable_run_binding_not_implemented`; the
   transport now exists, a QC-run binding does not), `engineering_policy_and_acceptance_not_evaluated`.
 
@@ -353,14 +355,33 @@ source at pinned commits, so Studio never assumes one (for example `exp(cr·Δp)
 - `record_selection`: OPM's rule (opm-common keyword `ROCK` and `RockConfig.cpp` @ `c5d350e7`): ROCKOPTS item 3
   selects the region array, PVTNUM by default; without ROCKOPTS, ROCK has NTPVT records selected by PVTNUM;
   ROCKNUM only when ROCKOPTS names it with TABDIMS item 13 declared, or with ROCKCOMP and a ROCKNUM array.
-  `res_version_basis: not_determined` (a res version does not see the deck's keywords); `arsnt_built_decks`:
-  PVTNUM, since ARSNT writes no ROCKOPTS and refuses another record count (#482). `rocknum_rock_evidence` is
-  unchanged: the stored ROCKNUM is not necessarily Flow's ROCK selector.
+  Until #487 `res_version_basis` was `not_determined`; it is now the stored selector (next section).
 - Evidence only: no rule, outcome, range check or comparison.
 
 `tests/test_rock_pore_volume.py` (#481): coefficients, rows and units in METRIC and FIELD; `cr > 0`, `cr = 0` and
 invalid cells; the formula text and pinned sources; the multiplier by hand (`cr = 1e-4`, `Δp = ±100`: 1.01005,
 0.99005) and against `exp`; the contract's key list, the new scope gaps, unchanged evidence and no new outcome.
+
+## Stored ROCK record selector — M0A.4g (#487)
+
+Since #485 each res version stores `rock_selector` (`PVTNUM`, the default, or `ROCKNUM`), and the deck builder
+follows it. The dataset reads it in the same read snapshot as the rest and reports it:
+
+- `revision.rock_selector`.
+- `rock_pore_volume.record_selection`: `res_version_basis: stored_selector`, `stored_selector`, and per selector
+  `arsnt_built_decks` (PVTNUM: no ROCKOPTS, the ROCK count must equal NTPVT, #482; ROCKNUM: the deck writes the
+  ROCKNUM array, ROCKOPTS before ROCK and TABDIMS item 13, and refuses records not numbered 1..n or a ROCKNUM value
+  without a record, #485) and `note` (PVTNUM: do not label ROCK records as ROCKNUM regions; ROCKNUM: record n is
+  ROCKNUM region n). OPM's rule text, `default_selector` and `stored_region_key` are unchanged.
+- `rocknum_rock_evidence.rock_selector`, with a note per selector; still `rule: null` and no outcome.
+- The stored-source fingerprint covers `rock_selector`: two versions with the same tables but different selectors
+  build different decks. This changes every fingerprint once, so the format is `arsnt.rock_qc_source.v2`;
+  compare fingerprints only within one format.
+- An unknown stored selector is refused (no partial dataset). Dataset schema 1 and contract 1 are unchanged.
+
+`tests/test_rock_dataset_selector.py` (#487): both selectors reported with their texts; the narrowed scope gap;
+the fingerprint format, its change with the selector alone and none on a rename; an unknown selector refused; no
+new outcome and the contract's keys unchanged; `res qc-data` equal to the in-process reader.
 
 ## Documentation impact
 
@@ -373,4 +394,5 @@ for owner review, the master is not edited. #477: Engineering Methods and Refere
 source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: planned. #479: Engineering Methods and
 References (kr/Pc endpoint definitions, interpolation, phase basis), Developer Guide and Test Cases: planned.
 #481: Engineering Methods and References (rock compressibility: OPM formula, reference pressure, record
-selection), Developer Guide and Test Cases: planned.
+selection), Developer Guide and Test Cases: planned. #487: Engineering Methods and References (record selection by
+stored selector), Developer Guide (fingerprint v2, `revision.rock_selector`) and Test Cases: planned.

@@ -10,8 +10,8 @@ Read from source at pinned commits; nothing here is a rule or a threshold:
 - opm-common keyword ``ROCK`` and ``SimulationConfig/RockConfig.cpp`` @ c5d350e7: which ROCK record a cell uses.
 
 The dataset gives the formula and the coefficients only: no pressure range and no sampled curve, which would be an
-invented choice. A res version does not see a deck's ROCKOPTS, ROCKCOMP or TABDIMS, so the record selector is
-recorded as not determined (#482 makes ARSNT-built decks select by PVTNUM).
+invented choice. The record selector is the res version's stored one (#485, #487); a deck rebuilt from imported data
+may carry its source's own ROCKOPTS, which a res version does not see.
 """
 from __future__ import annotations
 
@@ -43,13 +43,21 @@ RECORD_SELECTION = {
     "default_selector": "PVTNUM",
     "source": {"repository": COMMON, "files": ["opm/input/eclipse/share/keywords/000_Eclipse100/R/ROCK",
                                                "opm/input/eclipse/EclipseState/SimulationConfig/RockConfig.cpp"]},
-    "res_version_basis": "not_determined",
+    "res_version_basis": "stored_selector",
     "stored_region_key": "rock.region",
-    "arsnt_built_decks": "PVTNUM: ARSNT writes no ROCKOPTS and refuses a ROCK record count other than the fluid's "
-                         "PVT region count (#482)",
-    "note": "rock.region is ARSNT's record key, not necessarily the simulator's selector; do not label ROCK records "
-            "as ROCKNUM regions",
 }
+# What ARSNT's deck builder does for each stored selector (#482, #485), and how Studio may label the records.
+_BY_SELECTOR = {
+    "PVTNUM": {"arsnt_built_decks": "PVTNUM: ARSNT writes no ROCKOPTS and refuses a ROCK record count other than the "
+                                    "fluid's PVT region count (#482)",
+               "note": "rock.region is ARSNT's record key: in built decks record n is PVTNUM region n; do not label "
+                       "ROCK records as ROCKNUM regions"},
+    "ROCKNUM": {"arsnt_built_decks": "ROCKNUM: ARSNT writes the ROCKNUM array, ROCKOPTS before ROCK and TABDIMS item "
+                                     "13, and refuses records not numbered 1..n or a ROCKNUM value without a record "
+                                     "(#485)",
+                "note": "rock.region is ARSNT's record key: in built decks record n is ROCKNUM region n"},
+}
+SELECTORS = tuple(_BY_SELECTOR)
 
 
 def pore_volume_multiplier(p: float, p_ref: float, cr: float) -> float:
@@ -61,7 +69,14 @@ def pore_volume_multiplier(p: float, p_ref: float, cr: float) -> float:
     return 1.0 + x + 0.5 * x * x
 
 
-def evaluate(rows, ref, typed, cell, unit, failure):
+def record_selection(selector: str) -> dict:
+    """OPM's selection rule and the res version's stored selector (#487), with what built decks do for it."""
+    if selector not in _BY_SELECTOR:
+        raise ValueError(f"unknown stored rock_selector {selector!r}")
+    return {**copy.deepcopy(RECORD_SELECTION), "stored_selector": selector, **_BY_SELECTOR[selector]}
+
+
+def evaluate(rows, ref, typed, cell, unit, failure, selector="PVTNUM"):
     """The formula, one entry per stored ROCK row in its stored order, and the selection rule.
 
     ``failure(value, bound)`` is the dataset's own numeric check (the schema's p_ref > 0 and cr >= 0)."""
@@ -81,4 +96,4 @@ def evaluate(rows, ref, typed, cell, unit, failure):
             entry.update(state="not_applied", reason="cr_not_positive")
         records.append(entry)
     return {"formula": copy.deepcopy(FORMULA), "records": records,
-            "record_selection": copy.deepcopy(RECORD_SELECTION)}
+            "record_selection": record_selection(selector)}
