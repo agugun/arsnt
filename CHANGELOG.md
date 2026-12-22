@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add OPM Flow's ROCK pore-volume formula (1 + x + x²/2 with x = cr·(p − p_ref), applied only when cr > 0; not exponential) to the rock QA/QC dataset, with each ROCK record's stored coefficients, units and row reference, and OPM's ROCK record-selection rule recorded as not determinable from a res version; no sampled curve, rule or approval change. (#481)
+
 - Refuse a deck build whose res model has a different number of ROCK records than its fluid has PVT regions, naming both counts: built decks write no ROCKOPTS, so Flow reads one ROCK record per PVTNUM region and the OPM parser refused such decks only after they were written; the res spec and res-modeler skill now say rock regions are PVTNUM regions. No cell's ROCK record changes. (#482)
 
 - Add OPM Flow's relative permeability and capillary pressure endpoints (KRW, KRWR, KRG, KRGR, KRO, KRORW, KRORG, PCW, PCG) to the rock QA/QC dataset's simulator endpoints, with OPM's table interpolation, phase activity inferred from the stored tables and explicit not-applicable and not-evaluated states; no rule, threshold or approval change. (#479)

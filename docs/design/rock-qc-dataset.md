@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -34,6 +34,7 @@ gates. This module reproduces its comparators so the outcomes are traceable to i
 | `rocknum_rock_evidence` | ROCKNUM values beside the ROCK regions, evidence only (#471) |
 | `derived_end_points` | the QC notebook's per-SATNUM end points, labelled derived (#471) |
 | `simulator_endpoints` | OPM Flow's unscaled table endpoints per SATNUM: SWL…SGU (#477), KRW…PCG (#479); derived evidence |
+| `rock_pore_volume` | OPM Flow's ROCK pore-volume formula, the stored coefficients per ROCK record and the record-selection rule (#481); evidence |
 | `stored_source_fingerprint` | format `arsnt.rock_qc_source.v1`, `sha256` |
 | `tables` | the six source populations in the order above, even when empty |
 | `rule_catalog` | 86 rule identities/versions (62 from #469, 18 region and 6 notebook from #471) with family, legacy key/severity, `legacy_source` and definition |
@@ -134,6 +135,10 @@ review status change does not.
 - `deck_tolcrit_and_endpoint_scaling_not_read` (#477): `simulator_endpoints` use TOLCRIT's simulator default and
   are table endpoints; a deck's own TOLCRIT or ENDSCALE arrays sit in its pass-through keywords, which a res
   version does not see.
+- `deck_rockopts_rockcomp_not_read` (#481): a deck's ROCKOPTS (STORE reference pressure, record selector) and
+  ROCKTAB/ROCKCOMP compaction sit in its pass-through keywords, which a res version does not see.
+- `rock_record_selector_not_determined` (#481): which ROCK record a cell uses depends on the deck (see
+  `rock_pore_volume.record_selection`); `rock.region` is ARSNT's record key, not necessarily ROCKNUM.
 - `immutable_run_binding_not_implemented` (before #475: `transport_and_immutable_run_binding_not_implemented`; the
   transport now exists, a QC-run binding does not), `engineering_policy_and_acceptance_not_evaluated`.
 
@@ -328,6 +333,35 @@ both families' values against hand calculations; an argument beyond the table; o
 OPM's 0; the family II SOF2 cases; dependencies not evaluated; a SATNUM without a gas table in a gas model;
 invalid Pc and FIELD units.
 
+## ROCK pore-volume formula — M0A.4f (#481)
+
+`rock_pore_volume` (`arsnt/validators/rock_pore_volume.py`) states the rule OPM Flow applies with ROCK, read from
+source at pinned commits, so Studio never assumes one (for example `exp(cr·Δp)`):
+
+- `formula`: if `cr > 0`, `x = cr·(p − p_ref)` and the reference porosity is multiplied by `1 + x + x²/2`
+  (opm-simulators `blackoilintensivequantities.hh::updatePorosityImpl` @ `851b1548`), before any ROCKTAB/ROCKCOMP
+  compaction multiplier; otherwise no term. `p` is the oil pressure if oil is active, else water, else gas.
+  `p_ref` is ROCK item 1 unless ROCKOPTS item 2 is STORE, when it is the cell's initial equilibrated pressure
+  (`FlowProblem.hpp::rockReferencePressure`). `not_exponential: true`.
+- `records`: one per stored ROCK row, in key order: `region`, `source_row`, typed `p_ref` and `cr` cells with
+  their stored units (`bar`/`psia`, `1/bar`/`1/psi`), and `state`: `applied / cr_positive`, `not_applied /
+  cr_not_positive` (OPM's `cr > 0` condition: no term, multiplier 1), or `not_evaluated / invalid_input` with
+  `invalid_cells`, using the dataset's own numeric checks (the schema's `p_ref > 0`, `cr ≥ 0`).
+- Coefficients only: no pressure range and no sampled curve, which would be an invented choice; Studio evaluates
+  the formula over the range it shows. `pore_volume_multiplier(p, p_ref, cr)` reproduces it in OPM's order of
+  arithmetic for tests and checks; the dataset does not call it.
+- `record_selection`: OPM's rule (opm-common keyword `ROCK` and `RockConfig.cpp` @ `c5d350e7`): ROCKOPTS item 3
+  selects the region array, PVTNUM by default; without ROCKOPTS, ROCK has NTPVT records selected by PVTNUM;
+  ROCKNUM only when ROCKOPTS names it with TABDIMS item 13 declared, or with ROCKCOMP and a ROCKNUM array.
+  `res_version_basis: not_determined` (a res version does not see the deck's keywords); `arsnt_built_decks`:
+  PVTNUM, since ARSNT writes no ROCKOPTS and refuses another record count (#482). `rocknum_rock_evidence` is
+  unchanged: the stored ROCKNUM is not necessarily Flow's ROCK selector.
+- Evidence only: no rule, outcome, range check or comparison.
+
+`tests/test_rock_pore_volume.py` (#481): coefficients, rows and units in METRIC and FIELD; `cr > 0`, `cr = 0` and
+invalid cells; the formula text and pinned sources; the multiplier by hand (`cr = 1e-4`, `Δp = ±100`: 1.01005,
+0.99005) and against `exp`; the contract's key list, the new scope gaps, unchanged evidence and no new outcome.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
@@ -338,3 +372,5 @@ Command Reference: not affected; `res qc-data` (#475) is documented in `docs/stu
 for owner review, the master is not edited. #477: Engineering Methods and References (endpoint definitions, OPM
 source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: planned. #479: Engineering Methods and
 References (kr/Pc endpoint definitions, interpolation, phase basis), Developer Guide and Test Cases: planned.
+#481: Engineering Methods and References (rock compressibility: OPM formula, reference pressure, record
+selection), Developer Guide and Test Cases: planned.
