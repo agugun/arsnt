@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Store lab SCAL observations with a res version: the SCAL workbook (`arsnt res template`) gains optional `LabSeries` and `LabPoints` sheets (one series per sample, system, branch and raw/corrected basis, with SATNUM given explicitly), read by `res build --scal` and the study data load and written to the new `rock_lab_series` and `rock_lab_points` tables in the version's unit system, the workbook's recorded, each row anchored to its sheet and row. Checks are structural only (no engineering threshold); lab data never becomes or changes the SWOF/SGOF tables. Workbooks without lab sheets, existing versions, the rock dataset and approval are unchanged. (#495)
+
 - Store ROCKNUM on the imported res version when the source deck selects ROCK records by ROCKNUM (ROCKOPTS item 3), from OPM's final array, instead of keeping it as a pass-through REGIONS keyword, so the rock QA/QC dataset and the res validator see it; the existing region rules apply and imports record, not refuse, their findings. Other decks (ROCKCOMP/ROCKTAB, `ROCKOPTS … SATNUM`, a ROCKNUM that selects nothing) keep ROCKNUM as pass-through; already imported versions and built decks are unchanged. (#493)
 
 - Report each SATNUM's table origin in the rock QA/QC dataset (`res qc-data`): Corey (each parameter given or defaulted, with the default used), measured tables (name, source and the stored rows whose Pc wasn't given and is stored as 0), imported, not recorded or invalid. Read with the res build's own rock-type reading, now shared in `res.corey`. Evidence only: outcomes, counts and the fingerprint are unchanged. (#489)

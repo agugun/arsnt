@@ -857,13 +857,19 @@ def cmd_res_build(args):
         raise SystemExit("res build needs --spec, --name and --geo-version (or --from-proposal)")
     spec = json.loads(open(args.spec).read())
     if args.scal:
+        from .res.lab_scal import read_lab
         from .res.scal_excel import read_scal
-        types, _unit, gaps = read_scal(args.scal)
+        types, unit, gaps = read_scal(args.scal)
+        lab, lab_gaps = read_lab(args.scal, unit, {t["satnum"] for t in types}) if types else (None, [])
+        gaps += lab_gaps
         for g in gaps:
             print(f"[{g['severity']}] {g['item']}: {g['message']}")
         if any(g["severity"] == "required" for g in gaps):
             raise SystemExit(f"{args.scal}: fix the required items first")
         spec["scal"] = types
+        spec.pop("scal_lab", None)      # the workbook's lab sheets go with its rock types (#495)
+        if lab:
+            spec["scal_lab"] = lab
     try:
         r = build_res_model(cfg, spec=spec, name=args.name, geo_version_id=args.geo_version, description=args.description)
     except ToolError as e:

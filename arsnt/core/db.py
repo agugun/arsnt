@@ -547,6 +547,36 @@ MIGRATIONS = [
     ("res_rock_selector", """ALTER TABLE res_model_versions ADD COLUMN rock_selector TEXT NOT NULL DEFAULT 'PVTNUM'
           CHECK (rock_selector IN ('PVTNUM','ROCKNUM'));
         CREATE INDEX res_rock_selector ON res_model_versions(rock_selector);"""),
+    # Lab SCAL observations (#495): evidence stored with a res version, beside its model tables, never in them.
+    # One series per sample x system x branch x basis, its points; values in the version's unit system, the
+    # workbook's recorded in source_unit_system; source_sheet/source_row anchor each row to the workbook.
+    # The study's SCAL workbook keeps its lab sheets beside its rock types (data_scal.lab_json, the workbook's units).
+    ("res_lab_scal", """ALTER TABLE data_scal ADD COLUMN lab_json TEXT;
+        CREATE TABLE rock_lab_series (
+        id INTEGER PRIMARY KEY,
+        version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+        series_id TEXT NOT NULL CHECK (length(trim(series_id)) > 0),
+        sample_id TEXT NOT NULL CHECK (length(trim(sample_id)) > 0),
+        satnum INTEGER NOT NULL CHECK (satnum >= 1), rock_type TEXT, well TEXT, depth REAL,
+        system TEXT NOT NULL CHECK (system IN ('water-oil','gas-oil')),
+        branch TEXT NOT NULL CHECK (branch IN ('drainage','imbibition')),
+        basis TEXT NOT NULL CHECK (basis IN ('raw','corrected')), correction TEXT, test_method TEXT,
+        conditions TEXT NOT NULL CHECK (conditions IN ('laboratory','reservoir')), fluid_pair TEXT,
+        temperature REAL, pressure REAL, normalisation TEXT,
+        source_unit_system TEXT NOT NULL CHECK (source_unit_system IN ('METRIC','FIELD')),
+        source_sheet TEXT NOT NULL, source_row INTEGER,
+        UNIQUE (version_id, series_id));
+        CREATE TABLE rock_lab_points (
+        id INTEGER PRIMARY KEY,
+        version_id INTEGER NOT NULL REFERENCES res_model_versions(id) ON DELETE CASCADE,
+        series_id TEXT NOT NULL, seq INTEGER NOT NULL CHECK (seq >= 1),
+        saturation REAL NOT NULL CHECK (saturation BETWEEN 0 AND 1),
+        krw REAL, krow REAL, krg REAL, krog REAL, pc REAL,
+        source_sheet TEXT NOT NULL, source_row INTEGER,
+        UNIQUE (version_id, series_id, seq),
+        FOREIGN KEY (version_id, series_id) REFERENCES rock_lab_series(version_id, series_id) ON DELETE CASCADE);
+        CREATE INDEX res_lab_scal ON rock_lab_points(version_id, series_id, seq);
+        """ + _res_locks("rock_lab_series", "rock_lab_points")),
 ]
 
 
