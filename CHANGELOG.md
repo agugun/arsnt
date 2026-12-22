@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report the res version's stored ROCK record selector (PVTNUM or ROCKNUM, #485) in the rock QA/QC dataset: in `revision`, the pore-volume record selection (with what built decks do for it and how to label the records) and the ROCKNUM evidence, and in the stored-source fingerprint, whose format becomes `arsnt.rock_qc_source.v2`; the scope gap narrows to decks whose own ROCKOPTS overrides the stored selector. No rule or outcome change. (#487)
+
 - Let a res model select its ROCK records by ROCKNUM: each res version now stores `rock_selector` (PVTNUM, the default and every earlier version's, or ROCKNUM, set with the res spec's `rock_regions: "rocknum"`), and a ROCKNUM model's deck writes ROCKNUM, ROCKOPTS before ROCK and TABDIMS item 13. An imported deck that selects by ROCKNUM now rebuilds: the importer stores the selector, and the deck keeps its ROCKOPTS before ROCK and its TABDIMS item 13 (before, OPM refused the rebuilt deck). PVTNUM models' decks are unchanged; the deck build's ROCK count check follows the selector. (#485)
 
 - Add OPM Flow's ROCK pore-volume formula (1 + x + x²/2 with x = cr·(p − p_ref), applied only when cr > 0; not exponential) to the rock QA/QC dataset, with each ROCK record's stored coefficients, units and row reference, and OPM's ROCK record-selection rule recorded as not determinable from a res version; no sampled curve, rule or approval change. (#481)

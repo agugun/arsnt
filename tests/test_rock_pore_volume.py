@@ -66,8 +66,8 @@ def test_the_formula_and_its_sources_are_opm_s(con):
                            "function": "updatePorosityImpl"}
     assert f["reference_pressure_source"]["function"] == "rockReferencePressure"
     s = out["record_selection"]
-    assert (s["default_selector"], s["res_version_basis"], s["stored_region_key"]) == \
-        ("PVTNUM", "not_determined", "rock.region")
+    assert (s["default_selector"], s["res_version_basis"], s["stored_selector"], s["stored_region_key"]) == \
+        ("PVTNUM", "stored_selector", "PVTNUM", "rock.region")              # the stored selector since #487
     assert s["source"]["repository"] == "OPM/opm-common@c5d350e7fa29e4515d72707c2092bb05928d5542"
     out["formula"]["multiplier"] = "changed"                 # each dataset has its own copy
     assert dataset(con, vid)["rock_pore_volume"]["formula"]["multiplier"] == "1 + x + x^2/2"
@@ -93,7 +93,7 @@ def test_new_key_gaps_and_unchanged_evidence(con):
     insert(con, vid, "rock", region=1, p_ref=200.0, cr=1e-4)
     ds = dataset(con, vid)
     assert list(ds) == COMMANDS["res qc-data"]["json"]
-    assert {"deck_rockopts_rockcomp_not_read", "rock_record_selector_not_determined"} <= set(ds["scope_gaps"])
+    assert {"deck_rockopts_rockcomp_not_read", "deck_rockopts_may_override_stored_selector"} <= set(ds["scope_gaps"])
     ev = ds["rocknum_rock_evidence"]
     assert ev["rule"] is None and ev["note"] == ("no existing rule ties ROCK rows to ROCKNUM values; shown side by "
                                                  "side only")

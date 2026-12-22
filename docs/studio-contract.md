@@ -185,8 +185,11 @@ check the schema identity and the exact `revision.id` before displaying the resu
   `sof2_not_stored`) as such, never as zero.
 - `rock_pore_volume` (#481): OPM Flow's formula (`1 + x + x²/2`, `x = cr·(p − p_ref)`, only when `cr > 0`; not
   `exp`) and each ROCK record's stored `p_ref` and `cr` with units and row reference. Plot the multiplier from the
-  formula over the range shown; Core samples no curve. `record_selection.res_version_basis` is `not_determined`:
-  do not label ROCK records as ROCKNUM regions.
+  formula over the range shown; Core samples no curve. Label ROCK records by
+  `record_selection.stored_selector` (#487): with `ROCKNUM`, record n is ROCKNUM region n; with `PVTNUM`, do not
+  label them as ROCKNUM regions. `revision.rock_selector` gives the same value.
+- The stored-source fingerprint is format `arsnt.rock_qc_source.v2` since #487 (it covers `rock_selector`):
+  compare fingerprints only within one format.
 - `engineering_eligibility` stays `not_evaluated`. Outcomes, the fingerprint and a verified array digest are not
   engineering acceptance, policy severity, freshness or a QC run identity
   (`immutable_run_binding_not_implemented`). Keep the established review workflow unchanged.

@@ -10,7 +10,7 @@ the production check; this module reproduces its comparators, it adds none.
 #471 adds the SATNUM/ROCKNUM array rules and SATNUM table coverage
 (``rock_regions``) and the existing QC notebook end points and diagnostics
 (``rock_diagnostics``). #477 and #479 add OPM Flow's unscaled table endpoints (``rock_endpoints``), #481 OPM
-Flow's ROCK pore-volume formula and coefficients (``rock_pore_volume``).
+Flow's ROCK pore-volume formula and coefficients (``rock_pore_volume``), #487 the stored ROCK record selector.
 """
 from __future__ import annotations
 
@@ -28,14 +28,14 @@ from . import rock_regions as regions_mod
 from .fluid_numeric import StoredValue, stored_value
 from .rock_qc_schema import SCHEMA_NAME, SCHEMA_VERSION  # noqa: F401  (re-exported)
 
-SOURCE_FORMAT = "arsnt.rock_qc_source.v1"
+SOURCE_FORMAT = "arsnt.rock_qc_source.v2"   # v2 (#487): the header adds rock_selector
 TABLES = ("swof", "sgof", "swfn", "sgfn", "sof3", "rock")
 FAMILY_1 = ("swof", "sgof")
 FAMILY_2 = ("swfn", "sgfn", "sof3")
 REGION_KEYWORDS = ("SATNUM", "ROCKNUM")
 # Revision fields hashed with the six tables and the region registrations; not
 # review status, model name, report files or spec/assumption JSON.
-FINGERPRINT_HEADER = ("id", "res_model_id", "version", "unit_system", "geo_version_id", "origin")
+FINGERPRINT_HEADER = ("id", "res_model_id", "version", "unit_system", "geo_version_id", "origin", "rock_selector")
 # The tolerance validators.res uses for kro at connate water (|difference| > 1e-6 warns).
 KRO_TOLERANCE = 1e-6
 SCOPE_GAPS = (
@@ -46,7 +46,7 @@ SCOPE_GAPS = (
     "region_contact_aquifer_rules_not_mapped",
     "deck_tolcrit_and_endpoint_scaling_not_read",    # simulator_endpoints: TOLCRIT default, unscaled (#477)
     "deck_rockopts_rockcomp_not_read",               # rock_pore_volume: STORE, selector, ROCKTAB/ROCKCOMP (#481)
-    "rock_record_selector_not_determined",           # rock_pore_volume.record_selection (#481)
+    "deck_rockopts_may_override_stored_selector",    # a rebuilt import's own ROCKOPTS wins (#487)
     "immutable_run_binding_not_implemented",          # `res qc-data` transport exists (#475); no QC-run binding
     "engineering_policy_and_acceptance_not_evaluated",
 )
@@ -522,14 +522,18 @@ def _region_sources(props, reads, ncell):
     return out
 
 
-def _rocknum_rock(regions, tables):
-    """ROCKNUM values beside the ROCK regions: evidence only, no rule exists to compare them (#471)."""
+def _rocknum_rock(regions, tables, selector):
+    """ROCKNUM values beside the ROCK regions and the stored selector: evidence only, no outcome (#471, #487)."""
     src = next(r for r in regions if r["keyword"] == "ROCKNUM")
     return {"rocknum_source": src["source"], "rocknum_array_state": src["array"]["state"],
             "rocknum_values": src["distinct_values"] if src["source"] != "absent" else None,
             "rocknum_basis": "absent_source_default_1" if src["source"] == "absent" else src["source"] + "_source",
             "rock_regions": [_typed(r["region"]) for r in tables["rock"]],
-            "rule": None, "note": "no existing rule ties ROCK rows to ROCKNUM values; shown side by side only"}
+            "rock_selector": selector,
+            "rule": None,
+            "note": "no existing rule ties ROCK rows to ROCKNUM values; shown side by side only" if selector == "PVTNUM"
+            else "the deck build refuses a ROCKNUM value without a ROCK record (#485); the dataset has no outcome "
+                 "for it; shown side by side only"}
 
 
 def _fingerprint(header, source, regions):
@@ -567,6 +571,8 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
     for name in ("model_name", "origin", "status"):
         if not isinstance(header[name], str):
             raise ValueError(f"invalid revision {name}")
+    if header["rock_selector"] not in pore_volume_mod.SELECTORS:
+        raise ValueError(f"unknown stored rock_selector {header['rock_selector']!r}")
     if set(tables) != set(TABLES):
         raise ValueError("dataset requires all six stored source populations")
     ncell = header["grid_cells"]
@@ -587,16 +593,17 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
     result = {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
         "revision": {k: header[k] for k in ("id", "res_model_id", "version", "model_name", "unit_system",
-                                            "geo_version_id", "origin", "status")},
+                                            "geo_version_id", "origin", "status", "rock_selector")},
         "saturation_family": family,
         "grid_cells": ncell,
         "region_sources": regions,
-        "rocknum_rock_evidence": _rocknum_rock(regions, tables),
+        "rocknum_rock_evidence": _rocknum_rock(regions, tables, header["rock_selector"]),
         "derived_end_points": end_points,
         "simulator_endpoints": endpoints_mod.evaluate(tables, family, _ref, _typed, _cell,
                                                       lambda column: unit_label(column, system)),
         "rock_pore_volume": pore_volume_mod.evaluate(tables["rock"], _ref, _typed, _cell,
-                                                     lambda column: unit_label(column, system), _numeric_failure),
+                                                     lambda column: unit_label(column, system), _numeric_failure,
+                                                     header["rock_selector"]),
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),
@@ -623,6 +630,7 @@ def _capture(con, version_id):
     try:
         header = con.execute(
             "SELECT v.id, v.res_model_id, v.version, v.unit_system, v.geo_version_id, v.origin, v.status, "
+            "v.rock_selector, "
             "m.name AS model_name, g.nx * g.ny * g.nz AS grid_cells FROM res_model_versions v "
             "JOIN res_models m ON m.id = v.res_model_id JOIN geo_model_versions g ON g.id = v.geo_version_id "
             "WHERE v.id = ?", (version_id,)).fetchone()
