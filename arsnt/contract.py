@@ -70,7 +70,7 @@ COMMANDS = {
     "res qc-data": {"args": "<version_id> --json",
                     "json": ["schema", "revision", "saturation_family", "grid_cells", "region_sources",
                              "rocknum_rock_evidence", "derived_end_points", "simulator_endpoints", "rock_pore_volume",
-                             "stored_source_fingerprint", "tables",
+                             "rock_record_selection_qc", "stored_source_fingerprint", "tables",
                              "rule_catalog", "outcomes", "counts", "scope_gaps", "engineering_eligibility"],
                     "dataset_schema": {"name": ROCK_QC_SCHEMA, "version": ROCK_QC_VERSION},
                     "exit": {"0": "read-only dataset (including failed checks or unavailable region arrays)",

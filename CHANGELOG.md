@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add ROCK record selection QA/QC evidence to the rock dataset (`res qc-data`): where the stored selector came from (res spec, imported deck ROCKOPTS or the PVTNUM default), ROCKNUM coverage against the ROCK records (missing records, numbering) mirroring the deck build's checks, PVTNUM coverage as not determined, and a deck's own ROCKOPTS/ROCKCOMP behaviour stated as not visible to a res version. Evidence only: outcomes, counts, fingerprint and approval are unchanged. (#490)
+
 - Report the res version's stored ROCK record selector (PVTNUM or ROCKNUM, #485) in the rock QA/QC dataset: in `revision`, the pore-volume record selection (with what built decks do for it and how to label the records) and the ROCKNUM evidence, and in the stored-source fingerprint, whose format becomes `arsnt.rock_qc_source.v2`; the scope gap narrows to decks whose own ROCKOPTS overrides the stored selector. No rule or outcome change. (#487)
 
 - Let a res model select its ROCK records by ROCKNUM: each res version now stores `rock_selector` (PVTNUM, the default and every earlier version's, or ROCKNUM, set with the res spec's `rock_regions: "rocknum"`), and a ROCKNUM model's deck writes ROCKNUM, ROCKOPTS before ROCK and TABDIMS item 13. An imported deck that selects by ROCKNUM now rebuilds: the importer stores the selector, and the deck keeps its ROCKOPTS before ROCK and its TABDIMS item 13 (before, OPM refused the rebuilt deck). PVTNUM models' decks are unchanged; the deck build's ROCK count check follows the selector. (#485)

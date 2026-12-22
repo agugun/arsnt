@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481), M0A.4g (#487)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481), M0A.4g (#487), M0A.4i (#490)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -383,6 +383,39 @@ follows it. The dataset reads it in the same read snapshot as the rest and repor
 the fingerprint format, its change with the selector alone and none on a rename; an unknown selector refused; no
 new outcome and the contract's keys unchanged; `res qc-data` equal to the in-process reader.
 
+## ROCK record selection QA/QC — M0A.4i (#490)
+
+`rock_record_selection_qc` gathers what is known about how a deck selects ROCK records, and says what is not.
+Evidence only: no rule, outcome or threshold; `outcomes`, `counts`, `rule_catalog`, the fingerprint (format v2) and
+`engineering_eligibility` are exactly as without it, so review readiness and approval are unchanged.
+
+- `stored_selector` and `provenance.basis`: `res_spec_rock_regions` (a built version's spec gives `rock_regions`,
+  matching the stored column), `imported_deck_rockopts` (an imported version stored as ROCKNUM because its source
+  deck's ROCKOPTS named it), `default_pvtnum` (no `rock_regions`, an imported deck without ROCKOPTS naming ROCKNUM,
+  or a version from before #485) or `not_determined` (the spec is unreadable or disagrees with the column; the
+  stored column stands), each with a reason.
+- `coverage`, for the selected array against the ROCK records (`records`):
+  - ROCKNUM mirrors the deck build's checks (#485, `deck/build.py` `cross_checks`) without adding any:
+    `numbering` (`contiguous_from_1` or `gaps_or_repeats`), the ROCKNUM `array` (source, registry state), and
+    `value_coverage` (`region_values`, `missing_records`, `records_not_referenced`, information only).
+    `problems` lists `records_not_numbered_1_to_n`, `no_rocknum_array` and `rocknum_value_without_record` with
+    the deck build's message. Values come from the constant or the verified array; an array not read or not
+    verified gives `state: not_evaluated` with the array's reason; an imported version's ROCKNUM is a
+    pass-through REGIONS keyword the importer does not map, so it is `not_evaluated` too, not a missing array;
+    non-integer or non-positive values are left to
+    the region rules (`invalid_region_values`).
+  - PVTNUM: `not_determined`. The record count must equal the fluid's PVT region count (#482), and a res version
+    holds neither PVTNUM (a geo property) nor NTPVT; the deck build checks it.
+- `deck_behaviour`: `not_determined` for every version, with what is known: a pass-through ROCKOPTS takes
+  precedence over the stored selector (`deck/render.py` `rock_selector`); ROCKCOMP/ROCKTAB decks keep pass-through
+  behaviour and are not modelled; the deck build refuses the coverage problems for built models and reports them
+  as `cross_check_warnings` for imported ones (`deck_build_checks.applies_to_this_version`).
+
+`tests/test_rock_selection_qc.py` (#490): every provenance basis; ROCKNUM complete, a value without a record, a gap,
+an unused record, a constant, no array, an array not read or mismatched, invalid values; PVTNUM not determined;
+deck behaviour per origin; the rest of the dataset identical with and without the block; the contract key and
+`res qc-data` equal to the in-process reader.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
@@ -395,4 +428,6 @@ source and TOLCRIT basis), Developer Guide (the new field) and Test Cases: plann
 References (kr/Pc endpoint definitions, interpolation, phase basis), Developer Guide and Test Cases: planned.
 #481: Engineering Methods and References (rock compressibility: OPM formula, reference pressure, record
 selection), Developer Guide and Test Cases: planned. #487: Engineering Methods and References (record selection by
-stored selector), Developer Guide (fingerprint v2, `revision.rock_selector`) and Test Cases: planned.
+stored selector), Developer Guide (fingerprint v2, `revision.rock_selector`) and Test Cases: planned. #490: User
+Guide (res QA/QC selection block), Engineering Methods and References (record selection), Developer Guide
+(`rock_record_selection_qc`) and Test Cases: planned.

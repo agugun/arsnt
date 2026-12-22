@@ -10,7 +10,8 @@ the production check; this module reproduces its comparators, it adds none.
 #471 adds the SATNUM/ROCKNUM array rules and SATNUM table coverage
 (``rock_regions``) and the existing QC notebook end points and diagnostics
 (``rock_diagnostics``). #477 and #479 add OPM Flow's unscaled table endpoints (``rock_endpoints``), #481 OPM
-Flow's ROCK pore-volume formula and coefficients (``rock_pore_volume``), #487 the stored ROCK record selector.
+Flow's ROCK pore-volume formula and coefficients (``rock_pore_volume``), #487 the stored ROCK record selector, #490 the ROCK record selection QA/QC evidence
+(``rock_record_selection_qc``).
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from . import rock_diagnostics as diagnostics
 from . import rock_endpoints as endpoints_mod
 from . import rock_pore_volume as pore_volume_mod
 from . import rock_regions as regions_mod
+from . import rock_selection as selection_mod
 from .fluid_numeric import StoredValue, stored_value
 from .rock_qc_schema import SCHEMA_NAME, SCHEMA_VERSION  # noqa: F401  (re-exported)
 
@@ -522,6 +524,17 @@ def _region_sources(props, reads, ncell):
     return out
 
 
+def _rocknum_raw(props, reads):
+    """ROCKNUM's constant, or its verified array's values; None when absent or not read."""
+    p = props.get("ROCKNUM")
+    if p is None:
+        return None
+    if p["file_id"] is None:
+        return p["const_value"]
+    read = reads.get("ROCKNUM")
+    return read.values if read is not None and read.state == "verified" else None
+
+
 def _rocknum_rock(regions, tables, selector):
     """ROCKNUM values beside the ROCK regions and the stored selector: evidence only, no outcome (#471, #487)."""
     src = next(r for r in regions if r["keyword"] == "ROCKNUM")
@@ -604,6 +617,9 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
         "rock_pore_volume": pore_volume_mod.evaluate(tables["rock"], _ref, _typed, _cell,
                                                      lambda column: unit_label(column, system), _numeric_failure,
                                                      header["rock_selector"]),
+        "rock_record_selection_qc": selection_mod.evaluate(header, tables["rock"],
+                                                           next(r for r in regions if r["keyword"] == "ROCKNUM"),
+                                                           _rocknum_raw(props, reads), _typed),
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),
@@ -630,7 +646,7 @@ def _capture(con, version_id):
     try:
         header = con.execute(
             "SELECT v.id, v.res_model_id, v.version, v.unit_system, v.geo_version_id, v.origin, v.status, "
-            "v.rock_selector, "
+            "v.rock_selector, v.spec_json, "
             "m.name AS model_name, g.nx * g.ny * g.nz AS grid_cells FROM res_model_versions v "
             "JOIN res_models m ON m.id = v.res_model_id JOIN geo_model_versions g ON g.id = v.geo_version_id "
             "WHERE v.id = ?", (version_id,)).fetchone()
