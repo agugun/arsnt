@@ -5,8 +5,11 @@ The res model is the dynamic half of the reservoir model, defined on one geo ver
   scal      one rock type as Corey parameters {swc, sorw, sorg, sgc, nw, now, ng, nog, krw_max, krg_max}, or a list
             of rock types [{"satnum": 1, ...Corey...}, {"satnum": 2, "swof": [...], "sgof": [...]}] (measured tables
             as rows {sw, krw, krow, pcow} / {sg, krg, krog, pcog})
-  rock      {p_ref, cr} or a list of them per region: a PVTNUM region in the built deck, which writes no ROCKOPTS,
-            so a deck needs one record per PVT region of its fluid (#482)
+  rock      {p_ref, cr} or a list of them per region: by default a PVTNUM region in the built deck, which then
+            writes no ROCKOPTS, so a deck needs one record per PVT region of its fluid (#482)
+  rock_regions  optional, "pvtnum" (default) or "rocknum" (#485): with "rocknum" the ROCKNUM region array (needed,
+            in regions) selects each cell's rock record; the records are numbered 1..n without gaps, every ROCKNUM
+            value has one, and the deck writes ROCKNUM, ROCKOPTS and TABDIMS NTROCC
   contacts  {datum_depth, datum_pressure, owc_depth, goc_depth} or a list of them per EQLNUM ("eqlnum": n)
   aquifers  optional, a list of analytical aquifers, each Fetkovich or Carter-Tracy, connected to grid faces:
               {"type": "fetkovich", "ct": 1e-4, "water_volume": 5e8, "productivity_index": 50,
@@ -307,6 +310,13 @@ def resolve_spec(spec: dict, geo_header: dict) -> dict:
     cr0 = 4.5e-5 * factor("compressibility", "METRIC", gh["unit_system"]) if gh["unit_system"] == "FIELD" else 4.5e-5
     rk = spec.get("rock") or {"p_ref": contacts[0]["datum_pressure"], "cr": cr0}
     rock = [dict(r, region=int(r.get("region", n))) for n, r in enumerate(rk if isinstance(rk, list) else [rk], start=1)]
+    selector = str(spec.get("rock_regions") or "pvtnum").lower()
+    if selector not in ("pvtnum", "rocknum"):
+        raise ToolError(INVALID_INPUT, f"rock_regions must be \"pvtnum\" or \"rocknum\", got {spec['rock_regions']!r}")
+    numbers = [r["region"] for r in rock]
+    if selector == "rocknum" and sorted(numbers) != list(range(1, len(rock) + 1)):
+        raise ToolError(INVALID_INPUT, f"rock_regions \"rocknum\": the rock records must be numbered 1..{len(rock)} "
+                                       f"without gaps or repeats (OPM reads ROCK's records in order), got {numbers}")
     aqs, aq_conns, aq_notes = aquifer_rows(spec.get("aquifers"), (nx, ny, nz), geo_spec, contacts)
     assumptions = notes + aq_notes + [
         "rock: " + ("; ".join(f"region {r['region']} p_ref {r['p_ref']:g}, cr {r['cr']:g}" for r in rock))
@@ -326,8 +336,17 @@ def resolve_spec(spec: dict, geo_header: dict) -> dict:
             continue
         layers[kw] = (rule, _layer_values(rule, nz, geo_spec, kw))
         assumptions.append(f"{kw}: {json.dumps(rule)}")
+    if selector == "rocknum":
+        if "ROCKNUM" not in layers:
+            raise ToolError(INVALID_INPUT, "rock_regions \"rocknum\" needs a ROCKNUM region array: give regions.ROCKNUM "
+                                           "(by zone, by layer, one value, or from the grid)")
+        used = sorted({int(v) for v in np.unique(layers["ROCKNUM"][1])})
+        if used[0] < 1 or used[-1] > len(rock):
+            raise ToolError(INVALID_INPUT, f"rock_regions \"rocknum\": ROCKNUM uses region(s) {used} but there are "
+                                           f"{len(rock)} rock record(s); every ROCKNUM value needs one")
+        assumptions.append("rock records selected by ROCKNUM (the deck writes ROCKNUM, ROCKOPTS and TABDIMS NTROCC)")
     return {"swof": swof, "sgof": sgof, "contacts": contacts, "rock": rock, "aquifers": aqs, "aquifer_connections": aq_conns,
-            "layers": layers, "assumptions": assumptions, "dims": (nx, ny, nz)}
+            "layers": layers, "assumptions": assumptions, "dims": (nx, ny, nz), "rock_selector": selector.upper()}
 
 
 def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, description: str | None = None,
@@ -366,7 +385,7 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
     src = list(source_file_ids or [])
     v = D("create_version", kind="res", model_name=name, origin=origin, source_file_ids=src, header={
         "unit_system": gh["unit_system"], "geo_version_id": geo_version_id, "user_description": description,
-        "assumptions_json": assumptions,
+        "assumptions_json": assumptions, "rock_selector": r["rock_selector"],
         "spec_json": {"res_spec": spec, **({"data_source": data_source} if data_source else {}),
                       **({"proposal_id": proposal_id} if proposal_id else {})}})
     vid = v["version_id"]

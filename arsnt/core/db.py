@@ -542,6 +542,11 @@ MIGRATIONS = [
              WHERE (SELECT geo_version_id FROM well_model_versions WHERE id = NEW.well_version_id) IS NOT NULL
                AND (SELECT geo_version_id FROM well_model_versions WHERE id = NEW.well_version_id) <> NEW.geo_version_id;
         END;"""),
+    # Which region array selects a cell's ROCK record in the res version's decks (#485): PVTNUM, OPM's default and
+    # every earlier version's, or ROCKNUM (the deck then writes ROCKNUM, ROCKOPTS and TABDIMS NTROCC)
+    ("res_rock_selector", """ALTER TABLE res_model_versions ADD COLUMN rock_selector TEXT NOT NULL DEFAULT 'PVTNUM'
+          CHECK (rock_selector IN ('PVTNUM','ROCKNUM'));
+        CREATE INDEX res_rock_selector ON res_model_versions(rock_selector);"""),
 ]
 
 

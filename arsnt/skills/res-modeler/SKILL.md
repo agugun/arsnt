@@ -8,9 +8,9 @@ description: Build a reservoir-engineering (res) model on a geo grid: relative p
 The res model is the dynamic half of the reservoir model, defined on one **geo version's grid**. The geo model
 holds the static half (grid, porosity, permeability, NTG, faults); you hold:
 - **SCAL**: SWOF and SGOF per SATNUM, from measured tables or Corey parameters (say which, and the source);
-- **rock**: compressibility and reference pressure per region. In the built deck these are PVTNUM regions (Flow's
-  default without ROCKOPTS), not ROCKNUM: give one record per PVT region of the fluid the deck will use, or the
-  deck build refuses (#482);
+- **rock**: compressibility and reference pressure per region. By default these are PVTNUM regions in the built
+  deck (Flow's default without ROCKOPTS): give one record per PVT region of the fluid the deck will use, or the
+  deck build refuses (#482). For rock types independent of the PVT regions, select them by ROCKNUM (#485, below);
 - **contacts and initial pressure**: datum depth and pressure, OWC, GOC per EQLNUM (they feed EQUIL);
 - **region arrays**: SATNUM, EQLNUM, FIPNUM, ROCKNUM, by zone of the geo grid or by layer range.
 
@@ -28,6 +28,10 @@ builder uses them together.
 - Several rock types: `"scal": [{"satnum": 1, ...Corey...}, {"satnum": 2, "swof": [...], "sgof": [...]}]` with
   measured rows `{sw, krw, krow, pcow}` / `{sg, krg, krog, pcog}`. Each SATNUM used by the regions needs a table.
 - Several equilibration regions: `"contacts": [{"eqlnum": 1, ...}, {"eqlnum": 2, ...}]` with an EQLNUM region rule.
+- Rock per ROCKNUM region (#485): `"rock_regions": "rocknum"`, `"rock": [{"region": 1, ...}, {"region": 2, ...}]`
+  numbered 1..n and a ROCKNUM region rule (`"regions": {"ROCKNUM": ...}`) whose every value has a record. The deck
+  then writes ROCKNUM, ROCKOPTS and TABDIMS NTROCC, and the record count no longer has to match the PVT regions.
+  Without it (`"pvtnum"`, the default) a ROCKNUM array is stored but not written to the deck.
 - Region rules: `{"by": "zone", "values": {zone: n}}` (geo modeler grids), `{"by": "layer", "values": {"1-3": 1}}`,
   `{"value": 1}`, or `{"from": "grid"}`: the array an imported grid came with (its geo version's assumptions say
   which). Use it when the engineer wants the regions of their own geo model.

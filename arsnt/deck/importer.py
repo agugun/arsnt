@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from .addzcorn import AddZcornError, corner_shifts, zcorn_text
+from .render import rockopts_table_type
 
 SECTIONS = ("RUNSPEC", "GRID", "EDIT", "PROPS", "REGIONS", "SOLUTION", "SUMMARY", "SCHEDULE")
 MONTHS = {m: i + 1 for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
@@ -976,6 +977,12 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         passthrough["SCHEDULE"] = []
     summary_pt = passthrough.pop("SUMMARY", [])
 
+    # the source deck's ROCK record selector (#485): ROCKOPTS item 3 = ROCKNUM is stored with the res version, so
+    # the rebuilt deck keeps ROCKNUM selection and TABDIMS NTROCC; ROCKOPTS itself stays a pass-through keyword
+    rock_header = {}
+    opts = [p for p in passthrough.get("PROPS", []) if p["keyword"] == "ROCKOPTS"]
+    if opts and rockopts_table_type(opts[-1]["raw_text"]) == "ROCKNUM":
+        rock_header = {"rock_selector": "ROCKNUM"}
     spec = {"name": None, "title": title, "start_date": start.isoformat(),
             "end_date": (report_dates[-1] if report_dates else start + timedelta(days=1)).isoformat(),
             "report_dates": [d.isoformat() for d in report_dates], "schedule_mode": schedule_mode,
@@ -991,7 +998,8 @@ def import_deck(deck_path: str | Path, out_dir: str | Path) -> dict:
         "geo": {"header": geo_header, "props": [p for p in props if p["keyword"] not in RES_PROPS],
                 "tables": {"faults": faults,
                            "fault_multipliers": [{"fault_name": k, "mult": v} for k, v in multflt.items()]}},
-        "res": {"header": {"unit_system": unit}, "props": [p for p in props if p["keyword"] in RES_PROPS],
+        "res": {"header": {"unit_system": unit, **rock_header},
+                "props": [p for p in props if p["keyword"] in RES_PROPS],
                 "tables": {"rock": rock, "swof": swof, "sgof": sgof, "swfn": swfn, "sgfn": sgfn, "sof3": sof3,
                            "contacts": contacts,
                            **dict(zip(("aquifers", "aquifer_connections"),
