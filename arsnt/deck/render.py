@@ -108,6 +108,12 @@ def sat_regions(tables: dict) -> int:
     return max([1] + [r["satnum"] for t in SAT_TABLES for r in tables.get(t) or []])
 
 
+def pvt_regions(fluid_tables: dict) -> int:
+    """The number of PVT regions (TABDIMS NTPVT): the highest PVTNUM any PVT table has. Without ROCKOPTS, OPM reads
+    this many ROCK records and gives each cell the record of its PVTNUM (opm-common keyword ROCK, #482)."""
+    return max([1] + [r["pvtnum"] for r in fluid_tables["pvto"] + fluid_tables["pvdg"] + fluid_tables["pvtw"]])
+
+
 def combine(geo: dict, res: dict) -> dict:
     """The geo model with the res model's tables and arrays merged in: the view the renderer works on (the deck
     needs both halves; each model owns its own half). The res version must be defined on this geo version."""
@@ -274,7 +280,7 @@ def render(spec: dict, fluid: dict, geo: dict, well: dict, file_paths: dict[int,
     pvto_blocks = defaultdict(lambda: defaultdict(list))
     for r in ft["pvto"]:
         pvto_blocks[r["pvtnum"]][r["rs"]].append(r)
-    npvt = max([1] + [r["pvtnum"] for r in ft["pvto"] + ft["pvdg"] + ft["pvtw"]])
+    npvt = pvt_regions(ft)
     nsat = sat_regions(gt)
     neql = max([1] + [c["eqlnum"] for c in gt["contacts"]])
     max_sat_rows = max(len([r for r in gt.get(t) or [] if r["satnum"] == s])
