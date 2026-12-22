@@ -791,6 +791,7 @@ def _load_contacts(L: _Loader, given, spec_src) -> None:
 # ---------------------------------------------------------------- res (SCAL)
 def _load_res(L: _Loader, f: dict) -> None:
     """The SCAL workbook into data_scal. Without one, the res modeler takes the geo spec's 'scal' or Corey defaults."""
+    from ..res.lab_scal import read_lab
     from ..res.scal_excel import read_scal
     if not f["scal"]:
         return
@@ -800,6 +801,8 @@ def _load_res(L: _Loader, f: dict) -> None:
     p = f["scal"][0]
     try:
         types, unit, gaps = read_scal(p)
+        lab, lab_gaps = read_lab(p, unit, {t["satnum"] for t in types}) if types else (None, [])
+        gaps = gaps + lab_gaps
     except Exception as e:  # noqa: BLE001
         L.issue("res", "required", L.rel(p), f"{L.rel(p)}: could not read the SCAL workbook ({e})")
         return
@@ -817,8 +820,8 @@ def _load_res(L: _Loader, f: dict) -> None:
         L.filed(p, "scal", "scal", "scal_workbook")
         return
     src = L.source("scal", p, L.rel(p), "scal", len(types))
-    L.con.execute("INSERT INTO data_scal(study_id, source_id, unit_system, scal_json) VALUES (?,?,?,?)",
-                  (L.sid, src, "METRIC", json.dumps(types)))
+    L.con.execute("INSERT INTO data_scal(study_id, source_id, unit_system, scal_json, lab_json) VALUES (?,?,?,?,?)",
+                  (L.sid, src, "METRIC", json.dumps(types), json.dumps(lab) if lab else None))   # lab: own units
 
 
 def _catalog_las(L: _Loader, p: Path, meta: dict) -> None:

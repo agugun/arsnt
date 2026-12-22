@@ -341,8 +341,17 @@ def resolve_spec(spec: dict, geo_header: dict) -> dict:
             raise ToolError(INVALID_INPUT, f"rock_regions \"rocknum\": ROCKNUM uses region(s) {used} but there are "
                                            f"{len(rock)} rock record(s); every ROCKNUM value needs one")
         assumptions.append("rock records selected by ROCKNUM (the deck writes ROCKNUM, ROCKOPTS and TABDIMS NTROCC)")
+    # lab SCAL observations (#495): evidence beside the model's tables, in the version's units; structural checks only
+    from .lab_scal import from_spec
+    lab_series, lab_points, lab_gaps = from_spec(spec.get("scal_lab"), {r["satnum"] for r in [*swof, *sgof]},
+                                                 gh["unit_system"])
+    required = [g["message"] for g in lab_gaps if g["severity"] == "required"]
+    if required:
+        raise ToolError(INVALID_INPUT, f"scal_lab: {len(required)} required item(s): " + "; ".join(required[:5]),
+                        {"gaps": lab_gaps})
     return {"swof": swof, "sgof": sgof, "contacts": contacts, "rock": rock, "aquifers": aqs, "aquifer_connections": aq_conns,
-            "layers": layers, "assumptions": assumptions, "dims": (nx, ny, nz), "rock_selector": selector.upper()}
+            "layers": layers, "assumptions": assumptions, "dims": (nx, ny, nz), "rock_selector": selector.upper(),
+            "lab_series": lab_series, "lab_points": lab_points}
 
 
 def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, description: str | None = None,
@@ -398,6 +407,9 @@ def build_res_model(cfg, *, spec: dict, name: str, geo_version_id: int, descript
     D("write_tables", kind="res", version_id=vid, table="rock", rows=[{k: r[k] for k in ("region", "p_ref", "cr")} for r in rock])
     D("write_tables", kind="res", version_id=vid, table="contacts", rows=[
         {k: c.get(k) for k in ("eqlnum", "datum_depth", "datum_pressure", "owc_depth", "goc_depth")} for c in contacts])
+    if r["lab_series"]:     # lab observations, beside the model tables (#495)
+        D("write_tables", kind="res", version_id=vid, table="rock_lab_series", rows=r["lab_series"])
+        D("write_tables", kind="res", version_id=vid, table="rock_lab_points", rows=r["lab_points"])
     if aqs:
         D("write_tables", kind="res", version_id=vid, table="aquifers", rows=aqs)
         D("write_tables", kind="res", version_id=vid, table="aquifer_connections", rows=aq_conns)

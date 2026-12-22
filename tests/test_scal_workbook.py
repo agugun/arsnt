@@ -83,6 +83,8 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
     assert any("workbook is used" in i["message"] for i in m["issues"]) or "scal" not in (
         store.geo_spec(con, "FieldK") or {})
     assert store.res_spec(con, "FieldK")["scal"][0]["swc"] == 0.15
+    lab = store.res_spec(con, "FieldK")["scal_lab"]            # the lab sheets, in the workbook's units (#495)
+    assert lab["unit_system"] == "METRIC" and [s["series_id"] for s in lab["series"]] == ["P7-WO-D", "P7-GO-D"]
     assert call("res", "study_data_rows", name="FieldK", dataset="scal")["rows"][0]["unit_system"] == "METRIC"
     # the contacts read back as stored, with the geo spec named as their source (#98)
     from tests.test_geo_modeler import SPEC
@@ -101,6 +103,11 @@ def test_study_loads_the_workbook_and_res_uses_it(cfg, tmp_path):
         call(kind, "complete_task", name="FieldK", result={"version_id": r["version_id"]})
     swc = con.execute("SELECT MIN(sw) FROM swof WHERE version_id = ?", (r["version_id"],)).fetchone()[0]
     assert swc == pytest.approx(0.15)
+    stored = con.execute("SELECT series_id, source_sheet, source_row FROM rock_lab_series WHERE version_id = ? "
+                         "ORDER BY source_row", (r["version_id"],)).fetchall()
+    assert [tuple(x) for x in stored] == [("P7-WO-D", "LabSeries", 2), ("P7-GO-D", "LabSeries", 3)]
+    assert con.execute("SELECT COUNT(*) FROM rock_lab_points WHERE version_id = ?",
+                       (r["version_id"],)).fetchone()[0] == 7
 
 
 def test_a_blank_pc_is_a_gap_and_an_assumption_an_explicit_0_is_not(tmp_path):

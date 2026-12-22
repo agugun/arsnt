@@ -309,9 +309,11 @@ def res_spec(con, study) -> dict | None:
     g = json.loads(g[0]) if g else {}
     spec = {"contacts": c[0] if len(c) == 1 else [dict(x, eqlnum=e) for e, x in _by_eqlnum(con, sid)],
             **{k: g[k] for k in ("scal", "rock", "regions", "aquifers") if k in g}}
-    w = con.execute("SELECT scal_json FROM data_scal WHERE study_id = ?", (sid,)).fetchone()
+    w = con.execute("SELECT scal_json, lab_json FROM data_scal WHERE study_id = ?", (sid,)).fetchone()
     if w:   # the SCAL workbook wins over a 'scal' typed into geo.json
         spec["scal"] = json.loads(w[0])
+        if w[1]:        # its lab observations (#495), in the workbook's units: the build converts them
+            spec["scal_lab"] = json.loads(w[1])
     return spec
 
 

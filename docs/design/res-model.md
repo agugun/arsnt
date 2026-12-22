@@ -33,6 +33,7 @@ A fourth model kind, **`res`**, with its own versions, review, QC notebook, data
 | `rock` | geo | **res** |
 | `contacts` | geo | **res** |
 | `aquifers`, `aquifer_connections` | geo | **res** |
+| `rock_lab_series`, `rock_lab_points` (lab SCAL observations, beside the model tables; #495, [lab-scal.md](lab-scal.md)) | — | **res** |
 | region arrays and SWATINIT (`geo_properties` keywords SATNUM, EQLNUM, FIPNUM, ROCKNUM, SWATINIT) | geo | **res** (`res_properties`, same shape: constant or array file) |
 | PVTNUM | geo | stays geo for now (it selects fluid tables; it moves when the fluid model gets regions) |
 | `faults`, `fault_multipliers`, grid, cell properties | geo | geo |
@@ -132,6 +133,8 @@ densities, aquifer volume and productivity against the reservoir pore volume, co
 
 - Phases 1-3: done (0.3).
 - SCAL workbook and loader: done (`arsnt res template`, `data_scal`, `res build --scal`).
+- Lab SCAL observations (optional `LabSeries` / `LabPoints` sheets, stored per res version): done (#495,
+  [lab-scal.md](lab-scal.md)); the rock dataset and descriptive matching follow.
 - Analytical aquifers, build and render: done (Fetkovich, Carter-Tracy with the built-in influence table;
   AQUDIMS, AQUFETP, AQUCT, AQUANCON; AAQR/AAQT/AAQP).
 - Imported decks: AQUFETP / AQUCT / AQUANCON map into the res model's aquifers; other forms (AQUFET, numerical

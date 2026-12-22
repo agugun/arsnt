@@ -6,6 +6,8 @@ Sheets
              Swc, Sorw, Sorg, Sgc, nw, now, ng, nog, krw_max, krg_max (blank = the default, noted)
   SWOF       measured water-oil points: SATNUM, Sw, krw, krow, Pcow   (method tables)
   SGOF       measured gas-oil points:   SATNUM, Sg, krg, krog, Pcog   (method tables)
+  LabSeries, LabPoints  optional lab observations, stored beside the model and never made into its tables
+             (res/lab_scal.py, #495); read by read_lab, not read_scal
 
 read_scal() returns the res spec's `scal` (a list of rock types, as res.pipeline.scal_tables takes it), the
 workbook's unit system, and the gaps {severity, item, message}: 'required' ones make the workbook unusable.
@@ -78,6 +80,8 @@ def write_template(path: str | Path, example: bool = False) -> Path:
     if example:
         for sg, krg, krog in zip([0, 0.05, 0.25, 0.45, 0.70], [0, 0, 0.15, 0.40, 0.75], [1.0, 0.85, 0.35, 0.08, 0]):
             ws.append([2, sg, krg, krog, 0.0])
+    from .lab_scal import write_sheets
+    write_sheets(wb, _header, example)    # optional lab observations, beside the model's tables (#495)
     if example:
         from ..fluid.excel import mark_example
         mark_example(wb)
