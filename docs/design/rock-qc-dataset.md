@@ -1,4 +1,4 @@
-# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481), M0A.4g (#487), M0A.4i (#490)
+# Rock (SCAL) QA/QC source dataset — M0A.4a (#469), M0A.4b (#471), M0A.4c (#475), M0A.4d (#477), M0A.4e (#479), M0A.4f (#481), M0A.4g (#487), M0A.4h (#489), M0A.4i (#490)
 
 The first rock data adapter under #440 (component datasets) and #439 (rule mapping), and the rock counterpart of
 the fluid source dataset ([fluid-qc-dataset.md](fluid-qc-dataset.md), #465). It projects what a res version
@@ -416,6 +416,32 @@ an unused record, a constant, no array, an array not read or mismatched, invalid
 deck behaviour per origin; the rest of the dataset identical with and without the block; the contract key and
 `res qc-data` equal to the in-process reader.
 
+## Per-SATNUM table origin — M0A.4h (#489)
+
+`rock_table_origin` gives one entry per SATNUM with stored saturation tables, in SATNUM order, read from the
+stored spec (`spec_json.res_spec.scal`) in the same read snapshot, with the res build's own reading
+(`res.corey.rock_types`, `is_tabulated`, `COREY_DEFAULTS`, now shared by `res.pipeline.scal_tables` and
+`hm.params.corey_types`). Every built version, including versions built from review or history-match proposals,
+stores the spec `build_res_model` built from, so origin and rows can't disagree.
+
+- `origin`: `corey`, `measured_tables`, `imported_deck` (tables from the source deck; no fitting record),
+  `not_recorded` (no stored spec or scal: demo and older versions; or this SATNUM isn't in it) or `invalid` (a
+  stored spec, scal, rock type or SATNUM that can't be read, a SATNUM given twice, or a Corey parameter that isn't a
+  finite number), each with a `reason`. An `invalid` entry affects only itself; the dataset is still returned.
+- `corey`: the ten parameters in `COREY_DEFAULTS` order, each with `state` (`given` or `defaulted`), `value` and
+  `default` as typed scalars.
+- `name`, `source`: as stored (`given`) or `not_given`.
+- `pc_not_given`: for measured tables, row references to the stored SWOF/SGOF rows whose spec row left Pc blank;
+  the build stores 0 there, a stand-in, not a measurement. Matched by saturation; spec rows with no stored row are
+  listed in `pc_not_given_unmatched`.
+- Evidence only: no rule, outcome, threshold, Corey re-fit or regeneration check. The fingerprint stays format v2
+  and excludes the spec, as before: the stored rows carry every number that reaches the deck.
+
+`tests/test_rock_table_origin.py` (#489): Corey given and defaulted, one rock type as a dict, measured tables with
+and without a source and their Pc not given, mixed rock types, every whole-version and per-SATNUM state, the rest of
+the dataset and the fingerprint unchanged, two versions built through `build_res_model`, and the transport;
+`tests/test_review_res_well.py` checks a version built from a proposal.
+
 ## Documentation impact
 
 Developer Guide (data adapters and versioning; #471 region read and new fields), Engineering Methods and
@@ -430,4 +456,6 @@ References (kr/Pc endpoint definitions, interpolation, phase basis), Developer G
 selection), Developer Guide and Test Cases: planned. #487: Engineering Methods and References (record selection by
 stored selector), Developer Guide (fingerprint v2, `revision.rock_selector`) and Test Cases: planned. #490: User
 Guide (res QA/QC selection block), Engineering Methods and References (record selection), Developer Guide
-(`rock_record_selection_qc`) and Test Cases: planned.
+(`rock_record_selection_qc`) and Test Cases: planned. #489: User Guide (res QA/QC: origin and Pc not given),
+Engineering Methods and References (Corey parameters and defaults), Developer Guide (`rock_table_origin`) and Test
+Cases: planned.

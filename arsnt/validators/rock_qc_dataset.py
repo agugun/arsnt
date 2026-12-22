@@ -11,7 +11,7 @@ the production check; this module reproduces its comparators, it adds none.
 (``rock_regions``) and the existing QC notebook end points and diagnostics
 (``rock_diagnostics``). #477 and #479 add OPM Flow's unscaled table endpoints (``rock_endpoints``), #481 OPM
 Flow's ROCK pore-volume formula and coefficients (``rock_pore_volume``), #487 the stored ROCK record selector, #490 the ROCK record selection QA/QC evidence
-(``rock_record_selection_qc``).
+(``rock_record_selection_qc``), #489 each SATNUM's table origin (``rock_table_origin``).
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from . import rock_endpoints as endpoints_mod
 from . import rock_pore_volume as pore_volume_mod
 from . import rock_regions as regions_mod
 from . import rock_selection as selection_mod
+from . import rock_table_origin as origin_mod
 from .fluid_numeric import StoredValue, stored_value
 from .rock_qc_schema import SCHEMA_NAME, SCHEMA_VERSION  # noqa: F401  (re-exported)
 
@@ -620,6 +621,7 @@ def build(header: dict, props: dict, tables: dict, reads: dict | None = None) ->
         "rock_record_selection_qc": selection_mod.evaluate(header, tables["rock"],
                                                            next(r for r in regions if r["keyword"] == "ROCKNUM"),
                                                            _rocknum_raw(props, reads), _typed),
+        "rock_table_origin": origin_mod.evaluate(header, tables, _ref, _typed),
         "stored_source_fingerprint": _fingerprint(header, source, regions),
         "tables": source,
         "rule_catalog": _catalog(system),

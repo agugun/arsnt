@@ -1,5 +1,21 @@
-"""Corey relative permeability tables: SWOF and SGOF rows from end points and exponents."""
+"""Corey relative permeability tables: SWOF and SGOF rows from end points and exponents, and the res spec's rock types
+(shared by the res build, history matching and the rock QA/QC dataset, #489)."""
 from __future__ import annotations
+
+COREY_DEFAULTS = {"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 2.0, "now": 2.0, "ng": 2.0, "nog": 2.0,
+                  "krw_max": 0.4, "krg_max": 0.8}
+
+
+def rock_types(scal) -> list[tuple[int, dict]]:
+    """(SATNUM, rock type) in the spec's order: one rock type as a dict is SATNUM 1; a list numbers from 1 unless a
+    type gives its satnum. Raises on a SATNUM that isn't a number."""
+    types = scal if isinstance(scal, list) else [dict(scal or {}, satnum=1)]
+    return [(int(t.get("satnum", n)) if isinstance(t, dict) else n, t) for n, t in enumerate(types, start=1)]
+
+
+def is_tabulated(t: dict) -> bool:
+    """Measured tables, not Corey: the type gives SWOF or SGOF rows."""
+    return bool(t.get("swof") or t.get("sgof"))
 
 
 def corey_swof(swc=0.2, sorw=0.2, nw=2.0, no=2.0, krw_max=0.4, n=8):

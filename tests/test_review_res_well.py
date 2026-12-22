@@ -123,6 +123,12 @@ def test_res_loop(cfg, res_v1):
     assert st == 200 and q["proposal"]["status"] == "accepted" and q["proposal"]["author_role"] == "reviewer", q
     b3 = build_from_proposal(cfg, "res", q["proposal"]["id"])
     assert b3["ok"] and any("by the engineer" in a for a in b3["assumptions"]), b3
+    # the rock dataset's table origin follows the proposal's spec (#489)
+    from arsnt.validators.rock_qc_dataset import read_rock_qc_dataset
+    origin = read_rock_qc_dataset(con, b3["version_id"])["rock_table_origin"]
+    assert [o["origin"] for o in origin] == ["corey", "corey"]
+    nw = {p["parameter"]: p for p in origin[1]["corey"]}["nw"]
+    assert (nw["state"], nw["value"]["value"]) == ("given", "2.5")
     # a res preview isn't a geo one, and the other way round
     assert tool(DataService("geo", cfg), "render_review_view", spec={"fig": "layer_map", "preview_id":
                 r["preview"]["preview_id"]})["code"] == "INVALID_INPUT"

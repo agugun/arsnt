@@ -46,11 +46,9 @@ from ..core.models import review_state
 from ..reports.simple_report import LAYOUT, _list, _page, _table
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
-from .corey import corey_sgof, corey_swof
+from .corey import COREY_DEFAULTS, corey_sgof, corey_swof, is_tabulated, rock_types
 
 REGION_KWS = ("SATNUM", "EQLNUM", "FIPNUM", "ROCKNUM")
-COREY_DEFAULTS = {"swc": 0.2, "sorw": 0.2, "sorg": 0.1, "sgc": 0.05, "nw": 2.0, "now": 2.0, "ng": 2.0, "nog": 2.0,
-                  "krw_max": 0.4, "krg_max": 0.8}
 
 
 def _ok(r):
@@ -61,11 +59,9 @@ def _ok(r):
 
 def scal_tables(scal) -> tuple[list[dict], list[dict], list[str]]:
     """SWOF and SGOF rows (with satnum) from the spec's SCAL, and what was assumed."""
-    types = scal if isinstance(scal, list) else [dict(scal or {}, satnum=1)]
     swof, sgof, notes = [], [], []
-    for n, t in enumerate(types, start=1):
-        s = int(t.get("satnum", n))
-        if t.get("swof") or t.get("sgof"):
+    for s, t in rock_types(scal):
+        if is_tabulated(t):
             if not (t.get("swof") and t.get("sgof")):
                 raise ToolError(INVALID_INPUT, f"SATNUM {s}: give both swof and sgof rows, or Corey parameters")
             swof += [dict(r, satnum=s, pcow=r.get("pcow") or 0.0) for r in t["swof"]]
