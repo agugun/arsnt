@@ -68,8 +68,9 @@ def provenance(header: dict) -> dict:
             "reason": "the res spec's rock_regions does not match the stored selector; the stored column stands"}
 
 
-IMPORTED_ROCKNUM = ("imported: the source deck's ROCKNUM is kept as a pass-through REGIONS keyword, which a res "
-                    "version does not see")
+IMPORTED_ROCKNUM = ("imported: no ROCKNUM on the res version: imported before #493, which kept it as a pass-through "
+                    "REGIONS keyword a res version does not see, or the source deck has no ROCKNUM (OPM defaults "
+                    "every cell to 1)")
 
 
 def _region_values(src: dict, raw, imported: bool):

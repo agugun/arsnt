@@ -400,8 +400,9 @@ Evidence only: no rule, outcome or threshold; `outcomes`, `counts`, `rule_catalo
     `value_coverage` (`region_values`, `missing_records`, `records_not_referenced`, information only).
     `problems` lists `records_not_numbered_1_to_n`, `no_rocknum_array` and `rocknum_value_without_record` with
     the deck build's message. Values come from the constant or the verified array; an array not read or not
-    verified gives `state: not_evaluated` with the array's reason; an imported version's ROCKNUM is a
-    pass-through REGIONS keyword the importer does not map, so it is `not_evaluated` too, not a missing array;
+    verified gives `state: not_evaluated` with the array's reason; an imported version with no ROCKNUM
+    property (imported before #493, which kept ROCKNUM as a pass-through REGIONS keyword, or a source deck without
+    ROCKNUM) is `not_evaluated` too, not a missing array; since #493 a ROCKNUM-selector import stores its ROCKNUM;
     non-integer or non-positive values are left to
     the region rules (`invalid_region_values`).
   - PVTNUM: `not_determined`. The record count must equal the fluid's PVT region count (#482), and a res version
