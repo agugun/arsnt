@@ -49,9 +49,22 @@ def unit_system(fluid: dict, geo: dict, res: dict, well: dict) -> str:
     return want
 
 
-def cross_checks(fluid: dict, geo: dict, well: dict, passthrough: dict | None = None) -> list[str]:
+def _max_region(prop: dict, paths: dict[int, str]) -> int | None:
+    """A region array's highest value: its constant, or the largest in its file (None when the file isn't given)."""
+    if prop.get("const_value") is not None:
+        return int(prop["const_value"])
+    path = prop.get("path") or paths.get(prop.get("file_id"))
+    if not path:
+        return None
+    from ..validators._util import read_array
+    return int(max(read_array(path)))
+
+
+def cross_checks(fluid: dict, geo: dict, well: dict, passthrough: dict | None = None,
+                 paths: dict[int, str] | None = None) -> list[str]:
     """Checks no single modeler can make. Returns a list of problems. The fluid in the deck's unit system (#368).
-    passthrough: the spec's passthrough keywords by section (a deck read back from its data may carry ROCKOPTS)."""
+    passthrough: the spec's passthrough keywords by section (a deck read back from its data may carry ROCKOPTS).
+    paths: registered file paths by file id, for region arrays stored as files."""
     from .units import convert_fluid, labels
     fluid = convert_fluid(fluid, geo["header"]["unit_system"])
     bar = labels(geo["header"]["unit_system"])["pressure"]
@@ -78,10 +91,26 @@ def cross_checks(fluid: dict, geo: dict, well: dict, passthrough: dict | None = 
     ntpvt = pvt_regions(ft)
     rockopts = any(str(item.get("raw_text", "")).lstrip().upper().startswith("ROCKOPTS")
                    for item in (passthrough or {}).get("PROPS", []))
-    if nrock and nrock != ntpvt and not rockopts:
+    if (geo.get("res_header") or {}).get("rock_selector") == "ROCKNUM" and not rockopts:
+        # ROCKNUM selection (#485): the deck writes ROCKOPTS and TABDIMS NTROCC = the record count, so the records
+        # must be 1..n and every ROCKNUM value must have one
+        numbers = sorted(r["region"] for r in geo["tables"]["rock"])
+        if numbers != list(range(1, nrock + 1)):
+            probs.append(f"ROCK records selected by ROCKNUM must be numbered 1..{nrock} without gaps or repeats "
+                         f"(OPM reads them in order), got {numbers}")
+        arr = next((p for p in geo["tables"]["geo_properties"] if p["keyword"] == "ROCKNUM"), None)
+        if arr is None:
+            probs.append("the res model selects ROCK records by ROCKNUM but has no ROCKNUM array")
+        else:
+            used = _max_region(arr, paths or {})
+            if used is not None and used > nrock:
+                probs.append(f"ROCKNUM uses region {used} but the res model has {nrock} ROCK record(s): every "
+                             f"ROCKNUM value needs one")
+    elif nrock and nrock != ntpvt and not rockopts:
         probs.append(f"ROCK has {nrock} record(s) but the fluid has {ntpvt} PVT region(s): without ROCKOPTS, Flow "
                      f"reads one ROCK record per PVTNUM region, so the res model's rock regions are PVTNUM regions; "
-                     f"give the res model {ntpvt} rock record(s), or use a fluid with {nrock} PVT region(s)")
+                     f"give the res model {ntpvt} rock record(s), or use a fluid with {nrock} PVT region(s), or "
+                     f"select them by ROCKNUM (rock_regions \"rocknum\")")
     wv = well["header"].get("geo_version_id")
     if wv and wv != geo["header"]["id"]:
         probs.append(f"well model was built for a different geo version ({wv}, the deck's is {geo['header']['id']}): "
@@ -141,17 +170,17 @@ def build_deck(spec: dict, cfg, *, origin: str | None = None, carry: bool = Fals
     if "end_date" not in spec:
         s = date.fromisoformat(spec["start_date"])
         spec["end_date"] = s.replace(year=s.year + int(spec.get("years", 1))).isoformat()
-    probs = cross_checks(fluid, geo, well, spec.get("passthrough"))
+    file_ids = [p["file_id"] for p in geo["tables"]["geo_properties"] if p["file_id"]]
+    if geo["header"].get("grid_file_id"):
+        file_ids.append(geo["header"]["grid_file_id"])
+    paths = {fid: svc.con.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()["path"] for fid in file_ids}
+    probs = cross_checks(fluid, geo, well, spec.get("passthrough"), paths)
     # imported, or rebuilt from a deck's data (a study's reverse process): the data ran in OPM as it is
     imported = any(m["header"]["origin"] == "imported" or m["header"].get("source_deck_file_id")
                    for m in (fluid, geo_only, res, well))
     if probs and not imported:
         raise ToolError("CROSS_CHECK_FAILED", "; ".join(probs), probs)
 
-    file_ids = [p["file_id"] for p in geo["tables"]["geo_properties"] if p["file_id"]]
-    if geo["header"].get("grid_file_id"):
-        file_ids.append(geo["header"]["grid_file_id"])
-    paths = {fid: svc.con.execute("SELECT path FROM files WHERE id=?", (fid,)).fetchone()["path"] for fid in file_ids}
     try:
         text = render(spec, fluid, geo, well, paths)
     except RenderError as e:

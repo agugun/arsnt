@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let a res model select its ROCK records by ROCKNUM: each res version now stores `rock_selector` (PVTNUM, the default and every earlier version's, or ROCKNUM, set with the res spec's `rock_regions: "rocknum"`), and a ROCKNUM model's deck writes ROCKNUM, ROCKOPTS before ROCK and TABDIMS item 13. An imported deck that selects by ROCKNUM now rebuilds: the importer stores the selector, and the deck keeps its ROCKOPTS before ROCK and its TABDIMS item 13 (before, OPM refused the rebuilt deck). PVTNUM models' decks are unchanged; the deck build's ROCK count check follows the selector. (#485)
+
 - Add OPM Flow's ROCK pore-volume formula (1 + x + x²/2 with x = cr·(p − p_ref), applied only when cr > 0; not exponential) to the rock QA/QC dataset, with each ROCK record's stored coefficients, units and row reference, and OPM's ROCK record-selection rule recorded as not determinable from a res version; no sampled curve, rule or approval change. (#481)
 
 - Refuse a deck build whose res model has a different number of ROCK records than its fluid has PVT regions, naming both counts: built decks write no ROCKOPTS, so Flow reads one ROCK record per PVTNUM region and the OPM parser refused such decks only after they were written; the res spec and res-modeler skill now say rock regions are PVTNUM regions. No cell's ROCK record changes. (#482)
