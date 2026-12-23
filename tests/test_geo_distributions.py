@@ -170,3 +170,48 @@ def test_a_deck_model_has_the_crossplot_and_no_pore_volume_weight(cfg):
         assert st == 400 and "not available" in r["message"]
     finally:
         app.con.close()
+
+
+# ---------------------------------------------------------------- a crossplot point's cell (#502)
+def _locate(app, spec, role, point):
+    st, _, raw = app.handle("POST", "/api/locate", {"host": ""},
+                            json.dumps({"spec": spec, "role": role, "point": point}).encode())
+    return st, json.loads(raw)
+
+
+def _values(v):
+    """A figure array as plain floats: plotly sends numpy arrays as typed arrays (bdata)."""
+    import base64
+    if isinstance(v, dict) and "bdata" in v:
+        return np.frombuffer(base64.b64decode(v["bdata"]), dtype=v["dtype"]).tolist()
+    return list(v)
+
+
+def test_a_crossplot_click_pins_its_cell_and_is_checked(built):
+    app, vid = built
+    st, r = _view(app, {"fig": "poroperm"})
+    cells = next(t for t in r["figure"]["data"] if t["meta"]["role"] == "cells")
+    xs, ys, n = _values(cells["x"]), _values(cells["y"]), 7
+    st, loc = _locate(app, r["spec"], "cells", {"x": xs[n], "y": ys[n], "text": cells["text"][n]})
+    i, j, k = (int(v) for v in cells["text"][n].split(","))
+    assert st == 200 and loc["anchor"] == {"cell": [i, j, k], "kw": "PERMX"}
+    assert loc["describe"]["cell"]["values"]["PORO"] == pytest.approx(xs[n], abs=1e-4)   # Core's describe of it
+    for point, msg in (({"x": xs[n], "y": ys[n], "text": "7;1;1"}, "text is its cell"),
+                       ({"x": xs[n], "y": ys[n], "text": "99,1,1"}, "outside the grid"),
+                       ({"x": xs[n] + 0.01, "y": ys[n], "text": cells["text"][n]}, "does not match this revision"),
+                       ({"x": xs[n], "y": ys[n], "text": cells["text"][n + 1]}, "does not match this revision")):
+        st, bad = _locate(app, r["spec"], "cells", point)
+        assert st == 400 and msg in bad["message"], (point, bad)
+    st, other = _locate(app, {"fig": "distributions"}, "cells", {"x": xs[n], "y": ys[n], "text": cells["text"][n]})
+    assert st == 200 and other["anchor"] == {}                     # only the crossplot's points are cells
+
+
+def test_a_click_on_a_region_coloured_point_is_the_same_cell():
+    import pandas as pd
+    d = grid({"PORO": [0.2, 0.1, 0.3], "PERMX": [10.0, 3.0, 50.0], "SATNUM": [1, 2, 1]}, nx=3)
+    d.update(logs=pd.DataFrame(columns=["well_name", "tvd", "phi", "perm"]), tops=pd.DataFrame(),
+             spec={"surfaces": []}, upscaled=pd.DataFrame(columns=["phi", "perm"]), version_id=1)
+    spec = {"fig": "poroperm", "version_id": 1, "color_by": "SATNUM"}
+    t = next(t for t in views.figure(spec, d).data if t.name == "SATNUM 2")
+    assert views.locate(spec, d, "cells", {"x": t.x[0], "y": t.y[0], "text": t.text[0]}) == {"cell": [2, 1, 1],
+                                                                                             "kw": "PERMX"}

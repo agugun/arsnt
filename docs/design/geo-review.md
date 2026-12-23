@@ -98,7 +98,10 @@ gives the same numbers to the agent.
   both, deck-only and imported grids included. All drawable cells up to 4,000, else 4,000 chosen at random with a
   fixed seed; `stats.cells.selection` and the title say which. Each point's text is its cell (I, J, K, 1-based).
   `color_by` takes a region keyword the model has (`meta.distributions.color_by`); cells without a region value are
-  their own trace.
+  their own trace. A click on a point (role `cells`) locates its cell (#502): Core reads its own `"i,j,k"` text and
+  returns `{"cell": [i, j, k], "kw": "PERMX"}` with the cell's describe, after checking the text, that the cell is in
+  the grid, and that the click's `x`, `y` equal that cell's PORO and PERMX on this revision; otherwise it refuses
+  rather than pin another cell. Comment pins stay on maps and sections.
 - The QC notebooks' own figures (`fig_distributions`, `fig_poroperm` in the HTML report) are unchanged.
 
 ### 2. Anchors: what a comment is about
