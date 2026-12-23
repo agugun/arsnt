@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A click on a point of the geo porosity–permeability crossplot now locates its cell, with the cell's values as for a map click; Core checks the point against the cell's porosity and permeability on the revision shown and refuses a point that doesn't match rather than pin another cell (#502)
+
 - Geo distributions and statistics use active cells with stated weights: the review `distributions` view takes a property and a weight (by cell, or by the cell pore volume of the QC volume check where the model has its geometry) and draws Core's own bins; `poroperm` is offered on every model with PORO and PERMX, deck-only and imported grids included, states which cells it draws and can colour them by a region keyword; `/api/view` and the agent's view summary give count, inactive, missing, values off a log axis, min, max, weighted mean and std, and P10/P50/P90 (numpy's linear default by cell, its inverted_cdf when weighted), with the cells outside existing QC check limits. Inactive cells were previously counted in both views. QC checks, limits and the QC report's figures are unchanged (#500)
 
 - Geo QC findings record what they are about: a warning or failure from a check that determines it now lists the cells (1-based I, J, K, up to 1,000 with the exact count), layers, wells or zones under `affects` in the QC summary, passed on unchanged by the review API, so Studio can locate a finding in the spatial viewer; checks, limits, statuses and wording are unchanged, and older reports read as identity not recorded (#497)

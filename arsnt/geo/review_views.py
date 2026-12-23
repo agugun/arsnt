@@ -565,9 +565,31 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
     if role == "at_wells" and text:
         w, _, lay = str(text).rpartition(" L")
         return {"well": w, "layer": int(lay)} if lay.isdigit() else {"well": str(text)}
+    if role == "cells" and fig == "poroperm":      # a crossplot point (#502): Core's own "i,j,k", checked
+        return _crossplot_cell(data, text, x, y)
     if fig == "well":
         return {"well": spec["well"]}
     return {}
+
+
+def _crossplot_cell(data: dict, text, x, y) -> dict:
+    """The cell of a crossplot point: its text is the "i,j,k" Core drew, and the click's x, y must be that cell's
+    PORO and PERMX on this revision, so a stale or edited point never pins another cell."""
+    parts = str(text or "").split(",")
+    if len(parts) != 3 or not all(p.strip().isdigit() for p in parts):
+        raise ToolError(INVALID_INPUT, f"locate: a crossplot point's text is its cell i,j,k, not {text!r}")
+    i, j, k = (int(p) for p in parts)
+    if not (1 <= i <= data["nx"] and 1 <= j <= data["ny"] and 1 <= k <= data["nz"]):
+        raise ToolError(INVALID_INPUT, f"locate: cell {i},{j},{k} is outside the grid {data['nx']}x{data['ny']}x{data['nz']}")
+    arr = data["arrays"]
+    try:
+        same = float(x) == float(arr["PORO"][k - 1, j - 1, i - 1]) and float(y) == float(arr["PERMX"][k - 1, j - 1, i - 1])
+    except (TypeError, ValueError):
+        same = False
+    if not same:
+        raise ToolError(INVALID_INPUT, f"locate: the point does not match this revision (cell {i},{j},{k} has PORO "
+                                       f"{arr['PORO'][k - 1, j - 1, i - 1]:.6g}, PERMX {arr['PERMX'][k - 1, j - 1, i - 1]:.6g})")
+    return {"cell": [i, j, k], "kw": "PERMX"}
 
 
 # ---------------------------------------------------------------- what an anchor or a view points at (for the agent)
