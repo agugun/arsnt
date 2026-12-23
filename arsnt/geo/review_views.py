@@ -29,6 +29,7 @@ from ..core import models
 from ..core.review import label, make_item, parse_item  # noqa: F401  (re-exported)
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
 from ..notebooks import geo_qc_lib as gq
+from . import distributions as D
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map")
@@ -111,7 +112,10 @@ def load_db_only(con, version_id: int) -> dict:
 
 def figs(data: dict) -> tuple[str, ...]:
     """The views this model can show: a model read from the database alone has no wells, tops or logs."""
-    return ("layer_map", "section", "distributions", "diff_map") if data.get("db_only") else FIGS
+    if not data.get("db_only"):
+        return FIGS
+    pp = ("poroperm",) if {"PORO", "PERMX"} <= set(data["keywords"]) else ()     # #500: on every grid with both
+    return ("layer_map", "section", "distributions", *pp, "diff_map")
 
 
 def name(data: dict) -> str:
@@ -155,6 +159,8 @@ def meta(data: dict) -> dict:
             "views": list(figs(data)), "status": data["header"]["status"], "grid": [data["nx"], data["ny"], data["nz"]], "areal": data["areal"],
             "wells": [str(w) for w in wc["well_name"]], "surfaces": list(data["spec"]["surfaces"]),
             "keywords": data["keywords"], "zones": zones(data), "findings": data["findings"],
+            "distributions": {"weights": D.weights_available(data), "color_by": D.color_by_available(data),
+                              "log_keywords": [k for k in D.LOG_KEYWORDS if k in data["keywords"]]},
             "assumptions": data.get("assumptions", [])}
 
 
@@ -182,7 +188,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
         raise ToolError(INVALID_INPUT, f"view is of version {spec['version_id']}, not {data['version_id']}")
     known = {"fig", "version_id", "preview_id"} | {"surfaces": set(), "layer_map": {"kw", "layer", "log"},
                                      "section": {"kw", "along", "well", "cell", "log"}, "well": {"well"},
-                                     "at_wells": set(), "distributions": set(), "poroperm": set(),
+                                     "at_wells": set(), "distributions": {"kw", "weight", "log"},
+                                     "poroperm": {"color_by"},
                                      "diff_map": {"kw", "layer", "zone", "base_version_id"}}[fig]
     extra = set(spec) - known
     if extra:
@@ -215,6 +222,23 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
         if w is None or str(w) not in wells:
             raise ToolError(INVALID_INPUT, f"view: no well {w!r} in this model")
         out["well"] = str(w)
+    if fig == "distributions":                   # #500: one property, by a stated weight
+        kw = spec.get("kw") or ("PORO" if "PORO" in data["keywords"] else data["keywords"][0])
+        if kw not in data["keywords"]:
+            raise ToolError(INVALID_INPUT, f"view: keyword {kw!r} is not in this model ({data['keywords']})")
+        weight = spec.get("weight", "cells")
+        if weight not in D.weights_available(data):
+            raise ToolError(INVALID_INPUT, f"view distributions: weight {weight!r} is not available for this model "
+                                           f"({D.weights_available(data)})")
+        out.update(kw=kw, weight=weight, log=bool(spec.get("log", kw in D.LOG_KEYWORDS)))
+    if fig == "poroperm":
+        if not {"PORO", "PERMX"} <= set(data["keywords"]):
+            raise ToolError(INVALID_INPUT, "view poroperm: the model needs PORO and PERMX")
+        if spec.get("color_by") is not None:
+            if spec["color_by"] not in D.color_by_available(data):
+                raise ToolError(INVALID_INPUT, f"view poroperm: color_by {spec['color_by']!r} is not a region keyword "
+                                               f"of this model ({D.color_by_available(data)})")
+            out["color_by"] = spec["color_by"]
     if fig == "diff_map":
         from .review_diff import comparable
         if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
@@ -398,7 +422,7 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         for t in fig.data:
             t.meta = {"role": "at_wells" if t.mode == "markers" else "skip"}
     elif fig_name == "distributions":
-        fig = gq.fig_distributions(data)
+        fig = _fig_distribution(spec, data)
     elif fig_name == "diff_map":
         d = diff_values(spec, data, base)
         xs, ys = centres(data)
@@ -418,8 +442,84 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
                           title=f"{spec['kw']} {name(data)} minus {name(base)}, {where}")
         fig.update_yaxes(scaleanchor="x", scaleratio=1)
     else:
-        fig = gq.fig_poroperm(data)
+        fig = _fig_poroperm(spec, data)
     return fig
+
+
+def _fig_distribution(spec: dict, data: dict):
+    """One property's histogram, from Core's bins (#500): model cells by the stated weight, log samples by count."""
+    import plotly.graph_objects as go
+    kw, weight, log = spec["kw"], spec["weight"], spec["log"]
+    st, b = D.stats(data["arrays"][kw], data, weight, log, kw), D.histogram(data, kw, weight, log, gq.reservoir_logs(data))
+    e = np.asarray(b["edges"])
+    mid, width = (0.5 * (e[1:] + e[:-1]), e[1:] - e[:-1]) if e.size else (np.array([]), np.array([]))
+    by = "pore-volume weighted" if weight == "pore_volume" else "by cell"
+    fig = go.Figure(go.Bar(x=mid, y=b["model"], width=width, name=f"model cells ({by})", opacity=0.6,
+                           marker_color="#1f77b4", meta={"role": "distribution", "kw": kw},
+                           hovertemplate="%{x:.4g}<br>%{y:.3f}<extra></extra>"))
+    if b["samples"] is not None:
+        fig.add_trace(go.Bar(x=mid, y=b["samples"], width=width, name="log samples (each once)", opacity=0.6,
+                             marker_color="#d62728", meta={"role": "skip"}))
+    counts = (f"{st['count']:,} active cells with a value; {st['inactive']:,} inactive, {st['missing']:,} missing"
+              + (f", {st['off_log_axis']:,} at or below 0 not drawn" if log else "")
+              + (f", {st['no_weight']:,} without a pore volume" if st.get("no_weight") else ""))
+    fig.update_layout(**gq.LAYOUT, barmode="overlay", title=f"{kw} distribution, {by}<br><sup>{counts}</sup>",
+                      xaxis_title=b["axis"], yaxis_title="fraction of " + ("pore volume" if weight == "pore_volume" else "cells"))
+    return fig
+
+
+def _fig_poroperm(spec: dict, data: dict):
+    """PERMX (log) against PORO over the active paired cells (#500), optionally coloured by a region keyword."""
+    import plotly.graph_objects as go
+    c = D.crossplot_cells(data)
+    p, k = (np.asarray(data["arrays"][kw], dtype=float).ravel()[c["index"]] for kw in ("PORO", "PERMX"))
+    ijk = np.column_stack(np.unravel_index(c["index"], (data["nz"], data["ny"], data["nx"])))[:, ::-1] + 1
+    text = [f"{i},{j},{kk}" for i, j, kk in ijk]
+    fig = go.Figure()
+    if spec.get("color_by"):
+        r = np.asarray(data["arrays"][spec["color_by"]], dtype=float).ravel()[c["index"]]
+        for val in np.unique(r[np.isfinite(r)]):
+            m = r == val
+            fig.add_trace(go.Scatter(x=p[m], y=k[m], mode="markers", name=f"{spec['color_by']} {val:g}",
+                                     text=[t for t, keep in zip(text, m) if keep], marker=dict(size=4),
+                                     meta={"role": "cells"}, hovertemplate="cell %{text}<br>PORO %{x:.3f}<br>PERMX %{y:.4g}<extra></extra>"))
+        m = ~np.isfinite(r)
+        if m.any():
+            fig.add_trace(go.Scatter(x=p[m], y=k[m], mode="markers", name=f"{spec['color_by']} missing",
+                                     text=[t for t, keep in zip(text, m) if keep], marker=dict(size=4, color="#999"),
+                                     meta={"role": "cells"}))
+    else:
+        fig.add_trace(go.Scatter(x=p, y=k, mode="markers", text=text, name="model cells",
+                                 marker=dict(size=3, color="#1f77b4", opacity=0.5), meta={"role": "cells"},
+                                 hovertemplate="cell %{text}<br>PORO %{x:.3f}<br>PERMX %{y:.4g}<extra></extra>"))
+    lg = gq.reservoir_logs(data)
+    if len(lg) and lg["perm"].notna().any():
+        fig.add_trace(go.Scatter(x=lg["phi"], y=lg["perm"], mode="markers", marker=dict(size=4, color="#d62728"),
+                                 name="log samples", meta={"role": "skip"}))
+    u = data["upscaled"]
+    if len(u):
+        fig.add_trace(go.Scatter(x=u["phi"], y=u["perm"], mode="markers", name="upscaled", meta={"role": "skip"},
+                                 marker=dict(size=8, symbol="diamond", color="#2ca02c", line=dict(width=1, color="black"))))
+    note = (f"{c['drawn']:,} cells drawn ({c['selection']}); {c['inactive']:,} inactive, {c['missing']:,} missing, "
+            f"{c['off_log_axis']:,} with PERMX at or below 0 not drawn")
+    fig.update_layout(**gq.LAYOUT, title=f"Porosity vs permeability<br><sup>{note}</sup>", xaxis_title="PORO",
+                      yaxis_title="PERMX (mD)", yaxis_type="log")
+    return fig
+
+
+def view_stats(spec: dict, data: dict) -> dict | None:
+    """Core's statistics for a distributions or poroperm view (#500), served with the figure; None for other views."""
+    arr = data["arrays"]
+    if spec["fig"] == "distributions":
+        kw = spec["kw"]
+        return {"kw": kw, "weight": spec["weight"], "log": spec["log"],
+                "stats": D.stats(arr[kw], data, spec["weight"], spec["log"], kw),
+                "bins": D.histogram(data, kw, spec["weight"], spec["log"], gq.reservoir_logs(data))}
+    if spec["fig"] == "poroperm":
+        c = {k: v for k, v in D.crossplot_cells(data).items() if k != "index"}
+        return {"cells": c, "stats": {"PORO": D.stats(arr["PORO"], data, "cells", False, "PORO"),
+                                      "PERMX": D.stats(arr["PERMX"], data, "cells", True, "PERMX")}}
+    return None
 
 
 def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
@@ -570,8 +670,13 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
         out["worst"] = [{"well": str(r.well_name), "layer": int(r.layer), "d_phi": _r(r.d_phi)}
                         for r in aw.reindex(aw["d_phi"].abs().sort_values(ascending=False).index).head(5).itertuples()] if len(aw) else []
     elif f == "distributions":
-        out["shows"] = "porosity and log10 permeability histograms, model cells against log samples"
-        out["model_mean_phi"] = _r(arr["PORO"].mean())
+        st = view_stats(spec, data)["stats"]
+        out["shows"] = (f"{spec['kw']} histogram of the active cells with a value, "
+                        f"{'pore-volume weighted' if spec['weight'] == 'pore_volume' else 'by cell'}"
+                        + (" (log10)" if spec["log"] else "") + ("; log samples alongside" if spec["kw"] in D.SAMPLE_COLUMNS else ""))
+        out["stats"] = st
+        if spec["kw"] == "PORO":                   # kept for older callers, now over the active cells with a value
+            out["model_mean_phi"] = _r(st.get("mean")) if st.get("count") else None
     elif f == "diff_map":
         out["shows"] = (f"{spec['kw']} difference, this version minus version id {spec['base_version_id']}, "
                         + (f"layer {spec['layer']}" if "layer" in spec else f"zone {spec['zone']} mean"))
@@ -581,7 +686,11 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
             wc = gq.well_cells(data)
             out["at_wells"] = {str(r.well_name): _r(d[r.j, r.i]) for r in wc.itertuples()}
     else:
-        out["shows"] = "porosity against permeability: model cells, log samples and upscaled values"
+        vs = view_stats(spec, data)
+        out["shows"] = ("porosity against permeability (log) over the active cells with both values"
+                        + (f", coloured by {spec['color_by']}" if spec.get("color_by") else "")
+                        + ": model cells, log samples and upscaled values")
+        out.update(vs)
     return out
 
 

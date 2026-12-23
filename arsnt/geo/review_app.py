@@ -155,7 +155,8 @@ class ReviewApp:
     def view(self, body: dict) -> dict:
         spec, d, b = self._spec(body.get("spec"))
         fig = self.V.figure(spec, d, [] if d.get("preview_id") else self._pins(d["version_id"]), base=b)
-        return {"spec": spec, "figure": json.loads(fig.to_json())}
+        st = self.V.view_stats(spec, d) if hasattr(self.V, "view_stats") else None   # Core's statistics (#500)
+        return {"spec": spec, "figure": json.loads(fig.to_json()), **({"stats": st} if st is not None else {})}
 
     def locate(self, body: dict) -> dict:
         spec, d, _ = self._spec(body.get("spec"))
