@@ -68,6 +68,39 @@ agent all see the same picture. A comment stores the spec of the view it was mad
 specs too, so its "look at this" is a view the engineer can open, pan and pin again, not a PNG. Only figures in a
 fixed registry can be named, and the arguments are checked. A spec is data, never code.
 
+#### Distributions and statistics (#500)
+
+G04 and G05 of the Studio plan (agugun/arsnt-studio#98), rule Geo.DIST. `arsnt/geo/distributions.py` does the
+counting; the views draw from it, and `/api/view` returns the numbers with the figure under `stats`. `summarize`
+gives the same numbers to the agent.
+
+```json
+{"fig": "distributions", "version_id": 42, "kw": "PERMX", "weight": "pore_volume", "log": true}
+{"fig": "poroperm", "version_id": 42, "color_by": "SATNUM"}
+```
+
+- **Cells:** active cells (ACTNUM > 0, else all) with a finite value. Inactive cells and active cells with no
+  value are counted (`inactive`, `missing`), never used. On a log axis a value at or below 0 stays in the statistics
+  and is counted as `off_log_axis`.
+- **`distributions`:** one property (`kw`, PORO by default; `log` by default for PERMX, PERMY and PERMZ). The
+  `weight` is `cells`, or `pore_volume` where `meta.distributions.weights` lists it: the cell pore volume of Core's
+  geo QC volume check (`geo_qc_lib.cell_pore_volume`, thickness × dx × dy × PORO × NTG), so the weighted total is
+  the QC pore volume. A model read from the database alone has no cell geometry here, so no pore-volume weight.
+  Cells with no positive pore volume are counted (`no_weight`). Core computes the bins (numpy's "sturges" edges
+  over the model cells and the log samples together) and draws them as `bar` traces: model cells by the weight,
+  and, for PORO and PERMX, the log samples once each, each as a fraction of its own total.
+- **Statistics:** count, min, max, mean (Σwx/Σw), std (weighted, ddof 0), median and P10, P50, P90 (P10 is the low
+  end). By cell, numpy.percentile's default linear interpolation; pore-volume weighted, its `inverted_cdf`, the
+  only method numpy supports with weights (D1, settled on #500). `percentiles` names the method.
+- **Outliers:** no new rule. PORO, PERMX and NTG report the active cells outside the limits their existing QC
+  checks use (`outside_qc_limits`, naming the check); other properties report none.
+- **`poroperm`:** PERMX (log) against PORO over the active cells with both values, offered on every model with
+  both, deck-only and imported grids included. All drawable cells up to 4,000, else 4,000 chosen at random with a
+  fixed seed; `stats.cells.selection` and the title say which. Each point's text is its cell (I, J, K, 1-based).
+  `color_by` takes a region keyword the model has (`meta.distributions.color_by`); cells without a region value are
+  their own trace.
+- The QC notebooks' own figures (`fig_distributions`, `fig_poroperm` in the HTML report) are unchanged.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

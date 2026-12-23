@@ -313,12 +313,19 @@ def reservoir_logs(data: dict) -> pd.DataFrame:
 
 
 
+def cell_pore_volume(data: dict) -> np.ndarray:
+    """Each cell's pore volume, [k, j, i]: thickness x dx x dy x PORO x NTG (NTG 1 where the model has none)."""
+    ld, arr, a = data["layer_depths"], data["arrays"], data["areal"]
+    ntg = arr.get("NTG", np.ones_like(arr["PORO"]))
+    return (ld[1:] - ld[:-1]) * a["dx"] * a["dy"] * arr["PORO"] * ntg
+
+
 def volumes(data: dict) -> pd.DataFrame:
     """Pore volume and HCPV per zone, recomputed from the stored arrays and layer depths."""
     ld, arr, a = data["layer_depths"], data["arrays"], data["areal"]
     th = ld[1:] - ld[:-1]
     ntg = arr.get("NTG", np.ones_like(arr["PORO"]))
-    pv = th * a["dx"] * a["dy"] * arr["PORO"] * ntg
+    pv = cell_pore_volume(data)
     c = data["contacts"]
     owc = c[0].get("owc_depth") if c else None
     centre = 0.5 * (ld[1:] + ld[:-1])
