@@ -20,7 +20,7 @@ from plotly.subplots import make_subplots
 
 from ..core.files import sha256_of
 from ..validators._util import read_array
-from .qc_lib import LAYOUT, finding, overall, show_findings, show_list, write_summary  # noqa: F401  (re-exported)
+from .qc_lib import LAYOUT, cells_affected, finding, overall, show_findings, show_list, write_summary  # noqa: F401  (re-exported)
 
 AREAS = ("surfaces", "wells", "properties", "volumes", "files")   # SCAL, rock, contacts: the res model's QC
 # thresholds (metres, fractions): a build that honours its data sits well inside the pass limits
@@ -174,7 +174,7 @@ def surface_checks(data: dict) -> list[dict]:
                            "pass" if pinched == 0 else "warn",
                            f"{pinched:.1%} of columns at {min_th:g} m (surfaces were stopped from crossing there); "
                            f"thickness {th.min():.1f}-{th.max():.1f} m" if pinched else
-                           f"thickness {th.min():.1f}-{th.max():.1f} m"))
+                           f"thickness {th.min():.1f}-{th.max():.1f} m", {"zones": [top]} if pinched else None))
     return out
 
 
@@ -238,12 +238,13 @@ def well_checks(data: dict) -> list[dict]:
     shared = wc[wc.duplicated(["i", "j"], keep=False)]["well_name"].tolist()
     if shared:
         out.append(finding(area, "Each well has its own grid column", "warn",
-                           f"{shared} share a column, so the model can't honour each one's logs; refine dx/dy"))
+                           f"{shared} share a column, so the model can't honour each one's logs; refine dx/dy",
+                           {"wells": [str(w) for w in shared]}))
     nz, used = data["nz"], set(data["upscaled"]["layer"])
     empty = [k for k in range(1, nz + 1) if k not in used]
     out.append(finding(area, "Every layer has log data", "pass" if not empty else "warn",
                        f"layers {empty} have no log samples: filled with the default porosity and the poro-perm "
-                       "transform" if empty else f"all {nz} layers"))
+                       "transform" if empty else f"all {nz} layers", {"layers": [int(k) for k in empty]}))
     tw, lw = set(data["tops"]["well_name"].astype(str)), set(data["logs"]["well_name"].astype(str))
     if lw - tw:
         out.append(finding(area, "Every logged well has tops", "warn",
@@ -274,15 +275,19 @@ def property_checks(data: dict) -> list[dict]:
     for kw, (lo, hi) in (("PORO", PHI_CLIP), ("PERMX", PERM_CLIP)):
         if kw in arr:
             a = arr[kw]
-            share = float(((a <= lo * (1 + 1e-5)) | (a >= hi * (1 - 1e-5))).mean())
+            held = (a <= lo * (1 + 1e-5)) | (a >= hi * (1 - 1e-5))
+            share = float(held.mean())
             out.append(finding(area, f"{kw} not held at the build's clip limits", "pass" if share <= CLIP_WARN else "warn",
-                               f"{share:.1%} of cells at {lo:g} or {hi:g}; the kriged values went outside the range there"))
+                               f"{share:.1%} of cells at {lo:g} or {hi:g}; the kriged values went outside the range there",
+                               None if share <= CLIP_WARN else {"cells": cells_affected(held)}))
     if "NTG" in arr:
         n = arr["NTG"]
         has_vsh = data["logs"]["vsh"].notna().any() if len(data["logs"]) else False
-        out.append(finding(area, "NTG within 0-1", "pass" if 0 <= n.min() and n.max() <= 1 else "fail",
+        ok = 0 <= n.min() and n.max() <= 1
+        out.append(finding(area, "NTG within 0-1", "pass" if ok else "fail",
                            f"{n.min():.2f}-{n.max():.2f}, mean {n.mean():.2f}"
-                           + ("" if has_vsh else "; no Vsh log, so NTG = 1")))
+                           + ("" if has_vsh else "; no Vsh log, so NTG = 1"),
+                           None if ok else {"cells": cells_affected((n < 0) | (n > 1))}))
     lg = reservoir_logs(data)
     if "PORO" in arr and lg["phi"].notna().any():
         d = float(arr["PORO"].mean() - lg["phi"].mean())

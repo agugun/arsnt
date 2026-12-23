@@ -27,8 +27,29 @@ CCE_WARN, SEP_WARN = 0.02, 0.05      # informational thresholds (no configured t
 KIJ_USUAL = 0.10                     # as arsnt.pvt.engine.KIJ_USUAL (not imported: that starts NeqSim's JVM)
 
 
-def finding(area: str, check: str, status: str, detail: str = "") -> dict:
-    return {"area": area, "check": check, "status": status, "detail": detail}
+CELL_LIMIT = 1000          # cells listed per finding (#497): a size limit on the report, not an engineering one
+
+
+def finding(area: str, check: str, status: str, detail: str = "", affects: dict | None = None) -> dict:
+    """A QC finding. affects (#497): what the check found it is about, where the check determines it:
+    {"cells": cells_affected(mask), "layers": [...], "wells": [...], "zones": [...]}, only the keys that apply.
+    A finding without it records no identity (not "no cells")."""
+    f = {"area": area, "check": check, "status": status, "detail": detail}
+    affects = {k: v for k, v in (affects or {}).items() if v}
+    if affects:
+        f["affects"] = affects
+    return f
+
+
+def cells_affected(mask) -> dict | None:
+    """The cells of a [k, j, i] mask as {"count", "ijk", "truncated"}: ijk 1-based [i, j, k] in global order (i
+    fastest, then j, then k), at most CELL_LIMIT of them; count is exact. None when the mask holds no cell."""
+    import numpy as np
+    idx = np.argwhere(np.asarray(mask, dtype=bool))           # rows (k, j, i), row-major: i fastest
+    if not len(idx):
+        return None
+    return {"count": int(len(idx)), "ijk": [[int(i) + 1, int(j) + 1, int(k) + 1] for k, j, i in idx[:CELL_LIMIT]],
+            "truncated": bool(len(idx) > CELL_LIMIT)}
 
 
 # ---------------------------------------------------------------- loading

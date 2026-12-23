@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo QC findings record what they are about: a warning or failure from a check that determines it now lists the cells (1-based I, J, K, up to 1,000 with the exact count), layers, wells or zones under `affects` in the QC summary, passed on unchanged by the review API, so Studio can locate a finding in the spatial viewer; checks, limits, statuses and wording are unchanged, and older reports read as identity not recorded (#497)
+
 - Store lab SCAL observations with a res version: the SCAL workbook (`arsnt res template`) gains optional `LabSeries` and `LabPoints` sheets (one series per sample, system, branch and raw/corrected basis, with SATNUM given explicitly), read by `res build --scal` and the study data load and written to the new `rock_lab_series` and `rock_lab_points` tables in the version's unit system, the workbook's recorded, each row anchored to its sheet and row. Checks are structural only (no engineering threshold); lab data never becomes or changes the SWOF/SGOF tables. Workbooks without lab sheets, existing versions, the rock dataset and approval are unchanged. (#495)
 
 - Store ROCKNUM on the imported res version when the source deck selects ROCK records by ROCKNUM (ROCKOPTS item 3), from OPM's final array, instead of keeping it as a pass-through REGIONS keyword, so the rock QA/QC dataset and the res validator see it; the existing region rules apply and imports record, not refuse, their findings. Other decks (ROCKCOMP/ROCKTAB, `ROCKOPTS … SATNUM`, a ROCKNUM that selects nothing) keep ROCKNUM as pass-through; already imported versions and built decks are unchanged. (#493)

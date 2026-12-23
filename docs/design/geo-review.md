@@ -36,7 +36,8 @@ versions. The agent investigates, answers and builds. Every model change is stil
   the database). Its figures are plotly: `fig_surfaces`, `fig_layer_maps`, `fig_section`, `fig_well`,
   `fig_distributions`, `fig_poroperm`, `fig_at_wells`. Its checks are `tops_misfit`, `at_wells`, `leave_one_out`,
   `property_checks`, `volumes` and the rest.
-- **QC findings:** `qc_summary.json` per version (pass / warn / fail with messages).
+- **QC findings:** `qc_summary.json` per version (pass / warn / fail with messages, and what each is about: see
+  "What a finding is about" below).
 - **Comments:** `review_feedback` (kind, version, `item` free text, comment, severity change / question / note,
   status open / addressed / wontfix, one `response`). Only the reviewer writes comments, and a comment can't be
   changed. The modeler answers each one once, with the version that addresses it.
@@ -79,6 +80,38 @@ A click on the model panel turns into an **anchor**, a structured `item`:
 | a surface | `{"surface": "TopRes"}`, or `{"surface": "TopRes", "well": "W3"}` for a top misfit |
 | a QC finding | `{"finding": "<check id>"}` |
 | nothing (general) | `{}` |
+
+#### What a finding is about (#497)
+
+A QC finding (`qc_lib.finding`) is `{area, check, status, detail}`. Where its check determines what it is about
+and it warns or fails, it also has `affects`, with only the keys that apply:
+
+| Key | Value |
+| --- | --- |
+| `cells` | `{"count": n, "ijk": [[i, j, k], ...], "truncated": bool}`: 1-based, in global order (i fastest, then j, then k); at most `qc_lib.CELL_LIMIT` (1,000) listed, `count` exact, `truncated` when more were found |
+| `layers` | layer numbers, 1-based |
+| `wells` | well names |
+| `zones` | zone names (the zone's top surface) |
+
+The checks that record it: imported grids (`geo_import_qc_lib`): inverted and collapsed active cells, porosity
+above `PORO_HIGH` or not above 0, permeability above `PERM_HIGH`, kv/kh above 1, NTG outside 0-1 (cells); layers
+without active cells (layers); well paths that miss the grid or reach only inactive cells (wells). Built models
+(`geo_qc_lib`): cells held at the build's clip limits and NTG outside 0-1 (cells), zones pinched to the minimum
+thickness (zones), wells sharing a grid column (wells), layers without log data (layers). The checks, limits,
+statuses and details are unchanged; a passing or n/a finding has no `affects`. The cell limit only bounds the
+report's size: the full set comes from running the check again. A summary written before #497 has no `affects`,
+which reads as "not recorded", never as "no cells". `/api/meta` (findings) and `/api/locate`'s describe of a
+`{"finding": ...}` anchor pass it on unchanged. Example (a synthetic 3 x 2 x 2 imported grid, as written):
+
+```json
+{"area": "grid", "check": "Layers increase with depth (k down)", "status": "fail",
+ "detail": "1 active cells have their bottom above their top",
+ "affects": {"cells": {"count": 1, "ijk": [[3, 2, 1]], "truncated": false}}}
+{"area": "properties", "check": "Net to gross within 0-1", "status": "fail", "detail": "0.800 to 1.200, mean 0.836",
+ "affects": {"cells": {"count": 1, "ijk": [[2, 2, 1]], "truncated": false}}}
+{"area": "volumes", "check": "Every layer has active cells", "status": "warn",
+ "detail": "layers without active cells: [2]", "affects": {"layers": [2]}}
+```
 
 The anchor goes into `review_feedback.item` as JSON. Older free-text items still work: the column stays text, and
 a value that isn't a JSON object is read as `{"text": ...}`. With the anchor and the view spec, the agent knows
