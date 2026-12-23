@@ -3,7 +3,7 @@
 The grid came from other software, so there are no tops or logs to check it against: the checks are about whether
 the grid is a sound simulation grid and fits the study. Read only: the version's grid and arrays are read from their
 registered files (sha256 checked), its tables from the database. Every check returns a finding {area, check, status,
-detail}.
+detail}, and a check that finds cells, layers or wells at fault records them under "affects" (#497).
 
     grid        orientation (k down, handedness), active cells, collapsed and inverted cells, cell sizes, depths
     properties  porosity, permeability and NTG ranges, zero porosity in active cells, kv/kh
@@ -26,7 +26,7 @@ from plotly.subplots import make_subplots
 from ..core.files import sha256_of
 from ..geo.cells import CornerGrid
 from ..validators._util import read_array
-from .qc_lib import LAYOUT, finding, show_findings, show_list, write_summary  # noqa: F401  (used by the notebook)
+from .qc_lib import LAYOUT, cells_affected, finding, show_findings, show_list, write_summary  # noqa: F401  (used by the notebook)
 
 PORO_HIGH = 0.40           # porosity above this is unusual for reservoir rock
 PERM_HIGH = 20000.0        # mD
@@ -135,15 +135,18 @@ def grid_checks(data: dict) -> list[dict]:
     n = act.sum()
     out.append(finding(area, "Active cells", "pass" if n else "fail",
                        f"{n:,} of {act.size:,} ({100 * n / act.size:.0f} %)"))
-    inv = int((m["thickness"][act] < -1e-6).sum())
+    inv_cells = act & (m["thickness"] < -1e-6)
+    inv = int(inv_cells.sum())
     out.append(finding(area, "Layers increase with depth (k down)", "fail" if inv else "pass",
                        f"{inv:,} active cells have their bottom above their top" if inv else
-                       "every active cell's bottom is below its top"))
-    thin = int((np.abs(m["thickness"][act]) < THIN_M).sum())
+                       "every active cell's bottom is below its top",
+                       {"cells": cells_affected(inv_cells)} if inv else None))
+    thin_cells = act & (np.abs(m["thickness"]) < THIN_M)
+    thin = int(thin_cells.sum())
     out.append(finding(area, "No collapsed active cells", "warn" if thin else "pass",
                        f"{thin:,} active cells thinner than {THIN_M} {unit(data)} (OPM may pinch them out)" if thin
                        else f"thinnest active cell {np.abs(m['thickness'][act]).min():.2f} {unit(data)}"
-                       if n else "no active cells"))
+                       if n else "no active cells", {"cells": cells_affected(thin_cells)} if thin else None))
     out.append(finding(area, "Grid orientation", "pass",
                        ("right-handed" if m["cross"] > 0 else "left-handed") + " i, j seen from above (OPM handles "
                        "both); i runs " + _bearing(g) + ", k down"))
@@ -170,31 +173,37 @@ def property_checks(data: dict) -> list[dict]:
     act = g.actnum.astype(bool) if g is not None else np.ones((data["nz"], data["ny"], data["nx"]), dtype=bool)
     if "PORO" in arr:
         p = arr["PORO"][act]
-        high = int((p > PORO_HIGH).sum())
-        zero = int((p <= 0).sum())
+        high_cells, zero_cells = act & (arr["PORO"] > PORO_HIGH), act & (arr["PORO"] <= 0)
+        high, zero = int(high_cells.sum()), int(zero_cells.sum())
         out.append(finding(area, f"Porosity within 0-{PORO_HIGH:g}", "warn" if high else "pass",
                            f"{high:,} active cells above {PORO_HIGH:g} (max {p.max():.3f})" if high else
-                           f"{p.min():.3f} to {p.max():.3f}, mean {p.mean():.3f}"))
+                           f"{p.min():.3f} to {p.max():.3f}, mean {p.mean():.3f}",
+                           {"cells": cells_affected(high_cells)} if high else None))
         out.append(finding(area, "Active cells have porosity", "warn" if zero else "pass",
                            f"{zero:,} active cells with porosity 0 (OPM makes them inactive)" if zero else
-                           "every active cell has porosity above 0"))
+                           "every active cell has porosity above 0", {"cells": cells_affected(zero_cells)} if zero else None))
     if "PERMX" in arr:
         k = arr["PERMX"][act]
-        high = int((k > PERM_HIGH).sum())
+        high_cells = act & (arr["PERMX"] > PERM_HIGH)
+        high = int(high_cells.sum())
         out.append(finding(area, f"Permeability up to {PERM_HIGH:,.0f} mD", "warn" if high else "pass",
                            f"{high:,} active cells above {PERM_HIGH:,.0f} mD (max {k.max():,.0f})" if high else
                            f"PERMX {k.min():.3g} to {k.max():,.0f} mD, geometric mean "
-                           f"{np.exp(np.log(np.maximum(k, 1e-6)).mean()):.1f} mD"))
+                           f"{np.exp(np.log(np.maximum(k, 1e-6)).mean()):.1f} mD",
+                           {"cells": cells_affected(high_cells)} if high else None))
         if "PERMZ" in arr:
             r = arr["PERMZ"][act] / np.maximum(arr["PERMX"][act], 1e-12)
-            big = int((r > 1.0 + 1e-9).sum())
+            big_cells = act & (arr["PERMZ"] / np.maximum(arr["PERMX"], 1e-12) > 1.0 + 1e-9)
+            big = int(big_cells.sum())
             out.append(finding(area, "kv/kh at most 1", "warn" if big else "pass",
                                f"{big:,} active cells with PERMZ above PERMX" if big else
-                               f"median kv/kh {np.median(r):.3g}"))
+                               f"median kv/kh {np.median(r):.3g}", {"cells": cells_affected(big_cells)} if big else None))
     if "NTG" in arr:
         t = arr["NTG"][act]
-        out.append(finding(area, "Net to gross within 0-1", "pass" if (t.min() >= 0 and t.max() <= 1) else "fail",
-                           f"{t.min():.3f} to {t.max():.3f}, mean {t.mean():.3f}"))
+        ok = t.min() >= 0 and t.max() <= 1
+        out.append(finding(area, "Net to gross within 0-1", "pass" if ok else "fail",
+                           f"{t.min():.3f} to {t.max():.3f}, mean {t.mean():.3f}",
+                           None if ok else {"cells": cells_affected(act & ((arr["NTG"] < 0) | (arr["NTG"] > 1)))}))
     else:
         out.append(finding(area, "Net to gross", "n/a", "no NTG: OPM takes 1 everywhere"))
     return out
@@ -257,10 +266,11 @@ def well_checks(data: dict) -> list[dict]:
     inactive = sorted(set(w[(w.i > 0)].well_name.astype(str)) - set(w[(w.i > 0) & w.active].well_name.astype(str)))
     out = [finding(area, "Well paths pass through the grid", "warn" if missed else "pass",
                    f"{len(missed)} of {len(names)} wells miss the grid ({', '.join(missed[:10])}): a different "
-                   f"coordinate system or datum?" if missed else f"all {len(names)} wells pass through it")]
+                   f"coordinate system or datum?" if missed else f"all {len(names)} wells pass through it",
+                   {"wells": missed})]
     if inactive:
         out.append(finding(area, "Well paths reach active cells", "warn",
-                           f"only inactive cells along {', '.join(inactive[:10])}"))
+                           f"only inactive cells along {', '.join(inactive[:10])}", {"wells": inactive}))
     return out
 
 
@@ -286,7 +296,7 @@ def volume_checks(data: dict) -> list[dict]:
                    f"(bulk {v.bulk.sum() / 1e6:,.1f} million {u}3)")]
     if empty:
         out.append(finding("volumes", "Every layer has active cells", "warn",
-                           f"layers without active cells: {empty[:20]}"))
+                           f"layers without active cells: {empty[:20]}", {"layers": [int(k) for k in empty]}))
     return out
 
 
