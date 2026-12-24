@@ -169,6 +169,33 @@ and areal grid. A version without a cell geometry has no `grid_quality` view and
   ("inactive", "active"), never on a log scale. Sections and difference maps take property keywords only.
 - **Unchanged:** QC checks, limits and statuses; the property keyword list; the other views.
 
+
+#### Vertical property profiles (#509)
+
+G06 of the Studio plan (agugun/arsnt-studio#98), rule Geo.PROP. `arsnt/geo/profiles.py` draws one property keyword
+down the cells of one column, depth increasing downward, wherever Core has a cell geometry (#506), imported grids
+included.
+
+```json
+{"fig": "profile", "version_id": 42, "kw": "PORO", "column": [3, 2]}
+{"fig": "profile", "version_id": 42, "kw": "PERMX", "well": "W2", "log": true}
+```
+
+- **Column:** `column` [i, j] (1-based), or `well`, a well Core places (built models). Core's echo of a well's
+  profile carries both, and is accepted back when they agree. The default is the first well, else column [1, 1].
+- **Depth (D2):** each cell's top and base are the mean depths of its top and bottom faces, down the column by k;
+  the column's x, y drift is not drawn (`stats.depth_basis`). The axis is labelled with the version's length unit
+  (the QC notebook's section and well figures too, which said "TVD (m)" whatever the unit).
+- **Cells told apart:** active cells with a value are steps (trace role `profile`); inactive cells are grey bands and
+  active cells without a value red bands (`layout.shapes` rectangles over their depth range, none drawn as a value);
+  cells thinner than `THIN_M` a dotted line. Layer tops are thin lines, a built model's zone tops named lines.
+- **`stats`:** a row per layer (`layer`, `top`, `base`, `thickness`, `active`, `state`, `pinched`, `value`), the
+  `transitions` (the change across each boundary between two cells with values, else why not), `counts`, `unit`,
+  and the layers outside the property's existing QC limits. No transition is flagged (D3).
+- **At a well:** its log samples (PORO, PERMX) and upscaled values (PORO, PERMX, NTG), on the same axis.
+- **Click:** role `profile` gives the cell of the column at the clicked depth (the first down the column where an
+  inverted cell overlaps another), or the column outside them.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

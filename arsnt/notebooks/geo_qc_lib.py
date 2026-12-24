@@ -98,6 +98,19 @@ def header(data: dict):
 
 
 # ---------------------------------------------------------------- geometry helpers
+LENGTH_UNITS = {"METRIC": "m", "FIELD": "ft"}
+
+
+def length_unit(data: dict) -> str | None:
+    """The version's length unit from its unit system (#509), None where it isn't recorded."""
+    return LENGTH_UNITS.get(str((data.get("header") or {}).get("unit_system") or "").upper())
+
+
+def depth_title(data: dict) -> str:
+    u = length_unit(data)
+    return f"TVD ({u})" if u else "TVD (unit not recorded)"
+
+
 def zone_index(data: dict) -> dict[str, int]:
     """Surface name -> its index in the layer-depth stack (top of each zone, then the base)."""
     idx = np.concatenate([[0], np.cumsum(data["spec"]["layers"])])
@@ -458,8 +471,8 @@ def fig_section(data: dict, kw: str = "PORO", well: str | None = None, along: st
         for key, colour in (("owc_depth", "#1f77b4"), ("goc_depth", "#d62728")):
             if c.get(key) is not None:
                 fig.add_hline(y=c[key], line=dict(color=colour, dash="dash"), annotation_text=key.split("_")[0].upper())
-    fig.update_yaxes(autorange="reversed", title="TVD (m)")
-    fig.update_xaxes(title=f"{along} (m)")
+    fig.update_yaxes(autorange="reversed", title=depth_title(data))
+    fig.update_xaxes(title=f"{along} ({length_unit(data) or 'unit not recorded'})")
     fig.update_layout(**{**LAYOUT, "height": 420},
                       title=f"{kw} section along {along} through {well or (f'cell {i + 1}, {j + 1}' if cell is not None else 'the centre')} ({'row j' if along == 'x' else 'column i'} "
                             f"{(j if along == 'x' else i) + 1})")
@@ -489,7 +502,7 @@ def fig_well(data: dict, well: str):
             fig.add_trace(go.Scatter(x=u[col], y=mid, mode="markers", marker=dict(color="#d62728", size=7, symbol="diamond"),
                                      name="upscaled", showlegend=c == 1), 1, c)
     fig.update_xaxes(type="log", row=1, col=2)
-    fig.update_yaxes(autorange="reversed", title="TVD (m)", row=1, col=1)
+    fig.update_yaxes(autorange="reversed", title=depth_title(data), row=1, col=1)
     zi = zone_index(data)
     for s, k in zi.items():
         fig.add_hline(y=float(ld[k, j, i]), line=dict(color="black", width=0.8, dash="dot"), annotation_text=s,

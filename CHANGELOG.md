@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo vertical property profiles in the review: a `profile` view of any property keyword down any cell column, or at a well, on imported and built grids, depth increasing downward in the version's unit; inactive and missing cells shown as bands, never as values, pinched cells and layer and zone tops as lines, a well's logs and upscaled values alongside, and a per-layer table with the change across each layer boundary; the QC notebook's section and well figures label depth with the version's unit instead of always metres (#509)
+
 - Ubuntu installer (`tools/get.sh`) now reuses an already enabled official OPM PPA source for the current Ubuntu suite (covering deb822 `.sources` and legacy `.list` entries while ignoring disabled entries, wrong suites, non-OPM sources and standalone `flow` binaries) instead of re-running `add-apt-repository`, and reports non-transient `add-apt-repository` failures immediately with the exit code, command output and `NO_PPA=1` guidance rather than misreporting them as Launchpad outages (#437)
 
 - Geo grid quality in the review: a `grid_quality` view with the distribution of each cell geometry quantity (bulk volume, DX, DY, DZ, centre depth and two aspect ratios) over the active cells, with statistics and geometry flags (non-positive volume, inverted and collapsed active cells, inactive pinched cells counted apart, and cells below the version's PINCH or MINPV as information), each listing its cells; layer maps of thickness, depth, bulk volume and the active cells (#506)

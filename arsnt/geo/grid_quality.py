@@ -45,8 +45,8 @@ def active(data: dict) -> np.ndarray:
 
 
 def geometry(data: dict) -> dict | None:
-    """Per cell [k, j, i]: dx, dy, dz, depth, bulk_volume, aspect_hv, aspect_lateral; None without a geometry. Read once
-    and kept on data."""
+    """Per cell [k, j, i]: dx, dy, dz, depth, bulk_volume, aspect_hv, aspect_lateral, and the mean top and base depth
+    (#509); None without a geometry. Read once and kept on data."""
     if "_geometry" in data:
         return data["_geometry"]
     shape = (data["nz"], data["ny"], data["nx"])
@@ -55,12 +55,13 @@ def geometry(data: dict) -> dict | None:
         ld = np.asarray(data["layer_depths"], dtype=float)
         a = data["areal"]
         g = {"dx": np.full(shape, float(a["dx"])), "dy": np.full(shape, float(a["dy"])), "dz": ld[1:] - ld[:-1],
-             "depth": 0.5 * (ld[1:] + ld[:-1]), "bulk_volume": VOL.cell_bulk(data)}
+             "depth": 0.5 * (ld[1:] + ld[:-1]), "bulk_volume": VOL.cell_bulk(data), "top": ld[:-1], "base": ld[1:]}
     else:
         cg = VOL.corner_grid(data)
         if cg is not None:
             m = iq.cell_geometry({"grid": cg})
-            g = {"dx": m["dx"], "dy": m["dy"], "dz": m["thickness"], "depth": m["depth"], "bulk_volume": m["bulk"]}
+            g = {"dx": m["dx"], "dy": m["dy"], "dz": m["thickness"], "depth": m["depth"], "bulk_volume": m["bulk"],
+                 "top": m["top"], "base": m["bottom"]}
     if g is not None and any(np.shape(v) != shape for v in g.values()):
         g = None
     if g is not None:
@@ -73,12 +74,18 @@ def geometry(data: dict) -> dict | None:
     return g
 
 
+def length_unit(data: dict) -> str | None:
+    """The version's length unit (m or ft); None where its unit system isn't recorded."""
+    from ..notebooks.geo_qc_lib import length_unit as unit
+    return unit(data)
+
+
 def units(data: dict) -> dict | None:
     """Units of each metric from the version's unit system (ratios have none); None where it isn't recorded."""
     u = VOL.units(data)
     if u is None:
         return None
-    length = "ft" if u["bulk"] == "ft3" else "m"
+    length = length_unit(data)
     return {"bulk_volume": u["bulk"], "dx": length, "dy": length, "dz": length, "depth": length,
             "aspect_hv": None, "aspect_lateral": None}
 
