@@ -195,6 +195,23 @@ def cmd_res_qc_data(args):
     print(rendered)
 
 
+def cmd_well_qc_data(args):
+    """Declared read-only well dataset transport for Studio, never a QC/approval writer (#512)."""
+    import json
+    import sqlite3
+
+    from .well.qc_data import read_workspace_well_qc_data
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_well_qc_data(cfg, args.version_id)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_model_notebook(args):
     """QC notebooks (fluid or geo): re-run the standard QC, start or run an investigation (same rules as the
     MCP tools)."""
@@ -2334,6 +2351,10 @@ def main(argv=None):
     x = wl.add_parser("qc", help="re-run the standard QC notebook for a draft version (prints the new report's file id)")
     x.add_argument("version_id", type=int)
     x.set_defaults(fn=cmd_model_notebook, nb_kind="well")
+    x = wl.add_parser("qc-data", help="read the versioned well QA/QC dataset (no build, QC run, or approval)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True, help="emit the versioned JSON dataset")
+    x.set_defaults(fn=cmd_well_qc_data)
     x = wl.add_parser("investigate", help="start an investigation notebook for a well version")
     x.add_argument("version_id", type=int)
     x.add_argument("--purpose", required=True, help='what to look into, e.g. "P1 oil volume above measured"')
