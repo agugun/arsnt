@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retire remaining Troll West assets and user-facing references across Core and Studio: removed the three unreferenced legacy Troll West screenshots (`docs/assets/qc-report.png`, `docs/assets/review-workbench.png`, `docs/assets/resinsight.png`), cleaned up `arsnt/skills/study/SKILL.md` and `docs/data-and-licensing.md`, normalized offline rejection of retired aliases (`troll-west`, `troll_west`, `trollwest`) in `arsnt/samples/studies.py` and `arsnt/cli.py`, retained all nine current 1.2.0 video previews, and verified Studio has no tracked Troll West references (#410)
+
 - Geo vertical property profiles in the review: a `profile` view of any property keyword down any cell column, or at a well, on imported and built grids, depth increasing downward in the version's unit; inactive and missing cells shown as bands, never as values, pinched cells and layer and zone tops as lines, a well's logs and upscaled values alongside, and a per-layer table with the change across each layer boundary; the QC notebook's section and well figures label depth with the version's unit instead of always metres (#509)
 
 - Ubuntu installer (`tools/get.sh`) now reuses an already enabled official OPM PPA source for the current Ubuntu suite (covering deb822 `.sources` and legacy `.list` entries while ignoring disabled entries, wrong suites, non-OPM sources and standalone `flow` binaries) instead of re-running `add-apt-repository`, and reports non-transient `add-apt-repository` failures immediately with the exit code, command output and `NO_PPA=1` guidance rather than misreporting them as Launchpad outages (#437)
