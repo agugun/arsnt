@@ -17,7 +17,7 @@ STUBS = {
     "apt-get": 'echo "$@" >>"$APT_LOG"; [ "$*" != "install -yq ${APT_FAIL:-none}" ]',
     # fails its first $PPA_FAILS calls, as when Launchpad answers 504 (#276); counts them in $PPA_LOG
     "add-apt-repository": 'echo "$@" >>"$PPA_LOG"; n=$(wc -l <"$PPA_LOG"); '
-                          '[ "$n" -gt "${PPA_FAILS:-0}" ] || { echo "HTTP Error 504: Gateway Time-out" >&2; exit 1; }',
+                          '[ "$n" -gt "${PPA_FAILS:-0}" ] || { echo "${PPA_ERR:-HTTP Error 504: Gateway Time-out}" >&2; exit "${PPA_RC:-1}"; }',
     "gpg": 'exit 0',
     "curl": 'echo "$@" >>"$STUB_LOG"',
     "arsnt": 'echo "arsnt 0.6.0 (release v0.6.0)"',          # an older install first on PATH
@@ -28,18 +28,20 @@ OLD_LAUNCHER = '#!/usr/bin/env python3\n"""arsnt on PATH: runs the right install
 
 def run_get_sh(tmp_path, os_release, **env):
     bin_ = tmp_path / "bin"
-    bin_.mkdir()
+    bin_.mkdir(exist_ok=True)
     for name, body in STUBS.items():
         (bin_ / name).write_text(f"#!/bin/bash\n{body}\n")
         (bin_ / name).chmod(0o755)
     prefix = tmp_path / "opt-arsnt" / "bin"                          # what `apt install arsnt` would have put there
-    prefix.mkdir(parents=True)
+    prefix.mkdir(parents=True, exist_ok=True)
     (prefix / "arsnt").write_text('#!/bin/bash\n[ "$1" = workspace ] && { echo "$@" >>"$ARSNT_LOG"; '
                                   'exit "${ARSNT_FAIL:-0}"; }\necho "arsnt 0.7.1"\n')
     (prefix / "python").write_text(f'#!/bin/bash\nexec {sys.executable} "$@"\n')
     for f in prefix.iterdir():
         f.chmod(0o755)
     (tmp_path / "os-release").write_text(os_release)
+    sources_dir = tmp_path / "sources.list.d"
+    sources_dir.mkdir(exist_ok=True)
     log = tmp_path / "curl.log"
     if "ARSNT_TTY" not in env:
         env.setdefault("CLIENT", "claude")
@@ -47,12 +49,14 @@ def run_get_sh(tmp_path, os_release, **env):
          "ARSNT_LOG": str(tmp_path / "arsnt.log"),
          "PPA_LOG": str(tmp_path / "ppa.log"), "ARSNT_PPA_WAIT": "0", "APT_LOG": str(tmp_path / "apt.log"),
          "ARSNT_OS_RELEASE": str(tmp_path / "os-release"), "ARSNT_APT_PREFIX": str(prefix.parent),
+         "ARSNT_APT_SOURCES_DIR": str(sources_dir),
          "ARSNT_TTY": str(tmp_path / "no-terminal"), **env}               # never the terminal running the tests
     r = subprocess.run(["bash", str(GET_SH)], env=e, capture_output=True, text=True, timeout=60)
     return r, log.read_text() if log.exists() else ""
 
 
-NOBLE = 'NAME="Ubuntu"\nVERSION="24.04.1 LTS (Noble Numbat)"\nID=ubuntu\nVERSION_ID="24.04"\n'
+NOBLE = 'NAME="Ubuntu"\nVERSION="24.04.1 LTS (Noble Numbat)"\nID=ubuntu\nVERSION_ID="24.04"\nUBUNTU_CODENAME=noble\n'
+RESOLUTE = 'NAME="Ubuntu"\nVERSION="26.04 (Resolute Raccoon)"\nID=ubuntu\nVERSION_ID="26.04"\nUBUNTU_CODENAME=resolute\n'
 
 
 def test_the_latest_release_repository_whatever_os_release_says(tmp_path):
@@ -227,6 +231,106 @@ def test_no_ppa(tmp_path):
     r, _ = run_get_sh(tmp_path, NOBLE, NO_PPA="1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert ppa_calls(tmp_path) == 0
+
+
+def test_reinstall_reuses_matching_enabled_deb822_opm_source(tmp_path):
+    """#437: Ubuntu 26.04 (resolute) with an enabled matching OPM .sources entry and a disabled noble entry makes no
+    add-apt-repository call and proceeds to apt update and arsnt installation."""
+    src_dir = tmp_path / "sources.list.d"
+    src_dir.mkdir()
+    (src_dir / "opm-ubuntu-ppa-noble.sources").write_text(
+        "Types: deb\nURIs: https://ppa.launchpadcontent.net/opm/ppa/ubuntu/\n"
+        "Suites: noble\nComponents: main\nEnabled: no\n"
+    )
+    matching = src_dir / "opm-ubuntu-ppa-resolute.sources"
+    matching.write_text(
+        "Types: deb\nURIs: https://ppa.launchpadcontent.net/opm/ppa/ubuntu/\n"
+        "Suites: resolute\nComponents: main\n"
+    )
+    r, _ = run_get_sh(tmp_path, RESOLUTE, PPA_FAILS="9")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 0
+    assert f"the OPM PPA (OPM Flow): already enabled ({matching})" in r.stdout
+    apt_lines = (tmp_path / "apt.log").read_text().splitlines()
+    assert apt_lines.count("update -q") == 2
+    assert installed(tmp_path) == ["arsnt"]
+
+
+@pytest.mark.parametrize("line", [
+    "deb https://ppa.launchpadcontent.net/opm/ppa/ubuntu/ noble main\n",
+    "deb [signed-by=/etc/apt/keyrings/opm.gpg] http://ppa.launchpad.net/opm/ppa/ubuntu noble main\n",
+], ids=["deb-https-launchpadcontent", "deb-options-launchpad"])
+def test_reinstall_reuses_matching_enabled_legacy_list_opm_source(tmp_path, line):
+    src_dir = tmp_path / "sources.list.d"
+    src_dir.mkdir()
+    matching = src_dir / "opm-ubuntu-ppa-noble.list"
+    matching.write_text(f"# OPM PPA\n{line}")
+    r, _ = run_get_sh(tmp_path, NOBLE, PPA_FAILS="9")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 0
+    assert f"already enabled ({matching})" in r.stdout
+    assert installed(tmp_path) == ["arsnt"]
+
+
+@pytest.mark.parametrize("filename, content", [
+    ("disabled.sources",
+     "Types: deb\nURIs: https://ppa.launchpadcontent.net/opm/ppa/ubuntu/\nSuites: resolute\nEnabled: no\n"),
+    ("wrong-suite.sources",
+     "Types: deb\nURIs: https://ppa.launchpadcontent.net/opm/ppa/ubuntu/\nSuites: noble\n"),
+    ("deb-src-only.sources",
+     "Types: deb-src\nURIs: https://ppa.launchpadcontent.net/opm/ppa/ubuntu/\nSuites: resolute\n"),
+    ("other-ppa.sources",
+     "Types: deb\nURIs: https://ppa.launchpadcontent.net/other/ppa/ubuntu/\nSuites: resolute\n"),
+    ("commented.list",
+     "# deb https://ppa.launchpadcontent.net/opm/ppa/ubuntu/ resolute main\n"),
+    ("wrong-suite.list",
+     "deb https://ppa.launchpadcontent.net/opm/ppa/ubuntu/ noble main\n"),
+    ("deb-src-only.list",
+     "deb-src https://ppa.launchpadcontent.net/opm/ppa/ubuntu/ resolute main\n"),
+], ids=["disabled-sources", "wrong-suite-sources", "deb-src-sources", "other-ppa-sources",
+        "commented-list", "wrong-suite-list", "deb-src-list"])
+def test_disabled_wrong_suite_or_non_matching_source_still_calls_add_ppa(tmp_path, filename, content):
+    src_dir = tmp_path / "sources.list.d"
+    src_dir.mkdir()
+    (src_dir / filename).write_text(content)
+    r, _ = run_get_sh(tmp_path, RESOLUTE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 1
+    assert "already enabled" not in r.stdout
+
+
+def test_installed_flow_binary_alone_does_not_skip_add_ppa(tmp_path):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    flow = bin_ / "flow"
+    flow.write_text("#!/bin/bash\necho 'OPM Flow'\n")
+    flow.chmod(0o755)
+    r, _ = run_get_sh(tmp_path, RESOLUTE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 1
+    assert "already enabled" not in r.stdout
+
+
+def test_permanent_ppa_failure_reports_underlying_error_without_blaming_launchpad(tmp_path):
+    """#437: non-transient add-apt-repository failures fail immediately with actionable diagnostics."""
+    err_msg = "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1234"
+    r, _ = run_get_sh(tmp_path, NOBLE, PPA_FAILS="9", PPA_RC="100", PPA_ERR=err_msg)
+    assert r.returncode == 1
+    assert ppa_calls(tmp_path) == 1
+    assert err_msg in r.stdout
+    assert "add-apt-repository exited 100" in r.stdout
+    assert "NO_PPA=1" in r.stdout
+    assert "Launchpad didn't answer" not in r.stdout
+    assert "Launchpad (launchpad.net)" not in r.stdout
+    assert "arsnt 0.7.1" not in r.stdout
+
+
+def test_transient_dns_failure_retries_and_recovers(tmp_path):
+    r, _ = run_get_sh(tmp_path, NOBLE, PPA_FAILS="1", PPA_ERR="Temporary failure in name resolution")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert ppa_calls(tmp_path) == 2
+    assert "warn the OPM PPA: Launchpad didn't answer (try 1 of 4)" in r.stdout
+    assert "the OPM PPA (OPM Flow)" in r.stdout
 
 
 # ---------------------------------------------------------------- ARSNT Studio from the same repository (#402)
