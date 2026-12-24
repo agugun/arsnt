@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo grid quality in the review: a `grid_quality` view with the distribution of each cell geometry quantity (bulk volume, DX, DY, DZ, centre depth and two aspect ratios) over the active cells, with statistics and geometry flags (non-positive volume, inverted and collapsed active cells, inactive pinched cells counted apart, and cells below the version's PINCH or MINPV as information), each listing its cells; layer maps of thickness, depth, bulk volume and the active cells (#506)
+
 - Geo volumes by layer, zone and region, and region maps: the review gains a `volumes` view with bulk, net rock and pore volume (bulk × NTG × PORO, PORO as net porosity) of the active cells by layer, zone or a region keyword, with explicit units, the cells left out counted, and a comparison with another version matched by group; region keywords are drawn with one colour per region ID; an imported grid's region arrays are read into the review; the review and both geo QC notebooks share one volume computation, so their totals agree (#504)
 
 - A click on a point of the geo porosity–permeability crossplot now locates its cell, with the cell's values as for a map click; Core checks the point against the cell's porosity and permeability on the revision shown and refuses a point that doesn't match rather than pin another cell (#502)

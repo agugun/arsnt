@@ -52,16 +52,29 @@ def cell_bulk(data: dict) -> np.ndarray | None:
     shape = (data["nz"], data["ny"], data["nx"])
     if data.get("layer_depths") is not None and data.get("areal"):
         bulk = bulk_from_layers(data["layer_depths"], data["areal"]["dx"], data["areal"]["dy"])
-    elif data.get("_grid_path"):
-        from .cells import CornerGrid
-        try:
-            bulk = CornerGrid.from_grdecl(Path(data["_grid_path"])).volumes()
-        except (ValueError, KeyError, IndexError, OSError):       # not a corner-point grid Core can read
-            bulk = None
+    elif corner_grid(data) is not None:
+        bulk = corner_grid(data).volumes()
     if bulk is not None and bulk.shape != shape:
         bulk = None
     data["_bulk"] = bulk
     return bulk
+
+
+def corner_grid(data: dict):
+    """The version's corner-point grid (CornerGrid) from its registered grid file, or None: read once, kept on data.
+    The file's sha256 was checked when the review data was loaded."""
+    if "_corner_grid" not in data:
+        cg = None
+        if data.get("_grid_path"):
+            from .cells import CornerGrid
+            try:
+                cg = CornerGrid.from_grdecl(Path(data["_grid_path"]))
+            except (ValueError, KeyError, IndexError, OSError):   # not a corner-point grid Core can read
+                cg = None
+            if cg is not None and (cg.nx, cg.ny, cg.nz) != (data["nx"], data["ny"], data["nz"]):
+                cg = None
+        data["_corner_grid"] = cg
+    return data["_corner_grid"]
 
 
 def units(data: dict) -> dict | None:

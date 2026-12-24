@@ -141,6 +141,34 @@ G07 and G08 of the Studio plan (agugun/arsnt-studio#98, "Region validation" and 
 - **Unchanged:** QC checks, limits and statuses; the region validator's rules (D3: no new region or volume rule);
   the other views.
 
+
+#### Grid quality, geometry flags and geometry layer maps (#506)
+
+G09 of the Studio plan (agugun/arsnt-studio#98 "Grid geometry QC"), rule Geo.GRID. `arsnt/geo/grid_quality.py`
+gives each cell's geometry from what Core already uses: on an imported grid, the registered corner-point file
+(read once, shared with #504's volumes) through the import QC's `cell_geometry`; on a built model, its layer depths
+and areal grid. A version without a cell geometry has no `grid_quality` view and no geometry keywords.
+
+```json
+{"fig": "grid_quality", "version_id": 42, "metric": "aspect_hv"}
+{"fig": "layer_map", "version_id": 42, "kw": "ACTIVE", "layer": 3}
+```
+
+- **Metrics** (`meta.grid_quality.metrics`, with units and labels): `bulk_volume`, `dx`, `dy`, `dz` (signed
+  thickness), `depth` (cell centre), and the D1 ratios `aspect_hv` = max(DX, DY) / |DZ| (undefined where |DZ| <
+  `THIN_M`) and `aspect_lateral` = max(DX, DY) / min(DX, DY), with no limit. No skewness (D2). The view is a histogram
+  over the active cells from Core's bins (numpy "sturges"), with #500's statistics by cell; a ratio's undefined
+  cells are counted as `undefined`.
+- **Flags** (`stats.flags`, each with `count` and the cells as #497 lists them): non-positive bulk volume, inverted
+  (DZ below 0) and collapsed (|DZ| < `THIN_M`) active cells, using the import QC's own tests, and inactive cells
+  thinner than `THIN_M`, counted apart as pinched out or intentionally inactive. Where the version records them,
+  active cells below its PINCH threshold and below its MINPV pore volume are counted as `information` (D3), never as
+  a finding. CornerGrid's hexahedron volume is unsigned: an inverted cell shows as inverted, not as a negative volume.
+- **Geometry layer maps:** `layer_map` takes `DZ`, `DEPTH`, `BULK_VOLUME` and `ACTIVE` (`meta.geometry_keywords`,
+  apart from the property `keywords`). `ACTIVE` shows inactive cells instead of blanking them, as two categories
+  ("inactive", "active"), never on a log scale. Sections and difference maps take property keywords only.
+- **Unchanged:** QC checks, limits and statuses; the property keyword list; the other views.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

@@ -31,9 +31,11 @@ from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
 from ..notebooks import geo_qc_lib as gq
 from . import distributions as D
 from . import volumes as VOL
+from . import grid_quality as GQ
 from ..notebooks import runner
 
-FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes")
+FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
+        "grid_quality")
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -138,10 +140,22 @@ def load_db_only(con, version_id: int) -> dict:
 def figs(data: dict) -> tuple[str, ...]:
     """The views this model can show: a model read from the database alone has no wells, tops or logs."""
     vol = ("volumes",) if volume_groups(data) else ()                             # #504: where Core has cell geometry
+    grid = ("grid_quality",) if geometry_keywords(data) else ()                   # #506: the same
     if not data.get("db_only"):
-        return tuple(f for f in FIGS if f != "volumes") + vol
+        return tuple(f for f in FIGS if f not in ("volumes", "grid_quality")) + vol + grid
     pp = ("poroperm",) if {"PORO", "PERMX"} <= set(data["keywords"]) else ()     # #500: on every grid with both
-    return ("layer_map", "section", "distributions", *pp, "diff_map", *vol)
+    return ("layer_map", "section", "distributions", *pp, "diff_map", *vol, *grid)
+
+
+def geometry_keywords(data: dict) -> list[str]:
+    """The geometry quantities a layer map can show (#506): none without a cell geometry. Kept apart from the
+    property keywords, which comments, diffs and distributions use."""
+    return list(GQ.GEOMETRY_KEYWORDS) if GQ.geometry(data) is not None else []
+
+
+def layer_values(data: dict, kw: str) -> np.ndarray:
+    """A layer map's values: a property keyword's array, or a geometry quantity (#506)."""
+    return data["arrays"][kw] if kw in data["arrays"] else GQ.layer_values(data, kw)
 
 
 def region_keywords(data: dict) -> list[str]:
@@ -202,6 +216,10 @@ def meta(data: dict) -> dict:
                               "log_keywords": [k for k in D.LOG_KEYWORDS if k in data["keywords"]]},
             "regions": region_keywords(data),
             "volumes": {"by": volume_groups(data), "units": VOL.units(data), "convention": VOL.CONVENTION},
+            "geometry_keywords": geometry_keywords(data),
+            "grid_quality": {"metrics": list(GQ.METRICS) if geometry_keywords(data) else [],
+                             "units": GQ.units(data) if geometry_keywords(data) else None,
+                             "labels": GQ.LABELS},
             "assumptions": data.get("assumptions", [])}
 
 
@@ -232,18 +250,20 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "at_wells": set(), "distributions": {"kw", "weight", "log"},
                                      "poroperm": {"color_by"},
                                      "diff_map": {"kw", "layer", "zone", "base_version_id"},
-                                     "volumes": {"by", "base_version_id"}}[fig]
+                                     "volumes": {"by", "base_version_id"},
+                                     "grid_quality": {"metric"}}[fig]
     extra = set(spec) - known
     if extra:
         raise ToolError(INVALID_INPUT, f"view {fig}: unknown argument(s) {sorted(extra)}")
     wells = set(meta(data)["wells"])
     if fig in ("layer_map", "section", "diff_map"):
         kw = spec.get("kw", "PORO")
-        if kw not in data["keywords"]:
+        geometry = fig == "layer_map" and kw in geometry_keywords(data)   # #506: a geometry quantity, on a layer map
+        if kw not in data["keywords"] and not geometry:
             raise ToolError(INVALID_INPUT, f"view: keyword {kw!r} is not in this model ({data['keywords']})")
         out["kw"] = kw
         out["log"] = bool(spec.get("log", kw.startswith("PERM")))
-        if kw in region_keywords(data):          # #504: region IDs, never on a log scale
+        if kw in region_keywords(data) or kw == "ACTIVE":   # #504, #506: categories, never on a log scale
             out["log"] = False
     if fig == "layer_map":
         out["layer"] = _int(spec.get("layer", 1), "layer", 1, data["nz"])
@@ -283,6 +303,11 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                 raise ToolError(INVALID_INPUT, f"view poroperm: color_by {spec['color_by']!r} is not a region keyword "
                                                f"of this model ({D.color_by_available(data)})")
             out["color_by"] = spec["color_by"]
+    if fig == "grid_quality":                    # #506: one geometry metric
+        metric = spec.get("metric", "bulk_volume")
+        if metric not in GQ.METRICS:
+            raise ToolError(INVALID_INPUT, f"view grid_quality: metric {metric!r} is not one of {GQ.METRICS}")
+        out["metric"] = metric
     if fig == "volumes":                         # #504: by layer, zone or region keyword; against another version
         by = spec.get("by", "layer")
         if by not in volume_groups(data):
@@ -423,9 +448,10 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
             s = data["spec"]["surfaces"][n // 2]
             t.meta = {"role": "surface" if n % 2 == 0 else "tops", "surface": s}
     elif fig_name == "layer_map":
-        a, k = data["arrays"][spec["kw"]], spec["layer"] - 1
+        a, k = layer_values(data, spec["kw"]), spec["layer"] - 1
         xs, ys = centres(data)
-        z = masked(data, np.log10(np.clip(a[k], 1e-6, None)) if spec["log"] else a[k], k)
+        z = np.log10(np.clip(a[k], 1e-6, None)) if spec["log"] else a[k]
+        z = z if spec["kw"] == "ACTIVE" else masked(data, z, k)      # #506: the active mask shows inactive cells
         ax = ("x", "y") if data.get("areal") else ("i", "j")
         fig = go.Figure(go.Heatmap(x=xs, y=ys, z=z, colorscale="Viridis", meta={"role": "layer"},
                                    colorbar=dict(title=("log10 " if spec["log"] else "") + spec["kw"]),
@@ -504,10 +530,14 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         fig.update_yaxes(scaleanchor="x", scaleratio=1)
     elif fig_name == "volumes":
         fig = _fig_volumes(spec, data, base)
+    elif fig_name == "grid_quality":
+        fig = _fig_grid_quality(spec, data)
     else:
         fig = _fig_poroperm(spec, data)
     if fig_name in ("layer_map", "section") and spec["kw"] in region_keywords(data):
         _discrete_regions(fig.data[0], spec["kw"])
+    if fig_name == "layer_map" and spec["kw"] == "ACTIVE":
+        _discrete_regions(fig.data[0], "ACTIVE", {0.0: "inactive", 1.0: "active"})
     return fig
 
 
@@ -515,7 +545,7 @@ REGION_COLOURS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564
                   "#bcbd22", "#17becf")
 
 
-def _discrete_regions(tr, kw: str) -> None:
+def _discrete_regions(tr, kw: str, names: dict | None = None) -> None:
     """A region keyword's heatmap (#504): one colour per region ID (cycling past ten), a legend of the IDs and the
     ID as an integer in the hover. The values are drawn as they are: no interpolation between IDs."""
     z = np.asarray(tr.z, dtype=float)
@@ -530,9 +560,30 @@ def _discrete_regions(tr, kw: str) -> None:
         a, b = (v - 0.5 - lo) / (hi - lo), (v + 0.5 - lo) / (hi - lo)
         scale += [[max(0.0, a), c], [min(1.0, b), c]]
     tr.update(colorscale=scale, zmin=lo, zmax=hi, zauto=False,
-              colorbar=dict(title=kw, tickvals=[float(v) for v in ids], ticktext=[f"{v:g}" for v in ids]),
+              colorbar=dict(title=kw, tickvals=[float(v) for v in ids],
+                            ticktext=[(names or {}).get(float(v), f"{v:g}") for v in ids]),
               hovertemplate=(tr.hovertemplate.replace("%{z:.4g}", f"{kw} %{{z:.0f}}") if tr.hovertemplate
                              and "%{z:.4g}" in tr.hovertemplate else f"{kw} %{{z:.0f}}<extra></extra>"))
+
+
+def _fig_grid_quality(spec: dict, data: dict):
+    """A geometry metric's histogram over the active cells, from Core's bins, with the geometry flags (#506)."""
+    import plotly.graph_objects as go
+    t = GQ.stats(data, spec["metric"])
+    e, c = np.asarray(t["bins"]["edges"]), np.asarray(t["bins"]["counts"], dtype=float)
+    mid, width = (0.5 * (e[1:] + e[:-1]), e[1:] - e[:-1]) if e.size else (np.array([]), np.array([]))
+    axis = t["label"] + (f" ({t['unit']})" if t["unit"] else "")
+    fig = go.Figure(go.Bar(x=mid, y=c / c.sum() if c.sum() else c, width=width, name="active cells",
+                           marker_color="#7f7f7f", meta={"role": "skip"},
+                           hovertemplate="%{x:.4g}<br>%{y:.3f}<extra></extra>"))
+    st = t["stats"]
+    flagged = "; ".join(f"{f['count']:,} {f['label'].split(':')[0].split(' (')[0]}" for f in t["flags"] if f["count"])
+    note = (f"{st['count']:,} active cells; {st['inactive']:,} inactive"
+            + (f", {st['undefined']:,} undefined" if st.get("undefined") else "")
+            + (f"<br>{flagged}" if flagged else "<br>no geometry flag"))
+    fig.update_layout(**gq.LAYOUT, title=f"Grid quality: {t['label']}<br><sup>{note}</sup>", xaxis_title=axis,
+                      yaxis_title="fraction of active cells")
+    return fig
 
 
 def _fig_volumes(spec: dict, data: dict, base: dict | None):
@@ -633,6 +684,8 @@ def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     """Core's statistics for a distributions or poroperm view (#500) and the table of a volumes view (#504), served
     with the figure; None for other views."""
     arr = data["arrays"]
+    if spec["fig"] == "grid_quality":
+        return GQ.stats(data, spec["metric"])
     if spec["fig"] == "volumes":
         t = VOL.table(data, spec["by"], zones(data))
         if spec.get("base_version_id") is not None and base is not None:
@@ -799,7 +852,7 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
     f, arr = spec["fig"], data["arrays"]
     out = {"view": spec}
     if f == "layer_map":
-        lay = arr[spec["kw"]][spec["layer"] - 1]
+        lay = layer_values(data, spec["kw"])[spec["layer"] - 1]
         out["shows"] = f"{spec['kw']} map of layer {spec['layer']} (zone {zone_of(data, spec['layer'])})"
         out["range"] = {"min": _r(lay.min()), "mean": _r(lay.mean()), "max": _r(lay.max())}
         wc = gq.well_cells(data)
@@ -846,6 +899,9 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["range"] = {"min": _r(d.min()), "mean": _r(d.mean()), "max": _r(d.max())}
             wc = gq.well_cells(data)
             out["at_wells"] = {str(r.well_name): _r(d[r.j, r.i]) for r in wc.itertuples()}
+    elif f == "grid_quality":
+        out["shows"] = f"histogram of the active cells' {GQ.LABELS[spec['metric']]}, with the geometry flags"
+        out.update(view_stats(spec, data))
     elif f == "volumes":
         t = view_stats(spec, data, base)
         out["shows"] = (f"bulk, net rock and pore volume of the active cells by {spec['by']}"
