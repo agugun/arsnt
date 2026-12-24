@@ -32,10 +32,11 @@ from ..notebooks import geo_qc_lib as gq
 from . import distributions as D
 from . import volumes as VOL
 from . import grid_quality as GQ
+from . import profiles as PR
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
-        "grid_quality")
+        "grid_quality", "profile")
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -140,9 +141,9 @@ def load_db_only(con, version_id: int) -> dict:
 def figs(data: dict) -> tuple[str, ...]:
     """The views this model can show: a model read from the database alone has no wells, tops or logs."""
     vol = ("volumes",) if volume_groups(data) else ()                             # #504: where Core has cell geometry
-    grid = ("grid_quality",) if geometry_keywords(data) else ()                   # #506: the same
+    grid = ("grid_quality", "profile") if geometry_keywords(data) else ()         # #506, #509: the same
     if not data.get("db_only"):
-        return tuple(f for f in FIGS if f not in ("volumes", "grid_quality")) + vol + grid
+        return tuple(f for f in FIGS if f not in ("volumes", "grid_quality", "profile")) + vol + grid
     pp = ("poroperm",) if {"PORO", "PERMX"} <= set(data["keywords"]) else ()     # #500: on every grid with both
     return ("layer_map", "section", "distributions", *pp, "diff_map", *vol, *grid)
 
@@ -251,7 +252,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "poroperm": {"color_by"},
                                      "diff_map": {"kw", "layer", "zone", "base_version_id"},
                                      "volumes": {"by", "base_version_id"},
-                                     "grid_quality": {"metric"}}[fig]
+                                     "grid_quality": {"metric"},
+                                     "profile": {"kw", "column", "well", "log"}}[fig]
     extra = set(spec) - known
     if extra:
         raise ToolError(INVALID_INPUT, f"view {fig}: unknown argument(s) {sorted(extra)}")
@@ -303,6 +305,29 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                 raise ToolError(INVALID_INPUT, f"view poroperm: color_by {spec['color_by']!r} is not a region keyword "
                                                f"of this model ({D.color_by_available(data)})")
             out["color_by"] = spec["color_by"]
+    if fig == "profile":                         # #509: a property down a column, or a well's column
+        kw = spec.get("kw") or ("PORO" if "PORO" in data["keywords"] else data["keywords"][0])
+        if kw not in data["keywords"]:
+            raise ToolError(INVALID_INPUT, f"view: keyword {kw!r} is not in this model ({data['keywords']})")
+        out["kw"] = kw
+        out["log"] = False if kw in region_keywords(data) else bool(spec.get("log", kw.startswith("PERM")))
+        col = None
+        if spec.get("column") is not None:
+            c = spec["column"]
+            if not isinstance(c, (list, tuple)) or len(c) != 2:
+                raise ToolError(INVALID_INPUT, "view profile: column must be [i, j] (1-based)")
+            col = [_int(c[0], "column i", 1, data["nx"]), _int(c[1], "column j", 1, data["ny"])]
+        w = spec.get("well") or (sorted(wells)[0] if wells and col is None else None)
+        if w is not None and str(w) not in wells:
+            raise ToolError(INVALID_INPUT, f"view: no well {w!r} in this model")
+        if w is not None:
+            r = gq.well_cells(data).set_index("well_name").loc[str(w)]
+            wcol = [int(r["i"]) + 1, int(r["j"]) + 1]
+            if col is not None and col != wcol:        # Core's own echo carries both; they must agree
+                raise ToolError(INVALID_INPUT, f"view profile: well {w} is in column {wcol}, not {col}")
+            out.update(well=str(w), column=wcol)
+        else:
+            out["column"] = col or [1, 1]
     if fig == "grid_quality":                    # #506: one geometry metric
         metric = spec.get("metric", "bulk_volume")
         if metric not in GQ.METRICS:
@@ -532,6 +557,8 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         fig = _fig_volumes(spec, data, base)
     elif fig_name == "grid_quality":
         fig = _fig_grid_quality(spec, data)
+    elif fig_name == "profile":
+        fig = _fig_profile(spec, data)
     else:
         fig = _fig_poroperm(spec, data)
     if fig_name in ("layer_map", "section") and spec["kw"] in region_keywords(data):
@@ -564,6 +591,17 @@ def _discrete_regions(tr, kw: str, names: dict | None = None) -> None:
                             ticktext=[(names or {}).get(float(v), f"{v:g}") for v in ids]),
               hovertemplate=(tr.hovertemplate.replace("%{z:.4g}", f"{kw} %{{z:.0f}}") if tr.hovertemplate
                              and "%{z:.4g}" in tr.hovertemplate else f"{kw} %{{z:.0f}}<extra></extra>"))
+
+
+def _fig_profile(spec: dict, data: dict):
+    """A property down a column (#509): a built model's zone tops, and at a well its log samples and upscaled values."""
+    built = not data.get("db_only") and data.get("layer_depths") is not None
+    logs = ups = None
+    if spec.get("well"):
+        w = spec["well"]
+        logs = data["logs"][data["logs"]["well_name"].astype(str) == w]
+        ups = data["upscaled"][data["upscaled"]["well_name"].astype(str) == w]
+    return PR.figure(spec, data, zone_tops=gq.zone_index(data) if built else None, logs=logs, upscaled=ups)
 
 
 def _fig_grid_quality(spec: dict, data: dict):
@@ -686,6 +724,8 @@ def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     arr = data["arrays"]
     if spec["fig"] == "grid_quality":
         return GQ.stats(data, spec["metric"])
+    if spec["fig"] == "profile":
+        return {**PR.column(data, spec["kw"], *spec["column"]), "well": spec.get("well")}
     if spec["fig"] == "volumes":
         t = VOL.table(data, spec["by"], zones(data))
         if spec.get("base_version_id") is not None and base is not None:
@@ -744,6 +784,12 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
         k = int(np.searchsorted(data["layer_depths"][:, j, i], float(y), side="right")) - 1
         a = {"well": spec["well"], "kw": point.get("kw", "PORO")}
         return {**a, "layer": k + 1} if 0 <= k < data["nz"] else a
+    if role == "profile" and y is not None:      # #509: the layer of the column at the clicked depth
+        i, j = spec["column"]
+        k = PR.layer_at(data, i, j, float(y))
+        a = {"cell": [i, j, k], "kw": spec["kw"]} if k else {"column": [i, j]}
+        w = _well_at(data, i - 1, j - 1)
+        return {**a, "well": w} if w else a
     if role == "at_wells" and text:
         w, _, lay = str(text).rpartition(" L")
         return {"well": w, "layer": int(lay)} if lay.isdigit() else {"well": str(text)}
@@ -899,6 +945,12 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["range"] = {"min": _r(d.min()), "mean": _r(d.mean()), "max": _r(d.max())}
             wc = gq.well_cells(data)
             out["at_wells"] = {str(r.well_name): _r(d[r.j, r.i]) for r in wc.itertuples()}
+    elif f == "profile":
+        t = view_stats(spec, data)
+        out["shows"] = (f"{spec['kw']} down column ({spec['column'][0]}, {spec['column'][1]})"
+                        + (f" at well {spec['well']}" if spec.get("well") else "") + ", depth increasing downward")
+        out.update(counts=t["counts"], unit=t["unit"], rows=t["rows"], transitions=t["transitions"],
+                   outside_qc_limits=t["outside_qc_limits"])
     elif f == "grid_quality":
         out["shows"] = f"histogram of the active cells' {GQ.LABELS[spec['metric']]}, with the geometry flags"
         out.update(view_stats(spec, data))
