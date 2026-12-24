@@ -890,9 +890,9 @@ def cmd_study(args):
         if args.scmd == "init":
             sample = None
             if args.sample:
-                from .samples.studies import REMOVED, SAMPLE_STUDIES, lacking
-                if args.sample in REMOVED:
-                    raise SystemExit(REMOVED[args.sample])
+                from .samples.studies import SAMPLE_STUDIES, lacking, retired_error
+                if msg := retired_error(args.sample):
+                    raise SystemExit(msg)
                 if args.sample not in SAMPLE_STUDIES:
                     raise SystemExit(f"no sample study '{args.sample}': {', '.join(SAMPLE_STUDIES)} "
                                      "(arsnt samples studies says what each is)")

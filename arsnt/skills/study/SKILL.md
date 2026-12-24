@@ -71,8 +71,7 @@ for `--sample`, the new study.
   `arsnt samples studies <sample>` says everything about one before they choose. On their choice, give the
   command: `arsnt study init <name> --sample <sample>` (`--sample` alone starts SPE1). If its data isn't here it
   refuses and gives `arsnt samples fetch --for <sample>`, which fetches only that sample's files. Then run it as
-  any study (below), the data step `arsnt data from-deck <name> <deck> --complete`. The Troll West study is gone
-  (#267): if asked for it, say its data's terms weren't clear enough to share, and offer the list.
+  any study (below), the data step `arsnt data from-deck <name> <deck> --complete`.
 - **"Start the Norne sample study."** Read back: a study named as the engineer likes (`NORNE` if they don't say),
   Norne from its deck, 1997-11-06 to 2006-12-01, monthly reports, matched against its history, then a forecast.
   On "yes", give the engineer the command to run in their terminal: `arsnt study init <name> --sample norne`. It

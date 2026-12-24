@@ -38,9 +38,9 @@ rights before publishing those folders or any visualizations.
   credits and checksum/provenance are documented. Do not post corporate field data, credentials or private exports.
 - Verify that the upstream licenses and source offers/notice obligations for the actual distributed dependency
   versions are satisfied. Retain all required notices; do not assume an SPDX label alone certifies compatibility.
-- Verify rights for public screenshots, demos, reports and images, including older assets. Troll West is not in
-  the supported sample catalog; do not use its legacy imagery as a supported benchmark. Review the existing
-  media's provenance before reuse or new publication.
+- Verify rights for public screenshots, demos, reports and images, including older assets. Only use supported
+  catalog datasets or synthetic data for benchmarks and imagery, and review media provenance before reuse or
+  new publication.
 - Do not imply affiliation or endorsement by OPM, Equinor, SLB or the AI providers.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for review and [reproducibility](reproducibility.md) for research evidence.

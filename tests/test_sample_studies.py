@@ -35,8 +35,11 @@ def test_the_list_marks_spe1_and_says_what_each_takes(tmp_path):
     spe1 = SS.describe("spe1", tmp_path)
     assert "recommended to start" in spe1 and "arsnt samples fetch --for spe1" in spe1 and "ODbL" in spe1
     assert "Then: norne" in spe1
-    with pytest.raises(S.SamplesError, match="removed in 1.0"):
-        SS.describe("troll-west", tmp_path)
+    for alias in ("troll-west", "troll_west", "trollwest", "Troll-West"):
+        with pytest.raises(S.SamplesError, match="removed in 1.0"):
+            SS.describe(alias, tmp_path)
+        with pytest.raises(S.SamplesError, match="removed in 1.0"):
+            SS.fill_inbox(alias, tmp_path / "study", tmp_path)
 
 
 def test_a_missing_sample_says_how_to_fetch_it_and_how_much(tmp_path):

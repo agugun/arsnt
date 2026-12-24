@@ -151,16 +151,24 @@ forecast.""",
     },
 }
 
-# sample studies that were removed, and what to use instead
-REMOVED = {"troll-west": "the troll-west sample study was removed in 1.0 (#267): the terms of the well reports it "
-                         "was built from aren't clear enough to share them. Start the Norne study instead: "
-                         "arsnt study init NORNE --sample norne"}
+# retired sample aliases (#267, #410): refused offline without fetching any data
+_RETIRED_MSG = (
+    "that sample study was removed in 1.0 (#267): the terms of the well reports it was built from "
+    "aren't clear enough to share them. Start the SPE1 or Norne study instead: "
+    "arsnt study init NORNE --sample norne"
+)
+REMOVED = {"troll-west": _RETIRED_MSG, "trollwest": _RETIRED_MSG}
+
+
+def retired_error(sample: str) -> str | None:
+    key = sample.strip().lower().replace("_", "-").replace(" ", "-")
+    return REMOVED.get(key)
 
 
 def fill_inbox(sample: str, folder: Path, base: Path | None = None) -> list[str]:
     """Copy a sample study's raw data into <folder>/inbox; the data sets it needs must be fetched and derived."""
-    if sample in REMOVED:
-        raise SamplesError(REMOVED[sample])
+    if msg := retired_error(sample):
+        raise SamplesError(msg)
     if sample not in SAMPLE_STUDIES:
         raise SamplesError(f"no sample study '{sample}': {', '.join(SAMPLE_STUDIES)}")
     s = SAMPLE_STUDIES[sample]
@@ -250,8 +258,8 @@ def listing(base: Path | None = None) -> list[dict]:
 def describe(sample: str, base: Path | None = None) -> str:
     """Everything about one sample study before it's started (#273)."""
     from .catalog import BY_NAME
-    if sample in REMOVED:
-        raise SamplesError(REMOVED[sample])
+    if msg := retired_error(sample):
+        raise SamplesError(msg)
     if sample not in SAMPLE_STUDIES:
         raise SamplesError(f"no sample study '{sample}': {', '.join(SAMPLE_STUDIES)}")
     s, row = SAMPLE_STUDIES[sample], next(r for r in listing(base) if r["sample"] == sample)
