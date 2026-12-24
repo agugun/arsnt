@@ -276,10 +276,12 @@ def well_checks(data: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- volumes
 def volumes(data: dict) -> pd.DataFrame:
-    """Bulk and pore volume of the active cells per layer (pore volume = bulk x PORO x NTG)."""
+    """Bulk and pore volume of the active cells per layer (pore volume = bulk x NTG x PORO), from the geo volume
+    computation the review shares (arsnt.geo.volumes, #504)."""
+    from ..geo import volumes as VOL
     m, arr, g = cell_geometry(data), data["arrays"], data["grid"]
     act = g.actnum.astype(bool)
-    pv = m["bulk"] * arr.get("PORO", 0.0) * arr.get("NTG", 1.0)
+    pv = VOL.cell_volumes(m["bulk"], arr.get("PORO", 0.0), arr.get("NTG"))["pore"]
     rows = [{"layer": k + 1, "active_cells": int(act[k].sum()), "bulk": float(m["bulk"][k][act[k]].sum()),
              "pore_volume": float(pv[k][act[k]].sum()),
              "mean_phi": float(arr["PORO"][k][act[k]].mean()) if "PORO" in arr and act[k].any() else np.nan}

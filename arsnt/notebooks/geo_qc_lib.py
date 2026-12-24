@@ -314,16 +314,18 @@ def reservoir_logs(data: dict) -> pd.DataFrame:
 
 
 def cell_pore_volume(data: dict) -> np.ndarray:
-    """Each cell's pore volume, [k, j, i]: thickness x dx x dy x PORO x NTG (NTG 1 where the model has none)."""
+    """Each cell's pore volume, [k, j, i]: thickness x dx x dy x NTG x PORO (NTG 1 where the model has none), from the
+    geo volume computation the review shares (arsnt.geo.volumes, #504)."""
+    from ..geo import volumes as VOL
     ld, arr, a = data["layer_depths"], data["arrays"], data["areal"]
-    ntg = arr.get("NTG", np.ones_like(arr["PORO"]))
-    return (ld[1:] - ld[:-1]) * a["dx"] * a["dy"] * arr["PORO"] * ntg
+    return VOL.cell_volumes(VOL.bulk_from_layers(ld, a["dx"], a["dy"]), arr["PORO"], arr.get("NTG"))["pore"]
 
 
 def volumes(data: dict) -> pd.DataFrame:
     """Pore volume and HCPV per zone, recomputed from the stored arrays and layer depths."""
+    from ..geo import volumes as VOL
     ld, arr, a = data["layer_depths"], data["arrays"], data["areal"]
-    th = ld[1:] - ld[:-1]
+    bulk = VOL.bulk_from_layers(ld, a["dx"], a["dy"])
     ntg = arr.get("NTG", np.ones_like(arr["PORO"]))
     pv = cell_pore_volume(data)
     c = data["contacts"]
@@ -334,7 +336,7 @@ def volumes(data: dict) -> pd.DataFrame:
     rows = []
     for z, name in enumerate(data["spec"]["surfaces"][:-1]):
         m = zone == z
-        rows.append({"zone": name, "layers": int(m.sum()), "bulk_rm3": float((th[m] * a["dx"] * a["dy"]).sum()),
+        rows.append({"zone": name, "layers": int(m.sum()), "bulk_rm3": float(bulk[m].sum()),
                      "pore_volume_rm3": float(pv[m].sum()), "hcpv_rm3": float(hc[m].sum()),
                      "mean_phi": float(arr["PORO"][m].mean()), "mean_ntg": float(ntg[m].mean())})
     return pd.DataFrame(rows)
