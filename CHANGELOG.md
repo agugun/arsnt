@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo volumes by layer, zone and region, and region maps: the review gains a `volumes` view with bulk, net rock and pore volume (bulk × NTG × PORO, PORO as net porosity) of the active cells by layer, zone or a region keyword, with explicit units, the cells left out counted, and a comparison with another version matched by group; region keywords are drawn with one colour per region ID; an imported grid's region arrays are read into the review; the review and both geo QC notebooks share one volume computation, so their totals agree (#504)
+
 - A click on a point of the geo porosity–permeability crossplot now locates its cell, with the cell's values as for a map click; Core checks the point against the cell's porosity and permeability on the revision shown and refuses a point that doesn't match rather than pin another cell (#502)
 
 - Geo distributions and statistics use active cells with stated weights: the review `distributions` view takes a property and a weight (by cell, or by the cell pore volume of the QC volume check where the model has its geometry) and draws Core's own bins; `poroperm` is offered on every model with PORO and PERMX, deck-only and imported grids included, states which cells it draws and can colour them by a region keyword; `/api/view` and the agent's view summary give count, inactive, missing, values off a log axis, min, max, weighted mean and std, and P10/P50/P90 (numpy's linear default by cell, its inverted_cdf when weighted), with the cells outside existing QC check limits. Inactive cells were previously counted in both views. QC checks, limits and the QC report's figures are unchanged (#500)

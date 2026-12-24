@@ -30,9 +30,10 @@ from ..core.review import label, make_item, parse_item  # noqa: F401  (re-export
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
 from ..notebooks import geo_qc_lib as gq
 from . import distributions as D
+from . import volumes as VOL
 from ..notebooks import runner
 
-FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map")
+FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes")
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -51,6 +52,7 @@ def load_version(cfg, con, version_id: int) -> dict:
     if (h.get("spec_json") or {}).get("grid_import"):
         # an imported grid (#151): no tops, logs or zones, so the views are on cell indices; its own QC findings
         data = load_db_only(con, version_id)
+        _load_regions(con, data, h["spec_json"]["grid_import"].get("regions") or {})
         s = folder / "qc_summary.json"
         data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
         return data
@@ -61,6 +63,25 @@ def load_version(cfg, con, version_id: int) -> dict:
     data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
     data["keywords"] = sorted(k for k, a in data["arrays"].items() if np.ndim(a) == 3)
     return data
+
+
+def _load_regions(con, data: dict, file_ids: dict) -> None:
+    """An imported grid's region arrays (#504), kept for the res model in their own registered files: read where the
+    file is unchanged (sha256), as the import QC reads them; a changed or unreadable file is left out."""
+    from ..core.files import sha256_of
+    from ..validators._util import read_array
+    n = data["nx"] * data["ny"] * data["nz"]
+    for kw, fid in sorted(file_ids.items()):
+        r = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (fid,)).fetchone()
+        if not r or not Path(r["path"]).is_file() or sha256_of(r["path"]) != r["sha256"]:
+            continue
+        try:
+            v = np.asarray(read_array(r["path"]), dtype=float)
+        except (ValueError, OSError):
+            continue
+        if v.size == n:
+            data["arrays"][kw] = v.reshape((data["nz"], data["ny"], data["nx"]))
+    data["keywords"] = sorted(k for k in data["arrays"] if k != "ACTNUM")
 
 
 def load_db_only(con, version_id: int) -> dict:
@@ -92,30 +113,48 @@ def load_db_only(con, version_id: int) -> dict:
                 continue
             if v.size == nx * ny * nz:
                 arrays[p["keyword"]] = v.reshape((nz, ny, nx))
-    if "ACTNUM" not in arrays and h.get("grid_file_id"):          # a corner-point grid's ACTNUM is in its grid file
+    grid_path = None
+    if h.get("grid_file_id"):                                     # the registered grid file, if unchanged
         g = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (h["grid_file_id"],)).fetchone()
         if g and _P(g["path"]).is_file() and sha256_of(g["path"]) == g["sha256"]:
-            from .cells import expand, read_keywords
-            kw = read_keywords(g["path"], {"ACTNUM"})
-            if "ACTNUM" in kw:
-                a = expand(kw["ACTNUM"], int)
-                if a.size == nx * ny * nz:
-                    arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
+            grid_path = g["path"]
+    if "ACTNUM" not in arrays and grid_path:                      # a corner-point grid's ACTNUM is in its grid file
+        from .cells import expand, read_keywords
+        kw = read_keywords(grid_path, {"ACTNUM"})
+        if "ACTNUM" in kw:
+            a = expand(kw["ACTNUM"], int)
+            if a.size == nx * ny * nz:
+                arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
     return {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
             "nx": nx, "ny": ny, "nz": nz, "arrays": arrays, "areal": None, "layer_depths": None,
             "spec": {"surfaces": [], "layers": []}, "contacts": [], "zones": [], "files": files, "findings": [],
             "tops": pd.DataFrame(columns=["well_name", "surface", "x", "y", "tvd"]),
             "logs": pd.DataFrame(columns=["well_name", "tvd", "phi", "perm", "vsh"]),
             "upscaled": pd.DataFrame(columns=["well_name", "layer", "phi", "perm", "ntg"]),
-            "db_only": True, "keywords": sorted(k for k in arrays if k != "ACTNUM")}
+            "db_only": True, "keywords": sorted(k for k in arrays if k != "ACTNUM"),
+            **({"_grid_path": grid_path} if grid_path else {})}      # cell geometry for volumes (#504), read when asked
 
 
 def figs(data: dict) -> tuple[str, ...]:
     """The views this model can show: a model read from the database alone has no wells, tops or logs."""
+    vol = ("volumes",) if volume_groups(data) else ()                             # #504: where Core has cell geometry
     if not data.get("db_only"):
-        return FIGS
+        return tuple(f for f in FIGS if f != "volumes") + vol
     pp = ("poroperm",) if {"PORO", "PERMX"} <= set(data["keywords"]) else ()     # #500: on every grid with both
-    return ("layer_map", "section", "distributions", *pp, "diff_map")
+    return ("layer_map", "section", "distributions", *pp, "diff_map", *vol)
+
+
+def region_keywords(data: dict) -> list[str]:
+    """The version's region keywords (#504): drawn with one colour per region ID."""
+    return D.color_by_available(data)
+
+
+def volume_groups(data: dict) -> list[str]:
+    """How the volumes view can group this version's cells (#504): none without a cell geometry."""
+    if "_volume_groups" not in data:
+        data["_volume_groups"] = [] if VOL.cell_bulk(data) is None else \
+            ["layer", *(["zone"] if zones(data) else []), *region_keywords(data)]
+    return data["_volume_groups"]
 
 
 def name(data: dict) -> str:
@@ -161,6 +200,8 @@ def meta(data: dict) -> dict:
             "keywords": data["keywords"], "zones": zones(data), "findings": data["findings"],
             "distributions": {"weights": D.weights_available(data), "color_by": D.color_by_available(data),
                               "log_keywords": [k for k in D.LOG_KEYWORDS if k in data["keywords"]]},
+            "regions": region_keywords(data),
+            "volumes": {"by": volume_groups(data), "units": VOL.units(data), "convention": VOL.CONVENTION},
             "assumptions": data.get("assumptions", [])}
 
 
@@ -190,7 +231,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "section": {"kw", "along", "well", "cell", "log"}, "well": {"well"},
                                      "at_wells": set(), "distributions": {"kw", "weight", "log"},
                                      "poroperm": {"color_by"},
-                                     "diff_map": {"kw", "layer", "zone", "base_version_id"}}[fig]
+                                     "diff_map": {"kw", "layer", "zone", "base_version_id"},
+                                     "volumes": {"by", "base_version_id"}}[fig]
     extra = set(spec) - known
     if extra:
         raise ToolError(INVALID_INPUT, f"view {fig}: unknown argument(s) {sorted(extra)}")
@@ -201,6 +243,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             raise ToolError(INVALID_INPUT, f"view: keyword {kw!r} is not in this model ({data['keywords']})")
         out["kw"] = kw
         out["log"] = bool(spec.get("log", kw.startswith("PERM")))
+        if kw in region_keywords(data):          # #504: region IDs, never on a log scale
+            out["log"] = False
     if fig == "layer_map":
         out["layer"] = _int(spec.get("layer", 1), "layer", 1, data["nz"])
     if fig == "section":
@@ -239,6 +283,23 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                 raise ToolError(INVALID_INPUT, f"view poroperm: color_by {spec['color_by']!r} is not a region keyword "
                                                f"of this model ({D.color_by_available(data)})")
             out["color_by"] = spec["color_by"]
+    if fig == "volumes":                         # #504: by layer, zone or region keyword; against another version
+        by = spec.get("by", "layer")
+        if by not in volume_groups(data):
+            raise ToolError(INVALID_INPUT, f"view volumes: by {by!r} is not available for this model "
+                                           f"({volume_groups(data)})")
+        out["by"] = by
+        if spec.get("base_version_id") is not None:
+            if base is None or int(spec["base_version_id"]) != base["version_id"]:
+                raise ToolError(INVALID_INPUT, "view volumes: base_version_id is the version to compare with")
+            if base["model_name"] != data["model_name"]:
+                raise ToolError(INVALID_INPUT, "view volumes: both versions must be of the same model")
+            if by not in volume_groups(base):
+                raise ToolError(INVALID_INPUT, f"view volumes: the base version can't be grouped by {by!r} "
+                                               f"({volume_groups(base)})")
+            if VOL.units(base) != VOL.units(data):
+                raise ToolError(INVALID_INPUT, "view volumes: the versions' unit systems differ")
+            out["base_version_id"] = base["version_id"]
     if fig == "diff_map":
         from .review_diff import comparable
         if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
@@ -441,8 +502,69 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         fig.update_layout(**{**gq.LAYOUT, "height": 520},
                           title=f"{spec['kw']} {name(data)} minus {name(base)}, {where}")
         fig.update_yaxes(scaleanchor="x", scaleratio=1)
+    elif fig_name == "volumes":
+        fig = _fig_volumes(spec, data, base)
     else:
         fig = _fig_poroperm(spec, data)
+    if fig_name in ("layer_map", "section") and spec["kw"] in region_keywords(data):
+        _discrete_regions(fig.data[0], spec["kw"])
+    return fig
+
+
+REGION_COLOURS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f",
+                  "#bcbd22", "#17becf")
+
+
+def _discrete_regions(tr, kw: str) -> None:
+    """A region keyword's heatmap (#504): one colour per region ID (cycling past ten), a legend of the IDs and the
+    ID as an integer in the hover. The values are drawn as they are: no interpolation between IDs."""
+    z = np.asarray(tr.z, dtype=float)
+    ids = np.unique(z[np.isfinite(z)])
+    if not ids.size:
+        return
+    lo, hi = float(ids[0]) - 0.5, float(ids[-1]) + 0.5
+    steps = np.arange(np.floor(ids[0]), np.ceil(ids[-1]) + 1)
+    scale = []
+    for v in steps:
+        c = REGION_COLOURS[int(v) % len(REGION_COLOURS)]
+        a, b = (v - 0.5 - lo) / (hi - lo), (v + 0.5 - lo) / (hi - lo)
+        scale += [[max(0.0, a), c], [min(1.0, b), c]]
+    tr.update(colorscale=scale, zmin=lo, zmax=hi, zauto=False,
+              colorbar=dict(title=kw, tickvals=[float(v) for v in ids], ticktext=[f"{v:g}" for v in ids]),
+              hovertemplate=(tr.hovertemplate.replace("%{z:.4g}", f"{kw} %{{z:.0f}}") if tr.hovertemplate
+                             and "%{z:.4g}" in tr.hovertemplate else f"{kw} %{{z:.0f}}<extra></extra>"))
+
+
+def _fig_volumes(spec: dict, data: dict, base: dict | None):
+    """Bulk, net rock and pore volume by group (#504), as bars at numeric positions 1..n (labels as ticks); with a
+    base version, this version minus the base, group by group."""
+    import plotly.graph_objects as go
+    t = view_stats(spec, data, base)
+    u = t["units"] or {}
+    names = (("bulk", "bulk volume", "#7f7f7f"), ("net", "net rock volume", "#2ca02c"), ("pore", "pore volume", "#1f77b4"))
+    rows = t["compare"] if "compare" in t else t["rows"]
+    groups = [r["group"] for r in rows]
+    pos = np.arange(1, len(groups) + 1, dtype=float)
+    fig = go.Figure()
+    for n, (key, label_, colour) in enumerate(names):
+        if "compare" in t:
+            y = [r[key]["difference"] for r in rows]
+        else:
+            y = [r[key] for r in rows]
+        if all(v is None for v in y):
+            continue
+        fig.add_trace(go.Bar(x=pos + (n - 1) * 0.27, y=[np.nan if v is None else v for v in y], width=0.25,
+                             name=f"{label_} ({u.get(key, 'unit not recorded')})", marker_color=colour,
+                             text=groups, textposition="none", meta={"role": "volumes", "by": spec["by"]},
+                             hovertemplate=f"{spec['by']} %{{text}}<br>{label_} %{{y:.6g}}<extra></extra>"))
+    by = spec["by"]
+    c = t["cells"]
+    note = (f"{t['totals']['active_cells']:,} active cells with a geometry; {c['inactive']:,} inactive, "
+            f"{c['no_geometry']:,} active without a geometry")
+    title = (f"Volumes by {by}, {name(data)} minus {name(base)}" if "compare" in t else f"Volumes by {by}")
+    fig.update_layout(**gq.LAYOUT, barmode="overlay", title=f"{title}<br><sup>{note}</sup>",
+                      xaxis=dict(tickvals=list(pos), ticktext=groups, title=by),
+                      yaxis_title="difference" if "compare" in t else "volume")
     return fig
 
 
@@ -507,9 +629,16 @@ def _fig_poroperm(spec: dict, data: dict):
     return fig
 
 
-def view_stats(spec: dict, data: dict) -> dict | None:
-    """Core's statistics for a distributions or poroperm view (#500), served with the figure; None for other views."""
+def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
+    """Core's statistics for a distributions or poroperm view (#500) and the table of a volumes view (#504), served
+    with the figure; None for other views."""
     arr = data["arrays"]
+    if spec["fig"] == "volumes":
+        t = VOL.table(data, spec["by"], zones(data))
+        if spec.get("base_version_id") is not None and base is not None:
+            t["base"] = VOL.table(base, spec["by"], zones(base))
+            t["compare"] = VOL.compare(t, t["base"])
+        return t
     if spec["fig"] == "distributions":
         kw = spec["kw"]
         return {"kw": kw, "weight": spec["weight"], "log": spec["log"],
@@ -565,6 +694,12 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
     if role == "at_wells" and text:
         w, _, lay = str(text).rpartition(" L")
         return {"well": w, "layer": int(lay)} if lay.isdigit() else {"well": str(text)}
+    if role == "volumes" and text is not None:     # a volume bar (#504): its layer or zone; a region has no anchor
+        if spec["by"] == "layer" and str(text).isdigit() and 1 <= int(text) <= data["nz"]:
+            return {"layer": int(text)}
+        if spec["by"] == "zone" and str(text) in [z["zone"] for z in zones(data)]:
+            return {"zone": str(text)}
+        return {}
     if role == "cells" and fig == "poroperm":      # a crossplot point (#502): Core's own "i,j,k", checked
         return _crossplot_cell(data, text, x, y)
     if fig == "well":
@@ -669,6 +804,10 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
         out["range"] = {"min": _r(lay.min()), "mean": _r(lay.mean()), "max": _r(lay.max())}
         wc = gq.well_cells(data)
         out["at_wells"] = {str(r.well_name): _r(lay[r.j, r.i]) for r in wc.itertuples()}
+        if spec["kw"] in region_keywords(data):     # #504: active cells per region ID on the layer
+            act = D.active(data)[spec["layer"] - 1]
+            ids, n = np.unique(lay[act & np.isfinite(lay)], return_counts=True)
+            out["regions"] = {f"{v:g}": int(c) for v, c in zip(ids, n)}
     elif f == "section":
         i, j = _section_ij(data, spec)
         sl = arr[spec["kw"]][:, j, :] if spec["along"] == "x" else arr[spec["kw"]][:, :, i]
@@ -707,6 +846,11 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["range"] = {"min": _r(d.min()), "mean": _r(d.mean()), "max": _r(d.max())}
             wc = gq.well_cells(data)
             out["at_wells"] = {str(r.well_name): _r(d[r.j, r.i]) for r in wc.itertuples()}
+    elif f == "volumes":
+        t = view_stats(spec, data, base)
+        out["shows"] = (f"bulk, net rock and pore volume of the active cells by {spec['by']}"
+                        + (f", this version minus version id {spec['base_version_id']}" if "compare" in t else ""))
+        out.update(t)
     else:
         vs = view_stats(spec, data)
         out["shows"] = ("porosity against permeability (log) over the active cells with both values"

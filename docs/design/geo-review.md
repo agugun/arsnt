@@ -104,6 +104,43 @@ gives the same numbers to the agent.
   rather than pin another cell. Comment pins stay on maps and sections.
 - The QC notebooks' own figures (`fig_distributions`, `fig_poroperm` in the HTML report) are unchanged.
 
+#### Volumes by layer, zone and region, and region maps (#504)
+
+G07 and G08 of the Studio plan (agugun/arsnt-studio#98, "Region validation" and "Volumetric QC").
+`arsnt/geo/volumes.py` is the one volume computation per cell: the review's `volumes` view and both geo QC notebooks
+(`geo_qc_lib.cell_pore_volume` and `volumes`, `geo_import_qc_lib.volumes`) use it, so their totals agree.
+
+```json
+{"fig": "volumes", "version_id": 42, "by": "SATNUM"}
+{"fig": "volumes", "version_id": 43, "by": "layer", "base_version_id": 42}
+```
+
+- **Per cell:** bulk volume from the geometry Core already uses (thickness × dx × dy on a built model's areal grid;
+  the corner-point hexahedron of the registered grid file on an imported grid, read when first asked and only if
+  its sha256 is unchanged); net rock volume = bulk × NTG; pore volume = bulk × NTG × PORO, with PORO taken as net
+  porosity (D1, stated in `convention`). NTG is 1 where the model has none, and `notes` says so. No HCPV (D2: it
+  waits for saturation data; the built model's QC keeps its OWC-based HCPV).
+- **Cells:** active cells with a geometry. `cells.inactive` and `cells.no_geometry` count the others; each row and
+  the totals count active cells missing PORO or NTG (`missing_poro`, `missing_ntg`) and leave them out of the
+  volumes they can't give. Each row also gives the mean PORO and NTG by cell.
+- **`by`:** `layer`, `zone` (built models) or a region keyword the model has (SATNUM, PVTNUM, EQLNUM, FIPNUM,
+  ROCKNUM, MULTNUM, FACIES), as `meta.volumes.by` lists them; active cells without a region value are a row of
+  their own ("no value"), so every grouping sums to the same totals. A model without a cell geometry has no
+  `volumes` view. Units come from the version's unit system (`m3`/`rm3`, `ft3`/`rft3`; `meta.volumes.units`), and
+  `notes` says when none is recorded.
+- **`base_version_id`:** another version of the same model, with the same `by` and unit system. `stats.compare`
+  matches the groups by name (layer number, zone, region ID), never by position, and says when a group is in one
+  version only (`in`: `both`, `this` or `base`), with this, base and the difference for each volume.
+- **Figure:** bars at numeric positions 1..n with the groups as tick labels (bulk, net, pore), or the differences
+  with a base. `/api/view` returns the table under `stats`; `summarize` gives it to the agent. A click on a bar (role
+  `volumes`) anchors its layer or zone; a region has no anchor key yet.
+- **Region maps:** `layer_map` and `section` of a region keyword (`meta.regions`) draw one colour per region ID
+  (cycling past ten), a legend of the IDs and the ID as an integer in the hover, and never a log scale.
+  `summarize` of a region layer map counts the active cells per region ID. An imported grid's region arrays, kept
+  in their own files for the res model, are now read into the review (sha256 checked, as the import QC reads them).
+- **Unchanged:** QC checks, limits and statuses; the region validator's rules (D3: no new region or volume rule);
+  the other views.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:
