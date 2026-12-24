@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add read-only versioned well QA/QC dataset transport (`arsnt well qc-data <version_id> --json`, schema `arsnt.well_qc_dataset` v1, declared in `arsnt contract --json`): returns revision metadata and linked geological revision, deterministic stored-source fingerprint, stored well tables (`well_groups`, `wells`, `well_trajectory`, `well_completions`, `well_events`, `well_econ_limits`), per-well summaries distinguishing IJK-only models from trajectory models, recorded `qc_summary.json` findings (or explicit `not_available` state), counts, and `scope_gaps` without modifying the database or bypassing approval gates (#512)
+
 - Retire remaining Troll West assets and user-facing references across Core and Studio: removed the three unreferenced legacy Troll West screenshots (`docs/assets/qc-report.png`, `docs/assets/review-workbench.png`, `docs/assets/resinsight.png`), cleaned up `arsnt/skills/study/SKILL.md` and `docs/data-and-licensing.md`, normalized offline rejection of retired aliases (`troll-west`, `troll_west`, `trollwest`) in `arsnt/samples/studies.py` and `arsnt/cli.py`, retained all nine current 1.2.0 video previews, and verified Studio has no tracked Troll West references (#410)
 
 - Geo vertical property profiles in the review: a `profile` view of any property keyword down any cell column, or at a well, on imported and built grids, depth increasing downward in the version's unit; inactive and missing cells shown as bands, never as values, pinched cells and layer and zone tops as lines, a well's logs and upscaled values alongside, and a per-layer table with the change across each layer boundary; the QC notebook's section and well figures label depth with the version's unit instead of always metres (#509)
