@@ -25,18 +25,13 @@ import numpy as np
 
 from ..notebooks import geo_import_qc_lib as iq
 from ..notebooks import geo_qc_lib as gq
+from .volumes import active, cells_kept, inactive  # noqa: F401  (#514: the cells a view works over)
 
 WEIGHTS = ("cells", "pore_volume")
 LOG_KEYWORDS = ("PERMX", "PERMY", "PERMZ")
 PERCENTILES = (10, 50, 90)
 CROSSPLOT_CAP = 4000                        # points drawn in the crossplot: a drawing limit, as before #500
 REGION_KEYWORDS = ("SATNUM", "PVTNUM", "EQLNUM", "FIPNUM", "ROCKNUM", "MULTNUM", "FACIES")
-
-
-def active(data: dict) -> np.ndarray:
-    arr = data["arrays"]
-    shape = (data["nz"], data["ny"], data["nx"])
-    return np.asarray(arr["ACTNUM"]) > 0 if "ACTNUM" in arr else np.ones(shape, dtype=bool)
 
 
 def weights_available(data: dict) -> list[str]:
@@ -78,7 +73,7 @@ def stats(values: np.ndarray, data: dict, weight: str = "cells", log: bool = Fal
     act = active(data)
     finite = np.isfinite(v)
     use = act & finite
-    out = {"weight": weight, "cells": int(v.size), "inactive": int((~act).sum()), "missing": int((act & ~finite).sum())}
+    out = {"weight": weight, "cells": int(cells_kept(data).sum()), "inactive": int(inactive(data).sum()), "missing": int((act & ~finite).sum())}
     if weight == "pore_volume":
         pv = gq.cell_pore_volume(data)
         good = np.isfinite(pv) & (pv > 0)
@@ -121,7 +116,7 @@ def crossplot_cells(data: dict) -> dict:
     sampled = len(idx) > CROSSPLOT_CAP
     if sampled:
         idx = np.sort(np.random.default_rng(0).choice(idx, CROSSPLOT_CAP, replace=False))
-    return {"inactive": int((~act).sum()), "missing": int((act & ~(np.isfinite(p) & np.isfinite(k))).sum()),
+    return {"inactive": int(inactive(data).sum()), "missing": int((act & ~(np.isfinite(p) & np.isfinite(k))).sum()),
             "paired": int(paired.sum()), "off_log_axis": int((paired & (k <= 0)).sum()), "drawn": int(len(idx)),
             "sampled": bool(sampled), "cap": CROSSPLOT_CAP, "index": idx,
             "selection": (f"{len(idx):,} of {int(drawable.sum()):,} drawable cells, chosen at random (seed 0)"

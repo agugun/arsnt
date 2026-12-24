@@ -82,6 +82,28 @@ def units(data: dict) -> dict | None:
     return UNITS.get(str((data.get("header") or {}).get("unit_system") or "").upper())
 
 
+# ---------------------------------------------------------------- which cells (#514)
+FILTER_MASK = "_filter_mask"                # a review view's cell filter (review_views.filtered): the cells it keeps
+
+
+def cells_kept(data: dict) -> np.ndarray:
+    """The cells a view works over: every cell, or those a review view's cell filter keeps (#514)."""
+    m = data.get(FILTER_MASK)
+    return np.ones((data["nz"], data["ny"], data["nx"]), dtype=bool) if m is None else m
+
+
+def active(data: dict) -> np.ndarray:
+    """Active cells (ACTNUM > 0, or every cell without ACTNUM) among the cells kept."""
+    arr = data["arrays"]
+    act = np.asarray(arr["ACTNUM"]) > 0 if "ACTNUM" in arr else np.ones((data["nz"], data["ny"], data["nx"]), dtype=bool)
+    return act & cells_kept(data)
+
+
+def inactive(data: dict) -> np.ndarray:
+    """Inactive cells among the cells kept: a cell the filter leaves out is neither active nor inactive here."""
+    return cells_kept(data) & ~active(data)
+
+
 # ---------------------------------------------------------------- sums by group
 def _sums(m: np.ndarray, vol: dict, arr: dict) -> dict:
     """Volumes and counts over the cells m."""
@@ -108,19 +130,22 @@ def table(data: dict, by: str, zones: list[dict] | None = None) -> dict:
     arr = data["arrays"]
     shape = (data["nz"], data["ny"], data["nx"])
     bulk = cell_bulk(data)
-    act = np.asarray(arr["ACTNUM"]) > 0 if "ACTNUM" in arr else np.ones(shape, dtype=bool)
+    act = active(data)
     geom = act & np.isfinite(bulk)
     vol = cell_volumes(bulk, arr.get("PORO", np.full(shape, np.nan)), arr.get("NTG"))
     rows = []
+    kept = cells_kept(data)
     if by == "layer":
         k = np.broadcast_to(np.arange(1, data["nz"] + 1)[:, None, None], shape)
         for n in range(1, data["nz"] + 1):
-            rows.append({"group": str(n), "layer": n, **_sums(geom & (k == n), vol, arr)})
+            if (kept & (k == n)).any():           # a layer a cell filter leaves out entirely has no row (#514)
+                rows.append({"group": str(n), "layer": n, **_sums(geom & (k == n), vol, arr)})
     elif by == "zone":
         k = np.broadcast_to(np.arange(1, data["nz"] + 1)[:, None, None], shape)
         for z in zones or []:
-            m = geom & (k >= z["first"]) & (k <= z["last"])
-            rows.append({"group": z["zone"], "layers": [z["first"], z["last"]], **_sums(m, vol, arr)})
+            m = (k >= z["first"]) & (k <= z["last"])
+            if (kept & m).any():
+                rows.append({"group": z["zone"], "layers": [z["first"], z["last"]], **_sums(geom & m, vol, arr)})
     else:
         r = np.asarray(arr[by], dtype=float)
         ok = np.isfinite(r)
@@ -138,7 +163,7 @@ def table(data: dict, by: str, zones: list[dict] | None = None) -> dict:
         notes.append("the version records no unit system: volumes are in its grid's length unit cubed")
     return {"by": by, "units": units(data), "convention": CONVENTION, "rows": rows,
             "totals": _sums(geom, vol, arr),
-            "cells": {"inactive": int((~act).sum()), "no_geometry": int((act & ~np.isfinite(bulk)).sum())},
+            "cells": {"inactive": int(inactive(data).sum()), "no_geometry": int((act & ~np.isfinite(bulk)).sum())},
             "notes": notes}
 
 

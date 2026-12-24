@@ -205,6 +205,129 @@ def zone_of(data: dict, layer: int) -> str | None:
     return next((z["zone"] for z in zones(data) if z["first"] <= layer <= z["last"]), None)
 
 
+# ---------------------------------------------------------------- the cell filter (#514)
+FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality")   # D1: the statistics views
+
+
+def filter_views(data: dict) -> list[str]:
+    return [f for f in figs(data) if f in FILTER_VIEWS]
+
+
+def _id(v: float):
+    return int(v) if float(v).is_integer() else float(v)
+
+
+def region_ids(data: dict) -> dict:
+    """Each region keyword's IDs over the version's active cells: what a filter can choose."""
+    act = VOL.active({**data, VOL.FILTER_MASK: None})
+    out = {}
+    for kw in region_keywords(data):
+        r = np.asarray(data["arrays"][kw], dtype=float)[act]
+        out[kw] = [_id(v) for v in np.unique(r[np.isfinite(r)])]
+    return out
+
+
+def check_filter(f, data: dict, what: str = "view") -> dict:
+    """A cell filter checked against a version, normalized: layers [first, last], zone, region {kw, ids}; {} for
+    none. Anything the version doesn't have is refused."""
+    if f is None:
+        return {}
+    if not isinstance(f, dict):
+        raise ToolError(INVALID_INPUT, f"{what}: filter must be an object with layers, zone and/or region")
+    extra = set(f) - {"layers", "zone", "region"}
+    if extra:
+        raise ToolError(INVALID_INPUT, f"{what}: filter has unknown field(s) {sorted(extra)}")
+    out = {}
+    if f.get("layers") is not None:
+        ly = f["layers"]
+        if not isinstance(ly, (list, tuple)) or len(ly) != 2:
+            raise ToolError(INVALID_INPUT, f"{what}: filter layers must be [first, last] (1-based, inclusive)")
+        a, b = _int(ly[0], "filter first layer", 1, data["nz"]), _int(ly[1], "filter last layer", 1, data["nz"])
+        if a > b:
+            raise ToolError(INVALID_INPUT, f"{what}: filter layers [{a}, {b}]: the first is below the last")
+        out["layers"] = [a, b]
+    if f.get("zone") is not None:
+        names = [z["zone"] for z in zones(data)]
+        if str(f["zone"]) not in names:
+            raise ToolError(INVALID_INPUT, f"{what}: filter zone {f['zone']!r} is not in this version ({names})")
+        out["zone"] = str(f["zone"])
+    if f.get("region") is not None:
+        r = f["region"]
+        if not isinstance(r, dict) or set(r) != {"kw", "ids"}:
+            raise ToolError(INVALID_INPUT, f"{what}: filter region must be {{'kw': <region keyword>, 'ids': [...]}}")
+        have = region_ids(data)
+        if r["kw"] not in have:
+            raise ToolError(INVALID_INPUT, f"{what}: filter region keyword {r['kw']!r} is not in this version "
+                                           f"({sorted(have)})")
+        ids = r["ids"] if isinstance(r["ids"], (list, tuple)) else None
+        try:
+            vals = sorted({_id(float(v)) for v in ids}) if ids else None
+        except (TypeError, ValueError):
+            vals = None
+        if not vals:
+            raise ToolError(INVALID_INPUT, f"{what}: filter region ids must be a non-empty list of numbers")
+        missing = [v for v in vals if v not in have[r["kw"]]]
+        if missing:
+            raise ToolError(INVALID_INPUT, f"{what}: {r['kw']} has no active cell with ID(s) {missing} in this "
+                                           f"version ({have[r['kw']]})")
+        out["region"] = {"kw": r["kw"], "ids": vals}
+    return out
+
+
+def filter_mask(f: dict, data: dict) -> np.ndarray:
+    """The cells a checked filter keeps (fields combine with AND), active or not."""
+    shape = (data["nz"], data["ny"], data["nx"])
+    m = np.ones(shape, dtype=bool)
+    k = np.broadcast_to(np.arange(1, data["nz"] + 1)[:, None, None], shape)
+    if "layers" in f:
+        m &= (k >= f["layers"][0]) & (k <= f["layers"][1])
+    if "zone" in f:
+        z = next(z for z in zones(data) if z["zone"] == f["zone"])
+        m &= (k >= z["first"]) & (k <= z["last"])
+    if "region" in f:
+        m &= np.isin(np.asarray(data["arrays"][f["region"]["kw"]], dtype=float), f["region"]["ids"])
+    return m
+
+
+def filtered(spec: dict, data: dict | None) -> dict | None:
+    """The version as a view with this spec's filter sees it: a shallow copy whose cells are the filter's (VOL.active
+    and the statistics read the mask). Mask-free caches (cell volumes, geometry) are shared; data itself unchanged."""
+    f = spec.get("filter")
+    if not f or data is None:
+        return data
+    return {**data, VOL.FILTER_MASK: filter_mask(f, data)}
+
+
+def filter_text(f: dict) -> str:
+    parts = []
+    if "layers" in f:
+        a, b = f["layers"]
+        parts.append(f"layer {a}" if a == b else f"layers {a}–{b}")
+    if "zone" in f:
+        parts.append(f"zone {f['zone']}")
+    if "region" in f:
+        parts.append(f"{f['region']['kw']} {', '.join(f'{v:g}' for v in f['region']['ids'])}")
+    return ", ".join(parts)
+
+
+def filter_summary(spec: dict, data: dict) -> dict:
+    """What a filter left: active cells passing it out of the version's, and what it doesn't apply to. data is the
+    filtered version (filtered())."""
+    f = spec["filter"]
+    kept = VOL.cells_kept(data)
+    passing = int(VOL.active(data).sum())
+    total = int(VOL.active({**data, VOL.FILTER_MASK: None}).sum())
+    text = (f"{passing:,} of {total:,} active cells pass the filter ({filter_text(f)})" if passing
+            else f"no active cell passes the filter ({filter_text(f)})")
+    out = {"filter": f, "text": text, "active_cells": total, "active_cells_passing": passing,
+           "cells_kept": int(kept.sum()), "cells_left_out": int((~kept).sum()), "empty": passing == 0}
+    logs = not data.get("db_only") and (
+        (spec["fig"] == "distributions" and spec["kw"] in D.SAMPLE_COLUMNS) or spec["fig"] == "poroperm")
+    if logs:
+        out["not_filtered"] = "the log samples (and upscaled values) drawn alongside: all of the version's"
+    return out
+
+
 def meta(data: dict) -> dict:
     """What the workbench needs to offer choices: wells, surfaces, keywords, layers, zones, findings."""
     wc = gq.well_cells(data)
@@ -221,6 +344,8 @@ def meta(data: dict) -> dict:
             "grid_quality": {"metrics": list(GQ.METRICS) if geometry_keywords(data) else [],
                              "units": GQ.units(data) if geometry_keywords(data) else None,
                              "labels": GQ.LABELS},
+            "filter": {"views": filter_views(data), "layers": data["nz"],
+                       "zones": [z["zone"] for z in zones(data)], "region_ids": region_ids(data)},
             "assumptions": data.get("assumptions", [])}
 
 
@@ -254,6 +379,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "volumes": {"by", "base_version_id"},
                                      "grid_quality": {"metric"},
                                      "profile": {"kw", "column", "well", "log"}}[fig]
+    if fig in FILTER_VIEWS:
+        known = known | {"filter"}                  # #514: the statistics views take a cell filter
     extra = set(spec) - known
     if extra:
         raise ToolError(INVALID_INPUT, f"view {fig}: unknown argument(s) {sorted(extra)}")
@@ -350,6 +477,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             if VOL.units(base) != VOL.units(data):
                 raise ToolError(INVALID_INPUT, "view volumes: the versions' unit systems differ")
             out["base_version_id"] = base["version_id"]
+            if spec.get("filter"):                  # D2: the same filter on both versions, valid for both
+                check_filter(spec["filter"], base, "view volumes, the base version")
     if fig == "diff_map":
         from .review_diff import comparable
         if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
@@ -371,6 +500,10 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["zone"] = spec.get("zone") or names[0]
             if out["zone"] not in names:
                 raise ToolError(INVALID_INPUT, f"view diff_map: no zone {out['zone']!r} ({names})")
+    if fig in FILTER_VIEWS:
+        f = check_filter(spec.get("filter"), data, f"view {fig}")
+        if f:
+            out["filter"] = f
     return out
 
 
@@ -465,6 +598,7 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
     with. pins: comments on this version (with 'anchor'), drawn where their anchor is on this view."""
     import plotly.graph_objects as go
     fig_name = spec["fig"]
+    data, base = filtered(spec, data), filtered(spec, base)          # #514: a statistics view's cell filter
     if fig_name == "surfaces":
         fig = gq.fig_surfaces(data)
         fig.update_annotations(font_size=11)
@@ -565,6 +699,8 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         _discrete_regions(fig.data[0], spec["kw"])
     if fig_name == "layer_map" and spec["kw"] == "ACTIVE":
         _discrete_regions(fig.data[0], "ACTIVE", {0.0: "inactive", 1.0: "active"})
+    if spec.get("filter"):
+        fig.update_layout(title_text=f"{fig.layout.title.text}<br><sup>{filter_summary(spec, data)['text']}</sup>")
     return fig
 
 
@@ -720,7 +856,15 @@ def _fig_poroperm(spec: dict, data: dict):
 
 def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     """Core's statistics for a distributions or poroperm view (#500) and the table of a volumes view (#504), served
-    with the figure; None for other views."""
+    with the figure; None for other views. With a cell filter (#514), over the cells it keeps."""
+    data, base = filtered(spec, data), filtered(spec, base)
+    out = _view_stats(spec, data, base)
+    if out is not None and spec.get("filter"):
+        out["filter"] = filter_summary(spec, data)
+    return out
+
+
+def _view_stats(spec: dict, data: dict, base: dict | None) -> dict | None:
     arr = data["arrays"]
     if spec["fig"] == "grid_quality":
         return GQ.stats(data, spec["metric"])
@@ -897,6 +1041,8 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
     """In words and numbers, what a view shows (the agent can't see the picture)."""
     f, arr = spec["fig"], data["arrays"]
     out = {"view": spec}
+    if spec.get("filter"):                         # #514: said once, whatever the view
+        out["filter"] = filter_summary(spec, filtered(spec, data))
     if f == "layer_map":
         lay = layer_values(data, spec["kw"])[spec["layer"] - 1]
         out["shows"] = f"{spec['kw']} map of layer {spec['layer']} (zone {zone_of(data, spec['layer'])})"
