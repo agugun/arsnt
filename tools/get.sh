@@ -14,6 +14,7 @@
 #   ARSNT_APT_URL=...   the apt repository (default: the latest release's files; the tests use a local folder)
 #   ARSNT_OS_RELEASE=   the os-release file to read (default: /etc/os-release; for the tests)
 #   ARSNT_APT_PREFIX=   where the package installs (default: /opt/arsnt; for the tests)
+#   ARSNT_APT_SOURCES_DIR=  apt sources.list.d folder to inspect for an enabled OPM PPA (default: /etc/apt/sources.list.d; for the tests)
 #   ARSNT_PPA_TRIES=    tries at adding the OPM PPA when Launchpad doesn't answer (default 4), ARSNT_PPA_WAIT= the
 #                       first wait between them in seconds (default 10, then doubled; the tests use 0)
 #
@@ -55,13 +56,115 @@ ok()   { printf '\033[32mok\033[0m   %s\n' "$*"; }
 die()  { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
 
 # ------------------------------------------------------------------ the apt package
+# Check whether an enabled official OPM PPA source already exists for the current Ubuntu suite (#437),
+# covering both deb822 (.sources) and legacy (.list) apt source files. Prints the matching path if found.
+find_opm_ppa_source() {
+  local suite="$1" sources_dir="${ARSNT_APT_SOURCES_DIR:-/etc/apt/sources.list.d}"
+  [ -n "$suite" ] || return 1
+  local f list_files=()
+  if [ -z "${ARSNT_APT_SOURCES_DIR:-}" ] && [ -r /etc/apt/sources.list ]; then
+    list_files+=(/etc/apt/sources.list)
+  fi
+  if [ -d "$sources_dir" ]; then
+    for f in "$sources_dir"/*.sources; do
+      [ -r "$f" ] || continue
+      if awk -v suite="$suite" '
+        function reset() { seen = 0; enabled = 1; has_deb = 0; has_uri = 0; has_suite = 0; field = "" }
+        function check() { if (seen && enabled && has_deb && has_uri && has_suite) found = 1 }
+        function handle(fld, val,    n, a, i, u) {
+          if (fld == "enabled") {
+            sub(/^[[:space:]]+/, "", val); sub(/[[:space:]]+$/, "", val)
+            if (tolower(val) == "no" || tolower(val) == "false") enabled = 0
+          } else if (fld == "types") {
+            n = split(val, a, /[[:space:]]+/)
+            for (i = 1; i <= n; i++) if (a[i] == "deb") has_deb = 1
+          } else if (fld == "uris") {
+            n = split(val, a, /[[:space:]]+/)
+            for (i = 1; i <= n; i++) {
+              u = a[i]; sub(/\/+$/, "", u)
+              if (u ~ /^https?:\/\/ppa\.launchpad(content)?\.net\/opm\/ppa\/ubuntu$/) has_uri = 1
+            }
+          } else if (fld == "suites") {
+            n = split(val, a, /[[:space:]]+/)
+            for (i = 1; i <= n; i++) if (a[i] == suite) has_suite = 1
+          }
+        }
+        BEGIN { found = 0; reset() }
+        /^[[:space:]]*#/ { next }
+        /^[[:space:]]*$/ { check(); reset(); next }
+        /^[[:space:]]+/ && field != "" { handle(field, $0); next }
+        {
+          seen = 1
+          pos = index($0, ":")
+          if (pos == 0) { field = ""; next }
+          field = tolower(substr($0, 1, pos - 1))
+          sub(/^[[:space:]]+/, "", field); sub(/[[:space:]]+$/, "", field)
+          handle(field, substr($0, pos + 1))
+        }
+        END { check(); exit (found ? 0 : 1) }
+      ' "$f"; then
+        printf '%s' "$f"
+        return 0
+      fi
+    done
+    for f in "$sources_dir"/*.list; do
+      [ -r "$f" ] && list_files+=("$f")
+    done
+  fi
+  if [ "${#list_files[@]}" -gt 0 ]; then
+    for f in "${list_files[@]}"; do
+      if awk -v suite="$suite" '
+        BEGIN { found = 0 }
+        {
+          line = $0
+          sub(/#.*/, "", line)
+          sub(/^[[:space:]]+/, "", line)
+          if (line == "" || line !~ /^deb[[:space:]]/) next
+          sub(/^deb[[:space:]]+/, "", line)
+          if (line ~ /^\[/) {
+            pos = index(line, "]")
+            if (pos == 0) next
+            line = substr(line, pos + 1)
+            sub(/^[[:space:]]+/, "", line)
+          }
+          n = split(line, a, /[[:space:]]+/)
+          if (n >= 2) {
+            u = a[1]; sub(/\/+$/, "", u)
+            if (u ~ /^https?:\/\/ppa\.launchpad(content)?\.net\/opm\/ppa\/ubuntu$/ && a[2] == suite) {
+              found = 1; exit 0
+            }
+          }
+        }
+        END { exit (found ? 0 : 1) }
+      ' "$f"; then
+        printf '%s' "$f"
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+is_transient_ppa_error() {
+  printf '%s' "$1" | grep -qiE \
+    'http error 5[0-9][0-9]|502|503|504|429|gateway time-?out|bad gateway|service unavailable|too many requests|timed out|timeout|temporary failure|connection reset|connection refused|could not resolve|network is unreachable|failed to establish a new connection|urlopen error'
+}
+
 # The OPM PPA, tried again when Launchpad doesn't answer (#276): add-apt-repository asks launchpad.net about the
-# PPA, which at times answers 504 for a few minutes. The waits double: 10, 20, 40 s by default.
+# PPA, which at times answers 504 for a few minutes. The waits double: 10, 20, 40 s by default. Non-transient errors
+# fail immediately with the underlying diagnostic instead of blaming Launchpad (#437).
 add_ppa() {
-  local tries="${ARSNT_PPA_TRIES:-4}" wait="${ARSNT_PPA_WAIT:-10}" n=1 err
-  until err="$($sudo add-apt-repository -y ppa:opm/ppa 2>&1 >/dev/null)"; do
+  local tries="${ARSNT_PPA_TRIES:-4}" wait="${ARSNT_PPA_WAIT:-10}" n=1 err rc
+  while :; do
+    rc=0
+    err="$($sudo add-apt-repository -y ppa:opm/ppa 2>&1 >/dev/null)" || rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    if ! is_transient_ppa_error "$err"; then
+      [ -n "$err" ] && printf '%s\n' "$err" | tail -n 5
+      die "couldn't add the OPM PPA (add-apt-repository exited $rc; see above). Fix the error and run this again, or set NO_PPA=1 if OPM Flow is already available"
+    fi
     if [ "$n" -ge "$tries" ]; then
-      printf '%s\n' "$err" | tail -n 3
+      [ -n "$err" ] && printf '%s\n' "$err" | tail -n 3
       die "couldn't add the OPM PPA after $tries tries: Launchpad (launchpad.net), which serves it, didn't answer. It is sometimes busy for a few minutes: run this again later"
     fi
     printf "warn the OPM PPA: Launchpad didn't answer (try %s of %s); trying again in %ss\n" "$n" "$tries" "$wait"
@@ -71,12 +174,13 @@ add_ppa() {
 }
 
 install_apt() {
-  # Only ID and VERSION_ID, read in a subshell: sourcing os-release here would set its VERSION ("24.04.1 LTS
-  # (Noble Numbat)") over ours, the release tag, and the apt URL with it (#220).
-  local os="${ARSNT_OS_RELEASE:-/etc/os-release}" ID="" VERSION_ID=""
+  # Only ID, VERSION_ID and suite codename, read in a subshell: sourcing os-release here would set its VERSION
+  # ("24.04.1 LTS (Noble Numbat)") over ours, the release tag, and the apt URL with it (#220).
+  local os="${ARSNT_OS_RELEASE:-/etc/os-release}" ID="" VERSION_ID="" SUITE=""
   if [ -r "$os" ]; then
     ID="$(. "$os"; printf '%s' "${ID:-}")"
     VERSION_ID="$(. "$os"; printf '%s' "${VERSION_ID:-}")"
+    SUITE="$(. "$os"; printf '%s' "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")"
   fi
   [ "${ID:-}" = ubuntu ] && command -v apt-get >/dev/null \
     || die "the apt package is for Ubuntu 24.04 or newer; elsewhere: pipx install \"arsnt[geo,opm]\", or INSTALL=clone"
@@ -116,8 +220,13 @@ install_apt() {
     | $sudo tee /etc/apt/sources.list.d/arsnt.sources >/dev/null
   ok "the ARSNT apt source: $url"
   if [ -z "${NO_PPA:-}" ]; then
-    add_ppa
-    ok "the OPM PPA (OPM Flow)"
+    local opm_source=""
+    if opm_source="$(find_opm_ppa_source "$SUITE")"; then
+      ok "the OPM PPA (OPM Flow): already enabled ($opm_source)"
+    else
+      add_ppa
+      ok "the OPM PPA (OPM Flow)"
+    fi
   fi
   $sudo apt-get update -q
   $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq arsnt
