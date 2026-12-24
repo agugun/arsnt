@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add read-only versioned well QA/QC dataset transport (`arsnt well qc-data <version_id> --json`, schema `arsnt.well_qc_dataset` v1, declared in `arsnt contract --json`): returns revision metadata and linked geological revision, deterministic stored-source fingerprint, stored well tables (`well_groups`, `wells`, `well_trajectory`, `well_completions`, `well_events`, `well_econ_limits`), per-well summaries distinguishing IJK-only models from trajectory models, recorded `qc_summary.json` findings (or explicit `not_available` state), counts, and `scope_gaps` without modifying the database or bypassing approval gates (#512)
+
 - Geo review cell filter: the distributions, porosity-permeability crossplot, volumes and grid quality views take one optional filter by layers, zone and region IDs (FACIES among them), checked against the version and echoed in the spec, with each view's counts over the cells it keeps and the number of active cells that pass; volumes against a base version filter both versions; `meta` lists what a filter can choose (#514)
 
 - Retire remaining Troll West assets and user-facing references across Core and Studio: removed the three unreferenced legacy Troll West screenshots (`docs/assets/qc-report.png`, `docs/assets/review-workbench.png`, `docs/assets/resinsight.png`), cleaned up `arsnt/skills/study/SKILL.md` and `docs/data-and-licensing.md`, normalized offline rejection of retired aliases (`troll-west`, `troll_west`, `trollwest`) in `arsnt/samples/studies.py` and `arsnt/cli.py`, retained all nine current 1.2.0 video previews, and verified Studio has no tracked Troll West references (#410)
