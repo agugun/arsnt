@@ -196,6 +196,32 @@ included.
 - **Click:** role `profile` gives the cell of the column at the clicked depth (the first down the column where an
   inverted cell overlaps another), or the column outside them.
 
+#### One cell filter across the statistics views (#514)
+
+The filters of agugun/arsnt-studio#98: one optional `filter` in the spec of `distributions`, `poroperm`, `volumes`
+and `grid_quality` (D1: the views whose numbers are computed over a set of cells), the same for each.
+
+```json
+{"fig": "distributions", "version_id": 42, "kw": "PORO",
+ "filter": {"layers": [2, 4], "zone": "Upper", "region": {"kw": "FACIES", "ids": [1, 3]}}}
+```
+
+- **Fields:** `layers` [first, last] (1-based, inclusive), `zone` (one of the version's zones), `region` (a region
+  keyword the version has and IDs its active cells carry). Each is optional; they combine with AND. `check_spec`
+  refuses anything the version lacks and echoes the filter normalized (IDs sorted, once each); `{}` or none is
+  today's view, unchanged. The spatial views refuse a filter (a follow-up issue).
+- **Which cells:** the filter keeps cells; the view works over the active cells among them, as before over all.
+  `inactive`, `missing` and the geometry flags count only cells the filter keeps; a cell it leaves out is neither
+  active nor inactive there (`volumes.cells_kept`, `active`, `inactive`; `review_views.filtered` gives the view a
+  shallow copy of the version with the mask, never changing the version's data).
+- **`stats.filter`:** the filter, "N of M active cells pass the filter (…)", the cells kept and left out, and `empty`
+  when no active cell passes: the view then answers with no values, not an error. The figure's title says the same.
+  The log samples and upscaled values drawn alongside a built model's histogram or crossplot are all of them
+  (`not_filtered`).
+- **Volumes (D2):** rows over the cells kept; a layer or zone the filter leaves out entirely has no row. Against a
+  base version the same filter applies to both, and is refused when the base lacks what it names.
+- **`meta.filter`:** the views that take a filter, the number of layers, the zones and each region keyword's IDs.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

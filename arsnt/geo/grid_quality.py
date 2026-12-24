@@ -39,9 +39,8 @@ INVERTED = -1e-6                 # the import QC's own test for an inverted cell
 
 
 def active(data: dict) -> np.ndarray:
-    arr = data["arrays"]
-    shape = (data["nz"], data["ny"], data["nx"])
-    return np.asarray(arr["ACTNUM"]) > 0 if "ACTNUM" in arr else np.ones(shape, dtype=bool)
+    """Active cells among those a view works over (VOL.active: every cell, or a review cell filter's, #514)."""
+    return VOL.active(data)
 
 
 def geometry(data: dict) -> dict | None:
@@ -107,7 +106,7 @@ def flags(data: dict) -> list[dict]:
            _flag("collapsed", f"active cells thinner than {iq.THIN_M} {unit} (check 'No collapsed active cells')",
                  act & thin),
            _flag("inactive_pinched", f"inactive cells thinner than {iq.THIN_M} {unit}: pinched out or intentionally "
-                                     "inactive, not invalid", ~act & thin)]
+                                     "inactive, not invalid", VOL.inactive(data) & thin)]
     h = data.get("header") or {}
     if h.get("pinch_threshold") is not None:
         p = float(h["pinch_threshold"])
