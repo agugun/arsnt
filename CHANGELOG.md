@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review tables: `grid_summary` (GT01) shows a version's dimensions, active cells, units, coordinates, MAPAXES, GRIDUNIT and each keyword's source, with the CRS and depth datum "not recorded"; `cells` (GT02) pages through the cells in global-index order with their 1-based ijk, global and active index, depth, bulk and pore volume and property values (200 rows a page, at most 1,000, or the page holding a cell), and takes the cell filter. Both are served by `/api/view` with no figure and the rows in `stats` (#516)
+
 - Add read-only versioned well QA/QC dataset transport (`arsnt well qc-data <version_id> --json`, schema `arsnt.well_qc_dataset` v1, declared in `arsnt contract --json`): returns revision metadata and linked geological revision, deterministic stored-source fingerprint, stored well tables (`well_groups`, `wells`, `well_trajectory`, `well_completions`, `well_events`, `well_econ_limits`), per-well summaries distinguishing IJK-only models from trajectory models, recorded `qc_summary.json` findings (or explicit `not_available` state), counts, and `scope_gaps` without modifying the database or bypassing approval gates (#512)
 
 - Geo review cell filter: the distributions, porosity-permeability crossplot, volumes and grid quality views take one optional filter by layers, zone and region IDs (FACIES among them), checked against the version and echoed in the spec, with each view's counts over the cells it keeps and the number of active cells that pass; volumes against a base version filter both versions; `meta` lists what a filter can choose (#514)
