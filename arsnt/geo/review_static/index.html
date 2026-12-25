@@ -335,6 +335,12 @@ async function draw() {
     const r = await api("/api/view", { spec });
     S.spec = r.spec;
     const fig = r.figure;
+    if (!fig) {                                   // a table view (#516): its rows are in r.stats, shown in Studio
+      Plotly.purge("plot");
+      $("plot").innerHTML = `<p class="msg">This view is a table (${esc(r.spec.fig)}): open it in ARSNT Studio.</p>`;
+      controls();
+      return;
+    }
     fig.layout = fig.layout || {};
     if (dark()) {
       fig.layout.template = undefined;

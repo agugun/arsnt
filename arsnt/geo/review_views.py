@@ -33,10 +33,12 @@ from . import distributions as D
 from . import volumes as VOL
 from . import grid_quality as GQ
 from . import profiles as PR
+from . import tables as TB
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
-        "grid_quality", "profile")
+        "grid_quality", "profile", "grid_summary", "cells")
+TABLE_VIEWS = ("grid_summary", "cells")       # #516: tables, served in stats with no figure
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -58,13 +60,14 @@ def load_version(cfg, con, version_id: int) -> dict:
         _load_regions(con, data, h["spec_json"]["grid_import"].get("regions") or {})
         s = folder / "qc_summary.json"
         data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
-        return data
-    if not payload.is_file():
-        return load_db_only(con, version_id)
-    data = gq.load(payload, cfg.database, version_id)
-    s = folder / "qc_summary.json"
-    data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
-    data["keywords"] = sorted(k for k, a in data["arrays"].items() if np.ndim(a) == 3)
+    elif not payload.is_file():
+        data = load_db_only(con, version_id)
+    else:
+        data = gq.load(payload, cfg.database, version_id)
+        s = folder / "qc_summary.json"
+        data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
+        data["keywords"] = sorted(k for k, a in data["arrays"].items() if np.ndim(a) == 3)
+    data["sources"] = TB.sources(con, version_id, data)          # #516: where each keyword comes from
     return data
 
 
@@ -143,9 +146,10 @@ def figs(data: dict) -> tuple[str, ...]:
     vol = ("volumes",) if volume_groups(data) else ()                             # #504: where Core has cell geometry
     grid = ("grid_quality", "profile") if geometry_keywords(data) else ()         # #506, #509: the same
     if not data.get("db_only"):
-        return tuple(f for f in FIGS if f not in ("volumes", "grid_quality", "profile")) + vol + grid
+        return tuple(f for f in FIGS if f not in ("volumes", "grid_quality", "profile", *TABLE_VIEWS)) + vol + grid \
+            + TABLE_VIEWS
     pp = ("poroperm",) if {"PORO", "PERMX"} <= set(data["keywords"]) else ()     # #500: on every grid with both
-    return ("layer_map", "section", "distributions", *pp, "diff_map", *vol, *grid)
+    return ("layer_map", "section", "distributions", *pp, "diff_map", *vol, *grid, *TABLE_VIEWS)
 
 
 def geometry_keywords(data: dict) -> list[str]:
@@ -206,7 +210,7 @@ def zone_of(data: dict, layer: int) -> str | None:
 
 
 # ---------------------------------------------------------------- the cell filter (#514)
-FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality")   # D1: the statistics views
+FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality", "cells")   # #514 D1, and #516's cells
 
 
 def filter_views(data: dict) -> list[str]:
@@ -378,7 +382,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "diff_map": {"kw", "layer", "zone", "base_version_id"},
                                      "volumes": {"by", "base_version_id"},
                                      "grid_quality": {"metric"},
-                                     "profile": {"kw", "column", "well", "log"}}[fig]
+                                     "profile": {"kw", "column", "well", "log"},
+                                     "grid_summary": set(), "cells": {"offset", "limit", "cell"}}[fig]
     if fig in FILTER_VIEWS:
         known = known | {"filter"}                  # #514: the statistics views take a cell filter
     extra = set(spec) - known
@@ -504,6 +509,23 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
         f = check_filter(spec.get("filter"), data, f"view {fig}")
         if f:
             out["filter"] = f
+    if fig == "cells":                           # #516: a page of the cell table (D2), or the page holding a cell
+        out["limit"] = _int(spec.get("limit", TB.DEFAULT_LIMIT), "limit", 1, TB.MAX_LIMIT)
+        kept = filter_mask(out["filter"], data) if out.get("filter") else np.ones((data["nz"], data["ny"], data["nx"]),
+                                                                                   dtype=bool)
+        total = int(kept.sum())
+        if spec.get("cell") is not None:
+            c = spec["cell"]
+            if not isinstance(c, (list, tuple)) or len(c) != 3:
+                raise ToolError(INVALID_INPUT, "view cells: cell must be [i, j, k] (1-based)")
+            cell = [_int(c[0], "cell i", 1, data["nx"]), _int(c[1], "cell j", 1, data["ny"]),
+                    _int(c[2], "cell k", 1, data["nz"])]
+            off = TB.page_of(data, kept, cell, out["limit"])
+            if off is None:
+                raise ToolError(INVALID_INPUT, f"view cells: cell {cell} is not kept by the filter")
+            out.update(cell=cell, offset=off)
+        else:
+            out["offset"] = _int(spec.get("offset", 0), "offset", 0, max(total - 1, 0))
     return out
 
 
@@ -598,6 +620,8 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
     with. pins: comments on this version (with 'anchor'), drawn where their anchor is on this view."""
     import plotly.graph_objects as go
     fig_name = spec["fig"]
+    if fig_name in TABLE_VIEWS:                                        # #516: a table, in stats
+        return None
     data, base = filtered(spec, data), filtered(spec, base)          # #514: a statistics view's cell filter
     if fig_name == "surfaces":
         fig = gq.fig_surfaces(data)
@@ -866,6 +890,10 @@ def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
 
 def _view_stats(spec: dict, data: dict, base: dict | None) -> dict | None:
     arr = data["arrays"]
+    if spec["fig"] == "grid_summary":
+        return TB.summary(data, zones(data))
+    if spec["fig"] == "cells":
+        return {**TB.cells(data, spec["offset"], spec["limit"]), **({"cell": spec["cell"]} if "cell" in spec else {})}
     if spec["fig"] == "grid_quality":
         return GQ.stats(data, spec["metric"])
     if spec["fig"] == "profile":
@@ -1097,6 +1125,14 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
                         + (f" at well {spec['well']}" if spec.get("well") else "") + ", depth increasing downward")
         out.update(counts=t["counts"], unit=t["unit"], rows=t["rows"], transitions=t["transitions"],
                    outside_qc_limits=t["outside_qc_limits"])
+    elif f == "grid_summary":
+        out["shows"] = "the grid summary: revision, dimensions, active cells, units, coordinates and property sources"
+        out["rows"] = view_stats(spec, data)["rows"]
+    elif f == "cells":
+        t = view_stats(spec, data)
+        out["shows"] = (f"cells {t['offset'] + 1}-{t['offset'] + len(t['rows'])} of {t['total']:,} in global-index "
+                        "order, with their indices, depth, volumes and property values")
+        out.update(t)
     elif f == "grid_quality":
         out["shows"] = f"histogram of the active cells' {GQ.LABELS[spec['metric']]}, with the geometry flags"
         out.update(view_stats(spec, data))

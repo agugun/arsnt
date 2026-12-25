@@ -222,6 +222,27 @@ and `grid_quality` (D1: the views whose numbers are computed over a set of cells
   base version the same filter applies to both, and is refused when the base lacks what it names.
 - **`meta.filter`:** the views that take a filter, the number of layers, the zones and each region keyword's IDs.
 
+#### Grid summary and cell tables (#516)
+
+Two table views, GT01 and GT02 of agugun/arsnt-studio#98 (rules Geo.GRID and Geo.PROP), in `arsnt/geo/tables.py`.
+`/api/view` serves them like any other view, with `figure: null` and the rows in `stats` (D1); every geo version
+lists them last in `meta.views`. The browser page says to open them in ARSNT Studio.
+
+- `grid_summary` takes no arguments. Its rows have a stable `key`, a label, the value, its unit and where Core read
+  it: version and status, origin (imported with its files, built, or read from the database alone), grid type, NX,
+  NY, NZ, total, active and inactive cells, unit system and length unit, coordinates (map coordinates, or grid
+  coordinates located through MAPAXES, or the built model's areal grid), MAPAXES, GRIDUNIT and MAPUNITS as the grid
+  file records them, the depth convention, zones, and each keyword's source. Core records no CRS and no depth datum,
+  so both say "not recorded" (D3): nothing is inferred.
+- `cells` pages over the cells in global-index order: `offset`, `limit` (200 by default, at most 1,000: D2, a
+  transport cap) or `cell` [i, j, k], which Core answers with the offset of the page that holds it. It takes the
+  #514 filter, and the rows are then the cells the filter keeps. A row: `ijk` (1-based), `global_index`
+  i + nx·(j + ny·k) on 0-based i, j, k (its stable `id`), `active_index` (0-based among the active cells, null for an
+  inactive one), `active`, `depth`, `bulk_volume` and `pore_volume` from the #506 geometry and #504 volumes (null
+  without a geometry), and `values`: each property and region keyword as stored, a missing value null, never 0. An
+  inactive cell's values are shown as stored, with `active` false. `sources` says where each keyword comes from:
+  the imported or built file (with whether its sha256 still matches), or a constant.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

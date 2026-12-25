@@ -156,7 +156,8 @@ class ReviewApp:
         spec, d, b = self._spec(body.get("spec"))
         fig = self.V.figure(spec, d, [] if d.get("preview_id") else self._pins(d["version_id"]), base=b)
         st = self.V.view_stats(spec, d, b) if hasattr(self.V, "view_stats") else None   # Core's statistics (#500, #504)
-        return {"spec": spec, "figure": json.loads(fig.to_json()), **({"stats": st} if st is not None else {})}
+        return {"spec": spec, "figure": None if fig is None else json.loads(fig.to_json()),    # #516: a table has none
+                **({"stats": st} if st is not None else {})}
 
     def locate(self, body: dict) -> dict:
         spec, d, _ = self._spec(body.get("spec"))
