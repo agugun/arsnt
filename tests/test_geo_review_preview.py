@@ -99,6 +99,24 @@ def test_engineer_previews_and_requests(cfg, v1):
     st, loc = post(app, "/api/locate", {"spec": {"fig": "layer_map", "preview_id": pid, "kw": "PERMZ", "layer": 2},
                                         "role": "layer", "point": {"x": 1700, "y": 400}})
     assert loc["anchor"]["cell"] == [9, 3, 2] and loc["describe"]["cell"]["values"]["PERMZ"] > 0
+    # #524: kv/kh changed PERMZ alone, cell for cell; the diff map counts its changed cells on the layer
+    st, t = post(app, "/api/view", {"spec": {"fig": "revision_compare", "preview_id": pid, "base_version_id": v1}})
+    assert st == 200 and t["figure"] is None, t
+    rows = {r["keyword"]: r for r in t["stats"]["rows"]}
+    act = t["stats"]["activity"]
+    assert act["active_only_this"] == act["active_only_base"] == 0 and rows["PERMZ"]["compared"] == act["active_both"]
+    assert rows["PERMZ"]["changed"] > 0 and rows["PERMZ"]["delta"]["max"] < 0          # kv/kh 0.1 -> 0.05: lower
+    assert rows["NTG"]["changed"] == 0
+    # the rebuild's kriging is not bit-for-bit: PORO, PERMX and PERMY can differ in the 6th significant digit as
+    # stored ({:.6g}), and a cell whose two values straddle a 5th-digit rounding boundary passes D2's rule (seen:
+    # PORO 22 cells, PERMX and PERMY 1 each): a few cells, and for PORO (at most 0.45) within the stored 1e-6
+    assert all(rows[kw]["changed"] < rows[kw]["compared"] // 10 for kw in ("PORO", "PERMX", "PERMY")), rows
+    d = rows["PORO"]["delta"]
+    assert d is None or max(-d["min"], d["max"]) <= 1e-6, d
+    assert t["stats"]["this"]["version_id"] is None and t["stats"]["base"]["version_id"] == v1
+    st, v = post(app, "/api/view", {"spec": {"fig": "diff_map", "preview_id": pid, "base_version_id": v1, "kw": "PERMZ",
+                                             "layer": 2}})
+    assert v["stats"]["changed"]["count"] == v["stats"]["changed"]["compared"] > 0 and v["stats"]["range"]["max"] < 0
 
     # an agent proposal waits; the engineer's own change supersedes it and is accepted at once
     fid = post(app, "/api/comments", {"comment": "kv/kh 0.1 is too high for these shales", "anchor": {"layer": 2}})[1]["feedback"]["id"]
@@ -172,7 +190,7 @@ def test_model_without_payload_in_the_workbench(cfg):
     app = ReviewApp(cfg, vid, token="T")
     st, m = get(app, f"/api/meta?version_id={vid}")
     assert m["db_only"] and m["views"] == ["layer_map", "section", "distributions", "poroperm", "diff_map",
-                                       "grid_summary", "cells"] and not m["can_preview"]
+                                       "grid_summary", "cells", "revision_compare"] and not m["can_preview"]
     assert m["wells"] == [] and m["grid"] == [10, 10, 3]
     assert post(app, "/api/view", {"spec": {"fig": "surfaces"}})[0] == 400
     st, v = post(app, "/api/view", {"spec": {"fig": "section", "kw": "PORO", "along": "x", "cell": [1, 4]}})

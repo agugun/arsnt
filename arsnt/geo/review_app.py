@@ -160,7 +160,7 @@ class ReviewApp:
                 **({"stats": st} if st is not None else {})}
 
     def locate(self, body: dict) -> dict:
-        spec, d, _ = self._spec(body.get("spec"))
+        spec, d, b = self._spec(body.get("spec"))
         a = self.V.locate(spec, d, body.get("role"), body.get("point") or {})
         if "comment" in a:
             return {"comment": a["comment"]}
@@ -168,6 +168,9 @@ class ReviewApp:
         p = self.V.passes_filter(spec, d, a) if hasattr(self.V, "passes_filter") else None
         if p is not None and isinstance(desc.get("cell"), dict):       # #520 D3: a cell the filter left out
             desc["cell"]["passes_filter"] = p
+        ai = self.V.active_in(spec, d, b, a) if hasattr(self.V, "active_in") else None
+        if ai is not None and isinstance(desc.get("cell"), dict):      # #524 D4: which version has the cell active
+            desc["cell"]["active_in"] = ai
         return {"anchor": a, "label": rv.label(a), "describe": desc}
 
     def comments(self, vid: int) -> dict:

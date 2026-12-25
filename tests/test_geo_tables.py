@@ -114,7 +114,7 @@ def test_an_imported_grid_has_both_tables(cfg):
     app = ReviewApp(cfg, r["version_id"], token="T")
     try:
         m = json.loads(app.handle("GET", f"/api/meta?version_id={r['version_id']}", {"host": ""})[2])
-        assert m["views"][-2:] == ["grid_summary", "cells"]
+        assert m["views"][-3:] == ["grid_summary", "cells", "revision_compare"]
         st, res = _view(app, {"fig": "grid_summary"})
         assert st == 200 and res["figure"] is None, res
         rows = {x["key"]: x for x in res["stats"]["rows"]}

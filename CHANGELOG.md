@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review: a `revision_compare` table comparing two versions of a model property by property, cell for cell (changed cells by the version diff's own rule, the change's range, cells active in one version only), and the diff map now measures and draws only the cells active in both versions, counts its changed cells and shows the rest in grey (#524)
+
 - Add read-only versioned initialization and fluid-in-place QA/QC dataset transport (`arsnt deck qc-data <deck_id> --json`, schema `arsnt.init_qc_dataset` v1, declared in `arsnt contract --json`): returns deck metadata, exact linked component revisions (`fluid`, `geo`, `well`, `res` with approval & unit-system consistency), stored `init_view.json` fluids-in-place/regions/checks/hash, hash-bound `init_review` & `acceptance_gate` (`accepted_current`, `stale_acceptance`, `rejected`, `pending`), deterministic fingerprint, counts, and explicit `scope_gaps` without modifying the database or running Flow (#522)
 
 - Geo review cell filter on layer maps, sections and profiles: the cells the filter leaves out are drawn in a grey state of their own (a `filtered_out` trace, or a dotted band on a profile), never as inactive or as a value, with the colour range and region legend unchanged; the title and `stats.filter` count the picture's own active cells; a click on a left-out cell is still that cell, and `describe` says `passes_filter: false`. The diff map takes no filter, and the active-cell map draws every cell (#520)

@@ -270,6 +270,41 @@ lists them last in `meta.views`. The browser page says to open them in ARSNT Stu
   inactive cell's values are shown as stored, with `active` false. `sources` says where each keyword comes from:
   the imported or built file (with whether its sha256 still matches), or a constant.
 
+#### Revision comparison and the diff map's changed cells (#524)
+
+GT06 and G10 of agugun/arsnt-studio#98, in `arsnt/geo/revisions.py`.
+
+- **`revision_compare` (D1):** a table view like #516's (`figure: null`, rows in `stats`), listed with them in
+  `meta.views`. It takes `base_version_id`, a version of the same model with the same unit system.
+  - **Rows:** one per property or region keyword in either version, over the cells active in both: `compared`,
+    `changed`, `unchanged`, `missing_in_one` (a value in one version only, counted as changed) and `delta`, this
+    minus the base over the changed cells with a value in both (count, min, mean, max).
+  - **Region keywords:** a changed count, no `delta` (IDs are categories).
+  - **A keyword in one version only:** its `presence` (`this` or `base`) and no numbers.
+  - **`activity`:** the cells active in both, only in this version, only in the base and in neither.
+  - **Units:** `unit` is null, because Core records no unit for a property (GT02 gives none). `basis` says so, and
+    states the rule and the cells compared.
+- **What counts as changed (D2):** the version diff's own rule (`review_diff._change`). Two values are equal when
+  they agree to 5 significant digits, or within 1e-6 of their size. `revisions.changed` applies it cell by cell, with
+  the same answer as `_change` on every pair.
+  - **Rebuild noise:** a rebuild's kriging isn't bit-for-bit, and arrays are stored to 6 significant digits. A cell
+    whose two values straddle a 5th-digit rounding boundary still counts as changed.
+  - **Example:** a preview that changes only kv/kh shows a few PORO, PERMX and PERMY cells changed, with PORO's
+    change within the stored 1e-6.
+- **Comparable grids only (D3):** cells are compared one for one only between versions with the same areal grid, NZ
+  and layering (`comparable()` gives `layer`). Otherwise the view is refused, and the diff map's zone means are the
+  way to compare.
+- **The diff map (D4):** it draws and measures only the places compared: a cell of the layer active in both
+  versions, or, for zone means, a column with an active cell in the zone in both.
+  - **Colour range and stats:** both come from those places. The stats (now served with the figure) add `changed`,
+    by D2's rule, with `compared` and whether it counts `cells` or `columns`, and `activity_changed`.
+  - **Activity changes:** places active in one version only are drawn in a grey trace of their own, role
+    `activity_changed`, with no colour bar.
+  - **Clicks:** `locate` treats such a click as a click on the cell, and `/api/locate`'s `describe.cell` adds
+    `active_in` {`this`, `base`}.
+  - **Unit systems:** versions whose unit systems differ are refused, as `volumes` and `revision_compare` refuse
+    them.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:
