@@ -222,6 +222,33 @@ and `grid_quality` (D1: the views whose numbers are computed over a set of cells
   base version the same filter applies to both, and is refused when the base lacks what it names.
 - **`meta.filter`:** the views that take a filter, the number of layers, the zones and each region keyword's IDs.
 
+#### The cell filter on layer maps, sections and profiles (#520)
+
+The #514 filter also applies to `layer_map`, `section` and `profile` (D1), which join `meta.filter.views`. `diff_map`
+takes none, and the `ACTIVE` layer map draws every cell with a `not_filtered` note, since it is the activity itself.
+
+- **What's drawn (D2):** the values are the version's, read without the filter, so activity and geometry quantities
+  are unchanged.
+  - Active cells the filter keeps are drawn as before.
+  - Active cells it leaves out are blank in the main heatmap and drawn in a trace of their own, role `filtered_out`,
+    one neutral grey (`LEFT_OUT_COLOUR`), with no colour bar and the hover "left out by the cell filter".
+  - Inactive cells stay as before.
+  - The main trace's colour range stays the one over every active cell of the picture, and a region keyword keeps
+    the whole picture's IDs and legend, so nothing recolours as the filter changes.
+- **Sections:** a section with depths gets its left-out image from the same depth resampling (`fig_section` on an
+  indicator array).
+- **Profiles:** a profile row the filter leaves out has state `left_out` and `passes_filter: false`, and is drawn as
+  a dotted grey band beside the inactive and missing bands, with no step.
+  - Its transitions say why they have no change.
+  - Its QC-limit list covers only kept cells.
+  - Its counts add `left_out`.
+- **What's said:** `stats.filter` and the title line count the active cells of the picture only, for example
+  "6 of 11 active cells in this layer pass the filter (SATNUM 2)". A picture where the filter keeps nothing is still
+  drawn, with `empty` set.
+- **Clicks (D3):** `locate` treats a `filtered_out` click as a click on the picture's cell. `/api/locate`'s
+  `describe.cell` adds `passes_filter` (`passes_filter()`), so the agent knows the engineer pointed outside the
+  filter.
+
 #### Grid summary and cell tables (#516)
 
 Two table views, GT01 and GT02 of agugun/arsnt-studio#98 (rules Geo.GRID and Geo.PROP), in `arsnt/geo/tables.py`.

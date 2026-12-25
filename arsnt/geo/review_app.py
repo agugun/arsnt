@@ -164,7 +164,11 @@ class ReviewApp:
         a = self.V.locate(spec, d, body.get("role"), body.get("point") or {})
         if "comment" in a:
             return {"comment": a["comment"]}
-        return {"anchor": a, "label": rv.label(a), "describe": self.V.describe(a, d)}
+        desc = self.V.describe(a, d)
+        p = self.V.passes_filter(spec, d, a) if hasattr(self.V, "passes_filter") else None
+        if p is not None and isinstance(desc.get("cell"), dict):       # #520 D3: a cell the filter left out
+            desc["cell"]["passes_filter"] = p
+        return {"anchor": a, "label": rv.label(a), "describe": desc}
 
     def comments(self, vid: int) -> dict:
         name = models.header(self.con, self.kind, vid)["model_name"]
