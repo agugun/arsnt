@@ -1,0 +1,226 @@
+"""Read-only, versioned initialization & fluid-in-place QA/QC dataset builder (arsnt.init_qc_dataset v1, #522 / #441).
+
+Exposes exact component revisions, stored init_view.json fluids-in-place & checks, and hash-bound
+init_review acceptance freshness (accepted_current vs stale_acceptance vs rejected vs pending)
+without mutating the database or invoking OPM Flow.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+
+SCHEMA_NAME = "arsnt.init_qc_dataset"
+SCHEMA_VERSION = 1
+
+_COMPONENT_SPECS = (
+    ("fluid", "fluid_version_id", "fluid_model_versions", "fluid_models", "fluid_model_id"),
+    ("geo", "geo_version_id", "geo_model_versions", "geo_models", "geo_model_id"),
+    ("well", "well_version_id", "well_model_versions", "well_models", "well_model_id"),
+    ("res", "res_version_id", "res_model_versions", "res_models", "res_model_id"),
+)
+
+
+def _capture(con: sqlite3.Connection, deck_id: int) -> tuple[dict, list[dict], dict | None, int]:
+    deck_row = con.execute(
+        """SELECT id, name, requirement_text, status, origin,
+                  fluid_version_id, geo_version_id, well_version_id, res_version_id,
+                  deck_file_id, created_at
+             FROM decks WHERE id = ?""",
+        (deck_id,),
+    ).fetchone()
+    if deck_row is None:
+        raise LookupError(f"deck {deck_id} not found")
+    deck = dict(deck_row)
+
+    components = []
+    for kind, fk_col, vtable, mtable, m_fk in _COMPONENT_SPECS:
+        vid = deck.get(fk_col)
+        row = con.execute(
+            f"""SELECT v.id AS version_id, m.name AS model_name, v.version, v.status, v.unit_system
+                  FROM {vtable} v
+                  JOIN {mtable} m ON m.id = v.{m_fk}
+                 WHERE v.id = ?""",
+            (vid,),
+        ).fetchone()
+        if row is None:
+            components.append({
+                "kind": kind,
+                "version_id": vid,
+                "model_name": None,
+                "version": None,
+                "status": "missing",
+                "unit_system": None,
+            })
+        else:
+            components.append({"kind": kind, **dict(row)})
+
+    rev_count = con.execute(
+        "SELECT COUNT(*) FROM init_reviews WHERE deck_id = ?",
+        (deck_id,),
+    ).fetchone()[0]
+    latest_row = con.execute(
+        """SELECT id, decision, reviewer, comment, init_view_sha256, decided_at
+             FROM init_reviews
+            WHERE deck_id = ?
+            ORDER BY id DESC
+            LIMIT 1""",
+        (deck_id,),
+    ).fetchone()
+    latest_review = dict(latest_row) if latest_row is not None else None
+    return deck, components, latest_review, int(rev_count)
+
+
+def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
+    """Read-only inspection of <file_store>/init_views/<deck_name>_deck<deck_id>/init_view.json."""
+    folder = Path(file_store) / "init_views" / f"{deck_name}_deck{deck_id}"
+    view_file = folder / "init_view.json"
+    if not view_file.is_file():
+        return {
+            "status": "not_available",
+            "reason": f"init_view.json not found at {view_file}",
+            "view_sha256": None,
+            "in_place": {},
+            "units": {},
+            "regions": [],
+            "pressure": None,
+            "hydrocarbon_pv_fraction": None,
+            "checks": [],
+            "made_from": None,
+        }
+    try:
+        raw = view_file.read_bytes()
+        view_sha = hashlib.sha256(raw).hexdigest()
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("init_view.json top-level is not a JSON object")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return {
+            "status": "corrupt",
+            "reason": f"could not read init_view.json ({exc})",
+            "view_sha256": None,
+            "in_place": {},
+            "units": {},
+            "regions": [],
+            "pressure": None,
+            "hydrocarbon_pv_fraction": None,
+            "checks": [],
+            "made_from": None,
+        }
+
+    regions = data.get("regions")
+    if isinstance(regions, dict):
+        region_list = [{"region": k, **v} if isinstance(v, dict) else {"region": k, "value": v}
+                       for k, v in sorted(regions.items())]
+    elif isinstance(regions, list):
+        region_list = regions
+    else:
+        region_list = []
+
+    return {
+        "status": "available",
+        "reason": None,
+        "view_sha256": view_sha,
+        "in_place": data.get("in_place") if isinstance(data.get("in_place"), dict) else {},
+        "units": data.get("units") if isinstance(data.get("units"), dict) else {},
+        "regions": region_list,
+        "pressure": data.get("pressure"),
+        "hydrocarbon_pv_fraction": data.get("hydrocarbon_pv_fraction"),
+        "checks": list(data.get("checks") or []),
+        "made_from": data.get("made_from") if isinstance(data.get("made_from"), dict) else None,
+    }
+
+
+def _review_state(latest_review: dict | None, init_view: dict) -> str:
+    if latest_review is None:
+        return "pending"
+    decision = latest_review.get("decision")
+    if decision == "rejected":
+        return "rejected"
+    if decision == "accepted":
+        view_sha = init_view.get("view_sha256")
+        if init_view.get("status") == "available" and view_sha and latest_review.get("init_view_sha256") == view_sha:
+            return "accepted_current"
+        return "stale_acceptance"
+    return "pending"
+
+
+def _fingerprint(deck: dict, components: list[dict], latest_review: dict | None, view_sha256: str | None) -> str:
+    payload = {
+        "deck": deck,
+        "components": components,
+        "latest_review": latest_review,
+        "view_sha256": view_sha256,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def build(
+    deck: dict,
+    components: list[dict],
+    latest_review: dict | None,
+    review_count: int,
+    init_view: dict,
+) -> dict:
+    """Assemble the deterministic arsnt.init_qc_dataset v1 payload."""
+    review_state = _review_state(latest_review, init_view)
+    checks = init_view.get("checks") or []
+    warn_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "warn")
+    fail_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "fail")
+
+    unit_systems = sorted({str(c["unit_system"]).upper() for c in components if c.get("unit_system")})
+    unapproved = [c["kind"] for c in components if c.get("status") != "approved"]
+
+    scope_gaps = []
+    if init_view.get("status") != "available":
+        scope_gaps.append("init_view_unavailable")
+    if review_state == "stale_acceptance":
+        scope_gaps.append("stale_init_acceptance")
+    if unapproved:
+        scope_gaps.append("unapproved_component_models")
+    if len(unit_systems) > 1:
+        scope_gaps.append("unit_system_mismatch")
+    scope_gaps.append("independent_fip_reconciliation_not_evaluated")
+    scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
+
+    return {
+        "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
+        "deck": {
+            "id": deck["id"],
+            "name": deck["name"],
+            "requirement_text": deck["requirement_text"],
+            "status": deck["status"],
+            "origin": deck["origin"],
+            "deck_file_id": deck["deck_file_id"],
+            "created_at": deck["created_at"],
+        },
+        "components": components,
+        "stored_source_fingerprint": _fingerprint(deck, components, latest_review, init_view.get("view_sha256")),
+        "init_view": init_view,
+        "init_review": {
+            "state": review_state,
+            "review_count": review_count,
+            "latest": latest_review,
+        },
+        "counts": {
+            "components": len(components),
+            "approved_components": len(components) - len(unapproved),
+            "regions": len(init_view.get("regions") or []),
+            "checks": len(checks),
+            "warn_checks": warn_checks,
+            "fail_checks": fail_checks,
+            "reviews": review_count,
+        },
+        "scope_gaps": scope_gaps,
+        "acceptance_gate": {
+            "deck_status": deck["status"],
+            "review_state": review_state,
+            "view_sha256": init_view.get("view_sha256"),
+            "accepted_sha256": (latest_review or {}).get("init_view_sha256"),
+            "unit_systems": unit_systems,
+            "all_components_approved": not unapproved,
+            "human_acceptance_required": True,
+        },
+    }
