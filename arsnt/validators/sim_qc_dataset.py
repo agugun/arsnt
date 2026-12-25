@@ -1,0 +1,223 @@
+"""Read-only, versioned simulation run QA/QC dataset builder (arsnt.sim_qc_dataset v1, #518 / #442).
+
+Separates simulation execution status from engineering QC, indexes stored summary vectors
+deterministically, parses existing Flow log progress when present, and lists output artifacts
+lazily without loading 3D grid/restart arrays into memory.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import sqlite3
+from pathlib import Path
+
+from ..sim import runner as sim_runner
+
+SCHEMA_NAME = "arsnt.sim_qc_dataset"
+SCHEMA_VERSION = 1
+
+
+def _finite(val) -> float:
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"non-finite numeric value in stored simulation results: {val!r}")
+    return f
+
+
+def _classify_vector(vector: str) -> tuple[str, str, str | None]:
+    if ":" in vector:
+        qty, entity = vector.split(":", 1)
+    else:
+        qty, entity = vector, None
+    prefix = qty[:1].upper()
+    if prefix == "F" and entity is None:
+        scope = "field"
+    elif prefix == "W":
+        scope = "well"
+    elif prefix == "G":
+        scope = "group"
+    else:
+        scope = "other"
+    return scope, qty, entity
+
+
+def _capture(con: sqlite3.Connection, run_id: int) -> tuple[dict, dict, list[tuple[str, float, float]]]:
+    run_row = con.execute(
+        """SELECT id, deck_id, status, engine, out_dir, pid, returncode,
+                  log_path, smspec_path, note, started_at, finished_at, created_at
+             FROM runs WHERE id = ?""",
+        (run_id,),
+    ).fetchone()
+    if run_row is None:
+        raise LookupError(f"simulation run {run_id} not found")
+    run = dict(run_row)
+
+    deck_row = con.execute(
+        """SELECT id, name, status, origin, fluid_version_id, geo_version_id,
+                  well_version_id, res_version_id, deck_file_id, created_at
+             FROM decks WHERE id = ?""",
+        (run["deck_id"],),
+    ).fetchone()
+    if deck_row is None:
+        raise LookupError(f"deck {run['deck_id']} referenced by run {run_id} not found")
+    deck = dict(deck_row)
+
+    res_rows = con.execute(
+        """SELECT vector, time_days, value
+             FROM results
+            WHERE run_id = ?
+            ORDER BY vector, time_days""",
+        (run_id,),
+    ).fetchall()
+    results = [(str(r["vector"]), _finite(r["time_days"]), _finite(r["value"])) for r in res_rows]
+    return run, deck, results
+
+
+def inspect_log(log_path: str | None) -> dict:
+    """Read-only Flow log inspection via existing sim.runner.progress (no wall-clock fields)."""
+    if not log_path or not str(log_path).strip():
+        return {"status": "not_available", "reason": "no log_path recorded on run", "errors": []}
+    p = Path(log_path)
+    if not p.is_file():
+        return {"status": "not_available", "reason": f"log file not found at {log_path}", "errors": []}
+    raw = sim_runner.progress(p)
+    return {
+        "status": "available",
+        "state": raw.get("state"),
+        "report_step": raw.get("report_step"),
+        "report_steps": raw.get("report_steps"),
+        "date": raw.get("date"),
+        "total_days": raw.get("total_days"),
+        "day": raw.get("day"),
+        "pct": raw.get("pct"),
+        "sim_s": raw.get("sim_s"),
+        "errors": list(raw.get("errors") or []),
+    }
+
+
+def inspect_output_artifacts(out_dir: str | None) -> dict:
+    """Lazy inventory of simulator output files in out_dir (sizes only; never loads 3D arrays)."""
+    if not out_dir or not str(out_dir).strip():
+        return {"status": "not_available", "reason": "no out_dir recorded on run", "files": []}
+    d = Path(out_dir)
+    if not d.is_dir():
+        return {"status": "not_available", "reason": f"out_dir not found at {out_dir}", "files": []}
+    files = []
+    for entry in sorted(d.iterdir(), key=lambda x: x.name):
+        if entry.is_file() and entry.suffix.upper() in sim_runner.OUTPUTS:
+            files.append({
+                "name": entry.name,
+                "ext": entry.suffix.upper(),
+                "size_bytes": entry.stat().st_size,
+            })
+    return {"status": "available", "files": files}
+
+
+def _fingerprint(run: dict, deck: dict, results: list[tuple[str, float, float]]) -> str:
+    payload = {"run": run, "deck": deck, "results": results}
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def build(
+    run: dict,
+    deck: dict,
+    results: list[tuple[str, float, float]],
+    log_diagnostics: dict,
+    output_artifacts: dict,
+) -> dict:
+    """Assemble the deterministic arsnt.sim_qc_dataset v1 payload."""
+    grouped: dict[str, tuple[list[float], list[float]]] = {}
+    for vec, t, v in results:
+        ts, vs = grouped.setdefault(vec, ([], []))
+        ts.append(t)
+        vs.append(v)
+
+    summary_vectors = []
+    series = {}
+    scope_counts = {"field": 0, "well": 0, "group": 0, "other": 0}
+    for vec in sorted(grouped):
+        ts, vs = grouped[vec]
+        scope, qty, entity = _classify_vector(vec)
+        scope_counts[scope] += 1
+        summary_vectors.append({
+            "vector": vec,
+            "scope": scope,
+            "quantity": qty,
+            "entity": entity,
+            "point_count": len(ts),
+            "time_min_days": ts[0],
+            "time_max_days": ts[-1],
+            "value_min": min(vs),
+            "value_max": max(vs),
+            "value_last": vs[-1],
+        })
+        series[vec] = {"time_days": ts, "values": vs}
+
+    scope_gaps = []
+    if not results:
+        scope_gaps.append("no_summary_results")
+    if log_diagnostics.get("status") != "available":
+        scope_gaps.append("log_file_unavailable")
+    if output_artifacts.get("status") != "available":
+        scope_gaps.append("out_dir_unavailable")
+    else:
+        exts = {f["ext"] for f in output_artifacts.get("files") or []}
+        if ".UNRST" not in exts:
+            scope_gaps.append("no_3d_restart_file")
+    scope_gaps.append("numerical_convergence_not_evaluated")
+    scope_gaps.append("history_alignment_not_evaluated")
+
+    return {
+        "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
+        "run": {
+            "id": run["id"],
+            "deck_id": run["deck_id"],
+            "status": run["status"],
+            "engine": run["engine"],
+            "out_dir": run["out_dir"],
+            "pid": run["pid"],
+            "returncode": run["returncode"],
+            "log_path": run["log_path"],
+            "smspec_path": run["smspec_path"],
+            "note": run["note"],
+            "started_at": run["started_at"],
+            "finished_at": run["finished_at"],
+            "created_at": run["created_at"],
+        },
+        "deck": {
+            "id": deck["id"],
+            "name": deck["name"],
+            "status": deck["status"],
+            "origin": deck["origin"],
+            "fluid_version_id": deck["fluid_version_id"],
+            "geo_version_id": deck["geo_version_id"],
+            "well_version_id": deck["well_version_id"],
+            "res_version_id": deck["res_version_id"],
+            "deck_file_id": deck["deck_file_id"],
+            "created_at": deck["created_at"],
+        },
+        "stored_source_fingerprint": _fingerprint(run, deck, results),
+        "summary_vectors": summary_vectors,
+        "series": series,
+        "log_diagnostics": log_diagnostics,
+        "output_artifacts": output_artifacts,
+        "counts": {
+            "vectors": len(summary_vectors),
+            "field_vectors": scope_counts["field"],
+            "well_vectors": scope_counts["well"],
+            "group_vectors": scope_counts["group"],
+            "other_vectors": scope_counts["other"],
+            "total_points": len(results),
+            "log_errors": len(log_diagnostics.get("errors") or []),
+            "output_files": len(output_artifacts.get("files") or []),
+        },
+        "scope_gaps": scope_gaps,
+        "execution_vs_qc": {
+            "execution_status": run["status"],
+            "returncode": run["returncode"],
+            "qc_evaluated": False,
+            "human_review_required": True,
+        },
+    }

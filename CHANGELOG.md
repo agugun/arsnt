@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add read-only versioned simulation run QA/QC dataset transport (`arsnt results qc-data <run_id> --json`, schema `arsnt.sim_qc_dataset` v1, declared in `arsnt contract --json`): returns run identity/status, linked deck & model-version provenance, deterministic stored-source fingerprint, indexed summary vectors & time series, read-only Flow log diagnostics (`runner.progress`), lazy output-file inventory (without loading 3D arrays), counts, explicit `scope_gaps`, and `execution_vs_qc` separation without modifying the database (#518)
+
 - Geo review tables: `grid_summary` (GT01) shows a version's dimensions, active cells, units, coordinates, MAPAXES, GRIDUNIT and each keyword's source, with the CRS and depth datum "not recorded"; `cells` (GT02) pages through the cells in global-index order with their 1-based ijk, global and active index, depth, bulk and pore volume and property values (200 rows a page, at most 1,000, or the page holding a cell), and takes the cell filter. Both are served by `/api/view` with no figure and the rows in `stats` (#516)
 
 - Add read-only versioned well QA/QC dataset transport (`arsnt well qc-data <version_id> --json`, schema `arsnt.well_qc_dataset` v1, declared in `arsnt contract --json`): returns revision metadata and linked geological revision, deterministic stored-source fingerprint, stored well tables (`well_groups`, `wells`, `well_trajectory`, `well_completions`, `well_events`, `well_econ_limits`), per-well summaries distinguishing IJK-only models from trajectory models, recorded `qc_summary.json` findings (or explicit `not_available` state), counts, and `scope_gaps` without modifying the database or bypassing approval gates (#512)

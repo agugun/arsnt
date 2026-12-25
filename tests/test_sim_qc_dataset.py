@@ -1,0 +1,238 @@
+"""Tests for #518 / #442: read-only versioned simulation run QA/QC dataset (arsnt results qc-data <run_id> --json)."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+
+from arsnt import contract
+from arsnt.cli import main
+from arsnt.core import db
+from arsnt.sim.qc_data import read_workspace_sim_qc_data
+from arsnt.validators.sim_qc_dataset import SCHEMA_NAME, SCHEMA_VERSION
+
+
+def _seed_deck(con) -> int:
+    fm_id = con.execute("INSERT INTO fluid_models (name) VALUES ('F1')").lastrowid
+    f_vid = con.execute(
+        "INSERT INTO fluid_model_versions (fluid_model_id, version, status, unit_system, model_type, phases) "
+        "VALUES (?, 1, 'draft', 'METRIC', 'black_oil', 'OIL,WATER,GAS')",
+        (fm_id,),
+    ).lastrowid
+
+    gm_id = con.execute("INSERT INTO geo_models (name) VALUES ('G1')").lastrowid
+    g_vid = con.execute(
+        "INSERT INTO geo_model_versions (geo_model_id, version, status, unit_system, grid_type, nx, ny, nz) "
+        "VALUES (?, 1, 'draft', 'METRIC', 'cartesian', 5, 5, 2)",
+        (gm_id,),
+    ).lastrowid
+
+    wm_id = con.execute("INSERT INTO well_models (name) VALUES ('W1')").lastrowid
+    w_vid = con.execute(
+        "INSERT INTO well_model_versions (well_model_id, version, status, unit_system, geo_version_id, start_date, origin) "
+        "VALUES (?, 1, 'draft', 'METRIC', ?, '2025-01-01', 'built')",
+        (wm_id, g_vid),
+    ).lastrowid
+
+    rm_id = con.execute("INSERT INTO res_models (name) VALUES ('R1')").lastrowid
+    r_vid = con.execute(
+        "INSERT INTO res_model_versions (res_model_id, version, status, unit_system, geo_version_id) "
+        "VALUES (?, 1, 'draft', 'METRIC', ?)",
+        (rm_id, g_vid),
+    ).lastrowid
+
+    rep_id = con.execute(
+        "INSERT INTO files (path, sha256, kind, size_bytes) VALUES ('qc/report.html', '0000', 'qc_report', 10)"
+    ).lastrowid
+    for kind, vid in (("fluid", f_vid), ("geo", g_vid), ("well", w_vid), ("res", r_vid)):
+        con.execute(
+            f"UPDATE {kind}_model_versions SET status = 'qc_ready', qc_json = '{{}}', qc_report_file_id = ? WHERE id = ?",
+            (rep_id, vid),
+        )
+        con.execute(
+            "INSERT INTO approvals (model_kind, version_id, decision, reviewer, comment, qc_report_file_id) "
+            "VALUES (?, ?, 'approved', 'tester', 'ok', ?)",
+            (kind, vid, rep_id),
+        )
+
+    deck_id = con.execute(
+        "INSERT INTO decks (name, requirement_text, spec_json, fluid_version_id, geo_version_id, well_version_id, res_version_id, status, origin) "
+        "VALUES ('SYNTH_DECK', 'Base case', '{}', ?, ?, ?, ?, 'ready', 'built')",
+        (f_vid, g_vid, w_vid, r_vid),
+    ).lastrowid
+    con.commit()
+    return deck_id
+
+
+def _seed_run(
+    con,
+    deck_id: int,
+    *,
+    status: str = "done",
+    returncode: int | None = 0,
+    out_dir: str = "/nonexistent/out",
+    log_path: str | None = None,
+    with_results: bool = True,
+) -> int:
+    run_id = con.execute(
+        "INSERT INTO runs (deck_id, status, engine, out_dir, returncode, log_path, smspec_path, note) "
+        "VALUES (?, ?, 'flow', ?, ?, ?, ?, 'test run')",
+        (deck_id, status, out_dir, returncode, log_path, None),
+    ).lastrowid
+    if with_results:
+        con.executemany(
+            "INSERT INTO results (run_id, vector, time_days, value) VALUES (?, ?, ?, ?)",
+            [
+                (run_id, "FOPR", 0.0, 0.0),
+                (run_id, "FOPR", 30.0, 500.0),
+                (run_id, "FOPR", 60.0, 480.0),
+                (run_id, "WBHP:P1", 30.0, 180.0),
+                (run_id, "WBHP:P1", 60.0, 172.5),
+                (run_id, "GOPR:GPROD", 30.0, 500.0),
+            ],
+        )
+    con.commit()
+    return run_id
+
+
+def test_read_sim_qc_dataset_done_run_with_log_and_artifacts(cfg, tmp_path):
+    out_dir = tmp_path / "run_1"
+    out_dir.mkdir()
+    (out_dir / "CASE.SMSPEC").write_bytes(b"smspec")
+    (out_dir / "CASE.UNSMRY").write_bytes(b"unsmry-data")
+    (out_dir / "CASE.UNRST").write_bytes(b"unrst-data")
+    (out_dir / "README.txt").write_text("ignored", encoding="utf-8")
+    log_file = out_dir / "run.log"
+    log_file.write_text(
+        "Report step 1/2 at day 30.0/60.0, date = 2025-01-31\n"
+        "Report step 2/2 at day 60.0/60.0, date = 2025-03-02\n"
+        "Simulation time: 1.25 s\n"
+        "End of simulation\n",
+        encoding="utf-8",
+    )
+
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        run_id = _seed_run(con, deck_id, status="done", returncode=0, out_dir=str(out_dir), log_path=str(log_file))
+
+    ds1 = read_workspace_sim_qc_data(cfg, run_id)
+    ds2 = read_workspace_sim_qc_data(cfg, run_id)
+
+    assert ds1 == ds2
+    assert ds1["schema"] == {"name": SCHEMA_NAME, "version": SCHEMA_VERSION}
+    assert ds1["run"]["id"] == run_id
+    assert ds1["run"]["status"] == "done"
+    assert ds1["deck"]["name"] == "SYNTH_DECK"
+    assert ds1["stored_source_fingerprint"].startswith("sha256:")
+
+    assert ds1["counts"]["vectors"] == 3
+    assert ds1["counts"]["field_vectors"] == 1
+    assert ds1["counts"]["well_vectors"] == 1
+    assert ds1["counts"]["group_vectors"] == 1
+    assert ds1["counts"]["total_points"] == 6
+    assert ds1["counts"]["output_files"] == 3
+
+    by_vec = {v["vector"]: v for v in ds1["summary_vectors"]}
+    assert by_vec["FOPR"]["scope"] == "field"
+    assert by_vec["FOPR"]["value_max"] == 500.0
+    assert by_vec["FOPR"]["value_last"] == 480.0
+    assert by_vec["WBHP:P1"]["scope"] == "well"
+    assert by_vec["WBHP:P1"]["entity"] == "P1"
+    assert by_vec["GOPR:GPROD"]["scope"] == "group"
+
+    assert ds1["log_diagnostics"]["status"] == "available"
+    assert ds1["log_diagnostics"]["state"] == "finished"
+    assert ds1["log_diagnostics"]["report_step"] == 2
+    assert ds1["log_diagnostics"]["report_steps"] == 2
+    assert ds1["log_diagnostics"]["errors"] == []
+
+    art_names = [f["name"] for f in ds1["output_artifacts"]["files"]]
+    assert art_names == ["CASE.SMSPEC", "CASE.UNRST", "CASE.UNSMRY"]
+    assert "no_3d_restart_file" not in ds1["scope_gaps"]
+    assert ds1["execution_vs_qc"] == {
+        "execution_status": "done",
+        "returncode": 0,
+        "qc_evaluated": False,
+        "human_review_required": True,
+    }
+
+
+def test_read_sim_qc_dataset_failed_run_and_missing_files(cfg, tmp_path):
+    out_dir = tmp_path / "run_failed"
+    out_dir.mkdir()
+    log_file = out_dir / "run.log"
+    log_file.write_text(
+        "Report step 1/10 at day 10.0/100.0, date = 2025-01-11\n"
+        "Error: linear solver failed to converge\n",
+        encoding="utf-8",
+    )
+
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        failed_id = _seed_run(
+            con, deck_id, status="failed", returncode=1,
+            out_dir=str(out_dir), log_path=str(log_file), with_results=False,
+        )
+        missing_id = _seed_run(
+            con, deck_id, status="stored", returncode=0,
+            out_dir=str(tmp_path / "does_not_exist"), log_path=None, with_results=False,
+        )
+
+    ds_fail = read_workspace_sim_qc_data(cfg, failed_id)
+    assert ds_fail["execution_vs_qc"]["execution_status"] == "failed"
+    assert ds_fail["execution_vs_qc"]["returncode"] == 1
+    assert ds_fail["counts"]["log_errors"] == 1
+    assert "no_summary_results" in ds_fail["scope_gaps"]
+    assert "no_3d_restart_file" in ds_fail["scope_gaps"]
+
+    ds_miss = read_workspace_sim_qc_data(cfg, missing_id)
+    assert ds_miss["log_diagnostics"]["status"] == "not_available"
+    assert ds_miss["output_artifacts"]["status"] == "not_available"
+    assert "log_file_unavailable" in ds_miss["scope_gaps"]
+    assert "out_dir_unavailable" in ds_miss["scope_gaps"]
+
+
+def test_cli_results_qc_data_readonly_and_errors(cfg, capsys, tmp_path):
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        run_id = _seed_run(con, deck_id, out_dir=str(tmp_path / "missing"))
+
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(
+        f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n',
+        encoding="utf-8",
+    )
+
+    before = hashlib.sha256(cfg.database.read_bytes()).hexdigest()
+    main(["--config", str(toml), "results", "qc-data", str(run_id), "--json"])
+    out = capsys.readouterr().out
+    after = hashlib.sha256(cfg.database.read_bytes()).hexdigest()
+    assert before == after
+
+    payload = json.loads(out)
+    assert payload["schema"] == {"name": SCHEMA_NAME, "version": SCHEMA_VERSION}
+    assert payload["run"]["id"] == run_id
+
+    # Nonexistent run -> exit 1 with stderr diagnostic
+    with pytest.raises(SystemExit) as exc:
+        main(["--config", str(toml), "results", "qc-data", "99999", "--json"])
+    assert exc.value.code == 1
+    assert "not found" in capsys.readouterr().err
+
+    # Invalid run_id <= 0 -> exit 1
+    with pytest.raises(SystemExit) as exc:
+        main(["--config", str(toml), "results", "qc-data", "0", "--json"])
+    assert exc.value.code == 1
+    assert "positive integer" in capsys.readouterr().err
+
+
+def test_contract_declares_results_qc_data():
+    cmd = contract.COMMANDS["results qc-data"]
+    assert cmd["args"] == "<run_id> --json"
+    assert cmd["dataset_schema"] == {"name": SCHEMA_NAME, "version": SCHEMA_VERSION}
+    for key in (
+        "schema", "run", "deck", "stored_source_fingerprint", "summary_vectors",
+        "series", "log_diagnostics", "output_artifacts", "counts", "scope_gaps", "execution_vs_qc",
+    ):
+        assert key in cmd["json"]

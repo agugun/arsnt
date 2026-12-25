@@ -212,6 +212,23 @@ def cmd_well_qc_data(args):
     print(rendered)
 
 
+def cmd_results_qc_data(args):
+    """Declared read-only simulation run QA/QC dataset transport for Studio (#518 / #442)."""
+    import json
+    import sqlite3
+
+    from .sim.qc_data import read_workspace_sim_qc_data
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_sim_qc_data(cfg, args.run_id)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_model_notebook(args):
     """QC notebooks (fluid or geo): re-run the standard QC, start or run an investigation (same rules as the
     MCP tools)."""
@@ -2512,6 +2529,10 @@ def main(argv=None):
     x.add_argument("--dry-run", action="store_true", help="print the command, don't start ResInsight")
     x.add_argument("--json", action="store_true", help="the result as JSON (ok, command, case, pid, spoken_summary)")
     x.set_defaults(fn=cmd_results)
+    x = rs.add_parser("qc-data", help="read the versioned simulation run QA/QC dataset (no run, write, or approval)")
+    x.add_argument("run_id", type=int)
+    x.add_argument("--json", action="store_true", required=True, help="emit the versioned JSON dataset")
+    x.set_defaults(fn=cmd_results_qc_data)
     gm = sub.add_parser("geo", help="geo modeler").add_subparsers(dest="gcmd", required=True)
     x = gm.add_parser("build", help="build a corner-point geo model from tops, logs and a spec")
     x.add_argument("--tops")
