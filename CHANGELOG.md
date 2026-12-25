@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review cell filter on layer maps, sections and profiles: the cells the filter leaves out are drawn in a grey state of their own (a `filtered_out` trace, or a dotted band on a profile), never as inactive or as a value, with the colour range and region legend unchanged; the title and `stats.filter` count the picture's own active cells; a click on a left-out cell is still that cell, and `describe` says `passes_filter: false`. The diff map takes no filter, and the active-cell map draws every cell (#520)
+
 - Add read-only versioned simulation run QA/QC dataset transport (`arsnt results qc-data <run_id> --json`, schema `arsnt.sim_qc_dataset` v1, declared in `arsnt contract --json`): returns run identity/status, linked deck & model-version provenance, deterministic stored-source fingerprint, indexed summary vectors & time series, read-only Flow log diagnostics (`runner.progress`), lazy output-file inventory (without loading 3D arrays), counts, explicit `scope_gaps`, and `execution_vs_qc` separation without modifying the database (#518)
 
 - Geo review tables: `grid_summary` (GT01) shows a version's dimensions, active cells, units, coordinates, MAPAXES, GRIDUNIT and each keyword's source, with the CRS and depth datum "not recorded"; `cells` (GT02) pages through the cells in global-index order with their 1-based ijk, global and active index, depth, bulk and pore volume and property values (200 rows a page, at most 1,000, or the page holding a cell), and takes the cell filter. Both are served by `/api/view` with no figure and the rows in `stats` (#516)

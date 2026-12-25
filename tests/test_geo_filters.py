@@ -76,13 +76,14 @@ def test_the_filter_is_checked_and_echoed_normalized():
                      ("Upper", "must be an object")):
         with pytest.raises(Exception, match=msg):
             spec(m, "poroperm", filter=bad)
-    with pytest.raises(Exception, match=r"unknown argument\(s\) \['filter'\]"):   # D1: not the spatial views
-        spec(m, "layer_map", kw="PORO", filter={"layers": [1, 1]})
+    with pytest.raises(Exception, match=r"unknown argument\(s\) \['filter'\]"):   # #520 D1: not the diff map
+        spec(m, "diff_map", kw="PORO", layer=1, filter={"layers": [1, 1]})
 
 
 def test_meta_lists_what_a_filter_can_choose():
     f = views.meta(model())["filter"]
-    assert f == {"views": ["distributions", "poroperm", "volumes", "grid_quality", "cells"], "layers": NZ,
+    assert f == {"views": ["layer_map", "section", "distributions", "poroperm", "volumes", "grid_quality", "profile",
+                           "cells"], "layers": NZ,
                  "zones": ["Upper", "Lower"], "region_ids": {"SATNUM": [1, 2], "FACIES": [1, 2, 3]}}
 
 
@@ -208,6 +209,7 @@ def test_an_imported_grid_takes_a_filter_and_its_echo(cfg):
         assert res["stats"]["stats"]["mean"] == pytest.approx(float(np.nanmean(d["arrays"]["PORO"][keep])))
         st2, res2 = view(res["spec"])
         assert st2 == 200 and res2["spec"] == res["spec"] and res2["stats"] == res["stats"]
-        assert view({"fig": "section", "kw": "PORO", "filter": {"layers": [1, 1]}})[0] == 400
+        st3, res3 = view({"fig": "diff_map", "kw": "PORO", "layer": 1, "filter": {"layers": [1, 1]}})
+        assert st3 == 400 and "filter" in res3["message"]               # #520 D1: the diff map takes none
     finally:
         app.con.close()

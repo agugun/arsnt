@@ -20,10 +20,12 @@ import numpy as np
 from ..notebooks import geo_import_qc_lib as iq
 from . import distributions as D
 from . import grid_quality as GQ
+from . import volumes as VOL
 
 SAMPLE_COLUMNS = {"PORO": "phi", "PERMX": "perm"}           # log samples a property is compared with (#500)
 UPSCALED_COLUMNS = {"PORO": "phi", "PERMX": "perm", "NTG": "ntg"}
 INACTIVE_FILL, MISSING_FILL = "rgba(128,128,128,0.25)", "rgba(214,39,40,0.18)"
+LEFT_OUT_FILL = "rgba(150,150,150,0.12)"       # #520 D2: an active cell the cell filter leaves out, outlined dotted
 DEPTH_BASIS = "mean depth of each cell's top and bottom face, down column (i, j) by k; the column's drift is not drawn"
 
 
@@ -39,32 +41,38 @@ def column(data: dict, kw: str, i: int, j: int) -> dict:
     """The profile's numbers for column (i, j), 1-based: one row per layer, the transitions and the counts."""
     g = GQ.geometry(data)
     a = np.asarray(data["arrays"][kw], dtype=float)[:, j - 1, i - 1]
-    act = GQ.active(data)[:, j - 1, i - 1]
+    act = GQ.active({**data, VOL.FILTER_MASK: None})[:, j - 1, i - 1]    # activity itself, whatever the filter
+    filt = data.get(VOL.FILTER_MASK) is not None
+    kept = VOL.cells_kept(data)[:, j - 1, i - 1]
     top, base = g["top"][:, j - 1, i - 1], g["base"][:, j - 1, i - 1]
     dz = g["dz"][:, j - 1, i - 1]
     rows = []
     for k in range(data["nz"]):
         v = float(a[k])
         st = cell_state(bool(act[k]), v)
+        if st != "inactive" and not kept[k]:       # #520: an active cell the cell filter leaves out
+            st = "left_out"
         rows.append({"layer": k + 1, "top": float(top[k]), "base": float(base[k]), "thickness": float(dz[k]),
                      "active": bool(act[k]), "state": st, "pinched": bool(abs(dz[k]) < iq.THIN_M),
-                     "value": v if np.isfinite(v) else None})
+                     "value": v if np.isfinite(v) else None, **({"passes_filter": bool(kept[k])} if filt else {})})
     transitions = []
     for up, down in zip(rows[:-1], rows[1:]):
         both = up["state"] == "value" and down["state"] == "value"
         transitions.append({"between": [up["layer"], down["layer"]], "depth": down["top"],
                             "change": (down["value"] - up["value"]) if both else None,
-                            **({} if both else {"why": "a cell without a value on either side"})})
+                            **({} if both else {"why": "a cell left out by the cell filter on either side"
+                                                if "left_out" in (up["state"], down["state"]) else
+                                                "a cell without a value on either side"})})
     lims = D.qc_limits(kw)
     vals = np.array([r["value"] if r["value"] is not None else np.nan for r in rows])
     finite = np.isfinite(vals)
     outside = [{"limit": L["limit"], "layers": [r["layer"] for r, hit in zip(
-        rows, act & finite & L["test"](np.where(finite, vals, 0.0))) if hit]} for L in lims]
-    count = {s: sum(r["state"] == s for r in rows) for s in ("value", "inactive", "missing")}
+        rows, act & kept & finite & L["test"](np.where(finite, vals, 0.0))) if hit]} for L in lims]
+    count = {s: sum(r["state"] == s for r in rows) for s in ("value", "inactive", "missing", "left_out")}
     return {"kw": kw, "column": [i, j], "unit": GQ.length_unit(data), "depth_basis": DEPTH_BASIS, "rows": rows,
             "transitions": transitions,
             "counts": {"active_with_value": count["value"], "inactive": count["inactive"], "missing": count["missing"],
-                       "pinched": sum(r["pinched"] for r in rows)},
+                       "pinched": sum(r["pinched"] for r in rows), **({"left_out": count["left_out"]} if filt else {})},
             "outside_qc_limits": outside}
 
 
@@ -97,6 +105,10 @@ def figure(spec: dict, data: dict, zone_tops: dict | None = None, logs=None, ups
             shapes.append(dict(type="rect", xref="paper", x0=0, x1=1, y0=lo, y1=hi, line=dict(width=0),
                                fillcolor=INACTIVE_FILL if r["state"] == "inactive" else MISSING_FILL,
                                name=f"layer {r['layer']} {r['state']}"))
+        if r["state"] == "left_out" and hi > lo:          # #520 D2: the cell filter's, unlike inactive or missing
+            shapes.append(dict(type="rect", xref="paper", x0=0, x1=1, y0=lo, y1=hi, fillcolor=LEFT_OUT_FILL,
+                               line=dict(color="rgba(90,90,90,0.6)", width=0.8, dash="dot"),
+                               name=f"layer {r['layer']} left out by the cell filter"))
         if r["pinched"]:
             shapes.append(dict(type="line", xref="paper", x0=0, x1=1, y0=r["top"], y1=r["top"],
                                line=dict(color="#9467bd", width=1, dash="dot"), name=f"layer {r['layer']} pinched"))
@@ -126,7 +138,7 @@ def figure(spec: dict, data: dict, zone_tops: dict | None = None, logs=None, ups
                                  meta={"role": "skip"}))
     c = t["counts"]
     note = (f"{c['active_with_value']} cells with a value, {c['inactive']} inactive, {c['missing']} missing, "
-            f"{c['pinched']} pinched")
+            f"{c['pinched']} pinched" + (f", {c['left_out']} left out by the filter" if "left_out" in c else ""))
     where = f"well {spec['well']}, " if spec.get("well") else ""
     fig.update_layout(**{**gq.LAYOUT, "height": 520},
                       title=f"{kw} profile, {where}column ({i}, {j})<br><sup>{note}</sup>")

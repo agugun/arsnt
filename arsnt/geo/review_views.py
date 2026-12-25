@@ -210,7 +210,10 @@ def zone_of(data: dict, layer: int) -> str | None:
 
 
 # ---------------------------------------------------------------- the cell filter (#514)
-FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality", "cells")   # #514 D1, and #516's cells
+PICTURE_VIEWS = ("layer_map", "section", "profile")        # #520: left-out cells drawn in a state of their own
+FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality", "cells", *PICTURE_VIEWS)   # #514, #516, #520
+LEFT_OUT_COLOUR = "rgba(150,150,150,0.55)"                  # #520 D2: neutral grey, never a value's colour
+LEFT_OUT_HOVER = "left out by the cell filter"
 
 
 def filter_views(data: dict) -> list[str]:
@@ -314,22 +317,81 @@ def filter_text(f: dict) -> str:
     return ", ".join(parts)
 
 
+def picture_cells(spec: dict, data: dict) -> np.ndarray | None:
+    """The cells a picture view draws (#520): its layer, its section's row or column, its profile's column; None for
+    a view over the whole version."""
+    m = np.zeros((data["nz"], data["ny"], data["nx"]), dtype=bool)
+    if spec["fig"] == "layer_map":
+        m[spec["layer"] - 1] = True
+    elif spec["fig"] == "section":
+        i, j = _section_ij(data, spec)
+        if spec["along"] == "x":
+            m[:, j, :] = True
+        else:
+            m[:, :, i] = True
+    elif spec["fig"] == "profile":
+        i, j = spec["column"]
+        m[:, j - 1, i - 1] = True
+    else:
+        return None
+    return m
+
+
+SCOPES = {"layer_map": "this layer", "section": "this section", "profile": "this column"}
+
+
 def filter_summary(spec: dict, data: dict) -> dict:
-    """What a filter left: active cells passing it out of the version's, and what it doesn't apply to. data is the
-    filtered version (filtered())."""
+    """What a filter left: active cells passing it out of the version's (a picture's: out of its own cells, #520),
+    and what it doesn't apply to. data is the filtered version (filtered())."""
     f = spec["filter"]
-    kept = VOL.cells_kept(data)
-    passing = int(VOL.active(data).sum())
-    total = int(VOL.active({**data, VOL.FILTER_MASK: None}).sum())
-    text = (f"{passing:,} of {total:,} active cells pass the filter ({filter_text(f)})" if passing
-            else f"no active cell passes the filter ({filter_text(f)})")
+    pic = picture_cells(spec, data)
+    within = (lambda a: a) if pic is None else (lambda a: a & pic)
+    kept = VOL.cells_kept(data) if pic is None else VOL.cells_kept(data)[pic]
+    passing = int(within(VOL.active(data)).sum())
+    total = int(within(VOL.active({**data, VOL.FILTER_MASK: None})).sum())
+    scope = f" in {SCOPES[spec['fig']]}" if pic is not None else ""
+    text = (f"{passing:,} of {total:,} active cells{scope} pass the filter ({filter_text(f)})" if passing
+            else f"no active cell{scope} passes the filter ({filter_text(f)})")
     out = {"filter": f, "text": text, "active_cells": total, "active_cells_passing": passing,
            "cells_kept": int(kept.sum()), "cells_left_out": int((~kept).sum()), "empty": passing == 0}
     logs = not data.get("db_only") and (
         (spec["fig"] == "distributions" and spec["kw"] in D.SAMPLE_COLUMNS) or spec["fig"] == "poroperm")
     if logs:
         out["not_filtered"] = "the log samples (and upscaled values) drawn alongside: all of the version's"
+    if spec["fig"] == "layer_map" and spec["kw"] == "ACTIVE":        # #520 D1: the activity itself
+        out["not_filtered"] = "the active-cell map: every cell is drawn, active or not"
+    elif spec["fig"] == "profile" and spec.get("well") and not data.get("db_only"):
+        out["not_filtered"] = "the well's log samples (and upscaled values) drawn alongside: all of them"
     return out
+
+
+def passes_filter(spec: dict, data: dict, anchor: dict) -> bool | None:
+    """Whether an anchor's cell is one the view's cell filter keeps (#520 D3); None without a filter or a cell."""
+    if not spec.get("filter") or not isinstance(anchor, dict) or len(anchor.get("cell") or []) != 3:
+        return None
+    i, j, k = (int(c) - 1 for c in anchor["cell"])
+    return bool(filter_mask(spec["filter"], data)[k, j, i])
+
+
+def _left_out(data: dict, sl) -> np.ndarray:
+    """The active cells of a picture's slice that the filter leaves out (#520)."""
+    act = VOL.active({**data, VOL.FILTER_MASK: None})
+    return (act & ~VOL.cells_kept(data))[sl]
+
+
+def _left_out_trace(x, y, out: np.ndarray, role_hover: str):
+    import plotly.graph_objects as go
+    return go.Heatmap(x=x, y=y, z=np.where(out, 1.0, np.nan), colorscale=[[0, LEFT_OUT_COLOUR], [1, LEFT_OUT_COLOUR]],
+                      showscale=False, zmin=0, zmax=1, name="left out by the filter", meta={"role": "filtered_out"},
+                      hovertemplate=f"{role_hover}<br>{LEFT_OUT_HOVER}<extra></extra>")
+
+
+def _keep_range(tr, full) -> None:
+    """The colour range over every active cell of the picture, not only those the filter keeps (#520 D2)."""
+    f = np.asarray(full, dtype=float)
+    f = f[np.isfinite(f)]
+    if f.size:
+        tr.update(zmin=float(f.min()), zmax=float(f.max()), zauto=False)
 
 
 def meta(data: dict) -> dict:
@@ -631,14 +693,23 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
             s = data["spec"]["surfaces"][n // 2]
             t.meta = {"role": "surface" if n % 2 == 0 else "tops", "surface": s}
     elif fig_name == "layer_map":
-        a, k = layer_values(data, spec["kw"]), spec["layer"] - 1
+        a, k = layer_values({**data, VOL.FILTER_MASK: None}, spec["kw"]), spec["layer"] - 1   # #520: the values as
+        # they are (activity, geometry); the filter only decides which cells are drawn as left out
         xs, ys = centres(data)
         z = np.log10(np.clip(a[k], 1e-6, None)) if spec["log"] else a[k]
         z = z if spec["kw"] == "ACTIVE" else masked(data, z, k)      # #506: the active mask shows inactive cells
+        full = z
+        out = _left_out(data, k) if spec.get("filter") and spec["kw"] != "ACTIVE" else None
+        if out is not None:                                           # #520: the kept cells only, in full colours
+            z = np.where(out, np.nan, z)
         ax = ("x", "y") if data.get("areal") else ("i", "j")
         fig = go.Figure(go.Heatmap(x=xs, y=ys, z=z, colorscale="Viridis", meta={"role": "layer"},
                                    colorbar=dict(title=("log10 " if spec["log"] else "") + spec["kw"]),
                                    hovertemplate=f"{ax[0]} %{{x:.0f}}<br>{ax[1]} %{{y:.0f}}<br>%{{z:.4g}}<extra></extra>"))
+        if out is not None:
+            _keep_range(fig.data[0], full)
+            if out.any():
+                fig.add_trace(_left_out_trace(xs, ys, out, f"{ax[0]} %{{x:.0f}}<br>{ax[1]} %{{y:.0f}}"))
         wc = gq.well_cells(data)
         fig.add_trace(go.Scatter(x=wc["x"], y=wc["y"], mode="markers+text", text=wc["well_name"].astype(str),
                                  textposition="top center", meta={"role": "wells"}, showlegend=False,
@@ -660,10 +731,17 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         if act is not None:
             img = np.where((act[:, j, :] if spec["along"] == "x" else act[:, :, i]) > 0, img, np.nan)
         pos = np.arange(1, img.shape[1] + 1)
-        fig = go.Figure(go.Heatmap(x=pos, y=np.arange(1, data["nz"] + 1), z=np.log10(np.clip(img, 1e-6, None))
-                                   if spec["log"] else img, colorscale="Viridis", meta={"role": "section"},
+        full = np.log10(np.clip(img, 1e-6, None)) if spec["log"] else img
+        sl = (slice(None), j, slice(None)) if spec["along"] == "x" else (slice(None), slice(None), i)
+        out = _left_out(data, sl) if spec.get("filter") else None
+        fig = go.Figure(go.Heatmap(x=pos, y=np.arange(1, data["nz"] + 1), z=full if out is None else
+                                   np.where(out, np.nan, full), colorscale="Viridis", meta={"role": "section"},
                                    colorbar=dict(title=("log10 " if spec["log"] else "") + spec["kw"]),
                                    hovertemplate="%{x}<br>layer %{y}<br>%{z:.4g}<extra></extra>"))
+        if out is not None:                                           # #520: left-out cells in their own state
+            _keep_range(fig.data[0], full)
+            if out.any():
+                fig.add_trace(_left_out_trace(pos, np.arange(1, data["nz"] + 1), out, "%{x}<br>layer %{y}"))
         fig.update_yaxes(autorange="reversed", title="layer")
         fig.update_xaxes(title="i" if spec["along"] == "x" else "j")
         fig.update_layout(**{**gq.LAYOUT, "height": 420}, title=f"{spec['kw']} section along {spec['along']} "
@@ -679,6 +757,20 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
             fig.update_layout(title=fig.layout.title.text.replace(f"cell {i + 1}, {j + 1}", spec["well"]))
         for n, t in enumerate(fig.data):
             t.meta = {"role": "section"} if n == 0 else {"role": "skip"}
+        full = np.asarray(fig.data[0].z, dtype=float)
+        if spec.get("filter"):                                        # #520: left-out cells in their own state
+            sl = (slice(None), j, slice(None)) if spec["along"] == "x" else (slice(None), slice(None), i)
+            out3 = np.zeros((data["nz"], data["ny"], data["nx"]), dtype=bool)
+            out3[sl] = _left_out(data, sl)
+            ind = {**data, "arrays": {**data["arrays"], spec["kw"]: np.where(out3, 1.0, np.nan)}}
+            mask = np.asarray(gq.fig_section(ind, spec["kw"], spec.get("well"), spec["along"], False,
+                                             cell=(i, j)).data[0].z, dtype=float)
+            out = np.isfinite(mask)
+            main = fig.data[0]
+            main.update(z=np.where(out, np.nan, full))
+            _keep_range(main, full)
+            if out.any():
+                fig.add_trace(_left_out_trace(main.x, main.y, out, f"{spec['along']} %{{x:.0f}}<br>%{{y:.2f}}"))
         pts = _pins_section(data, spec, i, j, pins)
         if pts:
             fig.add_trace(_pin_trace(pts))
@@ -720,7 +812,7 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
     else:
         fig = _fig_poroperm(spec, data)
     if fig_name in ("layer_map", "section") and spec["kw"] in region_keywords(data):
-        _discrete_regions(fig.data[0], spec["kw"])
+        _discrete_regions(fig.data[0], spec["kw"], values=full)
     if fig_name == "layer_map" and spec["kw"] == "ACTIVE":
         _discrete_regions(fig.data[0], "ACTIVE", {0.0: "inactive", 1.0: "active"})
     if spec.get("filter"):
@@ -732,10 +824,11 @@ REGION_COLOURS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564
                   "#bcbd22", "#17becf")
 
 
-def _discrete_regions(tr, kw: str, names: dict | None = None) -> None:
+def _discrete_regions(tr, kw: str, names: dict | None = None, values=None) -> None:
     """A region keyword's heatmap (#504): one colour per region ID (cycling past ten), a legend of the IDs and the
-    ID as an integer in the hover. The values are drawn as they are: no interpolation between IDs."""
-    z = np.asarray(tr.z, dtype=float)
+    ID as an integer in the hover. The values are drawn as they are: no interpolation between IDs. values: the whole
+    picture's, so a cell filter (#520) leaves the colours and the legend as they are."""
+    z = np.asarray(tr.z if values is None else values, dtype=float)
     ids = np.unique(z[np.isfinite(z)])
     if not ids.size:
         return
@@ -883,6 +976,8 @@ def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     with the figure; None for other views. With a cell filter (#514), over the cells it keeps."""
     data, base = filtered(spec, data), filtered(spec, base)
     out = _view_stats(spec, data, base)
+    if out is None and spec.get("filter") and spec["fig"] in PICTURE_VIEWS:    # #520: a map's or section's
+        out = {}
     if out is not None and spec.get("filter"):
         out["filter"] = filter_summary(spec, data)
     return out
@@ -920,6 +1015,8 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
     """The anchor for a click: role is the clicked trace's meta.role, point has x, y and text (plotly's)."""
     x, y, text = point.get("x"), point.get("y"), point.get("text")
     fig = spec["fig"]
+    if role == "filtered_out":                  # #520 D3: a left-out cell is still a cell of the picture
+        role = {"layer_map": "layer", "section": "section"}.get(fig)
     if role == "pins" and text:
         return {"comment": int(str(text).lstrip("#"))}
     if role in ("wells", "tops") and text:
