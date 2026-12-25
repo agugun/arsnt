@@ -34,11 +34,12 @@ from . import volumes as VOL
 from . import grid_quality as GQ
 from . import profiles as PR
 from . import tables as TB
+from . import revisions as RV
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
-        "grid_quality", "profile", "grid_summary", "cells")
-TABLE_VIEWS = ("grid_summary", "cells")       # #516: tables, served in stats with no figure
+        "grid_quality", "profile", "grid_summary", "cells", "revision_compare")
+TABLE_VIEWS = ("grid_summary", "cells", "revision_compare")   # #516, #524: tables, served in stats with no figure
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -365,6 +366,15 @@ def filter_summary(spec: dict, data: dict) -> dict:
     return out
 
 
+def active_in(spec: dict, data: dict, base: dict | None, anchor: dict) -> dict | None:
+    """On a diff map, which of the two versions has the clicked cell active (#524 D4); None elsewhere."""
+    if spec["fig"] != "diff_map" or base is None or not isinstance(anchor, dict) or len(anchor.get("cell") or []) != 3:
+        return None
+    i, j, k = (int(c) - 1 for c in anchor["cell"])
+    act, bact = RV.activity(data, base)
+    return {"this": bool(act[k, j, i]), "base": bool(bact[k, j, i])}
+
+
 def passes_filter(spec: dict, data: dict, anchor: dict) -> bool | None:
     """Whether an anchor's cell is one the view's cell filter keeps (#520 D3); None without a filter or a cell."""
     if not spec.get("filter") or not isinstance(anchor, dict) or len(anchor.get("cell") or []) != 3:
@@ -426,6 +436,14 @@ def _int(v, name, lo, hi):
     return n
 
 
+def _same_units(data: dict, base: dict, fig: str) -> None:
+    """Two versions compared value for value must share a unit system (#524), as the volumes view requires."""
+    us = [str((d.get("header") or {}).get("unit_system") or "").upper() for d in (data, base)]
+    if us[0] != us[1]:
+        raise ToolError(INVALID_INPUT, f"view {fig}: the versions' unit systems differ ({us[0] or 'not recorded'} "
+                                       f"and {us[1] or 'not recorded'})")
+
+
 def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
     """The spec with its arguments checked against the model and the defaults filled in. diff_map (this version
     minus base_version_id, by layer or by zone mean) needs base: that version's data."""
@@ -445,7 +463,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "volumes": {"by", "base_version_id"},
                                      "grid_quality": {"metric"},
                                      "profile": {"kw", "column", "well", "log"},
-                                     "grid_summary": set(), "cells": {"offset", "limit", "cell"}}[fig]
+                                     "grid_summary": set(), "cells": {"offset", "limit", "cell"},
+                                     "revision_compare": {"base_version_id"}}[fig]
     if fig in FILTER_VIEWS:
         known = known | {"filter"}                  # #514: the statistics views take a cell filter
     extra = set(spec) - known
@@ -546,12 +565,25 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["base_version_id"] = base["version_id"]
             if spec.get("filter"):                  # D2: the same filter on both versions, valid for both
                 check_filter(spec["filter"], base, "view volumes, the base version")
+    if fig == "revision_compare":                # #524: this version against another, cell for cell (D3)
+        from .review_diff import comparable
+        if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
+            raise ToolError(INVALID_INPUT, "view revision_compare: base_version_id is the version to compare with")
+        if base["model_name"] != data["model_name"]:
+            raise ToolError(INVALID_INPUT, "view revision_compare: both versions must be of the same model")
+        _same_units(data, base, fig)
+        if comparable(data, base) != "layer":
+            raise ToolError(INVALID_INPUT, "view revision_compare: the versions' grids differ (areal grid, NZ or "
+                                           "layering), so their cells can't be compared one for one; compare zone "
+                                           "means on the diff map")
+        out["base_version_id"] = base["version_id"]
     if fig == "diff_map":
         from .review_diff import comparable
         if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
             raise ToolError(INVALID_INPUT, "view diff_map: base_version_id is the version to subtract")
         if base["model_name"] != data["model_name"]:
             raise ToolError(INVALID_INPUT, "view diff_map: both versions must be of the same model")
+        _same_units(data, base, fig)
         if out["kw"] not in base["keywords"]:
             raise ToolError(INVALID_INPUT, f"view diff_map: {out['kw']} is not in the base version")
         mode = comparable(data, base)
@@ -677,6 +709,46 @@ def diff_values(spec: dict, data: dict, base: dict) -> np.ndarray:
     return zone_mean(data, kw, spec["zone"]) - zone_mean(base, kw, spec["zone"])
 
 
+ACTIVITY_COLOUR = "rgba(150,150,150,0.55)"                 # #524 D4: as #520's left-out cells, never a value's colour
+ACTIVITY_HOVER = "active in one version only: not compared"
+
+
+def diff_cells(spec: dict, data: dict, base: dict) -> tuple[np.ndarray, np.ndarray]:
+    """The diff map's places (#524 D4), on its (ny, nx) picture: those compared (a cell active in both versions; for
+    zone means, a column with an active cell in the zone in both) and those active in one version only."""
+    act, bact = RV.activity(data, base)
+    if "layer" in spec:
+        a, b = act[spec["layer"] - 1], bact[spec["layer"] - 1]
+    else:
+        za = next(z for z in zones(data) if z["zone"] == spec["zone"])
+        zb = next(z for z in zones(base) if z["zone"] == spec["zone"])
+        a, b = act[za["first"] - 1:za["last"]].any(axis=0), bact[zb["first"] - 1:zb["last"]].any(axis=0)
+    return a & b, a ^ b
+
+
+def diff_stats(spec: dict, data: dict, base: dict) -> dict:
+    """The diff map's numbers (#524 D4): the range over the places compared, how many changed by D2's rule (RV.RULE)
+    and how many are active in one version only."""
+    d = diff_values(spec, data, base)
+    both, one = diff_cells(spec, data, base)
+    if "layer" in spec:
+        a, b = data["arrays"][spec["kw"]][spec["layer"] - 1], base["arrays"][spec["kw"]][spec["layer"] - 1]
+    else:
+        from .review_diff import zone_mean
+        a, b = zone_mean(data, spec["kw"], spec["zone"]), zone_mean(base, spec["kw"], spec["zone"])
+    v = d[both]
+    v = v[np.isfinite(v)]
+    unit = "cells" if "layer" in spec else "columns"
+    return {"kw": spec["kw"], "range": {"min": _r(v.min()), "mean": _r(v.mean()), "max": _r(v.max())} if v.size
+            else None,
+            "changed": {"count": int(RV.changed(a, b)[both].sum()), "compared": int(both.sum()), "of": unit},
+            "activity_changed": {"count": int(one.sum()), "of": unit},
+            "basis": {"changed": RV.RULE,
+                      "compared_over": ("the cells of the layer active in both versions" if "layer" in spec else
+                                        "the columns with an active cell in the zone in both versions"),
+                      "difference": "this version minus the base"}}
+
+
 def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = None):
     """The plotly figure for a checked spec. Each trace has meta.role, which locate() turns a click into an anchor
     with. pins: comments on this version (with 'anchor'), drawn where their anchor is on this view."""
@@ -787,13 +859,20 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         fig = _fig_distribution(spec, data)
     elif fig_name == "diff_map":
         d = diff_values(spec, data, base)
+        both, one = diff_cells(spec, data, base)                     # #524 D4: compared places only
         xs, ys = centres(data)
-        lim = float(np.nanmax(np.abs(d))) or 1e-9
+        z = np.where(both, d, np.nan)
+        lim = float(np.nanmax(np.abs(z))) if np.isfinite(z).any() else 0.0
+        lim = lim or 1e-9
         where = f"layer {spec['layer']}" if "layer" in spec else f"zone {spec['zone']} (zone mean)"
-        fig = go.Figure(go.Heatmap(x=xs, y=ys, z=masked(data, d, spec.get("layer", 1) - 1 if "layer" in spec else None)
-                                   if "layer" in spec else d, colorscale="RdBu", zmid=0, zmin=-lim, zmax=lim, meta={"role": "layer"},
-                                   colorbar=dict(title=f"Δ {spec['kw']}"),
+        fig = go.Figure(go.Heatmap(x=xs, y=ys, z=z, colorscale="RdBu", zmid=0, zmin=-lim, zmax=lim,
+                                   meta={"role": "layer"}, colorbar=dict(title=f"Δ {spec['kw']}"),
                                    hovertemplate="x %{x:.0f}<br>y %{y:.0f}<br>Δ %{z:.4g}<extra></extra>"))
+        if one.any():
+            fig.add_trace(go.Heatmap(x=xs, y=ys, z=np.where(one, 1.0, np.nan), showscale=False, zmin=0, zmax=1,
+                                     colorscale=[[0, ACTIVITY_COLOUR], [1, ACTIVITY_COLOUR]],
+                                     name="active in one version only", meta={"role": "activity_changed"},
+                                     hovertemplate=f"x %{{x:.0f}}<br>y %{{y:.0f}}<br>{ACTIVITY_HOVER}<extra></extra>"))
         wc = gq.well_cells(data)
         fig.add_trace(go.Scatter(x=wc["x"], y=wc["y"], mode="markers+text", text=wc["well_name"].astype(str),
                                  textposition="top center", meta={"role": "wells"}, showlegend=False,
@@ -987,6 +1066,10 @@ def _view_stats(spec: dict, data: dict, base: dict | None) -> dict | None:
     arr = data["arrays"]
     if spec["fig"] == "grid_summary":
         return TB.summary(data, zones(data))
+    if spec["fig"] == "revision_compare":
+        return RV.compare(data, base, sorted(set(region_keywords(data)) | set(region_keywords(base))))
+    if spec["fig"] == "diff_map" and base is not None:
+        return diff_stats(spec, data, base)
     if spec["fig"] == "cells":
         return {**TB.cells(data, spec["offset"], spec["limit"]), **({"cell": spec["cell"]} if "cell" in spec else {})}
     if spec["fig"] == "grid_quality":
@@ -1017,6 +1100,8 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
     fig = spec["fig"]
     if role == "filtered_out":                  # #520 D3: a left-out cell is still a cell of the picture
         role = {"layer_map": "layer", "section": "section"}.get(fig)
+    if role == "activity_changed":              # #524 D4: a cell (or zone column) active in one version only
+        role = "layer" if fig == "diff_map" else None
     if role == "pins" and text:
         return {"comment": int(str(text).lstrip("#"))}
     if role in ("wells", "tops") and text:
@@ -1213,7 +1298,9 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
                         + (f"layer {spec['layer']}" if "layer" in spec else f"zone {spec['zone']} mean"))
         if base is not None:
             d = diff_values(spec, data, base)
-            out["range"] = {"min": _r(d.min()), "mean": _r(d.mean()), "max": _r(d.max())}
+            st = diff_stats(spec, data, base)                         # #524 D4: over the places compared
+            out.update(range=st["range"], changed=st["changed"], activity_changed=st["activity_changed"],
+                       basis=st["basis"])
             wc = gq.well_cells(data)
             out["at_wells"] = {str(r.well_name): _r(d[r.j, r.i]) for r in wc.itertuples()}
     elif f == "profile":
@@ -1222,6 +1309,11 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
                         + (f" at well {spec['well']}" if spec.get("well") else "") + ", depth increasing downward")
         out.update(counts=t["counts"], unit=t["unit"], rows=t["rows"], transitions=t["transitions"],
                    outside_qc_limits=t["outside_qc_limits"])
+    elif f == "revision_compare":
+        t = view_stats(spec, data, base)
+        out["shows"] = (f"each property of this version against version id {spec['base_version_id']}, cell for cell "
+                        "over the cells active in both: changed cells and the change's range")
+        out.update(t)
     elif f == "grid_summary":
         out["shows"] = "the grid summary: revision, dimensions, active cells, units, coordinates and property sources"
         out["rows"] = view_stats(spec, data)["rows"]

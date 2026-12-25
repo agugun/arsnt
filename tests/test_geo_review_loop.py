@@ -121,6 +121,10 @@ def test_review_loop(cfg, loop):
     st, r = post(app, "/api/view", {"spec": {"fig": "diff_map", "version_id": v2, "base_version_id": v1, "kw": "PORO",
                                              "zone": "TopRes"}})
     assert st == 200 and "minus" in r["figure"]["layout"]["title"]["text"], r
+    zc = r["stats"]["changed"]                                    # #524 D4: zone means compare columns
+    assert zc["of"] == "columns" and 0 < zc["compared"] <= 100 and r["stats"]["activity_changed"]["of"] == "columns"
+    st, r2 = post(app, "/api/view", {"spec": {"fig": "revision_compare", "version_id": v2, "base_version_id": v1}})
+    assert st == 400 and "one for one" in json.dumps(r2), r2   # D3: the layering changed
     st, r = post(app, "/api/view", {"spec": {"fig": "diff_map", "version_id": v2, "base_version_id": v1, "kw": "PORO",
                                              "zone": "Nope"}})
     assert st == 400
