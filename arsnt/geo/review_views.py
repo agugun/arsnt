@@ -38,8 +38,8 @@ from . import revisions as RV
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
-        "grid_quality", "profile", "grid_summary", "cells", "revision_compare")
-TABLE_VIEWS = ("grid_summary", "cells", "revision_compare")   # #516, #524: tables, served in stats with no figure
+        "grid_quality", "profile", "grid_summary", "cells", "revision_compare", "property_stats")
+TABLE_VIEWS = ("grid_summary", "cells", "revision_compare", "property_stats")   # #516, #524, #526: tables, in stats
 ANCHOR_KEYS = {"well", "cell", "kw", "layer", "zone", "surface", "column", "finding", "text"}
 
 
@@ -212,7 +212,8 @@ def zone_of(data: dict, layer: int) -> str | None:
 
 # ---------------------------------------------------------------- the cell filter (#514)
 PICTURE_VIEWS = ("layer_map", "section", "profile")        # #520: left-out cells drawn in a state of their own
-FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality", "cells", *PICTURE_VIEWS)   # #514, #516, #520
+FILTER_VIEWS = ("distributions", "poroperm", "volumes", "grid_quality", "cells", "property_stats",
+                *PICTURE_VIEWS)                                       # #514, #516, #520, #526
 LEFT_OUT_COLOUR = "rgba(150,150,150,0.55)"                  # #520 D2: neutral grey, never a value's colour
 LEFT_OUT_HOVER = "left out by the cell filter"
 
@@ -464,7 +465,8 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
                                      "grid_quality": {"metric"},
                                      "profile": {"kw", "column", "well", "log"},
                                      "grid_summary": set(), "cells": {"offset", "limit", "cell"},
-                                     "revision_compare": {"base_version_id"}}[fig]
+                                     "revision_compare": {"base_version_id"},
+                                     "property_stats": {"by", "weight"}}[fig]
     if fig in FILTER_VIEWS:
         known = known | {"filter"}                  # #514: the statistics views take a cell filter
     extra = set(spec) - known
@@ -565,6 +567,17 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["base_version_id"] = base["version_id"]
             if spec.get("filter"):                  # D2: the same filter on both versions, valid for both
                 check_filter(spec["filter"], base, "view volumes, the base version")
+    if fig == "property_stats":                  # #526: every property, the version or by region ID
+        if spec.get("by") is not None:
+            if spec["by"] not in region_keywords(data):
+                raise ToolError(INVALID_INPUT, f"view property_stats: by {spec['by']!r} is not a region keyword of "
+                                               f"this model ({region_keywords(data)})")
+            out["by"] = spec["by"]
+        weight = spec.get("weight", "cells")
+        if weight not in D.weights_available(data):
+            raise ToolError(INVALID_INPUT, f"view property_stats: weight {weight!r} is not available for this model "
+                                           f"({D.weights_available(data)})")
+        out["weight"] = weight
     if fig == "revision_compare":                # #524: this version against another, cell for cell (D3)
         from .review_diff import comparable
         if base is None or int(spec.get("base_version_id") or 0) != base["version_id"]:
@@ -1066,6 +1079,8 @@ def _view_stats(spec: dict, data: dict, base: dict | None) -> dict | None:
     arr = data["arrays"]
     if spec["fig"] == "grid_summary":
         return TB.summary(data, zones(data))
+    if spec["fig"] == "property_stats":
+        return TB.property_stats(data, region_keywords(data), spec.get("by"), spec["weight"])
     if spec["fig"] == "revision_compare":
         return RV.compare(data, base, sorted(set(region_keywords(data)) | set(region_keywords(base))))
     if spec["fig"] == "diff_map" and base is not None:
@@ -1309,6 +1324,12 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
                         + (f" at well {spec['well']}" if spec.get("well") else "") + ", depth increasing downward")
         out.update(counts=t["counts"], unit=t["unit"], rows=t["rows"], transitions=t["transitions"],
                    outside_qc_limits=t["outside_qc_limits"])
+    elif f == "property_stats":
+        t = view_stats(spec, data)
+        out["shows"] = (f"statistics of every property over the active cells with a value"
+                        + (f", by {spec['by']} ID" if spec.get("by") else "")
+                        + f", {'pore-volume weighted' if spec['weight'] == 'pore_volume' else 'by cell'}")
+        out.update(t)
     elif f == "revision_compare":
         t = view_stats(spec, data, base)
         out["shows"] = (f"each property of this version against version id {spec['base_version_id']}, cell for cell "

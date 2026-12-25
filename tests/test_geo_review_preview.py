@@ -190,7 +190,8 @@ def test_model_without_payload_in_the_workbench(cfg):
     app = ReviewApp(cfg, vid, token="T")
     st, m = get(app, f"/api/meta?version_id={vid}")
     assert m["db_only"] and m["views"] == ["layer_map", "section", "distributions", "poroperm", "diff_map",
-                                       "grid_summary", "cells", "revision_compare"] and not m["can_preview"]
+                                       "grid_summary", "cells", "revision_compare", "property_stats"] \
+        and not m["can_preview"]
     assert m["wells"] == [] and m["grid"] == [10, 10, 3]
     assert post(app, "/api/view", {"spec": {"fig": "surfaces"}})[0] == 400
     st, v = post(app, "/api/view", {"spec": {"fig": "section", "kw": "PORO", "along": "x", "cell": [1, 4]}})

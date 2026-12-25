@@ -305,6 +305,21 @@ GT06 and G10 of agugun/arsnt-studio#98, in `arsnt/geo/revisions.py`.
   - **Unit systems:** versions whose unit systems differ are refused, as `volumes` and `revision_compare` refuse
     them.
 
+#### Property statistics table (#526)
+
+GT03 of agugun/arsnt-studio#98, `tables.property_stats`.
+
+- **`property_stats` (D1):** a table view like #516's (`figure: null`, rows in `stats`). Each row is one property
+  keyword with `distributions.stats()`'s fields unchanged: `count`, `missing`, `inactive`, `min`, `max`, `mean`,
+  `std`, `P10`, `P50`, `P90`, `median`, and `outside_qc_limits` where an existing check limits the property.
+  Region keywords have no row (IDs are categories).
+- **`by` (D2):** a region keyword gives one row per property and region ID, over the active cells with that ID. That
+  is the same as #514's filter on that ID. An ID with no active cell gives no row.
+- **`weight` (D3):** `cells` or `pore_volume` where the version offers it. The weight and percentile method are
+  stated once (`weight`, `percentiles`, `basis`), not per row.
+- **The cell filter (D4):** taken like `distributions`. With `by`, the rows are the filter's cells split by ID.
+- **No new rule or number (D5):** permeabilities are linear values, as `distributions` gives them unlogged.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:
