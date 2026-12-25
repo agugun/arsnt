@@ -16,6 +16,7 @@ from .validators.fluid_qc_dataset import SCHEMA_NAME as FLUID_QC_SCHEMA, SCHEMA_
 from .validators.rock_qc_schema import SCHEMA_NAME as ROCK_QC_SCHEMA, SCHEMA_VERSION as ROCK_QC_VERSION
 from .validators.well_qc_schema import SCHEMA_NAME as WELL_QC_SCHEMA, SCHEMA_VERSION as WELL_QC_VERSION
 from .validators.sim_qc_dataset import SCHEMA_NAME as SIM_QC_SCHEMA, SCHEMA_VERSION as SIM_QC_VERSION
+from .validators.init_qc_dataset import SCHEMA_NAME as INIT_QC_SCHEMA, SCHEMA_VERSION as INIT_QC_VERSION
 
 CONTRACT = 1
 
@@ -90,6 +91,12 @@ COMMANDS = {
                         "dataset_schema": {"name": SIM_QC_SCHEMA, "version": SIM_QC_VERSION},
                         "exit": {"0": "read-only simulation run dataset (including failed/partial runs or unavailable logs)",
                                  "1": "refused or failed, the reason on stderr"}},
+    "deck qc-data": {"args": "<deck_id> --json",
+                     "json": ["schema", "deck", "components", "stored_source_fingerprint", "init_view",
+                              "init_review", "counts", "scope_gaps", "acceptance_gate"],
+                     "dataset_schema": {"name": INIT_QC_SCHEMA, "version": INIT_QC_VERSION},
+                     "exit": {"0": "read-only initialization/FIP dataset (including missing init_view or stale acceptance)",
+                              "1": "refused or failed, the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
                                   "qc_report", "open_change_comments", "recorded_decision", "legacy_review",

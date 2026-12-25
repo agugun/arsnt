@@ -229,6 +229,23 @@ def cmd_results_qc_data(args):
     print(rendered)
 
 
+def cmd_deck_qc_data(args):
+    """Declared read-only initialization & FIP QA/QC dataset transport for Studio (#522 / #441)."""
+    import json
+    import sqlite3
+
+    from .deck.qc_data import read_workspace_init_qc_data
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_init_qc_data(cfg, args.deck_id)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_model_notebook(args):
     """QC notebooks (fluid or geo): re-run the standard QC, start or run an investigation (same rules as the
     MCP tools)."""
@@ -2330,6 +2347,10 @@ def main(argv=None):
     x.add_argument("--open", action="store_true", help="open it in ResInsight")
     x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_deck_init)
+    x = dk.add_parser("qc-data", help="read the versioned initialization & FIP QA/QC dataset (no build, Flow run, or approval)")
+    x.add_argument("deck_id", type=int)
+    x.add_argument("--json", action="store_true", required=True, help="emit the versioned JSON dataset")
+    x.set_defaults(fn=cmd_deck_qc_data)
     x = dk.add_parser("compare", help="are two decks the same simulation deck? (parsed: grid, tables, arrays, schedule)")
     x.add_argument("original")
     x.add_argument("generated")
