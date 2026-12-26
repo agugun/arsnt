@@ -21,6 +21,9 @@ from plotly.subplots import make_subplots
 from ..core.files import sha256_of
 from ..validators._util import read_array
 from .qc_lib import LAYOUT, cells_affected, finding, overall, show_findings, show_list, write_summary  # noqa: F401  (re-exported)
+from .qc_lib import evidence_of, limit, observed_range, observed_value
+
+M = "geo_qc_lib"                     # #529: where the limits below are set
 
 AREAS = ("surfaces", "wells", "properties", "volumes", "files")   # SCAL, rock, contacts: the res model's QC
 # thresholds (metres, fractions): a build that honours its data sits well inside the pass limits
@@ -176,7 +179,10 @@ def surface_checks(data: dict) -> list[dict]:
     st = "pass" if mx <= TOP_WARN else "warn" if mx <= TOP_FAIL else "fail"
     out.append(finding(area, "Surfaces honour the well tops", st,
                        f"largest misfit {worst['misfit']:+.2f} m ({worst['well_name']}, {worst['surface']}); "
-                       f"limits {TOP_WARN:g} m warn, {TOP_FAIL:g} m fail; mean |misfit| {mf['misfit'].abs().mean():.2f} m"))
+                       f"limits {TOP_WARN:g} m warn, {TOP_FAIL:g} m fail; mean |misfit| {mf['misfit'].abs().mean():.2f} m",
+                       observed=observed_value(mx, "largest |misfit| of a surface against a well top", "m"),
+                       limits=[limit("warn", "above", TOP_WARN, "m"), limit("fail", "above", TOP_FAIL, "m")],
+                       evidence=evidence_of(f"{M}.TOP_WARN, {M}.TOP_FAIL", "surface vs well top at the well's column")))
     ld, zi = data["layer_depths"], zone_index(data)
     surf = data["spec"]["surfaces"]
     min_th = float(data["spec"].get("min_thickness", 0.5))
@@ -187,7 +193,11 @@ def surface_checks(data: dict) -> list[dict]:
                            "pass" if pinched == 0 else "warn",
                            f"{pinched:.1%} of columns at {min_th:g} m (surfaces were stopped from crossing there); "
                            f"thickness {th.min():.1f}-{th.max():.1f} m" if pinched else
-                           f"thickness {th.min():.1f}-{th.max():.1f} m", {"zones": [top]} if pinched else None))
+                           f"thickness {th.min():.1f}-{th.max():.1f} m", {"zones": [top]} if pinched else None,
+                           observed=observed_value(pinched, f"share of columns at the minimum thickness {min_th:g} m"),
+                           limits=[limit("warn", "above", 0)],
+                           evidence=evidence_of(f"the model spec's min_thickness ({M}.surface_checks; 0.5 m when the "
+                                                f"spec has none)", "surfaces were stopped from crossing there")))
     return out
 
 
@@ -246,29 +256,47 @@ def well_checks(data: dict) -> list[dict]:
         st = "pass" if d.max() <= ok else "warn" if d.max() <= warn else "fail"
         out.append(finding(area, f"Model {key.replace('log10_', 'log10 ')} matches the upscaled logs at the wells", st,
                            f"largest difference {df.loc[d.idxmax(), col]:+.3g} ({w['well_name']}, layer {int(w['layer'])}, "
-                           f"{w['offset_m']:.0f} m from its cell centre); limits {ok:g} pass, {warn:g} warn"))
+                           f"{w['offset_m']:.0f} m from its cell centre); limits {ok:g} pass, {warn:g} warn",
+                           observed=observed_value(d.max(), f"largest |model - upscaled log| of {key.replace('_', ' ')} "
+                                                            "at the wells"),
+                           limits=[limit("warn", "above", ok), limit("fail", "above", warn)],
+                           evidence=evidence_of(f"{M}.WELL_TOL['{key}']", "model cell (at the cell centre) vs upscaled "
+                                                "log (at the well): the difference grows with the well's offset")))
     wc = well_cells(data)
     shared = wc[wc.duplicated(["i", "j"], keep=False)]["well_name"].tolist()
     if shared:
         out.append(finding(area, "Each well has its own grid column", "warn",
                            f"{shared} share a column, so the model can't honour each one's logs; refine dx/dy",
-                           {"wells": [str(w) for w in shared]}))
+                           {"wells": [str(w) for w in shared]},
+                           observed=observed_value(len(shared), "wells sharing a grid column"),
+                           limits=[limit("warn", "above", 0)],
+                           evidence=evidence_of(f"{M}.well_checks", "wells in one column can't each be honoured")))
     nz, used = data["nz"], set(data["upscaled"]["layer"])
     empty = [k for k in range(1, nz + 1) if k not in used]
     out.append(finding(area, "Every layer has log data", "pass" if not empty else "warn",
                        f"layers {empty} have no log samples: filled with the default porosity and the poro-perm "
-                       "transform" if empty else f"all {nz} layers", {"layers": [int(k) for k in empty]}))
+                       "transform" if empty else f"all {nz} layers", {"layers": [int(k) for k in empty]},
+                       observed=observed_value(len(empty), "layers without log samples"),
+                       limits=[limit("warn", "above", 0)],
+                       evidence=evidence_of(f"{M}.well_checks", "a layer with no log sample is filled with the default "
+                                                                "porosity and the poro-perm transform")))
     tw, lw = set(data["tops"]["well_name"].astype(str)), set(data["logs"]["well_name"].astype(str))
     if lw - tw:
         out.append(finding(area, "Every logged well has tops", "warn",
-                           f"logs of {sorted(lw - tw)} are not used: no tops place them on the grid"))
+                           f"logs of {sorted(lw - tw)} are not used: no tops place them on the grid",
+                           observed=observed_value(len(lw - tw), "logged wells without tops"),
+                           limits=[limit("warn", "above", 0)],
+                           evidence=evidence_of(f"{M}.well_checks", "logs of a well without tops are not used")))
     loo = leave_one_out(data)
     if len(loo):
         rmse = float(np.sqrt(((loo["phi_predicted"] - loo["phi_log"]) ** 2).mean()))
         out.append(finding(area, "Porosity predicted from the other wells (leave one well out)",
                            "pass" if rmse <= LOO_PHI_WARN else "warn",
                            f"RMSE {rmse:.3f} over {len(loo)} well-layers; above {LOO_PHI_WARN:g} the wells don't "
-                           "predict each other and the map between them is weakly constrained"))
+                           "predict each other and the map between them is weakly constrained",
+                           observed=observed_value(rmse, "leave-one-well-out porosity RMSE"),
+                           limits=[limit("warn", "above", LOO_PHI_WARN)],
+                           evidence=evidence_of(f"{M}.LOO_PHI_WARN", "leave-one-well-out porosity RMSE")))
     return out
 
 
@@ -292,7 +320,11 @@ def property_checks(data: dict) -> list[dict]:
             share = float(held.mean())
             out.append(finding(area, f"{kw} not held at the build's clip limits", "pass" if share <= CLIP_WARN else "warn",
                                f"{share:.1%} of cells at {lo:g} or {hi:g}; the kriged values went outside the range there",
-                               None if share <= CLIP_WARN else {"cells": cells_affected(held)}))
+                               None if share <= CLIP_WARN else {"cells": cells_affected(held)},
+                               observed=observed_value(share, f"share of cells at {lo:g} or {hi:g}"),
+                               limits=[limit("warn", "above", CLIP_WARN)],
+                               evidence=evidence_of(f"{M}.CLIP_WARN, {M}.{'PHI_CLIP' if kw == 'PORO' else 'PERM_CLIP'}",
+                                                    "share of cells sitting on a build clip limit")))
     if "NTG" in arr:
         n = arr["NTG"]
         has_vsh = data["logs"]["vsh"].notna().any() if len(data["logs"]) else False
@@ -300,13 +332,20 @@ def property_checks(data: dict) -> list[dict]:
         out.append(finding(area, "NTG within 0-1", "pass" if ok else "fail",
                            f"{n.min():.2f}-{n.max():.2f}, mean {n.mean():.2f}"
                            + ("" if has_vsh else "; no Vsh log, so NTG = 1"),
-                           None if ok else {"cells": cells_affected((n < 0) | (n > 1))}))
+                           None if ok else {"cells": cells_affected((n < 0) | (n > 1))},
+                           observed=observed_range(n.min(), n.max(), "NTG of the cells"),
+                           limits=[limit("fail", "below", 0), limit("fail", "above", 1)],
+                           evidence=evidence_of(f"{M}.property_checks", "net to gross is a fraction, 0 to 1")))
     lg = reservoir_logs(data)
     if "PORO" in arr and lg["phi"].notna().any():
         d = float(arr["PORO"].mean() - lg["phi"].mean())
         out.append(finding(area, "Model mean porosity close to the log mean", "pass" if abs(d) <= MEAN_PHI_WARN else "warn",
                            f"model {arr['PORO'].mean():.3f}, logs {lg['phi'].mean():.3f} inside the reservoir "
-                           f"(difference {d:+.3f}; cells are equally weighted, logs by sample)"))
+                           f"(difference {d:+.3f}; cells are equally weighted, logs by sample)",
+                           observed=observed_value(abs(d), "|model mean porosity - log mean| inside the reservoir"),
+                           limits=[limit("warn", "above", MEAN_PHI_WARN)],
+                           evidence=evidence_of(f"{M}.MEAN_PHI_WARN",
+                                                "model mean porosity vs log mean inside the reservoir")))
     return out
 
 
@@ -367,7 +406,11 @@ def volume_checks(data: dict) -> list[dict]:
     if worst is not None:
         out.append(finding(area, "Stored arrays give the build's pore volumes", "pass" if worst <= 1e-4 else "fail",
                            f"largest relative difference {worst:.2e} (the arrays the deck builder reads vs the build's "
-                           "own numbers)"))
+                           "own numbers)",
+                           observed=observed_value(worst, "largest relative pore-volume difference of a zone"),
+                           limits=[limit("fail", "above", 1e-4)],
+                           evidence=evidence_of(f"{M}.volume_checks", "the arrays the deck builder reads vs the "
+                                                                      "build's own numbers")))
     tot, hc = v["pore_volume_rm3"].sum(), v["hcpv_rm3"].sum(min_count=1)
     if pd.isna(hc):
         out.append(finding(area, "Hydrocarbon pore volume", "n/a",
@@ -375,7 +418,10 @@ def volume_checks(data: dict) -> list[dict]:
                            "model's contacts initialise the model)"))
     else:
         out.append(finding(area, "Hydrocarbon pore volume", "pass" if hc > 0 else "fail",
-                           f"{hc / 1e6:.2f} million rm3, {hc / tot:.0%} of the pore volume {tot / 1e6:.2f} million rm3"))
+                           f"{hc / 1e6:.2f} million rm3, {hc / tot:.0%} of the pore volume {tot / 1e6:.2f} million rm3",
+                           observed=observed_value(hc, "hydrocarbon pore volume", "rm3"),
+                           limits=[limit("fail", "at or below", 0, "rm3")],
+                           evidence=evidence_of(f"{M}.volume_checks", "a model with no hydrocarbon pore volume fails")))
     return out
 
 
@@ -384,7 +430,11 @@ def file_checks(data: dict) -> list[dict]:
     changed = [f["keyword"] for f in data["files"] if not f["same"]]
     return [finding("files", "Grid and arrays are the registered files", "fail" if changed else "pass",
                     f"changed or missing since registration: {changed}" if changed else
-                    f"{len(data['files'])} files, sha256 as registered")]
+                    f"{len(data['files'])} files, sha256 as registered",
+                    observed=observed_value(len(changed), "files changed or missing since registration"),
+                    limits=[limit("fail", "above", 0)],
+                    evidence=evidence_of(f"{M}.file_checks", "a file whose sha256 differs from the registered one, "
+                                                             "or that is missing, fails"))]
 
 
 def run_all_checks(data: dict) -> list[dict]:

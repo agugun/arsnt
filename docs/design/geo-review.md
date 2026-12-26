@@ -320,6 +320,31 @@ GT03 of agugun/arsnt-studio#98, `tables.property_stats`.
 - **The cell filter (D4):** taken like `distributions`. With `by`, the rows are the filter's cells split by ID.
 - **No new rule or number (D5):** permeabilities are linear values, as `distributions` gives them unlogged.
 
+#### QC findings: observed value, limits and evidence (#529)
+
+GT05 of agugun/arsnt-studio#98. Each geo QC finding (imported grids, `geo_import_qc_lib`; built models,
+`geo_qc_lib`) can carry three optional fields beside `affects` (#497), through `qc_lib.finding`:
+
+- **`observed`:** the value the check judged, `{"value", "unit", "what"}`, or `{"min", "max", "unit", "what"}` for
+  a check with a limit at each end (NTG within 0–1). For example the largest PORO of an active cell, the thinnest
+  active cell in the grid's unit, or a count of cells, wells, layers or files.
+- **`limits`:** the limits the check applies, `[{"status", "when", "value", "unit"}]`, where `when` is "above",
+  "below" or "at or below". A check with two levels has two (TOP_WARN/TOP_FAIL, WELL_TOL's pair).
+- **`evidence`:** `{"source", "basis"}`. `source` names the module constant (`geo_import_qc_lib.PORO_HIGH`), or the
+  check function where the limit has no constant (a count above 0 in `fault_checks`). `basis` is the check's own
+  comment or wording, not new reasoning about why the value was chosen.
+
+Rules:
+- **Only what the check already compares (D2):** the observed value against the limits gives the finding's status,
+  which is unchanged. The `detail` sentence is unchanged.
+- **None for:** "n/a" findings, checks that describe without comparing (Grid orientation, Cell sizes), "check could
+  run", the grid-file sha check, and the two built-model checks that compare whole arrays with `np.allclose`
+  (PERMY = PERMX, PERMZ / PERMX = kv/kh), which have no single value to report.
+- **Units:** as the check states them (`m`, `mD`, the grid's unit, `rm3`); `null` where it states none.
+- **Other domains (D4):** fluid, rock, reservoir and well findings don't fill them, so their reports are unchanged.
+- **Served (D5):** the fields travel with the findings into the QC report, `meta.findings` and `describe`.
+- **Not used:** `core/qc_policy`'s `RuleObservation` and catalogue (#451); moving onto it is a separate change.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

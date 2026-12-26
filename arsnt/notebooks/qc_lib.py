@@ -30,15 +30,55 @@ KIJ_USUAL = 0.10                     # as arsnt.pvt.engine.KIJ_USUAL (not import
 CELL_LIMIT = 1000          # cells listed per finding (#497): a size limit on the report, not an engineering one
 
 
-def finding(area: str, check: str, status: str, detail: str = "", affects: dict | None = None) -> dict:
+def finding(area: str, check: str, status: str, detail: str = "", affects: dict | None = None,
+            observed: dict | None = None, limits: list[dict] | None = None, evidence: dict | None = None) -> dict:
     """A QC finding. affects (#497): what the check found it is about, where the check determines it:
     {"cells": cells_affected(mask), "layers": [...], "wells": [...], "zones": [...]}, only the keys that apply.
-    A finding without it records no identity (not "no cells")."""
+    A finding without it records no identity (not "no cells").
+    observed, limits, evidence (#529, optional; geo checks fill them): the value the check judged
+    (`observed_value`, `observed_range`), the limits it applied (`limit`) and where they are set in the code
+    (`evidence_of`). A finding without them records none; the status is the check's own, as before."""
     f = {"area": area, "check": check, "status": status, "detail": detail}
     affects = {k: v for k, v in (affects or {}).items() if v}
     if affects:
         f["affects"] = affects
+    if observed:
+        f["observed"] = observed
+    if limits:
+        f["limits"] = limits
+    if evidence:
+        f["evidence"] = evidence
     return f
+
+
+def _num(v):
+    """A JSON number: a numpy scalar as a Python one, a value that isn't finite as None."""
+    import math
+    import numbers
+    v = int(v) if isinstance(v, numbers.Integral) else float(v)
+    return v if not isinstance(v, float) or math.isfinite(v) else None
+
+
+def observed_value(value, what: str, unit: str | None = None) -> dict:
+    """#529: the one value a check judged, e.g. the largest porosity of an active cell, in the check's unit."""
+    return {"value": _num(value), "unit": unit, "what": what}
+
+
+def observed_range(lo, hi, what: str, unit: str | None = None) -> dict:
+    """#529: the range a check judged, for a check with a limit at each end (e.g. NTG within 0-1)."""
+    return {"min": _num(lo), "max": _num(hi), "unit": unit, "what": what}
+
+
+def limit(status: str, when: str, value, unit: str | None = None) -> dict:
+    """#529: a limit the check applies: the finding takes `status` when the observed value is `when` ("above",
+    "below", "at or below") `value`."""
+    return {"status": status, "when": when, "value": _num(value), "unit": unit}
+
+
+def evidence_of(source: str, basis: str) -> dict:
+    """#529: where the limit is set (a module constant, or the check's code where it has none) and the check's own
+    wording or comment for it: no new reasoning."""
+    return {"source": source, "basis": basis}
 
 
 def cells_affected(mask) -> dict | None:
