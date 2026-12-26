@@ -144,7 +144,8 @@ def test_statuses_and_details_match_the_checks_without_identity():
     poro = np.full((2, 2, 3), 0.2)
     poro[1, 1, 1] = 0.0
     d = imported(top, bottom, PORO=poro, PERMX=np.full((2, 2, 3), 30000.0))
-    got = [{k: v for k, v in f.items() if k != "affects"} for f in gi.grid_checks(d) + gi.property_checks(d)]
+    extra = ("affects", "observed", "limits", "evidence")             # #497, #529: fields beside the finding
+    got = [{k: v for k, v in f.items() if k not in extra} for f in gi.grid_checks(d) + gi.property_checks(d)]
     assert [(f["check"], f["status"]) for f in got] == [
         ("Active cells", "pass"), ("Layers increase with depth (k down)", "fail"), ("No collapsed active cells", "pass"),
         ("Grid orientation", "pass"), ("Depth range", "pass"), ("Cell sizes", "pass"),
