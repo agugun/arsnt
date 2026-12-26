@@ -28,5 +28,6 @@ def read_workspace_sim_qc_data(cfg, run_id: int) -> dict:
         run, deck, results = dataset._capture(con, run_id)
         con.execute("COMMIT")
     log_diag = dataset.inspect_log(run.get("log_path"))
+    num_diag = dataset.inspect_numerical_diagnostics(run.get("log_path"))
     artifacts = dataset.inspect_output_artifacts(run.get("out_dir"))
-    return dataset.build(run, deck, results, log_diag, artifacts)
+    return dataset.build(run, deck, results, log_diag, artifacts, num_diag)

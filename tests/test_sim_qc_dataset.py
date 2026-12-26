@@ -233,6 +233,59 @@ def test_contract_declares_results_qc_data():
     assert cmd["dataset_schema"] == {"name": SCHEMA_NAME, "version": SCHEMA_VERSION}
     for key in (
         "schema", "run", "deck", "stored_source_fingerprint", "summary_vectors",
-        "series", "log_diagnostics", "output_artifacts", "counts", "scope_gaps", "execution_vs_qc",
+        "series", "log_diagnostics", "numerical_diagnostics", "output_artifacts",
+        "counts", "scope_gaps", "execution_vs_qc",
     ):
         assert key in cmd["json"]
+
+
+def test_numerical_diagnostics_full_partial_and_missing(cfg, tmp_path):
+    out_full = tmp_path / "run_full"
+    out_full.mkdir()
+    full_log = out_full / "run.log"
+    full_log.write_text(
+        "Report step 1/2 at day 30.0/60.0, date = 2025-01-31\n"
+        "Chopping time step due to convergence failure\n"
+        "Reducing time step size\n"
+        "Report step 2/2 at day 60.0/60.0, date = 2025-03-02\n"
+        "Total time steps:          24\n"
+        "Total nonlinear iterations: 68\n"
+        "Total linear iterations:    412\n"
+        "Number of failed time steps: 2\n"
+        "Solver time:               3.45 s\n"
+        "End of simulation\n",
+        encoding="utf-8",
+    )
+
+    out_partial = tmp_path / "run_partial"
+    out_partial.mkdir()
+    partial_log = out_partial / "run.log"
+    partial_log.write_text("Report step 1/2 at day 30.0/60.0, date = 2025-01-31\n", encoding="utf-8")
+
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        id_full = _seed_run(con, deck_id, status="done", out_dir=str(out_full), log_path=str(full_log))
+        id_partial = _seed_run(con, deck_id, status="running", out_dir=str(out_partial), log_path=str(partial_log))
+        id_missing = _seed_run(con, deck_id, status="stored", out_dir=str(out_partial), log_path=None)
+
+    ds_full = read_workspace_sim_qc_data(cfg, id_full)
+    nd = ds_full["numerical_diagnostics"]
+    assert nd["status"] == "available"
+    assert nd["total_time_steps"] == 24
+    assert nd["nonlinear_iterations"] == 68
+    assert nd["linear_iterations"] == 412
+    assert nd["failed_time_steps"] == 2
+    assert nd["timestep_cuts"] == 2
+    assert nd["solver_time_s"] == 3.45
+    assert len(nd["convergence_warnings"]) == 1
+    assert ds_full["counts"]["convergence_warnings"] == 1
+    assert "numerical_convergence_not_evaluated" not in ds_full["scope_gaps"]
+
+    ds_partial = read_workspace_sim_qc_data(cfg, id_partial)
+    assert ds_partial["numerical_diagnostics"]["status"] == "partial"
+    assert "numerical_convergence_not_evaluated" in ds_partial["scope_gaps"]
+
+    ds_missing = read_workspace_sim_qc_data(cfg, id_missing)
+    assert ds_missing["numerical_diagnostics"]["status"] == "not_available"
+    assert "numerical_convergence_not_evaluated" in ds_missing["scope_gaps"]
+
