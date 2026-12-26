@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review: a `property_stats` table with the statistics of every property at once, for the whole version or split by a region keyword's IDs, by cell or pore-volume weight, and with the cell filter (#526)
+
 - Geo review: a `revision_compare` table comparing two versions of a model property by property, cell for cell (changed cells by the version diff's own rule, the change's range, cells active in one version only), and the diff map now measures and draws only the cells active in both versions, counts its changed cells and shows the rest in grey (#524)
 
 - Add read-only versioned initialization and fluid-in-place QA/QC dataset transport (`arsnt deck qc-data <deck_id> --json`, schema `arsnt.init_qc_dataset` v1, declared in `arsnt contract --json`): returns deck metadata, exact linked component revisions (`fluid`, `geo`, `well`, `res` with approval & unit-system consistency), stored `init_view.json` fluids-in-place/regions/checks/hash, hash-bound `init_review` & `acceptance_gate` (`accepted_current`, `stale_acceptance`, `rejected`, `pending`), deterministic fingerprint, counts, and explicit `scope_gaps` without modifying the database or running Flow (#522)

@@ -195,3 +195,35 @@ def cells(data: dict, offset: int, limit: int) -> dict:
             "units_recorded": bool(vu), "geometry": g is not None,
             "sources": {k: (data.get("sources") or {}).get(k) for k in data["keywords"]},
             "global_index": GLOBAL_INDEX, "active_index": ACTIVE_INDEX, "grid": [nx, ny, nz]}
+
+
+# ---------------------------------------------------------------- GT03 (#526)
+def property_stats(data: dict, region_keywords: list[str], by: str | None = None, weight: str = "cells") -> dict:
+    """GT03 (#526): Core's statistics (distributions.stats, #500) of every property keyword, over the version's
+    active cells with a value, or split by a region keyword's IDs (D2: the same as #514's filter on that ID). data may
+    carry a cell filter (VOL.FILTER_MASK, D4): the rows are then over its cells. A region keyword has no row of its
+    own, and a region ID with no active cell gives none (D5). The weight and percentile method are stated once (D3);
+    each row has stats()'s other fields unchanged."""
+    from . import distributions as D
+    kept = VOL.cells_kept(data)
+    act = VOL.active(data)
+    props = [k for k in data["keywords"] if k not in region_keywords]
+    if by is None:
+        groups = [(None, data)]
+    else:
+        r = np.asarray(data["arrays"][by], dtype=float)
+        ids = np.unique(r[act & np.isfinite(r)])
+        groups = [(_value(v), {**data, VOL.FILTER_MASK: kept & (r == v)}) for v in ids]
+    rows, method = [], None
+    for rid, d in groups:
+        for kw in props:
+            st = D.stats(data["arrays"][kw], d, weight, False, kw)
+            method = st.pop("percentiles")
+            st.pop("weight")
+            rows.append({"keyword": kw, "region": None if by is None else {"kw": by, "id": rid}, **st})
+    return {"rows": rows, "by": by, "weight": weight, "keywords": props,
+            "percentiles": method or ("Pn: n % of the " + ("cells" if weight == "cells" else "pore volume")
+                                      + " below (P10 low)"),
+            "basis": ("over the active cells with a value" + (f", by {by} ID (the cells with that ID)" if by else "")
+                      + "; statistics as the distributions view gives them (linear values), weighted "
+                      + ("by cell" if weight == "cells" else "by pore volume"))}

@@ -83,7 +83,7 @@ def test_the_filter_is_checked_and_echoed_normalized():
 def test_meta_lists_what_a_filter_can_choose():
     f = views.meta(model())["filter"]
     assert f == {"views": ["layer_map", "section", "distributions", "poroperm", "volumes", "grid_quality", "profile",
-                           "cells"], "layers": NZ,
+                           "cells", "property_stats"], "layers": NZ,
                  "zones": ["Upper", "Lower"], "region_ids": {"SATNUM": [1, 2], "FACIES": [1, 2, 3]}}
 
 
