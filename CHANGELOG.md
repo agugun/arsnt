@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add deterministic regional-vs-field Fluids-in-Place closure check (`reconcile_regional_fip`: `ROIP`/`RGIP`/`RWIP` region sums vs `FOIP`/`FGIP`/`FWIP` with `abs_delta`, `rel_delta`, `relative_tolerance`, and `all_closed`) as additive `fip_reconciliation` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `regional_fip_closure_mismatch` in `scope_gaps` when unclosed (#531)
+
 - Geo QC findings: each check's observed value, the limits it applies and where they are set (`observed`, `limits`, `evidence`), from what the check already compares, with statuses and wording unchanged (#529)
 
 - Parse OPM Flow numerical convergence and timestep-cut diagnostics (`total_time_steps`, `nonlinear_iterations`, `linear_iterations`, `failed_time_steps`, `timestep_cuts`, `solver_time_s`, bounded `convergence_warnings`) from `run.log` into additive `numerical_diagnostics` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), reporting `available`/`partial`/`not_available` and clearing `numerical_convergence_not_evaluated` from `scope_gaps` only when numerical summary lines are present (#528)
