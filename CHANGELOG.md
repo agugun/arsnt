@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Parse OPM Flow numerical convergence and timestep-cut diagnostics (`total_time_steps`, `nonlinear_iterations`, `linear_iterations`, `failed_time_steps`, `timestep_cuts`, `solver_time_s`, bounded `convergence_warnings`) from `run.log` into additive `numerical_diagnostics` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), reporting `available`/`partial`/`not_available` and clearing `numerical_convergence_not_evaluated` from `scope_gaps` only when numerical summary lines are present (#528)
+
 - Geo review: a `property_stats` table with the statistics of every property at once, for the whole version or split by a region keyword's IDs, by cell or pore-volume weight, and with the cell filter (#526)
 
 - Geo review: a `revision_compare` table comparing two versions of a model property by property, cell for cell (changed cells by the version diff's own rule, the change's range, cells active in one version only), and the diff map now measures and draws only the cells active in both versions, counts its changed cells and shows the rest in grey (#524)

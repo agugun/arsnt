@@ -114,6 +114,69 @@ def inspect_output_artifacts(out_dir: str | None) -> dict:
     return {"status": "available", "files": files}
 
 
+def inspect_numerical_diagnostics(log_path: str | None) -> dict:
+    """Read-only OPM Flow numerical convergence & timestep-cut parser (bounded memory)."""
+    import re
+
+    empty = {
+        "status": "not_available",
+        "reason": None,
+        "total_time_steps": None,
+        "nonlinear_iterations": None,
+        "linear_iterations": None,
+        "failed_time_steps": None,
+        "timestep_cuts": 0,
+        "solver_time_s": None,
+        "convergence_warnings": [],
+    }
+    if not log_path or not str(log_path).strip():
+        return {**empty, "reason": "no log_path recorded on run"}
+    p = Path(log_path)
+    if not p.is_file():
+        return {**empty, "reason": f"log file not found at {log_path}"}
+
+    text = p.read_text(encoding="utf-8", errors="replace")
+
+    def _last_int(pattern: str) -> int | None:
+        m = re.findall(pattern, text, flags=re.IGNORECASE | re.MULTILINE)
+        return int(m[-1]) if m else None
+
+    def _last_float(pattern: str) -> float | None:
+        m = re.findall(pattern, text, flags=re.IGNORECASE | re.MULTILINE)
+        return float(m[-1]) if m else None
+
+    total_steps = _last_int(r"^\s*Total\s+time\s+steps\s*:\s*(\d+)")
+    nl_iters = _last_int(r"^\s*(?:Total\s+)?nonlinear\s+iterations\s*:\s*(\d+)")
+    lin_iters = _last_int(r"^\s*(?:Total\s+)?linear\s+iterations\s*:\s*(\d+)")
+    failed_steps = _last_int(r"^\s*(?:Number\s+of\s+)?failed\s+time\s+steps\s*:\s*(\d+)")
+    solver_s = _last_float(r"^\s*(?:Solver|Linear\s+solve)\s+time\s*:\s*([\d.]+)\s*s")
+
+    cut_re = re.compile(r"chopping\s+time\s+step|reducing\s+time\s+step|time\s+step\s+failed", re.IGNORECASE)
+    warn_re = re.compile(r"convergence\s+fail|material\s+balance|linear\s+solver\s+failed", re.IGNORECASE)
+    cuts = 0
+    warnings: list[str] = []
+    for ln in text.splitlines():
+        if cut_re.search(ln):
+            cuts += 1
+        if warn_re.search(ln) and len(warnings) < 20:
+            warnings.append(ln.strip())
+
+    has_metrics = any(v is not None for v in (total_steps, nl_iters, lin_iters, failed_steps, solver_s))
+    status = "available" if has_metrics else "partial"
+    reason = None if has_metrics else "log file contains no OPM Flow numerical summary lines"
+    return {
+        "status": status,
+        "reason": reason,
+        "total_time_steps": total_steps,
+        "nonlinear_iterations": nl_iters,
+        "linear_iterations": lin_iters,
+        "failed_time_steps": failed_steps,
+        "timestep_cuts": cuts,
+        "solver_time_s": solver_s,
+        "convergence_warnings": warnings,
+    }
+
+
 def _fingerprint(run: dict, deck: dict, results: list[tuple[str, float, float]]) -> str:
     payload = {"run": run, "deck": deck, "results": results}
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -126,8 +189,22 @@ def build(
     results: list[tuple[str, float, float]],
     log_diagnostics: dict,
     output_artifacts: dict,
+    numerical_diagnostics: dict | None = None,
 ) -> dict:
     """Assemble the deterministic arsnt.sim_qc_dataset v1 payload."""
+    if numerical_diagnostics is None:
+        numerical_diagnostics = {
+            "status": "not_available",
+            "reason": "numerical diagnostics not inspected",
+            "total_time_steps": None,
+            "nonlinear_iterations": None,
+            "linear_iterations": None,
+            "failed_time_steps": None,
+            "timestep_cuts": 0,
+            "solver_time_s": None,
+            "convergence_warnings": [],
+        }
+
     grouped: dict[str, tuple[list[float], list[float]]] = {}
     for vec, t, v in results:
         ts, vs = grouped.setdefault(vec, ([], []))
@@ -166,7 +243,8 @@ def build(
         exts = {f["ext"] for f in output_artifacts.get("files") or []}
         if ".UNRST" not in exts:
             scope_gaps.append("no_3d_restart_file")
-    scope_gaps.append("numerical_convergence_not_evaluated")
+    if numerical_diagnostics.get("status") != "available":
+        scope_gaps.append("numerical_convergence_not_evaluated")
     scope_gaps.append("history_alignment_not_evaluated")
 
     return {
@@ -202,6 +280,7 @@ def build(
         "summary_vectors": summary_vectors,
         "series": series,
         "log_diagnostics": log_diagnostics,
+        "numerical_diagnostics": numerical_diagnostics,
         "output_artifacts": output_artifacts,
         "counts": {
             "vectors": len(summary_vectors),
@@ -211,6 +290,7 @@ def build(
             "other_vectors": scope_counts["other"],
             "total_points": len(results),
             "log_errors": len(log_diagnostics.get("errors") or []),
+            "convergence_warnings": len(numerical_diagnostics.get("convergence_warnings") or []),
             "output_files": len(output_artifacts.get("files") or []),
         },
         "scope_gaps": scope_gaps,
