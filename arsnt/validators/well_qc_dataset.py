@@ -69,7 +69,8 @@ def _capture(con, version_id: int) -> tuple[dict, dict | None, dict[str, list[di
     if header.get("geo_version_id") is not None:
         g = con.execute(
             """
-            SELECT g.id AS version_id, gm.name AS model_name, g.version, g.status, g.unit_system
+            SELECT g.id AS version_id, gm.name AS model_name, g.version, g.status, g.unit_system,
+                   g.nx, g.ny, g.nz
             FROM geo_model_versions g
             JOIN geo_models gm ON gm.id = g.geo_model_id
             WHERE g.id = ?
@@ -173,6 +174,184 @@ def load_qc_summary(qc_summary_path: Path | None) -> dict:
     return {"status": "available", "findings": [f for f in findings if isinstance(f, dict)], "reason": None}
 
 
+def evaluate_well_checks(
+    tables: dict[str, list[dict]],
+    geo_revision: dict | None = None,
+) -> dict:
+    """Evaluate deterministic, read-only trajectory, completion, and control consistency checks."""
+    wells = tables.get("wells") or []
+    if not wells:
+        return {
+            "status": "not_available",
+            "reason": "no wells stored for this revision",
+            "counts": {"pass": 0, "warn": 0, "fail": 0},
+            "checks": [],
+        }
+
+    well_type_by_name = {w["well_name"]: str(w.get("well_type") or "").upper() for w in wells}
+    traj_by_well: dict[str, list[dict]] = {}
+    for r in tables.get("well_trajectory") or []:
+        traj_by_well.setdefault(r["well_name"], []).append(r)
+    comp_by_well: dict[str, list[dict]] = {}
+    for r in tables.get("well_completions") or []:
+        comp_by_well.setdefault(r["well_name"], []).append(r)
+    ev_by_well: dict[str, list[dict]] = {}
+    for r in tables.get("well_events") or []:
+        ev_by_well.setdefault(r["well_name"], []).append(r)
+
+    nx = geo_revision.get("nx") if isinstance(geo_revision, dict) else None
+    ny = geo_revision.get("ny") if isinstance(geo_revision, dict) else None
+    nz = geo_revision.get("nz") if isinstance(geo_revision, dict) else None
+
+    checks: list[dict] = []
+
+    def _add(area: str, check: str, well_name: str | None, status: str, detail: str) -> None:
+        checks.append({
+            "area": area,
+            "check": check,
+            "well_name": well_name,
+            "status": status,
+            "detail": detail,
+        })
+
+    # 1. Trajectory checks: MD monotonicity and TVD <= MD
+    traj_md_range: dict[str, tuple[float, float]] = {}
+    for w in wells:
+        name = w["well_name"]
+        stations = traj_by_well.get(name) or []
+        if not stations:
+            continue
+        mds: list[float] = []
+        non_mono = False
+        tvd_exceeds = 0
+        for st in stations:
+            md = st.get("md")
+            tvd = st.get("tvd")
+            if md is None or not isinstance(md, (int, float)) or isinstance(md, bool):
+                non_mono = True
+                continue
+            md_f = float(md)
+            if mds and md_f <= mds[-1]:
+                non_mono = True
+            mds.append(md_f)
+            if tvd is not None and isinstance(tvd, (int, float)) and not isinstance(tvd, bool):
+                if float(tvd) > md_f + 1e-6:
+                    tvd_exceeds += 1
+        if mds:
+            traj_md_range[name] = (min(mds), max(mds))
+        if non_mono:
+            _add("trajectory", "md_monotonic", name, "fail", f"{len(stations)} stations contain non-increasing or missing MD")
+        else:
+            _add("trajectory", "md_monotonic", name, "pass", f"{len(stations)} stations strictly increasing in MD")
+        if tvd_exceeds > 0:
+            _add("trajectory", "tvd_le_md", name, "fail", f"{tvd_exceeds} station(s) have TVD > MD")
+        else:
+            _add("trajectory", "tvd_le_md", name, "pass", f"all {len(stations)} stations satisfy TVD <= MD")
+
+    # 2. Completion MD and IJK bounds
+    for w in wells:
+        name = w["well_name"]
+        comps = comp_by_well.get(name) or []
+        if not comps:
+            continue
+        md_issues: list[str] = []
+        has_md = False
+        ijk_issues: list[str] = []
+        has_ijk = False
+        md_bounds = traj_md_range.get(name)
+
+        for c in comps:
+            top_md, bot_md = c.get("top_md"), c.get("bottom_md")
+            if top_md is not None or bot_md is not None:
+                has_md = True
+                if top_md is not None and bot_md is not None and float(top_md) > float(bot_md):
+                    md_issues.append(f"top_md ({top_md}) > bottom_md ({bot_md})")
+                if md_bounds is not None:
+                    lo, hi = md_bounds
+                    if top_md is not None and float(top_md) < lo - 1e-6:
+                        md_issues.append(f"top_md ({top_md}) < trajectory min MD ({lo})")
+                    if bot_md is not None and float(bot_md) > hi + 1e-6:
+                        md_issues.append(f"bottom_md ({bot_md}) > trajectory max MD ({hi})")
+
+            ci, cj, ck1, ck2 = c.get("i"), c.get("j"), c.get("k1"), c.get("k2")
+            if any(v is not None for v in (ci, cj, ck1, ck2)):
+                has_ijk = True
+                if ck1 is not None and ck2 is not None and int(ck1) > int(ck2):
+                    ijk_issues.append(f"k1 ({ck1}) > k2 ({ck2})")
+                for label, val, limit in (("i", ci, nx), ("j", cj, ny), ("k1", ck1, nz), ("k2", ck2, nz)):
+                    if val is None:
+                        continue
+                    ival = int(val)
+                    if ival < 1:
+                        ijk_issues.append(f"{label}={ival} < 1")
+                    elif limit is not None and ival > int(limit):
+                        ijk_issues.append(f"{label}={ival} > {int(limit)}")
+
+        if has_md:
+            if md_issues:
+                _add("completions", "completion_md_bounds", name, "fail", "; ".join(md_issues[:4]))
+            else:
+                _add("completions", "completion_md_bounds", name, "pass", f"{len(comps)} completion(s) within MD bounds")
+        if has_ijk:
+            if ijk_issues:
+                _add("completions", "completion_ijk_bounds", name, "fail", "; ".join(ijk_issues[:4]))
+            else:
+                grid_note = f" within {nx}x{ny}x{nz}" if (nx and ny and nz) else ""
+                _add("completions", "completion_ijk_bounds", name, "pass", f"{len(comps)} completion(s) valid IJK{grid_note}")
+
+    # 3. Event well-reference and control consistency
+    unknown_ev_wells = sorted({e["well_name"] for e in (tables.get("well_events") or []) if e["well_name"] not in well_type_by_name})
+    if unknown_ev_wells:
+        _add(
+            "events",
+            "event_well_reference",
+            None,
+            "fail",
+            f"events reference unknown well(s): {', '.join(unknown_ev_wells[:5])}",
+        )
+
+    rate_keys = ("oil_rate", "water_rate", "gas_rate", "liquid_rate", "bhp", "thp")
+    for w in wells:
+        name = w["well_name"]
+        evs = ev_by_well.get(name) or []
+        if not evs:
+            continue
+        wtype = well_type_by_name[name]
+        fail_reasons: list[str] = []
+        warn_reasons: list[str] = []
+        for e in evs:
+            for rk in rate_keys:
+                rv = e.get(rk)
+                if rv is not None and isinstance(rv, (int, float)) and not isinstance(rv, bool) and float(rv) < 0:
+                    fail_reasons.append(f"negative {rk}={rv}")
+            ctrl = str(e.get("control") or "").upper()
+            st = str(e.get("status") or "").upper()
+            if wtype == "INJECTOR" and ctrl in ("ORAT", "LRAT"):
+                fail_reasons.append(f"producer control '{ctrl}' on INJECTOR")
+            elif wtype == "PRODUCER" and ctrl == "RATE":
+                warn_reasons.append("injection control 'RATE' on PRODUCER")
+            elif st == "OPEN" and not ctrl:
+                warn_reasons.append("OPEN event missing control mode")
+        if fail_reasons:
+            _add("events", "event_control_consistency", name, "fail", "; ".join(fail_reasons[:4]))
+        elif warn_reasons:
+            _add("events", "event_control_consistency", name, "warn", "; ".join(warn_reasons[:4]))
+        else:
+            _add("events", "event_control_consistency", name, "pass", f"{len(evs)} event(s) consistent with {wtype}")
+
+    counts = {
+        "pass": sum(1 for c in checks if c["status"] == "pass"),
+        "warn": sum(1 for c in checks if c["status"] == "warn"),
+        "fail": sum(1 for c in checks if c["status"] == "fail"),
+    }
+    return {
+        "status": "available",
+        "reason": None,
+        "counts": counts,
+        "checks": checks,
+    }
+
+
 def build(
     header: dict,
     geo_revision: dict | None,
@@ -201,6 +380,7 @@ def build(
     }
 
     summaries = _summarize_wells(tables)
+    well_checks = evaluate_well_checks(tables, geo_revision)
     qc = qc_summary if isinstance(qc_summary, dict) else {"status": "not_available", "findings": [], "reason": None}
     findings = qc.get("findings") or []
 
@@ -238,6 +418,8 @@ def build(
         scope_gaps.append("no_stored_history_events")
     if qc.get("status") != "available":
         scope_gaps.append("recorded_qc_summary_not_available")
+    if well_checks["counts"]["fail"] > 0:
+        scope_gaps.append("well_consistency_check_failures")
 
     return {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
@@ -245,6 +427,7 @@ def build(
         "stored_source_fingerprint": _fingerprint(revision, tables),
         "tables": tables,
         "well_summaries": summaries,
+        "well_checks": well_checks,
         "qc_summary": {
             "status": qc.get("status", "not_available"),
             "reason": qc.get("reason"),

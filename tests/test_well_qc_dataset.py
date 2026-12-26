@@ -195,3 +195,83 @@ def test_cli_well_qc_data_strictly_read_only_and_matches_contract(cfg, tmp_path,
         main(["--config", str(toml), "well", "qc-data", "9999", "--json"])
     assert exc.value.code == 1
     assert "not found" in capsys.readouterr().err
+
+
+def test_well_checks_pass_on_consistent_model(cfg):
+    con = db.connect(cfg.database)
+    try:
+        vid = _seed_well_model(con, with_trajectory=True, with_history=True, with_geo=True)
+        ds = WQD.read_well_qc_dataset(con, vid, qc_summary_path=None)
+    finally:
+        con.close()
+
+    wc = ds["well_checks"]
+    assert wc["status"] == "available"
+    assert wc["counts"]["fail"] == 0
+    assert wc["counts"]["warn"] == 0
+    assert wc["counts"]["pass"] >= 5
+    assert "well_consistency_check_failures" not in ds["scope_gaps"]
+
+
+def test_well_checks_detect_trajectory_completion_and_control_violations(cfg):
+    con = db.connect(cfg.database)
+    try:
+        vid = _seed_well_model(con, with_trajectory=True, with_history=True, with_geo=True)
+        # 1. Trajectory violation: TVD > MD on P1
+        con.execute(
+            "INSERT INTO well_trajectory (version_id, well_name, md, x, y, tvd) "
+            "VALUES (?, 'P1', 2200.0, 112.0, 218.0, 2250.0)",
+            (vid,),
+        )
+        # 2. Completion MD out of trajectory range + IJK outside 10x10x5 grid on P1
+        con.execute(
+            "INSERT INTO well_completions "
+            "(version_id, well_name, event_date, state, top_md, bottom_md, i, j, k1, k2, diameter, skin) "
+            "VALUES (?, 'P1', '2020-01-02', 'OPEN', 2150.0, 2500.0, 12, 3, 1, 6, 0.2, 0.0)",
+            (vid,),
+        )
+        # 3. Injector with producer-only control (ORAT)
+        con.execute(
+            "INSERT INTO well_events (version_id, well_name, event_date, mode, status, control, oil_rate, bhp) "
+            "VALUES (?, 'I1', '2020-03-01', 'PREDICTION', 'OPEN', 'ORAT', 10.0, 250.0)",
+            (vid,),
+        )
+        con.commit()
+        ds = WQD.read_well_qc_dataset(con, vid, qc_summary_path=None)
+    finally:
+        con.close()
+
+    wc = ds["well_checks"]
+    assert wc["status"] == "available"
+    assert wc["counts"]["fail"] >= 4
+    assert "well_consistency_check_failures" in ds["scope_gaps"]
+    failed_checks = {(c["well_name"], c["check"]) for c in wc["checks"] if c["status"] == "fail"}
+    assert ("P1", "tvd_le_md") in failed_checks
+    assert ("P1", "completion_md_bounds") in failed_checks
+    assert ("P1", "completion_ijk_bounds") in failed_checks
+    assert ("I1", "event_control_consistency") in failed_checks
+
+
+def test_evaluate_well_checks_duplicate_md_and_empty_wells():
+    empty = WQD.evaluate_well_checks({"wells": [], "well_trajectory": [], "well_completions": [], "well_events": []})
+    assert empty["status"] == "not_available"
+    assert empty["counts"] == {"pass": 0, "warn": 0, "fail": 0}
+
+    dup = WQD.evaluate_well_checks({
+        "wells": [{"well_name": "P1", "well_type": "PRODUCER"}],
+        "well_trajectory": [
+            {"well_name": "P1", "md": 100.0, "tvd": 100.0},
+            {"well_name": "P1", "md": 100.0, "tvd": 100.0},
+        ],
+        "well_completions": [],
+        "well_events": [
+            {"well_name": "P1", "status": "OPEN", "control": "RATE", "oil_rate": 50.0},
+            {"well_name": "GHOST", "status": "OPEN", "control": "ORAT", "oil_rate": 10.0},
+        ],
+    })
+    assert dup["status"] == "available"
+    by_check = {(c["well_name"], c["check"]): c["status"] for c in dup["checks"]}
+    assert by_check[("P1", "md_monotonic")] == "fail"
+    assert by_check[("P1", "event_control_consistency")] == "warn"
+    assert by_check[(None, "event_well_reference")] == "fail"
+
