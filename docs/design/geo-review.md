@@ -345,6 +345,42 @@ Rules:
 - **Served (D5):** the fields travel with the findings into the QC report, `meta.findings` and `describe`.
 - **Not used:** `core/qc_policy`'s `RuleObservation` and catalogue (#451); moving onto it is a separate change.
 
+#### Imported grids by depth, and faults (#535)
+
+G01/G02 of agugun/arsnt-studio#98. In `arsnt/geo/sections.py`, called from `review_views.figure`:
+
+- **Section by depth (D1):** an imported corner-point grid's section is drawn by depth, from the cell geometry Core
+  already reads from the registered grid file (`geo_import_qc_lib.cell_geometry`, the same geometry as #506 and #509).
+  - **Depths:** each cell lies between its top and bottom, the means of its four top and four bottom corners.
+  - **Horizontal axis:** the distance between the columns' cell centres (their mean over the layers), from the first
+    column, in the grid's length unit, or "unit not recorded".
+  - **Sampling:** on 240 depth bins, as `fig_section` samples a built model.
+  - **Not drawn:** an inactive cell, or one whose bottom isn't below its top (inverted or zero thickness).
+  - **Throws:** a throw in ZCORN shows as it is. Nothing is detected.
+  - **No geometry:** a deck-only grid stays by layer index, as before.
+- **Layer lines (D2):** each layer's top, and the last layer's bottom, as thin lines (`role: skip`). Imported grids
+  have no zones, so there are no horizons.
+- **Faults (D3, D4):** as Core stored the FAULTS records (the geo `faults` table), with MULTFLT from
+  `fault_multipliers`, or "MULTFLT 1, not set" where there is none. They are drawn in one trace (`role: faults`),
+  with the fault name, face and MULTFLT in the hover.
+  - **On a layer map:** a segment whose K1–K2 holds the layer is drawn on its cells' faces, on the map's cell-index
+    axes. X is drawn on the +i face and X- on the −i face, Y and Y- likewise in j. Z and Z- are drawn as the cell's
+    outline.
+  - **On a section:** a face that crosses the section is drawn between the cell centres, from the top of K1 to the
+    bottom of K2 at that column. That means X and X- along x, and Y and Y- along y. Faces parallel to the section,
+    and Z faces, aren't drawn.
+- **Served stats:** an imported grid's section has `basis` ("by depth from the cell geometry" or "by layer index (no
+  cell geometry)") and `length_unit`. Its layer maps and sections have `faults`: each name drawn, with its number of
+  FAULTS records.
+  - **Built models:** they have no faults, and their served stats are unchanged. `summarize` also gives their
+    section's basis.
+- **Clicks:** a click on a depth section gives the cell at that column and depth, or the column where no active cell
+  is there. A click on a fault gives no anchor.
+- **Static review page:** it draws the same served figures.
+- **No rule (D6):** nothing is detected from geometry or judged, and no check is added.
+- **Out of scope (D5):** layer maps in map coordinates (corner-point cells as polygons in map x, y). An imported
+  grid's layer map stays on cell indices.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

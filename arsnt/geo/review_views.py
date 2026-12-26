@@ -35,6 +35,7 @@ from . import grid_quality as GQ
 from . import profiles as PR
 from . import tables as TB
 from . import revisions as RV
+from . import sections as SEC
 from ..notebooks import runner
 
 FIGS = ("surfaces", "layer_map", "section", "well", "at_wells", "distributions", "poroperm", "diff_map", "volumes",
@@ -132,14 +133,16 @@ def load_db_only(con, version_id: int) -> dict:
             a = expand(kw["ACTNUM"], int)
             if a.size == nx * ny * nz:
                 arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
-    return {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
+    data = {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
             "nx": nx, "ny": ny, "nz": nz, "arrays": arrays, "areal": None, "layer_depths": None,
             "spec": {"surfaces": [], "layers": []}, "contacts": [], "zones": [], "files": files, "findings": [],
             "tops": pd.DataFrame(columns=["well_name", "surface", "x", "y", "tvd"]),
             "logs": pd.DataFrame(columns=["well_name", "tvd", "phi", "perm", "vsh"]),
             "upscaled": pd.DataFrame(columns=["well_name", "layer", "phi", "perm", "ntg"]),
             "db_only": True, "keywords": sorted(k for k in arrays if k != "ACTNUM"),
-            **({"_grid_path": grid_path} if grid_path else {})}      # cell geometry for volumes (#504), read when asked
+            **({"_grid_path": grid_path} if grid_path else {})}     # cell geometry for volumes (#504), read when asked
+    SEC.load_faults(con, data)                                    # #535: FAULTS and MULTFLT, as stored
+    return data
 
 
 def figs(data: dict) -> tuple[str, ...]:
@@ -683,6 +686,16 @@ def _pins_section(data, spec, i, j, pins):
     xs, ys = centres(data)
     ld = data["layer_depths"]
     out = []
+    if SEC.by_depth(data):                     # #535: at the cell's position and mid depth
+        c = SEC.columns(data, spec["along"], i, j)
+        for p in pins:
+            a = p["anchor"].get("cell")
+            if a and ((spec["along"] == "x" and a[1] - 1 == j) or (spec["along"] == "y" and a[0] - 1 == i)):
+                col, k = (a[0] - 1 if spec["along"] == "x" else a[1] - 1), a[2] - 1
+                z = 0.5 * (c["top"][k, col] + c["bottom"][k, col])
+                if np.isfinite(z):
+                    out.append((float(c["pos"][col]), float(z), p))
+        return out
     for p in pins:
         c = p["anchor"].get("cell")
         if not c:
@@ -805,7 +818,43 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         fig.update_layout(**{**gq.LAYOUT, "height": 520},
                           title=f"{spec['kw']} layer {spec['layer']} of {data['nz']}" + (f" (zone {z_name})" if z_name else ""))
         fig.update_yaxes(scaleanchor="x", scaleratio=1)
+        ft, _ = SEC.map_trace(data, spec["layer"]) if not data.get("areal") else (None, {})   # #535 D3
+        if ft is not None:
+            fig.add_trace(ft)
         pts = _pins_layer_map(data, spec, pins)
+        if pts:
+            fig.add_trace(_pin_trace(pts))
+    elif fig_name == "section" and SEC.by_depth(data):              # #535 D1: an imported grid's cells by depth
+        i, j = _section_ij(data, spec)
+        c = SEC.columns(data, spec["along"], i, j)
+        a = data["arrays"][spec["kw"]][c["slice"]]
+        depth, img = SEC.raster(np.log10(np.clip(a, 1e-6, None)) if spec["log"] else a, c)
+        full = img
+        unit = c["unit"] or "unit not recorded"
+        out = None
+        if spec.get("filter"):                                        # #520: left-out cells in their own state
+            _, om = SEC.raster(np.where(_left_out(data, c["slice"]), 1.0, np.nan), c)
+            out = np.isfinite(om)
+        hover = f"%{{x:.4g}} {unit}<br>depth %{{y:.4g}}"
+        fig = go.Figure(go.Heatmap(x=c["pos"], y=depth, z=full if out is None else np.where(out, np.nan, full),
+                                   colorscale="Viridis", meta={"role": "section"},
+                                   colorbar=dict(title=("log10 " if spec["log"] else "") + spec["kw"]),
+                                   hovertemplate=hover + "<br>%{z:.4g}<extra></extra>"))
+        if out is not None:
+            _keep_range(fig.data[0], full)
+            if out.any():
+                fig.add_trace(_left_out_trace(c["pos"], depth, out, hover))
+        for t in SEC.layer_lines(c):                                  # D2: each layer's top
+            fig.add_trace(t)
+        ft, _ = SEC.section_trace(data, c, spec["along"], i, j)      # D4: the faults crossing it
+        if ft is not None:
+            fig.add_trace(ft)
+        fig.update_yaxes(autorange="reversed", title=f"depth ({unit})")
+        fig.update_xaxes(title=f"distance along {'row j' if spec['along'] == 'x' else 'column i'} ({unit})")
+        fig.update_layout(**{**gq.LAYOUT, "height": 420}, title=f"{spec['kw']} section along {spec['along']} "
+                          f"({'row j' if spec['along'] == 'x' else 'column i'} {(j if spec['along'] == 'x' else i) + 1}), "
+                          "by depth from the cell geometry")
+        pts = _pins_section(data, spec, i, j, pins)
         if pts:
             fig.add_trace(_pin_trace(pts))
     elif fig_name == "section" and data["layer_depths"] is None:      # no depths: layers by index
@@ -1063,6 +1112,23 @@ def _fig_poroperm(spec: dict, data: dict):
     return fig
 
 
+def picture_facts(spec: dict, data: dict) -> dict:
+    """#535: what an imported (or deck) grid's section is drawn by, and the FAULTS a layer map or section draws."""
+    out = {}
+    if spec["fig"] == "layer_map" and data.get("faults") and not data.get("areal"):
+        out["faults"] = SEC.fault_stats(SEC.map_trace(data, spec["layer"])[1])
+    elif spec["fig"] == "section" and data.get("layer_depths") is None:
+        i, j = _section_ij(data, spec)
+        if SEC.by_depth(data):
+            c = SEC.columns(data, spec["along"], i, j)
+            out.update(basis="by depth from the cell geometry", length_unit=c["unit"])
+            if data.get("faults"):
+                out["faults"] = SEC.fault_stats(SEC.section_trace(data, c, spec["along"], i, j)[1])
+        else:
+            out["basis"] = "by layer index (no cell geometry)"
+    return out
+
+
 def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     """Core's statistics for a distributions or poroperm view (#500) and the table of a volumes view (#504), served
     with the figure; None for other views. With a cell filter (#514), over the cells it keeps."""
@@ -1070,6 +1136,9 @@ def view_stats(spec: dict, data: dict, base: dict | None = None) -> dict | None:
     out = _view_stats(spec, data, base)
     if out is None and spec.get("filter") and spec["fig"] in PICTURE_VIEWS:    # #520: a map's or section's
         out = {}
+    facts = picture_facts(spec, data) if spec["fig"] in ("layer_map", "section") else {}
+    if facts:                                                                    # #535
+        out = {**(out or {}), **facts}
     if out is not None and spec.get("filter"):
         out["filter"] = filter_summary(spec, data)
     return out
@@ -1131,6 +1200,15 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
         a = {"cell": [i + 1, j + 1, spec["layer"]], "kw": spec["kw"]}
         w = _well_at(data, i, j)
         return {**a, "well": w} if w else a
+    if role == "section" and x is not None and SEC.by_depth(data):     # #535: the column and the cell at that depth
+        si, sj = _section_ij(data, spec)
+        c = SEC.columns(data, spec["along"], si, sj)
+        col = SEC.column_at(c, x)
+        i, j = (col, sj) if spec["along"] == "x" else (si, col)
+        k = SEC.layer_at(c, col, float(y))
+        if k is None:
+            return {"column": [i + 1, j + 1]}
+        return {"cell": [i + 1, j + 1, k + 1], "kw": spec["kw"]}
     if role == "section" and x is not None:
         si, sj = _section_ij(data, spec)
         xs, ys = centres(data)
@@ -1278,9 +1356,12 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
             act = D.active(data)[spec["layer"] - 1]
             ids, n = np.unique(lay[act & np.isfinite(lay)], return_counts=True)
             out["regions"] = {f"{v:g}": int(c) for v, c in zip(ids, n)}
+        out.update(picture_facts(spec, data))
     elif f == "section":
         i, j = _section_ij(data, spec)
         sl = arr[spec["kw"]][:, j, :] if spec["along"] == "x" else arr[spec["kw"]][:, :, i]
+        out["basis"] = "by depth from the model's layer depths" if data["layer_depths"] is not None else None
+        out.update(picture_facts(spec, data))
         out["shows"] = (f"{spec['kw']} section along {spec['along']} through "
                         f"{spec.get('well') or f'cell {i + 1},{j + 1}'} ({'row j' if spec['along'] == 'x' else 'column i'} "
                         f"{(j if spec['along'] == 'x' else i) + 1})")
