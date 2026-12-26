@@ -93,7 +93,7 @@ COMMANDS = {
                                  "1": "refused or failed, the reason on stderr"}},
     "deck qc-data": {"args": "<deck_id> --json",
                      "json": ["schema", "deck", "components", "stored_source_fingerprint", "init_view",
-                              "init_review", "counts", "scope_gaps", "acceptance_gate"],
+                              "fip_reconciliation", "init_review", "counts", "scope_gaps", "acceptance_gate"],
                      "dataset_schema": {"name": INIT_QC_SCHEMA, "version": INIT_QC_VERSION},
                      "exit": {"0": "read-only initialization/FIP dataset (including missing init_view or stale acceptance)",
                               "1": "refused or failed, the reason on stderr"}},

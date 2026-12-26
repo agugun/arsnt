@@ -146,6 +146,79 @@ def _review_state(latest_review: dict | None, init_view: dict) -> str:
     return "pending"
 
 
+FIP_PHASE_PAIRS = (
+    ("oil", "FOIP", "ROIP"),
+    ("gas", "FGIP", "RGIP"),
+    ("water", "FWIP", "RWIP"),
+)
+FIP_CLOSURE_REL_TOL = 1e-4
+
+
+def reconcile_regional_fip(init_view: dict) -> dict:
+    """Deterministic arithmetic closure check: sum of stored regional FIP vs stored field total.
+
+    Does not replace an independent 3D cell-by-cell pore-volume recalculation.
+    """
+    import math
+
+    base = {
+        "status": "not_available",
+        "reason": None,
+        "basis": "stored_region_sum_vs_field_total",
+        "relative_tolerance": FIP_CLOSURE_REL_TOL,
+        "phases": [],
+        "all_closed": None,
+    }
+    if init_view.get("status") != "available":
+        return {**base, "reason": "init_view is not available"}
+
+    regions = [r for r in (init_view.get("regions") or []) if isinstance(r, dict)]
+    if not regions:
+        return {**base, "reason": "no regional FIP entries recorded in init_view"}
+
+    in_place = init_view.get("in_place") or {}
+    units = init_view.get("units") or {}
+    phases = []
+    for phase, fkey, rkey in FIP_PHASE_PAIRS:
+        fval = in_place.get(fkey)
+        if not (isinstance(fval, (int, float)) and not isinstance(fval, bool) and math.isfinite(float(fval))):
+            continue
+        rvals = [
+            float(r[rkey]) for r in regions
+            if isinstance(r.get(rkey), (int, float))
+            and not isinstance(r.get(rkey), bool)
+            and math.isfinite(float(r[rkey]))
+        ]
+        if not rvals:
+            continue
+        f_num = float(fval)
+        r_sum = sum(rvals)
+        abs_delta = r_sum - f_num
+        rel_delta = 0.0 if (f_num == 0.0 and r_sum == 0.0) else abs(abs_delta) / max(abs(f_num), 1.0)
+        phases.append({
+            "phase": phase,
+            "field_key": fkey,
+            "region_key": rkey,
+            "region_count": len(rvals),
+            "field_value": f_num,
+            "region_sum": r_sum,
+            "abs_delta": abs_delta,
+            "rel_delta": rel_delta,
+            "unit": units.get(fkey),
+            "closed": rel_delta <= FIP_CLOSURE_REL_TOL,
+        })
+
+    if not phases:
+        return {**base, "status": "partial", "reason": "regions recorded without matching ROIP/RGIP/RWIP phase totals"}
+
+    return {
+        **base,
+        "status": "available",
+        "phases": phases,
+        "all_closed": all(p["closed"] for p in phases),
+    }
+
+
 def _fingerprint(deck: dict, components: list[dict], latest_review: dict | None, view_sha256: str | None) -> str:
     payload = {
         "deck": deck,
@@ -166,6 +239,7 @@ def build(
 ) -> dict:
     """Assemble the deterministic arsnt.init_qc_dataset v1 payload."""
     review_state = _review_state(latest_review, init_view)
+    fip_rec = reconcile_regional_fip(init_view)
     checks = init_view.get("checks") or []
     warn_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "warn")
     fail_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "fail")
@@ -182,6 +256,8 @@ def build(
         scope_gaps.append("unapproved_component_models")
     if len(unit_systems) > 1:
         scope_gaps.append("unit_system_mismatch")
+    if fip_rec.get("status") == "available" and fip_rec.get("all_closed") is False:
+        scope_gaps.append("regional_fip_closure_mismatch")
     scope_gaps.append("independent_fip_reconciliation_not_evaluated")
     scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
 
@@ -199,6 +275,7 @@ def build(
         "components": components,
         "stored_source_fingerprint": _fingerprint(deck, components, latest_review, init_view.get("view_sha256")),
         "init_view": init_view,
+        "fip_reconciliation": fip_rec,
         "init_review": {
             "state": review_state,
             "review_count": review_count,

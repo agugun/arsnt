@@ -179,6 +179,50 @@ def test_contract_declares_deck_qc_data():
     assert cmd["dataset_schema"] == {"name": SCHEMA_NAME, "version": SCHEMA_VERSION}
     for key in (
         "schema", "deck", "components", "stored_source_fingerprint", "init_view",
-        "init_review", "counts", "scope_gaps", "acceptance_gate",
+        "fip_reconciliation", "init_review", "counts", "scope_gaps", "acceptance_gate",
     ):
         assert key in cmd["json"]
+
+
+def test_fip_reconciliation_closed_mismatch_and_missing(cfg):
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_validated_deck(con, name="FIP_DECK")
+
+    folder = cfg.file_store / "init_views" / f"FIP_DECK_deck{deck_id}"
+    folder.mkdir(parents=True, exist_ok=True)
+    view_file = folder / "init_view.json"
+
+    # 1. Missing init_view.json
+    ds_miss = read_workspace_init_qc_data(cfg, deck_id)
+    assert ds_miss["fip_reconciliation"]["status"] == "not_available"
+    assert ds_miss["fip_reconciliation"]["all_closed"] is None
+
+    # 2. Closed multi-region FIP (region 1 + region 2 == field total)
+    view_file.write_text(json.dumps({
+        "in_place": {"FOIP": 1000.0, "FWIP": 500.0},
+        "units": {"FOIP": "SM3", "FWIP": "SM3"},
+        "regions": {"1": {"ROIP": 600.0, "RWIP": 300.0}, "2": {"ROIP": 400.0, "RWIP": 200.0}},
+    }), encoding="utf-8")
+    ds_c = read_workspace_init_qc_data(cfg, deck_id)
+    rec_c = ds_c["fip_reconciliation"]
+    assert rec_c["status"] == "available"
+    assert rec_c["all_closed"] is True
+    assert len(rec_c["phases"]) == 2
+    assert "regional_fip_closure_mismatch" not in ds_c["scope_gaps"]
+    assert "independent_fip_reconciliation_not_evaluated" in ds_c["scope_gaps"]
+
+    # 3. Mismatched regional FIP (ROIP sums to 900 vs FOIP 1000 -> 10% delta)
+    view_file.write_text(json.dumps({
+        "in_place": {"FOIP": 1000.0},
+        "units": {"FOIP": "SM3"},
+        "regions": {"1": {"ROIP": 500.0}, "2": {"ROIP": 400.0}},
+    }), encoding="utf-8")
+    ds_m = read_workspace_init_qc_data(cfg, deck_id)
+    rec_m = ds_m["fip_reconciliation"]
+    assert rec_m["status"] == "available"
+    assert rec_m["all_closed"] is False
+    assert rec_m["phases"][0]["abs_delta"] == pytest.approx(-100.0)
+    assert rec_m["phases"][0]["rel_delta"] == pytest.approx(0.1)
+    assert rec_m["phases"][0]["closed"] is False
+    assert "regional_fip_closure_mismatch" in ds_m["scope_gaps"]
+
