@@ -229,6 +229,25 @@ def cmd_results_qc_data(args):
     print(rendered)
 
 
+def cmd_results_state(args):
+    """A run's restart state: its report steps and cell keywords, or one keyword at one step as a layer, row or
+    column slice (#546). Read-only; inactive cells are null."""
+    import json
+    import sqlite3
+
+    from .sim.state import read_workspace_state
+
+    axis = next(((a, getattr(args, a)) for a in ("layer", "row", "column") if getattr(args, a) is not None), (None, None))
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_state(cfg, args.run_id, args.step, args.kw, *axis)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_deck_qc_data(args):
     """Declared read-only initialization & FIP QA/QC dataset transport for Studio (#522 / #441)."""
     import json
@@ -2554,6 +2573,17 @@ def main(argv=None):
     x.add_argument("run_id", type=int)
     x.add_argument("--json", action="store_true", required=True, help="emit the versioned JSON dataset")
     x.set_defaults(fn=cmd_results_qc_data)
+    x = rs.add_parser("state", help="a run's restart state: its report steps and cell keywords, or one keyword at one "
+                                    "step as a layer, row or column slice (read-only; inactive cells null)")
+    x.add_argument("run_id", type=int)
+    x.add_argument("--step", type=int, help="the report step, as the restart file numbers it")
+    x.add_argument("--kw", help="a cell keyword written at that step (PRESSURE, SWAT, ...)")
+    sl = x.add_mutually_exclusive_group()
+    sl.add_argument("--layer", type=int, help="layer K (1-based)")
+    sl.add_argument("--row", type=int, help="row J (1-based): a section along I")
+    sl.add_argument("--column", type=int, help="column I (1-based): a section along J")
+    x.add_argument("--json", action="store_true", required=True, help="emit the JSON answer")
+    x.set_defaults(fn=cmd_results_state)
     gm = sub.add_parser("geo", help="geo modeler").add_subparsers(dest="gcmd", required=True)
     x = gm.add_parser("build", help="build a corner-point geo model from tops, logs and a spec")
     x.add_argument("--tops")

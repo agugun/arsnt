@@ -1,0 +1,218 @@
+"""A run's restart state as bounded slices (#546): `arsnt results state <run> --json`.
+
+Read-only. Without a slice asked for, the run's report steps and the cell keywords at each step are listed, from the
+UNRST's headers and array index; with one, one keyword at one step is read and one layer, row or column of it returned.
+
+- A **cell keyword** is a numeric array of a report step with one value per active cell, as the restart file writes
+  it. Nothing is derived: SOIL is listed only if the file has it.
+- A **slice** is one layer (K), row (J) or column (I) of the grid, by 1-based cell index, as global cells: an inactive
+  cell (EGRID ACTNUM 0) is null, never 0. A value the file holds as NaN or infinity is null too, and counted apart.
+- **Units** are the Eclipse convention for the restart header's unit system (#546, maintainer's decision): the file
+  records the unit system, not each array's unit. A keyword or unit system outside Core's table says so.
+- **Provenance**: the run, its UNRST and EGRID paths, sizes and modification times, and the step's date. The files
+  aren't hashed (#546, maintainer's decision).
+- **Bounded**: only the asked step's array of the asked keyword is read; only the slice is returned.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import numpy as np
+
+from ..contract import database_state
+from ..core import db
+
+# INTEHEAD: unit system, grid dimensions, active cells, date of the report step (day, month, year)
+IH_UNITS, IH_NX, IH_NY, IH_NZ, IH_NACTIVE, IH_DAY, IH_MONTH, IH_YEAR = 2, 8, 9, 10, 11, 64, 65, 66
+UNIT_SYSTEMS = {1: "METRIC", 2: "FIELD", 3: "LAB", 4: "PVT-M"}
+# The Eclipse convention, per keyword and unit system: what the restart arrays are written in
+FRACTION = {"METRIC": "fraction", "FIELD": "fraction"}
+UNITS = {
+    "PRESSURE": {"METRIC": "barsa", "FIELD": "psia"},
+    "SWAT": FRACTION, "SGAS": FRACTION, "SOIL": FRACTION,
+    "RS": {"METRIC": "sm3/sm3", "FIELD": "Mscf/stb"},
+    "RV": {"METRIC": "sm3/sm3", "FIELD": "stb/Mscf"},
+}
+NUMERIC = ("INTE", "REAL", "DOUB")
+AXES = {"layer": "K", "row": "J", "column": "I"}
+
+
+class StateError(ValueError):
+    """A request this run can't answer, with the reason."""
+
+
+def _restart(path: Path):
+    from opm.io.ecl import ERst
+    return ERst(str(path))
+
+
+def _file(path: Path) -> dict:
+    st = path.stat()
+    return {"path": str(path), "size_bytes": st.st_size,
+            "modified": dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc).isoformat(timespec="seconds")}
+
+
+def run_files(out_dir: str | None) -> tuple[Path, Path]:
+    """The run's UNRST and the EGRID of the same case. Refused when either is missing, or there are several cases."""
+    if not out_dir or not str(out_dir).strip():
+        raise StateError("no output folder is recorded on this run")
+    d = Path(out_dir)
+    if not d.is_dir():
+        raise StateError(f"the run's output folder is not there: {d}")
+    unrst = sorted(p for p in d.iterdir() if p.is_file() and p.suffix.upper() == ".UNRST")
+    if not unrst:
+        raise StateError(f"no unified restart file (.UNRST) in {d}: the run wrote no 3D state")
+    if len(unrst) > 1:
+        raise StateError(f"several restart files in {d} ({', '.join(p.name for p in unrst)}): which case is the "
+                         "run's is not recorded")
+    egrid = next((p for p in d.iterdir() if p.is_file() and p.suffix.upper() == ".EGRID"
+                  and p.stem.upper() == unrst[0].stem.upper()), None)
+    if egrid is None:
+        raise StateError(f"no {unrst[0].stem}.EGRID in {d}: the restart arrays can't be placed on cells without it")
+    return unrst[0], egrid
+
+
+def _grid(egrid: Path) -> tuple[tuple[int, int, int], np.ndarray]:
+    from opm.io.ecl import EclFile, EGrid
+    nx, ny, nz = (int(n) for n in EGrid(str(egrid)).dimension)
+    f = EclFile(str(egrid))
+    names = [a[0] for a in f.arrays]
+    actnum = (np.asarray(f["ACTNUM"], dtype=np.int64) != 0) if "ACTNUM" in names else np.ones(nx * ny * nz, bool)
+    if actnum.size != nx * ny * nz:
+        raise StateError(f"{egrid.name}: ACTNUM has {actnum.size} values for a {nx} x {ny} x {nz} grid")
+    return (nx, ny, nz), actnum
+
+
+def _header(rst, step: int) -> dict:
+    ih = np.asarray(rst["INTEHEAD", step])
+    dh = np.asarray(rst["DOUBHEAD", step]) if any(a[0] == "DOUBHEAD" for a in rst.arrays(step)) else None
+    try:
+        date = dt.date(int(ih[IH_YEAR]), int(ih[IH_MONTH]), int(ih[IH_DAY])).isoformat()
+    except ValueError:
+        date = None
+    return {"index": int(step), "date": date,
+            "elapsed_days": float(dh[0]) if dh is not None and len(dh) and math.isfinite(dh[0]) else None,
+            "unit_system": UNIT_SYSTEMS.get(int(ih[IH_UNITS])),
+            "dims": (int(ih[IH_NX]), int(ih[IH_NY]), int(ih[IH_NZ])), "nactive": int(ih[IH_NACTIVE])}
+
+
+def _checked(head: dict, dims: tuple, actnum: np.ndarray, unrst: Path, egrid: Path) -> None:
+    if head["dims"] != dims:
+        raise StateError(f"report step {head['index']} of {unrst.name} is for a "
+                         f"{' x '.join(map(str, head['dims']))} grid, {egrid.name} is {' x '.join(map(str, dims))}")
+    if head["nactive"] != int(actnum.sum()):
+        raise StateError(f"report step {head['index']} of {unrst.name} has {head['nactive']} active cells, "
+                         f"{egrid.name} has {int(actnum.sum())}")
+
+
+def unit(keyword: str, unit_system: str | None) -> dict:
+    """The keyword's unit by the Eclipse convention, or why it isn't given."""
+    if unit_system is None:
+        return {"unit": None, "reason": "the restart header names no unit system Core knows"}
+    u = UNITS.get(keyword.upper(), {}).get(unit_system)
+    if u is None:
+        return {"unit": None, "reason": f"{keyword} in {unit_system} is not in Core's Eclipse unit convention table"}
+    return {"unit": u, "convention": f"Eclipse {unit_system}"}
+
+
+def _cell_keywords(rst, step: int, nactive: int) -> list[str]:
+    return [a[0] for a in rst.arrays(step) if a[1].name in NUMERIC and int(a[2]) == nactive]
+
+
+def listing(unrst: Path, egrid: Path) -> dict:
+    """The run's report steps and the cell keywords at each, from the headers and the array index only."""
+    dims, actnum = _grid(egrid)
+    rst = _restart(unrst)
+    steps, systems = [], set()
+    for s in rst.report_steps:
+        head = _header(rst, s)
+        _checked(head, dims, actnum, unrst, egrid)
+        systems.add(head["unit_system"])
+        steps.append({"index": head["index"], "date": head["date"], "elapsed_days": head["elapsed_days"],
+                      "keywords": _cell_keywords(rst, s, head["nactive"])})
+    system = next(iter(systems)) if len(systems) == 1 else None
+    return {"files": {"UNRST": _file(unrst), "EGRID": _file(egrid)},
+            "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
+            "unit_system": system, "steps": steps}
+
+
+def _plane(dims: tuple, axis: str, index: int) -> tuple[np.ndarray, list[str]]:
+    """Global cell indices of the slice, as rows x columns, and what rows and columns run along."""
+    nx, ny, nz = dims
+    n = {"layer": nz, "row": ny, "column": nx}[axis]
+    if not 1 <= index <= n:
+        raise StateError(f"{AXES[axis]} {index} is outside the grid: {AXES[axis]} runs 1 to {n}")
+    g = np.arange(nx * ny * nz).reshape(nz, ny, nx)      # i fastest, then j, then k
+    if axis == "layer":
+        return g[index - 1], ["J", "I"]
+    if axis == "row":
+        return g[:, index - 1, :], ["K", "I"]
+    return g[:, :, index - 1], ["K", "J"]
+
+
+def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, index: int) -> dict:
+    """One keyword at one report step, on one layer, row or column; inactive cells null."""
+    if axis not in AXES:
+        raise StateError(f"a slice is a layer, row or column, not {axis!r}")
+    dims, actnum = _grid(egrid)
+    rst = _restart(unrst)
+    if step not in list(rst.report_steps):
+        raise StateError(f"{unrst.name} has no report step {step}; it has {', '.join(map(str, rst.report_steps))}")
+    head = _header(rst, step)
+    _checked(head, dims, actnum, unrst, egrid)
+    kws = _cell_keywords(rst, step, head["nactive"])
+    if keyword not in kws:
+        raise StateError(f"report step {step} of {unrst.name} has no cell keyword {keyword}; it has "
+                         f"{', '.join(kws) or 'none'}")
+    active = np.asarray(rst[keyword, step], dtype=float)
+    cells, along = _plane(dims, axis, index)
+    full = np.full(actnum.size, np.nan)
+    full[actnum] = active
+    vals = full[cells]
+    on = actnum[cells]
+    finite = on & np.isfinite(vals)
+    shown = [[float(v) if ok else None for v, ok in zip(row, oks)] for row, oks in zip(vals, finite)]
+    stats = {"min": float(vals[finite].min()) if finite.any() else None,
+             "max": float(vals[finite].max()) if finite.any() else None,
+             "count": int(finite.sum()), "inactive": int((~on).sum()), "non_finite": int((on & ~finite).sum())}
+    return {"files": {"UNRST": _file(unrst), "EGRID": _file(egrid)},
+            "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
+            "unit_system": head["unit_system"],
+            "step": {"index": head["index"], "date": head["date"], "elapsed_days": head["elapsed_days"]},
+            "keyword": keyword, **unit(keyword, head["unit_system"]),
+            "slice": {"axis": axis, "index": index, "rows": along[0], "columns": along[1],
+                      "shape": [int(cells.shape[0]), int(cells.shape[1])]},
+            "values": shown, "stats": stats}
+
+
+def _run(cfg, run_id: int) -> dict:
+    state = database_state(cfg.database)
+    if state["state"] != "current":
+        raise ValueError(state["message"])
+    with closing(sqlite3.connect(cfg.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as con:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA query_only = ON")
+        if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
+            raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
+        row = con.execute("SELECT id, deck_id, status, out_dir FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"no simulation run {run_id}")
+    return dict(row)
+
+
+def read_workspace_state(cfg, run_id: int, step: int | None = None, keyword: str | None = None,
+                         axis: str | None = None, index: int | None = None) -> dict:
+    """The listing, or with step, keyword and a slice the slice: strictly read-only."""
+    if type(run_id) is not int or run_id < 1:
+        raise ValueError("simulation run ID must be a positive integer")
+    asked = [step is not None, keyword is not None, axis is not None]
+    if any(asked) and not all(asked):
+        raise StateError("a slice needs a report step, a keyword, and one of a layer, row or column")
+    run = _run(cfg, run_id)
+    unrst, egrid = run_files(run["out_dir"])
+    body = listing(unrst, egrid) if step is None else state_slice(unrst, egrid, step, keyword, axis, index)
+    return {"run": {"id": run["id"], "deck_id": run["deck_id"], "status": run["status"]}, **body}
