@@ -226,3 +226,61 @@ def test_fip_reconciliation_closed_mismatch_and_missing(cfg):
     assert rec_m["phases"][0]["closed"] is False
     assert "regional_fip_closure_mismatch" in ds_m["scope_gaps"]
 
+
+def test_deck_checks_pass_warn_and_failures(cfg, tmp_path):
+    from arsnt.validators.init_qc_dataset import evaluate_deck_checks
+
+    assert "deck_checks" in contract.COMMANDS["deck qc-data"]["json"]
+
+    # All approved, uniform units, non-negative FIP, accepted_current -> all pass
+    ok = evaluate_deck_checks(
+        components=[
+            {"kind": "fluid", "status": "approved", "unit_system": "METRIC"},
+            {"kind": "geo", "status": "approved", "unit_system": "METRIC"},
+        ],
+        init_view={
+            "status": "available",
+            "in_place": {"FOIP": 1000.0, "FPR": 250.0},
+            "regions": [{"region": 1, "ROIP": 1000.0}],
+        },
+        review_state="accepted_current",
+    )
+    assert ok["status"] == "available"
+    assert ok["counts"] == {"pass": 4, "warn": 0, "fail": 0}
+
+    # Mixed units, unapproved component, negative FIP, stale acceptance -> 4 failures
+    bad = evaluate_deck_checks(
+        components=[
+            {"kind": "fluid", "status": "draft", "unit_system": "METRIC"},
+            {"kind": "geo", "status": "approved", "unit_system": "FIELD"},
+        ],
+        init_view={
+            "status": "available",
+            "in_place": {"FOIP": -50.0, "FPR": 250.0},
+            "regions": [{"region": 1, "ROIP": 100.0}],
+        },
+        review_state="stale_acceptance",
+    )
+    assert bad["counts"]["fail"] == 4
+    failed = {c["check"] for c in bad["checks"] if c["status"] == "fail"}
+    assert failed == {
+        "components_approved",
+        "unit_system_uniformity",
+        "fip_non_negative",
+        "acceptance_hash_freshness",
+    }
+
+    # DB-backed deck with negative FOIP flags deck_consistency_check_failures
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_validated_deck(con, name="CHK_DECK")
+    folder = cfg.file_store / "init_views" / f"CHK_DECK_deck{deck_id}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "init_view.json").write_text(
+        json.dumps({"in_place": {"FOIP": -10.0}, "units": {"FOIP": "SM3"}}),
+        encoding="utf-8",
+    )
+    ds = read_workspace_init_qc_data(cfg, deck_id)
+    assert ds["deck_checks"]["counts"]["fail"] >= 1
+    assert "deck_consistency_check_failures" in ds["scope_gaps"]
+
+
