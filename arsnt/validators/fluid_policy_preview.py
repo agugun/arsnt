@@ -69,7 +69,11 @@ def read_preview(con, version_id: int, run_id: str) -> FluidPolicyPreview:
     The caller receives no authoritative eligibility decision. The dependency
     digest binds a deliberately limited manifest, not real case dependencies.
     """
-    data = read_fluid_qc_dataset(con, version_id)
+    return _project(read_fluid_qc_dataset(con, version_id), run_id)
+
+
+def _project(data, run_id):
+    version_id = data["revision"]["id"]
     rules = catalog()
     profile = qc.RuleProfile("fluid.stored_presence_numeric.preview", 1, rules.sha256,
                              "ARSNT draft mapping", "Proposed schema-backed checks only; not reviewed for activation")
