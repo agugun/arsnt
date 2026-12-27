@@ -106,7 +106,11 @@ def _outcomes(table):
 
 def read_pvtg_preview(con, version_id: int, run_id: str) -> FluidPolicyPreview:
     """Read one captured source and return exact draft findings/evidence; no writes."""
-    data = read_fluid_qc_dataset(con, version_id)
+    return _project(read_fluid_qc_dataset(con, version_id), run_id)
+
+
+def _project(data, run_id):
+    version_id = data["revision"]["id"]
     table = next(t for t in data["tables"] if t["table"] == "pvtg")
     proofs = [o for o in data["outcomes"] if o["rule_id"] == _PRESENCE.rule_id]
     if len(proofs) != 1 or proofs[0]["rule_version"] != _PRESENCE.version:
