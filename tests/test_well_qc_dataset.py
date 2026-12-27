@@ -275,3 +275,21 @@ def test_evaluate_well_checks_duplicate_md_and_empty_wells():
     assert by_check[("P1", "event_control_consistency")] == "warn"
     assert by_check[(None, "event_well_reference")] == "fail"
 
+
+def test_evaluate_well_checks_diameter_and_duplicate_events():
+    res = WQD.evaluate_well_checks({
+        "wells": [{"well_name": "P1", "well_type": "PRODUCER"}],
+        "well_trajectory": [],
+        "well_completions": [
+            {"well_name": "P1", "i": 1, "j": 1, "k1": 1, "k2": 1, "diameter": 0.0},
+        ],
+        "well_events": [
+            {"well_name": "P1", "event_date": "2025-01-01", "mode": "HISTORY", "status": "OPEN", "control": "ORAT", "oil_rate": 100.0},
+            {"well_name": "P1", "event_date": "2025-01-01", "mode": "HISTORY", "status": "OPEN", "control": "ORAT", "oil_rate": 120.0},
+        ],
+    })
+    by_check = {(c["well_name"], c["check"]): c["status"] for c in res["checks"]}
+    assert by_check[("P1", "completion_diameter_positive")] == "fail"
+    assert by_check[("P1", "event_date_uniqueness")] == "warn"
+
+
