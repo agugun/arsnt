@@ -217,6 +217,20 @@ output folder.
   file numbers it), `date`, `elapsed_days` and `keywords`.
   - A cell keyword is a numeric array with one value per active cell, as written. Nothing is derived.
   - Only headers and the array index are read.
+- **The run's grid against its deck's geo version (#550), in the listing only:** `geo` gives the run's `deck_id`
+  and `geo`, or `geo` null with a `reason`.
+  - **`geo`:** `geo_version_id`, `model_name` and `version`; `dims` (the geo version's) and `run_dims` (the
+    EGRID's), and `same_dims`. Where the dimensions differ, nothing else is compared.
+  - **`actnum_source`:** where the geo version's ACTNUM was read: a registered ACTNUM, the grid file, or "none
+    registered: every cell active".
+  - **`actnum`, where the dimensions match:** `counts` of cells active in both, active in the geo version only,
+    active in the run only, and inactive in both. `cells` lists the cells active on one side only by I, J, K, up to
+    `listed_up_to` (1,000) of each kind; the counts are always whole. `same` is true when no cell differs.
+    `actnum` is null with a `reason` where the geo version's file changed since it was registered.
+  - **`geometry`:** "not compared". COORD and ZCORN aren't read, so the same ACTNUM doesn't mean the same grid.
+  - **Bounded and read-only:** only the two ACTNUM arrays are read. The geo version's comes from #544's derived
+    copy when there is one (named by the registered hash); otherwise its file is hashed and parsed, and no copy is
+    written.
 - **With `--step N --kw NAME` and one of `--layer K`, `--row J` or `--column I`** (1-based):
   - `step`, `keyword` and `unit` (the Eclipse convention for the header's unit system, `convention`; or null with a
     `reason`);
