@@ -91,7 +91,10 @@ COMMANDS = {
                         "dataset_schema": {"name": SIM_QC_SCHEMA, "version": SIM_QC_VERSION},
                         "exit": {"0": "read-only simulation run dataset (including failed/partial runs or unavailable logs)",
                                  "1": "refused or failed, the reason on stderr"}},
-    # a run's restart state (#546): without --step, steps [{index, date, elapsed_days, keywords}]; with a slice,
+    # a run's restart state (#546): without --step, steps [{index, date, elapsed_days, keywords}] and geo (#550:
+    # deck_id, and geo {geo_version_id, model_name, version, dims, run_dims, same_dims, actnum_source, geometry
+    # "not compared", actnum {counts, cells listed up to 1000 per kind, listed_up_to, same}} or null with reason);
+    # with a slice,
     # step, keyword, unit (Eclipse convention, or null with reason), slice {axis, index, rows, columns, shape},
     # values (rows x columns, inactive cells null) and stats {min, max, count, inactive, non_finite}
     "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",

@@ -13,7 +13,9 @@ from arsnt.sim.qc_data import read_workspace_sim_qc_data
 from arsnt.validators.sim_qc_dataset import SCHEMA_NAME, SCHEMA_VERSION
 
 
-def _seed_deck(con) -> int:
+def _seed_deck(con, prepare_geo=None) -> int:
+    """A ready deck on approved fluid, geo, well and res versions. prepare_geo(con, geo_version_id), if given, sets
+    up the geo version before it is approved (approved versions are immutable)."""
     fm_id = con.execute("INSERT INTO fluid_models (name) VALUES ('F1')").lastrowid
     f_vid = con.execute(
         "INSERT INTO fluid_model_versions (fluid_model_id, version, status, unit_system, model_type, phases) "
@@ -27,6 +29,9 @@ def _seed_deck(con) -> int:
         "VALUES (?, 1, 'draft', 'METRIC', 'cartesian', 5, 5, 2)",
         (gm_id,),
     ).lastrowid
+
+    if prepare_geo is not None:
+        prepare_geo(con, g_vid)
 
     wm_id = con.execute("INSERT INTO well_models (name) VALUES ('W1')").lastrowid
     w_vid = con.execute(
