@@ -12,6 +12,8 @@
 
 - Add internal version-1 immutable QC policy snapshot publication and verification of exact catalog, profile and finalized rule observations, with atomic no-replacement storage, explicit expected digest and identity, and no change to engineering approvals or Studio readiness (#548)
 
+- Add an internal scoped fluid region/depth policy preview mapping seven PVTNUM and three RSVD/PBVD rules, exact EQLNUM warning instances and existing global PVTO reference evidence; no new tolerances, initialization inference or approval gate (#561)
+
 - Extend `results qc-data` `summary_checks` (`evaluate_summary_checks`) to also validate per-well cumulative monotonicity (`WOPT:*`/`WGPT:*`/`WWPT:*`/`WWIT:*`/`WGIT:*`), non-negative well rates/cumulatives (`WOPR:*`/`WGPR:*`/`WWPR:*`/`WWIR:*`/`WGIR:*`), and `[0, 1]` well water-cut bounds (`WWCT:*`) under the existing v1 schema (#549)
 
 - Results: `arsnt results state <run_id> --json` also gives `geo`, the run's grid against its deck's geo version: their dimensions, then ACTNUM cell by cell, counted as active in both, in the geo version only, in the run only, or inactive in both, with the cells active on one side only listed by I, J, K (up to 1,000 of each kind). Geometry is not compared. Only the two ACTNUM arrays are read, and nothing is written (#550)
