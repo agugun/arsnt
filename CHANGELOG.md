@@ -20,6 +20,8 @@
 
 - Add deterministic deck/initialization consistency checks (`evaluate_deck_checks`: component approval completeness, unit-system uniformity across `fluid`/`geo`/`well`/`res`, non-negative field/regional FIP and pressure values, and acceptance-hash freshness) as additive `deck_checks` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `deck_consistency_check_failures` in `scope_gaps` when any check fails (#542)
 
+- Add an internal scoped policy preview of five existing PVTW/DENSITY plausibility screening warnings per exact typed row/property, preserving METRIC/FIELD bounds and distinct material warning identities; proposed severity only, no new approval gate (#566)
+
 - Geo review: an imported grid's layer map can be drawn in map coordinates (`layer_map` `axes: "map"`, offered in `meta.layer_map_axes`): each cell's top face, coloured by its own value, in one flat `mesh3d` seen from above, with the cell filter's left-out cells in grey, the faults along their cells' top edges, clicks giving the cell under the point, and `axes`, `length_unit` and `faults` in the served stats (#540)
 
 - Add deterministic simulation summary consistency checks (`evaluate_summary_checks`: cumulative monotonicity for `FOPT`/`FGPT`/`FWPT`/`FWIT`/`FGIT`, non-negative field rates/cumulatives, non-negative `FPR`/`WBHP:*` pressures, and `[0, 1]` `FWCT` bounds) as additive `summary_checks` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), flagging `summary_consistency_check_failures` in `scope_gaps` when any check fails (#538)
