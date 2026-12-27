@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an internal scoped fluid policy preview mapping 6 existing table-presence and 26 numeric-validity rules to exact captured source/evidence identities, with explicit empty-table applicability and no new engineering gate or full-fluid eligibility claim (#554)
+
 - Add internal version-1 immutable QC policy snapshot publication and verification of exact catalog, profile and finalized rule observations, with atomic no-replacement storage, explicit expected digest and identity, and no change to engineering approvals or Studio readiness (#548)
 
 - Extend `results qc-data` `summary_checks` (`evaluate_summary_checks`) to also validate per-well cumulative monotonicity (`WOPT:*`/`WGPT:*`/`WWPT:*`/`WWIT:*`/`WGIT:*`), non-negative well rates/cumulatives (`WOPR:*`/`WGPR:*`/`WWPR:*`/`WWIR:*`/`WGIR:*`), and `[0, 1]` well water-cut bounds (`WWCT:*`) under the existing v1 schema (#549)
