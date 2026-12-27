@@ -5,6 +5,7 @@ PORO, PERMX, PERMY, PERMZ, NTG, SATNUM, FIPNUM, FACIES), imports it through Core
 workspace, and times, through ReviewApp's own HTTP handler:
   open         ReviewApp created and /api/meta answered, in a fresh process state (cold: no review cache)
   layer_map    the first layer map of PORO, layer 1
+  reopen       a new ReviewApp on the same version and /api/meta (what a later session pays), and its first layer map
   next_layer   PORO, layer 2 (20 warm repeats)
   section      a section of PORO along x through the middle column (20 warm repeats)
   distributions  PORO by cell (20 warm repeats)
@@ -108,6 +109,14 @@ def run_one(size: str, repeat: int) -> dict:
         t_open = time.perf_counter() - t
         view = {"fig": "layer_map", "kw": "PORO", "layer": 1, "version_id": vid}
         t_first = _call(app, "POST", "/api/view", {"spec": view})
+        app.con.close()
+        t = time.perf_counter()                        # a later open: a new workbench on the same version
+        app = ReviewApp(cfg, vid, token="T")
+        _call(app, "GET", f"/api/meta?version_id={vid}")
+        t_reopen = time.perf_counter() - t
+        t = time.perf_counter()
+        _call(app, "POST", "/api/view", {"spec": view})
+        t_reopen_map = time.perf_counter() - t
         warm = {
             "next_layer": [{"fig": "layer_map", "kw": "PORO", "layer": 2 if nz > 1 else 1, "version_id": vid}],
             "section": [{"fig": "section", "kw": "PORO", "cell": [nx // 2 + 1, ny // 2 + 1], "along": "x",
@@ -115,7 +124,7 @@ def run_one(size: str, repeat: int) -> dict:
             "distributions": [{"fig": "distributions", "kw": "PORO", "version_id": vid}],
         }
         out = {"size": size, "cells": nx * ny * nz, "import_s": round(t_import, 3), "open_s": round(t_open, 3),
-               "layer_map_s": round(t_first, 4)}
+               "layer_map_s": round(t_first, 4), "reopen_s": round(t_reopen, 3), "reopen_layer_map_s": round(t_reopen_map, 4)}
         for name, (spec,) in warm.items():
             ts = sorted(_call(app, "POST", "/api/view", {"spec": spec}) for _ in range(repeat))
             out[name] = {"median_s": round(statistics.median(ts), 4),
