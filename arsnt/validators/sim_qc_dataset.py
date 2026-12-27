@@ -177,6 +177,88 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
     }
 
 
+_CUMULATIVE_VECTORS = frozenset({"FOPT", "FGPT", "FWPT", "FWIT", "FGIT"})
+_NON_NEGATIVE_VECTORS = frozenset({
+    "FOPR", "FGPR", "FWPR", "FWIR", "FGIR",
+    "FOPT", "FGPT", "FWPT", "FWIT", "FGIT",
+})
+
+
+def evaluate_summary_checks(series: dict[str, dict]) -> dict:
+    """Evaluate deterministic, read-only physical/numerical checks on stored summary vectors."""
+    if not series:
+        return {
+            "status": "not_available",
+            "reason": "no stored summary vectors",
+            "counts": {"pass": 0, "warn": 0, "fail": 0},
+            "checks": [],
+        }
+
+    checks: list[dict] = []
+
+    def _add(vector: str, check: str, status: str, detail: str) -> None:
+        checks.append({
+            "vector": vector,
+            "check": check,
+            "status": status,
+            "detail": detail,
+        })
+
+    for vec in sorted(series):
+        raw_vals = (series.get(vec) or {}).get("values") or []
+        vals = [float(v) for v in raw_vals if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))]
+        if not vals:
+            continue
+
+        if vec in _CUMULATIVE_VECTORS:
+            drops = sum(1 for i in range(1, len(vals)) if vals[i] < vals[i - 1] - 1e-9)
+            if drops > 0:
+                _add(vec, "cumulative_monotonic", "fail", f"{drops} step(s) decreased in cumulative vector {vec}")
+            else:
+                _add(vec, "cumulative_monotonic", "pass", f"{len(vals)} point(s) non-decreasing")
+
+        if vec in _NON_NEGATIVE_VECTORS:
+            vmin = min(vals)
+            if vmin < -1e-9:
+                _add(vec, "non_negative_volumes_and_rates", "fail", f"minimum value {vmin:g} < 0")
+            else:
+                _add(vec, "non_negative_volumes_and_rates", "pass", f"all {len(vals)} point(s) >= 0 (min={vmin:g})")
+
+        if vec == "FPR" or vec.startswith("WBHP:"):
+            vmin = min(vals)
+            if vmin < 0.0:
+                _add(vec, "pressure_non_negative", "fail", f"minimum pressure {vmin:g} < 0")
+            else:
+                _add(vec, "pressure_non_negative", "pass", f"all {len(vals)} point(s) >= 0 (min={vmin:g})")
+
+        if vec == "FWCT":
+            vmin, vmax = min(vals), max(vals)
+            if vmin < -1e-6 or vmax > 1.0 + 1e-6:
+                _add(vec, "water_cut_bounds", "fail", f"range [{vmin:g}, {vmax:g}] outside [0, 1]")
+            else:
+                _add(vec, "water_cut_bounds", "pass", f"all {len(vals)} point(s) within [0, 1]")
+
+    if not checks:
+        return {
+            "status": "not_available",
+            "reason": "no recognized field or pressure summary vectors for consistency checks",
+            "counts": {"pass": 0, "warn": 0, "fail": 0},
+            "checks": [],
+        }
+
+    counts = {
+        "pass": sum(1 for c in checks if c["status"] == "pass"),
+        "warn": sum(1 for c in checks if c["status"] == "warn"),
+        "fail": sum(1 for c in checks if c["status"] == "fail"),
+    }
+    return {
+        "status": "available",
+        "reason": None,
+        "counts": counts,
+        "checks": checks,
+    }
+
+
 def _fingerprint(run: dict, deck: dict, results: list[tuple[str, float, float]]) -> str:
     payload = {"run": run, "deck": deck, "results": results}
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -232,6 +314,8 @@ def build(
         })
         series[vec] = {"time_days": ts, "values": vs}
 
+    summary_checks = evaluate_summary_checks(series)
+
     scope_gaps = []
     if not results:
         scope_gaps.append("no_summary_results")
@@ -245,6 +329,8 @@ def build(
             scope_gaps.append("no_3d_restart_file")
     if numerical_diagnostics.get("status") != "available":
         scope_gaps.append("numerical_convergence_not_evaluated")
+    if summary_checks["counts"]["fail"] > 0:
+        scope_gaps.append("summary_consistency_check_failures")
     scope_gaps.append("history_alignment_not_evaluated")
 
     return {
@@ -279,6 +365,7 @@ def build(
         "stored_source_fingerprint": _fingerprint(run, deck, results),
         "summary_vectors": summary_vectors,
         "series": series,
+        "summary_checks": summary_checks,
         "log_diagnostics": log_diagnostics,
         "numerical_diagnostics": numerical_diagnostics,
         "output_artifacts": output_artifacts,
