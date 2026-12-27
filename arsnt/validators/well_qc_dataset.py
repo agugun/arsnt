@@ -258,6 +258,8 @@ def evaluate_well_checks(
         has_md = False
         ijk_issues: list[str] = []
         has_ijk = False
+        diam_issues: list[str] = []
+        has_diam = False
         md_bounds = traj_md_range.get(name)
 
         for c in comps:
@@ -287,6 +289,12 @@ def evaluate_well_checks(
                     elif limit is not None and ival > int(limit):
                         ijk_issues.append(f"{label}={ival} > {int(limit)}")
 
+            diam = c.get("diameter")
+            if diam is not None and isinstance(diam, (int, float)) and not isinstance(diam, bool):
+                has_diam = True
+                if float(diam) <= 0.0:
+                    diam_issues.append(f"diameter={diam} <= 0")
+
         if has_md:
             if md_issues:
                 _add("completions", "completion_md_bounds", name, "fail", "; ".join(md_issues[:4]))
@@ -298,8 +306,13 @@ def evaluate_well_checks(
             else:
                 grid_note = f" within {nx}x{ny}x{nz}" if (nx and ny and nz) else ""
                 _add("completions", "completion_ijk_bounds", name, "pass", f"{len(comps)} completion(s) valid IJK{grid_note}")
+        if has_diam:
+            if diam_issues:
+                _add("completions", "completion_diameter_positive", name, "fail", "; ".join(diam_issues[:4]))
+            else:
+                _add("completions", "completion_diameter_positive", name, "pass", f"all completion diameter(s) > 0")
 
-    # 3. Event well-reference and control consistency
+    # 3. Event well-reference, control consistency, and date/mode uniqueness
     unknown_ev_wells = sorted({e["well_name"] for e in (tables.get("well_events") or []) if e["well_name"] not in well_type_by_name})
     if unknown_ev_wells:
         _add(
@@ -319,6 +332,8 @@ def evaluate_well_checks(
         wtype = well_type_by_name[name]
         fail_reasons: list[str] = []
         warn_reasons: list[str] = []
+        seen_dm: set[tuple[str, str]] = set()
+        dup_dm: list[str] = []
         for e in evs:
             for rk in rate_keys:
                 rv = e.get(rk)
@@ -332,12 +347,24 @@ def evaluate_well_checks(
                 warn_reasons.append("injection control 'RATE' on PRODUCER")
             elif st == "OPEN" and not ctrl:
                 warn_reasons.append("OPEN event missing control mode")
+            edate = str(e.get("event_date") or "").strip()
+            emode = str(e.get("mode") or "").upper()
+            if edate:
+                key = (edate, emode)
+                if key in seen_dm:
+                    dup_dm.append(f"{edate} ({emode or 'unspecified'})")
+                else:
+                    seen_dm.add(key)
         if fail_reasons:
             _add("events", "event_control_consistency", name, "fail", "; ".join(fail_reasons[:4]))
         elif warn_reasons:
             _add("events", "event_control_consistency", name, "warn", "; ".join(warn_reasons[:4]))
         else:
             _add("events", "event_control_consistency", name, "pass", f"{len(evs)} event(s) consistent with {wtype}")
+        if dup_dm:
+            _add("events", "event_date_uniqueness", name, "warn", f"duplicate (date, mode) event(s): {', '.join(dup_dm[:4])}")
+        elif seen_dm:
+            _add("events", "event_date_uniqueness", name, "pass", f"{len(seen_dm)} unique (date, mode) event(s)")
 
     counts = {
         "pass": sum(1 for c in checks if c["status"] == "pass"),
