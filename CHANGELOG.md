@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add internal version-1 immutable QC policy snapshot publication and verification of exact catalog, profile and finalized rule observations, with atomic no-replacement storage, explicit expected digest and identity, and no change to engineering approvals or Studio readiness (#548)
+
 - Extend `results qc-data` `summary_checks` (`evaluate_summary_checks`) to also validate per-well cumulative monotonicity (`WOPT:*`/`WGPT:*`/`WWPT:*`/`WWIT:*`/`WGIT:*`), non-negative well rates/cumulatives (`WOPR:*`/`WGPR:*`/`WWPR:*`/`WWIR:*`/`WGIR:*`), and `[0, 1]` well water-cut bounds (`WWCT:*`) under the existing v1 schema (#549)
 
 - Results: `arsnt results state <run_id> --json` lists a run's restart report steps and the cell keywords at each, and with `--step`, `--kw` and `--layer`, `--row` or `--column` gives one keyword at one step as a slice of global cells (inactive cells null), with its min, max and count and its Eclipse-convention unit. It reads only the asked step's array; files are named by path, size and modification time; a grid that doesn't match the restart file is refused. Declared in the Studio contract; `tools/bench_results_state.py` measures it (#546)

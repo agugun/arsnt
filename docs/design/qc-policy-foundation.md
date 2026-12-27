@@ -53,7 +53,8 @@ exact Core source identifier, content SHA-256 and anchor; multiple anchors of on
 agree on its digest. The source registration/manifest, anchor resolution and content verification
 are producer responsibilities. The evaluator does not open files or infer source trust from a
 digest. The future persistence layer must enforce immutable run publication and a new run ID
-for regeneration; an identity string supplied by a caller isn't proof of those invariants.
+for regeneration; an identity string supplied by a caller isn't proof of those invariants. The internal
+publication primitive below provides the file-level portion, not the authority boundary.
 
 | Input/state | Eligibility handling |
 |---|---|
@@ -76,7 +77,29 @@ flag. The evaluator can check association but cannot authenticate the person, en
 authority, or record a timestamp; the authorized decision transaction must do that. No warnings
 are inferred from absence, no user-facing controls or new API/MCP tool are exposed.
 
-## Integration follow-up (not implemented here)
+## Internal snapshot publication (#548)
+
+`arsnt/core/qc_snapshot.py` publishes a canonical schema/version-1 JSON record of
+the full catalog, profile and complete run under
+`<file_store>/qc-policy-v1/<run_identity_sha256>.json`. All expected rules must
+have explicit records; failures and unavailable checks are preserved, not treated
+as accepted. A same-directory temporary file is flushed before an atomic hard-link
+create-if-absent; identical retries are allowed, different bytes for the same
+identity are refused (regeneration needs a new run ID). Unsupported filesystems
+fail without an overwrite fallback. There is no crash-recovery or directory-entry
+durability guarantee yet.
+
+`publish` returns the SHA-256 of the entire file. `load` requires both the exact
+expected run identity and independently retained file digest, verifies the bytes,
+reconstructs typed records, refuses unknown/noncanonical schemas and revalidates
+the policy associations. This is distinct from the run's domain-separated
+observation snapshot digest. The file store is assumed Core-controlled; the
+caller must still verify the source files, anchors, revision and dependency
+identity and bind the publication digest transactionally in an authoritative
+database record. No actual producer calls this module yet; no acknowledgment,
+approval, readiness or CLI change is authorized by a stored snapshot.
+
+## Integration follow-up (partially implemented)
 
 1. Map actual validators and notebook checks to stable IDs and versions, with reviewed scope,
    applicability predicates, mandatory constraints, materiality, evidence/row/cell anchors,
@@ -85,8 +108,9 @@ are inferred from absence, no user-facing controls or new API/MCP tool are expos
    generate passes by interpreting an empty legacy findings list.
 2. Generate and verify revision/dependency and content hashes from the actual Core sources with
    #438's versioned schema, including file manifests and recovery. Persist expected rule
-   coverage, immutable run snapshots and historical profile versions; use an atomic Core-only
-   publication and approval path.
+   coverage, immutable run snapshots and historical profile versions; bind the internal
+   file publication (#548) to an authoritative Core transaction, including crash recovery
+   and approval checks.
 3. Add server-authenticated acknowledgment persistence with actor/timestamp, exact
    snapshot/finding identity, validated warning justifications and rollback. Revalidate the
    current exact engineering identity, existing stricter gates and all selected components
