@@ -91,6 +91,14 @@ COMMANDS = {
                         "dataset_schema": {"name": SIM_QC_SCHEMA, "version": SIM_QC_VERSION},
                         "exit": {"0": "read-only simulation run dataset (including failed/partial runs or unavailable logs)",
                                  "1": "refused or failed, the reason on stderr"}},
+    # a run's restart state (#546): without --step, steps [{index, date, elapsed_days, keywords}]; with a slice,
+    # step, keyword, unit (Eclipse convention, or null with reason), slice {axis, index, rows, columns, shape},
+    # values (rows x columns, inactive cells null) and stats {min, max, count, inactive, non_finite}
+    "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",
+                      "json": ["run", "files", "grid", "unit_system"],
+                      "exit": {"0": "the listing, or the slice asked for",
+                               "1": "refused or failed (no restart file, grid mismatch, step or keyword not "
+                                    "written, slice outside the grid), the reason on stderr"}},
     "deck qc-data": {"args": "<deck_id> --json",
                      "json": ["schema", "deck", "components", "stored_source_fingerprint", "init_view",
                               "fip_reconciliation", "deck_checks", "init_review", "counts", "scope_gaps",

@@ -206,6 +206,32 @@ Core owns the read and the rule evaluations. There is no laboratory artifact to 
 and the res QC report HTML is not read. No notebook execution, write, new database schema or new server is
 needed.
 
+## Read-only restart state slices (#546)
+
+`arsnt results state <run_id> --json` reads a run's restart state from its output folder: one `.UNRST`, and the
+`.EGRID` of the same case. It reads only; it hashes nothing, and it opens the database read-only, for the run's
+output folder.
+
+- **Without a slice:** `run`, `files` (UNRST and EGRID: `path`, `size_bytes`, `modified`), `grid` (`dims`,
+  `active_cells`), `unit_system` (from the restart header) and `steps`, each with `index` (the report step as the
+  file numbers it), `date`, `elapsed_days` and `keywords`.
+  - A cell keyword is a numeric array with one value per active cell, as written. Nothing is derived.
+  - Only headers and the array index are read.
+- **With `--step N --kw NAME` and one of `--layer K`, `--row J` or `--column I`** (1-based):
+  - `step`, `keyword` and `unit` (the Eclipse convention for the header's unit system, `convention`; or null with a
+    `reason`);
+  - `slice` (`axis`, `index`, `rows` and `columns` as `K`, `J` or `I`, `shape`);
+  - `values`: rows × columns of global cells. Inactive cells (EGRID ACTNUM 0) are null, never 0, and so is a value
+    held as NaN or infinity;
+  - `stats` over the slice: `min`, `max`, `count`, `inactive` and `non_finite`.
+  - Only that step's array of that keyword is read.
+- **Refused (exit 1, the reason on stderr):** no output folder, UNRST or EGRID; several cases in the folder; a
+  restart header whose grid dimensions or active-cell count differ from the EGRID's; a step or keyword not written;
+  a slice outside the grid.
+
+Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
+part of it. `tools/bench_results_state.py` measures it.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)

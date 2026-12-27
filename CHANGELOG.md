@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Results: `arsnt results state <run_id> --json` lists a run's restart report steps and the cell keywords at each, and with `--step`, `--kw` and `--layer`, `--row` or `--column` gives one keyword at one step as a slice of global cells (inactive cells null), with its min, max and count and its Eclipse-convention unit. It reads only the asked step's array; files are named by path, size and modification time; a grid that doesn't match the restart file is refused. Declared in the Studio contract; `tools/bench_results_state.py` measures it (#546)
+
 - Geo review: an imported grid's large-grid reads. Each registered cell array and grid file is parsed at most once, by a vectorised parser that gives the old parser's values, into a derived binary copy named by the file's sha256 (`<file_store>/cache/geo-arrays/`, memory-mapped, never authoritative, rebuilt when missing or bad). The cell geometry is computed once per version, and only when a view uses it, not to list the views. The review cache keeps only the versions in use. `tools/bench_geo_review.py` measures it. The review API's answers are unchanged (#544)
 
 - Add deterministic deck/initialization consistency checks (`evaluate_deck_checks`: component approval completeness, unit-system uniformity across `fluid`/`geo`/`well`/`res`, non-negative field/regional FIP and pressure values, and acceptance-hash freshness) as additive `deck_checks` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `deck_consistency_check_failures` in `scope_gaps` when any check fails (#542)
