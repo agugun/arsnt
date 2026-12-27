@@ -226,3 +226,152 @@ def test_the_cli_answers_and_refuses_with_the_reason(cfg, run, tmp_path, capsys)
 def test_the_contract_declares_the_command():
     c = contract.COMMANDS["results state"]
     assert "--layer K | --row J | --column I" in c["args"] and set(c["exit"]) == {"0", "1"}
+
+
+# ---------------------------------------------------------------- #550: the run's grid against its geo version
+from arsnt.core.files import register_file  # noqa: E402
+from arsnt.geo import array_cache  # noqa: E402
+
+
+def _geo_of(cfg, rid):
+    con = db.connect(cfg.database)
+    gv = con.execute("SELECT d.geo_version_id FROM runs r JOIN decks d ON d.id = r.deck_id WHERE r.id = ?",
+                     (rid,)).fetchone()[0]
+    con.close()
+    return gv
+
+
+def _actnum_file(tmp_path, values, name="ACTNUM.GRDECL", keyword="ACTNUM"):
+    p = tmp_path / name
+    p.write_text(f"{keyword}\n" + " ".join(str(int(v)) for v in values) + "\n/\n")
+    return p
+
+
+def _geo(cfg, tmp_path, *, dims=(NX, NY, NZ), actnum=None, as_grid=False):
+    """A run whose deck's geo version has the given dims and, if asked, an ACTNUM: registered, or in its grid
+    file; set before Core's seed approves it."""
+    def prepare(con, gv):
+        con.execute("UPDATE geo_model_versions SET nx = ?, ny = ?, nz = ? WHERE id = ?", (*dims, gv))
+        if actnum is not None and not as_grid:
+            fid = register_file(con, _actnum_file(tmp_path, actnum), "property")
+            con.execute("INSERT INTO geo_properties (version_id, keyword, file_id) VALUES (?, 'ACTNUM', ?)",
+                        (gv, fid))
+        elif actnum is not None:
+            fid = register_file(con, _actnum_file(tmp_path, actnum, "GRID.GRDECL"), "grid")
+            con.execute("UPDATE geo_model_versions SET grid_type = 'corner_point', grid_file_id = ? WHERE id = ?",
+                        (fid, gv))
+    out = write_run(tmp_path / "run1")
+    con = db.connect(cfg.database)
+    try:
+        return _seed_run(con, _seed_deck(con, prepare), out_dir=str(out))
+    finally:
+        con.close()
+
+
+RUN_ACT = [0 if g == INACTIVE else 1 for g in range(NX * NY * NZ)]
+
+
+def test_the_listing_names_the_deck_s_geo_version_and_compares_dims_first(cfg, run):
+    rid, _ = run
+    geo = ST.read_workspace_state(cfg, rid)["geo"]          # Core's sim QC seed: a 5 x 5 x 2 geo version
+    assert geo["deck_id"] and geo["geo"]["geo_version_id"] == _geo_of(cfg, rid)
+    g = geo["geo"]
+    assert (g["model_name"], g["version"]) == ("G1", 1)
+    assert g["same_dims"] is False and g["dims"] == [5, 5, 2] and g["run_dims"] == [NX, NY, NZ]
+    assert g["actnum"] is None and g["reason"] == "the dimensions differ: ACTNUM not compared"
+    assert g["geometry"] == "not compared"
+    assert "geo" not in ST.read_workspace_state(cfg, rid, 0, "PRESSURE", "layer", 1)     # a slice is unchanged
+
+
+def test_the_same_actnum_is_counted_as_the_same(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["same_dims"] is True and g["actnum_source"] == "registered ACTNUM"
+    a = g["actnum"]
+    assert a["same"] is True and a["listed_up_to"] == 1000
+    assert a["counts"] == {"active_in_both": 11, "active_in_geo_only": 0, "active_in_run_only": 0,
+                           "inactive_in_both": 1}
+    assert a["cells"] == {"active_in_geo_only": [], "active_in_run_only": []}
+
+
+def test_a_geo_version_without_actnum_is_every_cell_active(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["actnum_source"] == "none registered: every cell active"
+    assert g["actnum"]["counts"]["active_in_geo_only"] == 1 and g["actnum"]["same"] is False
+    assert g["actnum"]["cells"]["active_in_geo_only"] == [[2, 2, 1]]       # as MINPV would leave it
+
+
+def test_the_grid_file_s_actnum_and_cells_active_on_either_side_only(cfg, tmp_path):
+    geo_act = [0 if g == 0 else 1 for g in range(NX * NY * NZ)]           # (1, 1, 1) inactive in the geo version
+    rid = _geo(cfg, tmp_path, actnum=geo_act, as_grid=True)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["actnum_source"] == "grid file"
+    assert g["actnum"]["counts"] == {"active_in_both": 10, "active_in_geo_only": 1, "active_in_run_only": 1,
+                                     "inactive_in_both": 0}
+    assert g["actnum"]["cells"] == {"active_in_geo_only": [[2, 2, 1]], "active_in_run_only": [[1, 1, 1]]}
+
+
+def test_a_changed_actnum_file_is_not_compared(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    (tmp_path / "ACTNUM.GRDECL").write_text("ACTNUM\n12*1\n/\n")
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["actnum"] is None and "changed since it was registered" in g["reason"]
+
+
+def test_the_registered_content_s_copy_answers_and_nothing_is_written(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    folder = array_cache.folder(cfg.file_store)
+    ST.read_workspace_state(cfg, rid)
+    assert not folder.exists()                                              # read only: no copy made
+    con = db.connect(cfg.database)
+    sha = con.execute("SELECT sha256 FROM files WHERE path LIKE '%ACTNUM.GRDECL'").fetchone()[0]
+    con.close()
+    array_cache.cells(tmp_path / "ACTNUM.GRDECL", sha, folder)              # as the geo review would make it
+    (tmp_path / "ACTNUM.GRDECL").write_text("ACTNUM\n12*0\n/\n")            # the source changed since
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["actnum"]["same"] is True                                       # the registered content, from its copy
+
+
+def test_the_listed_cells_stop_at_the_limit_and_the_counts_stay_whole():
+    dims = (100, 100, 1)
+    run_act = np.zeros(10000, bool)
+    out = ST.compare_grids(dims, run_act, {"geo_version_id": 1, "dims": list(dims), "actnum": np.ones(10000, bool),
+                                           "actnum_source": "grid file"})
+    assert out["actnum"]["counts"]["active_in_geo_only"] == 10000
+    cells = out["actnum"]["cells"]["active_in_geo_only"]
+    assert len(cells) == ST.DIFF_LIST_LIMIT == 1000 and cells[0] == [1, 1, 1] and cells[100] == [1, 2, 1]
+
+
+def test_a_missing_deck_says_so():
+    import sqlite3
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.execute("CREATE TABLE decks (id INTEGER PRIMARY KEY, geo_version_id INTEGER)")
+    con.execute("INSERT INTO decks VALUES (2, NULL)")
+    act = np.ones(12, bool)
+    assert ST.geo_link(con, "/nowhere", {"deck_id": 2}, (NX, NY, NZ), act) == \
+        {"deck_id": 2, "geo": None, "reason": "the deck names no geo version"}
+    assert ST.geo_link(con, "/nowhere", {"deck_id": 9}, (NX, NY, NZ), act)["reason"] == \
+        "deck 9 is not in the workspace"
+
+
+def test_the_comparison_reads_actnum_and_no_cell_values(cfg, tmp_path, monkeypatch):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    reads = []
+    real = ST._restart
+
+    class Counting:
+        def __init__(self, path):
+            self.inner = real(path)
+            self.report_steps = self.inner.report_steps
+
+        def arrays(self, step):
+            return self.inner.arrays(step)
+
+        def __getitem__(self, key):
+            reads.append(key)
+            return self.inner[key]
+    monkeypatch.setattr(ST, "_restart", Counting)
+    ST.read_workspace_state(cfg, rid)
+    assert {k[0] for k in reads} <= {"INTEHEAD", "DOUBHEAD"}
