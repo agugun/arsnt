@@ -1,7 +1,9 @@
-"""Time Core's restart-state slices on synthetic runs of growing size (#546, D3).
+"""Time Core's restart-state slices on synthetic runs of growing size (#546, D3), with their well connections (#558).
 
 Writes a synthetic run per size with opm.io's EclOutput: an EGRID (every tenth cell inactive) and a UNRST of
---steps report steps, each with PRESSURE, SWAT and SGAS (one value per active cell). Then times, through
+--steps report steps, each with PRESSURE, SWAT and SGAS (one value per active cell) and --wells vertical wells, each
+connected in up to 10 layers from the top, written as ZWEL, IWEL and ICON (#558; every slice reads them). Then times,
+through
 arsnt.sim.state:
   listing   the report steps and cell keywords (headers and the array index only)
   layer     PRESSURE at the last step, layer 1 (warm repeats)
@@ -15,7 +17,7 @@ target and judges nothing: it prints numbers, with the platform. Sizes are nx x 
 and 1M cells. Each size runs in its own process, so peak memory is that size's.
 
 Usage: python tools/bench_results_state.py [--sizes 25x20x20,50x40x50,100x100x100] [--steps 10] [--repeat 10]
-                                           [--json out.json]
+                                           [--wells 500] [--json out.json]
 """
 from __future__ import annotations
 
@@ -35,7 +37,28 @@ import numpy as np
 DEFAULT_SIZES = "25x20x20,50x40x50,100x100x100"
 
 
-def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int) -> None:
+NIWELZ, NZWELZ, NICONZ = 155, 3, 26           # per well and connection, as OPM Flow writes them
+
+
+def well_arrays(nx: int, ny: int, nz: int, wells: int) -> tuple[int, list, np.ndarray, np.ndarray]:
+    """Vertical wells at distinct (i, j), connected from layer 1 down to 10 layers, all open."""
+    from arsnt.sim import state as ST
+    rng = np.random.default_rng(558)
+    heads = rng.choice(nx * ny, size=min(wells, nx * ny), replace=False)
+    ncw = min(nz, 10)
+    zwel, iwel = [], np.zeros(len(heads) * NIWELZ, dtype=np.int32)
+    icon = np.zeros(len(heads) * ncw * NICONZ, dtype=np.int32)
+    for w, h in enumerate(heads):
+        zwel += [f"W{w:05d}".ljust(8)] + [""] * (NZWELZ - 1)
+        iwel[w * NIWELZ + ST.IW_NCONN] = ncw
+        for c in range(ncw):
+            base = (w * ncw + c) * NICONZ
+            icon[base + ST.IC_I], icon[base + ST.IC_J] = h % nx + 1, h // nx + 1
+            icon[base + ST.IC_K], icon[base + ST.IC_STATUS] = c + 1, 1
+    return ncw, zwel, iwel, icon
+
+
+def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int, wells: int = 0) -> None:
     from opm.io.ecl import EclOutput
     from arsnt.sim import state as ST
     n = nx * ny * nz
@@ -56,6 +79,7 @@ def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int) -> None:
     del g
     r = EclOutput(str(folder / "BENCH.UNRST"))
     rng = np.random.default_rng(546)
+    ncw, zwel, iwel, icon = well_arrays(nx, ny, nz, wells) if wells else (0, [], None, None)
     for s in range(steps):
         ih = np.zeros(411, dtype=np.int32)
         ih[ST.IH_UNITS], ih[ST.IH_NACTIVE] = 1, nact
@@ -63,8 +87,15 @@ def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int) -> None:
         ih[ST.IH_DAY], ih[ST.IH_MONTH], ih[ST.IH_YEAR] = 1, 1 + s % 12, 2025 + s // 12
         dh = np.zeros(229)
         dh[0] = 30.0 * s
+        if wells:
+            ih[ST.IH_NWELLS], ih[ST.IH_NCWMAX] = len(zwel) // NZWELZ, ncw
+            ih[ST.IH_NIWELZ], ih[ST.IH_NZWELZ], ih[ST.IH_NICONZ] = NIWELZ, NZWELZ, NICONZ
         r.write("SEQNUM", np.array([s], dtype=np.int32))
         r.write("INTEHEAD", ih)
+        if wells:
+            r.write("ZWEL", zwel)
+            r.write("IWEL", iwel)
+            r.write("ICON", icon)
         r.write("DOUBHEAD", dh)
         for kw in ("PRESSURE", "SWAT", "SGAS"):
             r.write(kw, rng.random(nact, dtype=np.float32))
@@ -108,20 +139,22 @@ def _warm(fn, repeat: int) -> dict:
             "max_s": round(t[-1], 4)}
 
 
-def run_one(size: str, steps: int, repeat: int) -> dict:
+def run_one(size: str, steps: int, repeat: int, wells: int = 0) -> dict:
     from arsnt.sim import state as ST
     nx, ny, nz = (int(v) for v in size.split("x"))
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
         t0 = time.perf_counter()
-        write_run(folder, nx, ny, nz, steps)
+        write_run(folder, nx, ny, nz, steps, wells)
         written = time.perf_counter() - t0
         unrst, egrid = ST.run_files(str(folder))
         t0 = time.perf_counter()
         listing = ST.listing(unrst, egrid)
         first_listing = time.perf_counter() - t0
         last, mid = listing["steps"][-1]["index"], listing["steps"][len(listing["steps"]) // 2]["index"]
+        layer1 = ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1)
         out = {"size": size, "cells": nx * ny * nz, "active_cells": listing["grid"]["active_cells"], "steps": steps,
+               "wells": min(wells, nx * ny), "connections_in_layer_1": len(layer1["connections"]),
                "unrst_bytes": unrst.stat().st_size, "write_s": round(written, 2),
                "listing_s": round(first_listing, 4),
                "layer": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1), repeat),
@@ -137,19 +170,21 @@ def main(argv=None):
     ap.add_argument("--sizes", default=DEFAULT_SIZES)
     ap.add_argument("--steps", type=int, default=10)
     ap.add_argument("--repeat", type=int, default=10)
+    ap.add_argument("--wells", type=int, default=500)
     ap.add_argument("--json")
     ap.add_argument("--one", help=argparse.SUPPRESS)          # a single size, in this process
     a = ap.parse_args(argv)
     if a.one:
-        print(json.dumps(run_one(a.one, a.steps, a.repeat)))
+        print(json.dumps(run_one(a.one, a.steps, a.repeat, a.wells)))
         return
     rows = []
     for size in a.sizes.split(","):
         p = subprocess.run([sys.executable, __file__, "--one", size, "--steps", str(a.steps),
-                            "--repeat", str(a.repeat)], capture_output=True, text=True, check=True)
+                            "--repeat", str(a.repeat), "--wells", str(a.wells)],
+                           capture_output=True, text=True, check=True)
         rows.append(json.loads(p.stdout.strip().splitlines()[-1]))
         r = rows[-1]
-        print(f"{r['size']:>13} {r['cells']:>9} cells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB: "
+        print(f"{r['size']:>13} {r['cells']:>9} cells, {r['wells']} wells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB: "
               f"listing {r['listing_s']:.3f} s, layer {r['layer']['median_s']:.3f} s, row {r['row']['median_s']:.3f} s, "
               f"column {r['column']['median_s']:.3f} s (medians); geo {r['geo_s']:.3f} s, with copy "
               f"{r['geo_copy_s']:.3f} s; peak {r['peak_rss_mb']} MB")

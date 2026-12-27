@@ -238,7 +238,15 @@ output folder.
   - `values`: rows × columns of global cells. Inactive cells (EGRID ACTNUM 0) are null, never 0, and so is a value
     held as NaN or infinity;
   - `stats` over the slice: `min`, `max`, `count`, `inactive` and `non_finite`.
-  - Only that step's array of that keyword is read.
+  - `connections` (#558): the step's well connections that lie in the slice, each `well`, `i`, `j`, `k` (global,
+    1-based), `status` (ICON's value as written) and `status_label` (opm-common's reading: above 0 "open", "shut"
+    otherwise), in the order the file writes them.
+    - **Read from the restart file only:** ZWEL, IWEL and ICON at that step, sized by INTEHEAD, at the positions
+      opm-common defines (`VectorItems`). What OPM Flow connected, not the deck's COMPDAT.
+    - **`[]`** when the step has no wells. **Null with `connections_reason`** when INTEHEAD names wells but the
+      arrays are missing, their sizes don't match INTEHEAD, or a connection lies outside the grid: never trimmed.
+    - **Local grids:** their connections aren't read; `connections_note` says so when the file has local grids.
+  - Only that step's array of that keyword, and that step's well arrays, are read.
 - **Refused (exit 1, the reason on stderr):** no output folder, UNRST or EGRID; several cases in the folder; a
   restart header whose grid dimensions or active-cell count differ from the EGRID's; a step or keyword not written;
   a slice outside the grid.

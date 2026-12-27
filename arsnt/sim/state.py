@@ -12,6 +12,9 @@ UNRST's headers and array index; with one, one keyword at one step is read and o
 - **Provenance**: the run, its UNRST and EGRID paths, sizes and modification times, and the step's date. The files
   aren't hashed (#546, maintainer's decision).
 - **Bounded**: only the asked step's array of the asked keyword is read; only the slice is returned.
+- **Well connections** (#558): a slice also gives the step's well connections that lie in it, read from the restart
+  file's ZWEL, IWEL and ICON only (what OPM Flow connected, not the deck's COMPDAT), with ICON's status as written
+  and opm-common's label for it. Connections in local grids are not read.
 """
 from __future__ import annotations
 
@@ -38,6 +41,11 @@ UNITS = {
     "RV": {"METRIC": "sm3/sm3", "FIELD": "stb/Mscf"},
 }
 NUMERIC = ("INTE", "REAL", "DOUB")
+# Well arrays (#558), by opm-common's own definitions (opm/output/eclipse/VectorItems/intehead.hpp, well.hpp and
+# connection.hpp): INTEHEAD sizes; IWEL's number of connections; ICON's cell (1-based I, J, K) and status
+IH_NWELLS, IH_NCWMAX, IH_NIWELZ, IH_NZWELZ, IH_NICONZ = 16, 17, 24, 27, 32
+IW_NCONN = 4
+IC_I, IC_J, IC_K, IC_STATUS = 1, 2, 3, 5
 AXES = {"layer": "K", "row": "J", "column": "I"}
 
 
@@ -189,7 +197,64 @@ def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, in
             "keyword": keyword, **unit(keyword, head["unit_system"]),
             "slice": {"axis": axis, "index": index, "rows": along[0], "columns": along[1],
                       "shape": [int(cells.shape[0]), int(cells.shape[1])]},
-            "values": shown, "stats": stats}
+            "values": shown, "stats": stats, **well_connections(rst, step, dims, axis, index)}
+
+
+def status_label(status: int) -> str:
+    """opm-common's reading of ICON's connection status (VectorItems/connection.hpp): > 0 open, shut otherwise."""
+    return "open" if status > 0 else "shut"
+
+
+def well_connections(rst, step: int, dims: tuple, axis: str | None = None, index: int | None = None) -> dict:
+    """The report step's well connections as the restart file records them, in the order written; with an axis and
+    index, only those in that layer, row or column. {"connections": [...]} or, where they can't be read exactly,
+    {"connections": None, "connections_reason": why}. Sizes not matching INTEHEAD are never trimmed."""
+    names = [a[0] for a in rst.arrays(step)]
+    ih = np.asarray(rst["INTEHEAD", step])
+    out: dict = {}
+    if "LGRNAMES" in names:
+        out["connections_note"] = "the restart file has local grids: connections in them are not read"
+    nw, ncw, niw, nzw, nic = (int(ih[i]) for i in (IH_NWELLS, IH_NCWMAX, IH_NIWELZ, IH_NZWELZ, IH_NICONZ))
+    if nw == 0:
+        return {**out, "connections": []}
+
+    def unread(why):
+        return {**out, "connections": None, "connections_reason": f"report step {step}: {why}: connections not read"}
+    missing = [k for k in ("ZWEL", "IWEL", "ICON") if k not in names]
+    if missing:
+        return unread(f"INTEHEAD gives {nw} wells but the file has no {', '.join(missing)}")
+    if niw <= IW_NCONN or nic <= IC_STATUS or nzw < 1 or ncw < 0:
+        return unread(f"INTEHEAD gives {niw} IWEL items, {nic} ICON items and {nzw} ZWEL words per well, too few "
+                      "to hold a well's connections")
+    zwel, iwel, icon = list(rst["ZWEL", step]), np.asarray(rst["IWEL", step]), np.asarray(rst["ICON", step])
+    sizes = {"ZWEL": (len(zwel), nw * nzw), "IWEL": (iwel.size, nw * niw), "ICON": (icon.size, nw * ncw * nic)}
+    wrong = [f"{k} has {got} values, INTEHEAD gives {want}" for k, (got, want) in sizes.items() if got != want]
+    if wrong:
+        return unread("; ".join(wrong))
+    nx, ny, nz = dims
+    names_w = [str(zwel[w * nzw]).strip() for w in range(nw)]
+    nconn = iwel.reshape(nw, niw)[:, IW_NCONN].astype(int)
+    bad = np.flatnonzero((nconn < 0) | (nconn > ncw))
+    if bad.size:
+        w = int(bad[0])
+        return unread(f"well {names_w[w]} has {int(nconn[w])} connections, INTEHEAD allows {ncw}")
+    used = np.arange(ncw)[None, :] < nconn[:, None]           # each well's first NConn slots, in the order written
+    items = icon.reshape(nw, ncw, nic)[used]                  # wells in order, then connections in order
+    well_of = np.repeat(np.arange(nw), nconn)
+    slot_of = np.concatenate([np.arange(n) for n in nconn]) if nw else np.zeros(0, int)
+    ijk = items[:, [IC_I, IC_J, IC_K]].astype(int)
+    outside = np.flatnonzero(((ijk < 1) | (ijk > np.array([nx, ny, nz]))).any(axis=1))
+    if outside.size:
+        r = int(outside[0])
+        i, j, k = (int(v) for v in ijk[r])
+        return unread(f"well {names_w[well_of[r]]}'s connection {int(slot_of[r]) + 1} is at ({i}, {j}, {k}), "
+                      f"outside the {nx} x {ny} x {nz} grid")
+    plane = {"layer": 2, "row": 1, "column": 0}.get(axis)
+    keep = np.flatnonzero(ijk[:, plane] == index) if plane is not None else np.arange(len(ijk))
+    rows = [{"well": names_w[well_of[r]], "i": int(ijk[r, 0]), "j": int(ijk[r, 1]), "k": int(ijk[r, 2]),
+             "status": int(items[r, IC_STATUS]), "status_label": status_label(int(items[r, IC_STATUS]))}
+            for r in keep]
+    return {**out, "connections": rows}
 
 
 DIFF_LIST_LIMIT = 1000        # cells listed per kind of ACTNUM difference: a size limit on the answer (#550)
