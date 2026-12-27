@@ -156,6 +156,12 @@ def figs(data: dict) -> tuple[str, ...]:
     return ("layer_map", "section", "distributions", *pp, "diff_map", *vol, *grid, *TABLE_VIEWS)
 
 
+def layer_map_axes(data: dict) -> list[str]:
+    """What a layer map can be drawn on (#540): "index" (as before: cell indices, or a built model's x, y) and, for a
+    grid with a corner-point geometry, "map" (map x, y)."""
+    return ["index", "map"] if SEC.map_available(data) else ["index"]
+
+
 def geometry_keywords(data: dict) -> list[str]:
     """The geometry quantities a layer map can show (#506): none without a cell geometry. Kept apart from the
     property keywords, which comments, diffs and distributions use."""
@@ -421,6 +427,7 @@ def meta(data: dict) -> dict:
             "regions": region_keywords(data),
             "volumes": {"by": volume_groups(data), "units": VOL.units(data), "convention": VOL.CONVENTION},
             "geometry_keywords": geometry_keywords(data),
+            "layer_map_axes": layer_map_axes(data),
             "grid_quality": {"metrics": list(GQ.METRICS) if geometry_keywords(data) else [],
                              "units": GQ.units(data) if geometry_keywords(data) else None,
                              "labels": GQ.LABELS},
@@ -459,7 +466,7 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
         raise ToolError(INVALID_INPUT, f"view is of preview {spec['preview_id']}, not {pid}")
     if not pid and "version_id" in spec and int(spec["version_id"]) != data["version_id"]:
         raise ToolError(INVALID_INPUT, f"view is of version {spec['version_id']}, not {data['version_id']}")
-    known = {"fig", "version_id", "preview_id"} | {"surfaces": set(), "layer_map": {"kw", "layer", "log"},
+    known = {"fig", "version_id", "preview_id"} | {"surfaces": set(), "layer_map": {"kw", "layer", "log", "axes"},
                                      "section": {"kw", "along", "well", "cell", "log"}, "well": {"well"},
                                      "at_wells": set(), "distributions": {"kw", "weight", "log"},
                                      "poroperm": {"color_by"},
@@ -487,6 +494,13 @@ def check_spec(spec: dict, data: dict, base: dict | None = None) -> dict:
             out["log"] = False
     if fig == "layer_map":
         out["layer"] = _int(spec.get("layer", 1), "layer", 1, data["nz"])
+        axes = spec.get("axes", "index")                # #540: cell indices (as before) or map coordinates
+        if axes not in layer_map_axes(data):
+            raise ToolError(INVALID_INPUT, f"view layer_map: axes {axes!r} is not available for this model "
+                                           f"({layer_map_axes(data)}): map coordinates need the corner-point geometry "
+                                           "of an imported grid")
+        if axes == "map":                               # echoed only when asked: index maps' specs as before
+            out["axes"] = "map"
     if fig == "section":
         out["along"] = spec.get("along", "x")
         if out["along"] not in ("x", "y"):
@@ -790,6 +804,8 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
         for n, t in enumerate(fig.data):
             s = data["spec"]["surfaces"][n // 2]
             t.meta = {"role": "surface" if n % 2 == 0 else "tops", "surface": s}
+    elif fig_name == "layer_map" and spec.get("axes") == "map":     # #540: in map coordinates
+        fig, full = _fig_map_layer(spec, data, pins)
     elif fig_name == "layer_map":
         a, k = layer_values({**data, VOL.FILTER_MASK: None}, spec["kw"]), spec["layer"] - 1   # #520: the values as
         # they are (activity, geometry); the filter only decides which cells are drawn as left out
@@ -961,6 +977,64 @@ def figure(spec: dict, data: dict, pins: list[dict] = (), base: dict | None = No
     return fig
 
 
+def _map_draw(data: dict, spec: dict) -> np.ndarray:
+    """The cells of a map-coordinate layer map (#540 D3): the active ones (every cell for the ACTIVE map), with a
+    value."""
+    k = spec["layer"] - 1
+    vals = layer_values({**data, VOL.FILTER_MASK: None}, spec["kw"])[k]
+    act = VOL.active({**data, VOL.FILTER_MASK: None})[k]
+    return (np.ones_like(act, dtype=bool) if spec["kw"] == "ACTIVE" else act) & np.isfinite(vals)
+
+
+def _fig_map_layer(spec: dict, data: dict, pins):
+    """#540: an imported grid's layer map in map x, y, as a flat mesh3d of the cells' top faces (D1), seen from
+    above, with the cell filter's left-out cells (D3), the faults (D4) and pins."""
+    import plotly.graph_objects as go
+    k = spec["layer"] - 1
+    vals = layer_values({**data, VOL.FILTER_MASK: None}, spec["kw"])[k]
+    z = np.log10(np.clip(vals, 1e-6, None)) if spec["log"] else vals
+    draw = _map_draw(data, spec)
+    out = _left_out(data, k) & draw if spec.get("filter") and spec["kw"] != "ACTIVE" else np.zeros_like(draw)
+    full = np.where(draw, z, np.nan)
+    unit = GQ.length_unit(data) or "unit not recorded"
+    keep = draw & ~out
+    x, y, i, j, kk, ji = SEC.map_cells(data, spec["layer"], keep)
+    title = ("log10 " if spec["log"] else "") + spec["kw"]
+    main = SEC.mesh(x, y, i, j, kk, intensity=np.repeat(z[ji[:, 0], ji[:, 1]], 2), colorscale="Viridis",
+                    colorbar=dict(title=title), meta={"role": "layer"}, name=spec["kw"],
+                    hovertemplate=f"x %{{x:.6g}}<br>y %{{y:.6g}}<br>%{{intensity:.4g}}<extra></extra>")
+    f = full[np.isfinite(full)]
+    if f.size:                                       # #520 D2: the colour range over every cell drawn
+        main.update(cmin=float(f.min()), cmax=float(f.max()), cauto=False)
+    fig = go.Figure(main)
+    if out.any():
+        ox, oy, oi, oj, ok, _ = SEC.map_cells(data, spec["layer"], out)
+        fig.add_trace(SEC.mesh(ox, oy, oi, oj, ok, color=LEFT_OUT_COLOUR, name="left out by the filter",
+                               meta={"role": "filtered_out"},
+                               hovertemplate=f"x %{{x:.6g}}<br>y %{{y:.6g}}<br>{LEFT_OUT_HOVER}<extra></extra>"))
+    ft, _ = SEC.map_fault_trace(data, spec["layer"])
+    if ft is not None:
+        fig.add_trace(ft)
+    pts = []
+    for p in pins:
+        c = p["anchor"].get("cell") or (p["anchor"].get("column") and [*p["anchor"]["column"], spec["layer"]])
+        if c and c[2] == spec["layer"]:
+            pts.append((*SEC.cell_centre_xy(data, spec["layer"], c[0] - 1, c[1] - 1), p))
+    if pts:
+        fig.add_trace(go.Scatter3d(x=[p[0] for p in pts], y=[p[1] for p in pts], z=[0.0] * len(pts),
+                                   mode="markers+text", text=[f"#{p[2]['id']}" for p in pts],
+                                   customdata=[p[2]["comment"][:80] for p in pts], marker=dict(color="#d62728", size=5),
+                                   showlegend=False, meta={"role": "pins"},
+                                   hovertemplate="%{text}: %{customdata}<extra></extra>"))
+    fig.update_layout(**{**gq.LAYOUT, "height": 520},
+                      title=f"{spec['kw']} layer {spec['layer']} of {data['nz']}, in map coordinates",
+                      scene=dict(xaxis=dict(title=f"x ({unit})"), yaxis=dict(title=f"y ({unit})"),
+                                 zaxis=dict(visible=False), aspectmode="data", dragmode="pan",
+                                 camera=dict(eye=dict(x=0, y=0, z=2), up=dict(x=0, y=1, z=0),
+                                             projection=dict(type="orthographic"))))
+    return fig, full
+
+
 REGION_COLOURS = ("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f",
                   "#bcbd22", "#17becf")
 
@@ -969,7 +1043,8 @@ def _discrete_regions(tr, kw: str, names: dict | None = None, values=None) -> No
     """A region keyword's heatmap (#504): one colour per region ID (cycling past ten), a legend of the IDs and the
     ID as an integer in the hover. The values are drawn as they are: no interpolation between IDs. values: the whole
     picture's, so a cell filter (#520) leaves the colours and the legend as they are."""
-    z = np.asarray(tr.z if values is None else values, dtype=float)
+    mesh = tr.type == "mesh3d"                                # #540: a map-coordinate layer map
+    z = np.asarray(values if values is not None else (tr.intensity if mesh else tr.z), dtype=float)
     ids = np.unique(z[np.isfinite(z)])
     if not ids.size:
         return
@@ -980,9 +1055,13 @@ def _discrete_regions(tr, kw: str, names: dict | None = None, values=None) -> No
         c = REGION_COLOURS[int(v) % len(REGION_COLOURS)]
         a, b = (v - 0.5 - lo) / (hi - lo), (v + 0.5 - lo) / (hi - lo)
         scale += [[max(0.0, a), c], [min(1.0, b), c]]
+    bar = dict(title=kw, tickvals=[float(v) for v in ids], ticktext=[(names or {}).get(float(v), f"{v:g}") for v in ids])
+    if mesh:
+        tr.update(colorscale=scale, cmin=lo, cmax=hi, cauto=False, colorbar=bar,
+                  hovertemplate=(tr.hovertemplate or "").replace("%{intensity:.4g}", f"{kw} %{{intensity:.0f}}"))
+        return
     tr.update(colorscale=scale, zmin=lo, zmax=hi, zauto=False,
-              colorbar=dict(title=kw, tickvals=[float(v) for v in ids],
-                            ticktext=[(names or {}).get(float(v), f"{v:g}") for v in ids]),
+              colorbar=bar,
               hovertemplate=(tr.hovertemplate.replace("%{z:.4g}", f"{kw} %{{z:.0f}}") if tr.hovertemplate
                              and "%{z:.4g}" in tr.hovertemplate else f"{kw} %{{z:.0f}}<extra></extra>"))
 
@@ -1115,7 +1194,11 @@ def _fig_poroperm(spec: dict, data: dict):
 def picture_facts(spec: dict, data: dict) -> dict:
     """#535: what an imported (or deck) grid's section is drawn by, and the FAULTS a layer map or section draws."""
     out = {}
-    if spec["fig"] == "layer_map" and data.get("faults") and not data.get("areal"):
+    if spec["fig"] == "layer_map" and spec.get("axes") == "map":            # #540 D6
+        out.update(axes="map", length_unit=GQ.length_unit(data))
+        if data.get("faults"):
+            out["faults"] = SEC.fault_stats(SEC.map_fault_trace(data, spec["layer"])[1])
+    elif spec["fig"] == "layer_map" and data.get("faults") and not data.get("areal"):
         out["faults"] = SEC.fault_stats(SEC.map_trace(data, spec["layer"])[1])
     elif spec["fig"] == "section" and data.get("layer_depths") is None:
         i, j = _section_ij(data, spec)
@@ -1193,6 +1276,11 @@ def locate(spec: dict, data: dict, role: str | None, point: dict) -> dict:
     if role == "surface" and x is not None:
         i, j = _xy_to_ij(data, x, y)
         return {"surface": point.get("surface"), "column": [i + 1, j + 1]}
+    if role == "layer" and x is not None and spec.get("axes") == "map":     # #540 D5: the cell under the point
+        hit = SEC.cell_at_map(data, spec["layer"], _map_draw(data, spec), x, y)
+        if hit is None:
+            return {}
+        return {"cell": [hit[0] + 1, hit[1] + 1, spec["layer"]], "kw": spec["kw"]}
     if role == "layer" and x is not None:
         i, j = _xy_to_ij(data, x, y)
         if "layer" not in spec:      # a zone-mean difference map: the column in that zone
@@ -1349,6 +1437,8 @@ def summarize(spec: dict, data: dict, base: dict | None = None) -> dict:
     if f == "layer_map":
         lay = layer_values(data, spec["kw"])[spec["layer"] - 1]
         out["shows"] = f"{spec['kw']} map of layer {spec['layer']} (zone {zone_of(data, spec['layer'])})"
+        if spec.get("axes") == "map":
+            out["shows"] += ", in map coordinates (each cell's top face)"
         out["range"] = {"min": _r(lay.min()), "mean": _r(lay.mean()), "max": _r(lay.max())}
         wc = gq.well_cells(data)
         out["at_wells"] = {str(r.well_name): _r(lay[r.j, r.i]) for r in wc.itertuples()}
