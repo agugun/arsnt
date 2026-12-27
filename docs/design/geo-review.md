@@ -378,8 +378,30 @@ G01/G02 of agugun/arsnt-studio#98. In `arsnt/geo/sections.py`, called from `revi
   is there. A click on a fault gives no anchor.
 - **Static review page:** it draws the same served figures.
 - **No rule (D6):** nothing is detected from geometry or judged, and no check is added.
-- **Out of scope (D5):** layer maps in map coordinates (corner-point cells as polygons in map x, y). An imported
-  grid's layer map stays on cell indices.
+- **Out of scope (D5):** layer maps in map coordinates, done in #540 (below).
+
+#### Layer maps in map coordinates (#540)
+
+D5 of #535; G01 of agugun/arsnt-studio#98. An imported grid's layer map can be drawn in map x, y (`arsnt/geo/sections.py`):
+
+- **Asking for it (D2):** `layer_map` takes `axes`.
+  - `"index"` is the default, as before: cell indices, or a built model's own x, y.
+  - `"map"` is accepted only for a version with a corner-point geometry, and `meta.layer_map_axes` lists what is.
+  - Core echoes `axes` only for `"map"`, so index maps' specs are unchanged.
+- **Cells (D1):** each cell drawn is its top face, the quadrilateral through its four top corners (`CornerGrid.corners()`, MAPAXES applied).
+  - **The trace:** one flat `mesh3d` (z = 0, `meta.role: layer`), four vertices and two triangles per cell, in row order. The faces are coloured per cell (`intensitymode: "cell"`, each cell's value on both triangles).
+  - **Colours:** exact, with no colour classes and no new number.
+  - **Seen from above:** an orthographic camera looking down, x and y in the grid's length unit or "unit not recorded", at equal scale (`aspectmode: "data"`).
+- **Which cells (D3):** active cells with a value; the ACTIVE map draws every cell.
+  - **Region keywords:** one colour per ID, as on index maps.
+  - **Log keywords:** log10.
+  - **The cell filter (#520):** left-out cells are drawn in their own grey `mesh3d` (`role: filtered_out`). The colour range covers every cell drawn.
+- **Faults (D4):** each FAULTS face on the layer runs along its cells' shared top edge (X: the +i edge, X-: the −i edge, Y and Y- likewise in j). Z and Z- are drawn as the top face's closed outline.
+  - **The trace:** one `scatter3d` at z = 0 (`role: faults`), with #535's hover text.
+- **Clicks (D5):** the cell whose top face holds the point, tested against the two triangles drawn. Left-out cells are still cells. Away from every cell, and on a fault, there's no anchor.
+- **Pins:** at the mean of the cell's top corners.
+- **Served stats (D6):** `axes: "map"`, `length_unit`, and `faults` from the map trace. `summarize` says the map is in map coordinates.
+- **No rule (D7):** nothing is detected or judged.
 
 ### 2. Anchors: what a comment is about
 

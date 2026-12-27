@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review: an imported grid's layer map can be drawn in map coordinates (`layer_map` `axes: "map"`, offered in `meta.layer_map_axes`): each cell's top face, coloured by its own value, in one flat `mesh3d` seen from above, with the cell filter's left-out cells in grey, the faults along their cells' top edges, clicks giving the cell under the point, and `axes`, `length_unit` and `faults` in the served stats (#540)
+
 - Add deterministic simulation summary consistency checks (`evaluate_summary_checks`: cumulative monotonicity for `FOPT`/`FGPT`/`FWPT`/`FWIT`/`FGIT`, non-negative field rates/cumulatives, non-negative `FPR`/`WBHP:*` pressures, and `[0, 1]` `FWCT` bounds) as additive `summary_checks` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), flagging `summary_consistency_check_failures` in `scope_gaps` when any check fails (#538)
 
 - Geo review: an imported corner-point grid's section is drawn by depth from its cell geometry (distance along the row or column, each layer's top as a line; a deck-only grid stays by layer index), and its FAULTS are drawn on layer maps and on the sections they cross, with the fault name and MULTFLT in the hover; the served stats give the section's basis and the faults drawn (#535)

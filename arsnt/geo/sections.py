@@ -195,3 +195,112 @@ def section_trace(data: dict, c: dict, along: str, i: int, j: int):
 def fault_stats(names: dict) -> list[dict]:
     """The faults a picture draws: each name with its segment count."""
     return [{"name": k, "segments": v} for k, v in sorted(names.items())]
+
+
+# ---------------------------------------------------------------- layer maps in map coordinates (#540)
+# An imported grid's layer map in map x, y (D5 of #535): each cell's top face, the quadrilateral through its four top
+# corners (CornerGrid.corners(), MAPAXES applied), as two triangles of one flat mesh3d (z = 0) coloured per cell
+# (intensitymode "cell"): exact colours in one trace, no colour classes. Faults on the face's shared top edge.
+def map_available(data: dict) -> bool:
+    """A layer map in map coordinates needs a corner-point geometry (not a built model, not a deck-only grid)."""
+    return data.get("layer_depths") is None and not data.get("areal") and VOL.corner_grid(data) is not None
+
+
+def top_corners(data: dict) -> np.ndarray:
+    """[k, j, i, jp, ip, xy]: the four top corners of every cell in map x, y; read once."""
+    if "_top_corners" not in data:
+        data["_top_corners"] = VOL.corner_grid(data).corners()[:, :, :, 0, :, :, :2]
+    return data["_top_corners"]
+
+
+QUAD = ((0, 0), (0, 1), (1, 1), (1, 0))          # (jp, ip): around the top face
+
+
+def map_cells(data: dict, layer: int, draw: np.ndarray):
+    """The cells drawn (a [j, i] mask) as mesh3d vertices and triangles: four vertices per cell, two triangles
+    (around QUAD), in the order of np.argwhere(draw). Returns x, y, i, j, k and the (j, i) of each cell."""
+    tc = top_corners(data)[layer - 1]
+    ji = np.argwhere(draw)
+    q = np.stack([tc[ji[:, 0], ji[:, 1], jp, ip] for jp, ip in QUAD], axis=1)      # [cell, 4, xy]
+    base = 4 * np.arange(len(ji))
+    tri = np.concatenate([np.stack([base, base + 1, base + 2], 1), np.stack([base, base + 2, base + 3], 1)], 0)
+    order = np.argsort(np.concatenate([np.arange(len(ji))] * 2), kind="stable")    # cell by cell: t0, t1, t0, ...
+    tri = tri[order]
+    return q[..., 0].ravel(), q[..., 1].ravel(), tri[:, 0], tri[:, 1], tri[:, 2], ji
+
+
+def mesh(x, y, i, j, k, intensity=None, **kw):
+    import plotly.graph_objects as go
+    n = len(x)
+    return go.Mesh3d(x=x, y=y, z=np.zeros(n), i=i, j=j, k=k, flatshading=True,
+                     **({"intensity": intensity, "intensitymode": "cell"} if intensity is not None else {}), **kw)
+
+
+def cell_at_map(data: dict, layer: int, draw: np.ndarray, x: float, y: float) -> tuple[int, int] | None:
+    """D5: the 0-based (i, j) of the drawn cell whose top face holds (x, y), from the triangles drawn; None if none."""
+    tc = top_corners(data)[layer - 1]
+    ji = np.argwhere(draw)
+    if not len(ji):
+        return None
+    q = np.stack([tc[ji[:, 0], ji[:, 1], jp, ip] for jp, ip in QUAD], axis=1)      # [cell, 4, xy]
+    p = np.array([float(x), float(y)])
+    for a, b, c in ((0, 1, 2), (0, 2, 3)):
+        hit = _in_triangle(p, q[:, a], q[:, b], q[:, c])
+        if hit.any():
+            jj, ii = ji[int(np.argmax(hit))]
+            return int(ii), int(jj)
+    return None
+
+
+def _in_triangle(p, a, b, c) -> np.ndarray:
+    v0, v1, v2 = c - a, b - a, p - a
+    d00, d01, d02 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v0 * v2).sum(1)
+    d11, d12 = (v1 * v1).sum(1), (v1 * v2).sum(1)
+    den = d00 * d11 - d01 * d01
+    with np.errstate(divide="ignore", invalid="ignore"):
+        u = (d11 * d02 - d01 * d12) / den
+        v = (d00 * d12 - d01 * d02) / den
+    eps = 1e-9
+    return (den != 0) & (u >= -eps) & (v >= -eps) & (u + v <= 1 + eps)
+
+
+def map_fault_trace(data: dict, layer: int):
+    """D4: the faults on the layer, each FAULTS face along its cells' shared top edge in map x, y; None if none."""
+    import plotly.graph_objects as go
+    tc = top_corners(data)[layer - 1]
+    nx, ny = data["nx"], data["ny"]
+    xs, ys, text, names = [], [], [], {}
+    edges = {"X": ((0, 1), (1, 1)), "X-": ((0, 0), (1, 0)), "Y": ((1, 0), (1, 1)), "Y-": ((0, 0), (0, 1))}
+    for f, face in _segments(data):
+        if not f["k1"] <= layer <= f["k2"]:
+            continue
+        label = f"{f['fault_name']} ({face}) · {multflt(data, f['fault_name'])}"
+        drawn = False
+        for i in range(f["i1"], f["i2"] + 1):
+            for j in range(f["j1"], f["j2"] + 1):
+                if not (1 <= i <= nx and 1 <= j <= ny):
+                    continue
+                c = tc[j - 1, i - 1]
+                pts = [c[jp, ip] for jp, ip in edges[face]] if face in edges else \
+                    [c[jp, ip] for jp, ip in QUAD + ((0, 0),)]               # Z, Z-: the top face's outline
+                for p in pts:
+                    xs.append(float(p[0]))
+                    ys.append(float(p[1]))
+                    text.append(label)
+                xs.append(None)
+                ys.append(None)
+                text.append(None)
+                drawn = True
+        if drawn:
+            names[f["fault_name"]] = names.get(f["fault_name"], 0) + 1
+    if not names:
+        return None, {}
+    return go.Scatter3d(x=xs, y=ys, z=[None if v is None else 0.0 for v in xs], mode="lines", text=text,
+                        line=dict(color=FAULT_COLOUR, width=5), showlegend=False, name="faults",
+                        meta={"role": "faults"}, hovertemplate="%{text}<extra>fault</extra>"), names
+
+
+def cell_centre_xy(data: dict, layer: int, i: int, j: int) -> tuple[float, float]:
+    """The mean of a cell's four top corners in map x, y (0-based i, j)."""
+    c = top_corners(data)[layer - 1, j, i]
+    return float(c[..., 0].mean()), float(c[..., 1].mean())
