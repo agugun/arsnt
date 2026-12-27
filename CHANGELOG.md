@@ -6,6 +6,8 @@
 
 - Extend `well qc-data` `well_checks` (`evaluate_well_checks`) with positive completion diameter (`completion_diameter_positive`) and `(event_date, mode)` schedule uniqueness (`event_date_uniqueness`) checks under the existing v1 schema (#556)
 
+- Results: a restart state slice (`arsnt results state <run_id> --json --step N --kw NAME --layer|--row|--column`) also gives `connections`, the report step's well connections that lie in the slice, read from the restart file's ZWEL, IWEL and ICON at opm-common's positions: each well, I, J, K, ICON's `status` as written and opm-common's `status_label` (open above 0, shut otherwise). `[]` with no wells; null with `connections_reason` where the arrays are missing or don't match INTEHEAD; local grids' connections not read, with `connections_note`. Only that step's well arrays are read (#558)
+
 - Add an internal scoped fluid policy preview mapping 6 existing table-presence and 26 numeric-validity rules to exact captured source/evidence identities, with explicit empty-table applicability and no new engineering gate or full-fluid eligibility claim (#554)
 
 - Add internal version-1 immutable QC policy snapshot publication and verification of exact catalog, profile and finalized rule observations, with atomic no-replacement storage, explicit expected digest and identity, and no change to engineering approvals or Studio readiness (#548)
