@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review: an imported corner-point grid's section is drawn by depth from its cell geometry (distance along the row or column, each layer's top as a line; a deck-only grid stays by layer index), and its FAULTS are drawn on layer maps and on the sections they cross, with the fault name and MULTFLT in the hover; the served stats give the section's basis and the faults drawn (#535)
+
 - Add deterministic well trajectory, completion, and control consistency checks (`evaluate_well_checks`: trajectory MD monotonicity and TVD ≤ MD, completion MD/IJK bounds against trajectory and linked geo grid, and well-type/control consistency) as additive `well_checks` on `arsnt well qc-data <version_id> --json` (`arsnt.well_qc_dataset` v1), flagging `well_consistency_check_failures` in `scope_gaps` when any check fails (#534)
 
 - Add deterministic regional-vs-field Fluids-in-Place closure check (`reconcile_regional_fip`: `ROIP`/`RGIP`/`RWIP` region sums vs `FOIP`/`FGIP`/`FWIP` with `abs_delta`, `rel_delta`, `relative_tolerance`, and `all_closed`) as additive `fip_reconciliation` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `regional_fip_closure_mismatch` in `scope_gaps` when unclosed (#531)
