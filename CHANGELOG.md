@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an internal scoped PVT curve policy preview of 13 existing PVTO/PVDO/PVDG rules, with independently checked region/branch instance coverage, exact warning identity and captured source evidence; proposed severities only, no new tolerances or approval gate (#559)
+
 - Extend `well qc-data` `well_checks` (`evaluate_well_checks`) with positive completion diameter (`completion_diameter_positive`) and `(event_date, mode)` schedule uniqueness (`event_date_uniqueness`) checks under the existing v1 schema (#556)
 
 - Add an internal scoped fluid policy preview mapping 6 existing table-presence and 26 numeric-validity rules to exact captured source/evidence identities, with explicit empty-table applicability and no new engineering gate or full-fluid eligibility claim (#554)
