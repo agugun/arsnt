@@ -774,3 +774,117 @@ def test_a_real_opm_flow_run_s_regions(tmp_path):
     assert all(v is not None for v in col["values"][0]) and all(v is None for row in col["values"][1:] for v in row)
     assert col["stats"]["count"] == 10 and col["stats"]["outside_region"] == 20
     assert col["region"] == {"keyword": "FIPNUM", "value": 1, "cells_in_slice": 10}
+
+
+# ---- #578: the geo model's QC findings that name cells or layers
+
+def _cells(*ijk, count=None, truncated=False):
+    return {"count": count or len(ijk), "ijk": [list(c) for c in ijk], "truncated": truncated}
+
+
+FINDINGS = [
+    {"area": "geometry", "check": "nonpositive bulk volume", "status": "fail", "detail": "2 cells",
+     "affects": {"cells": _cells((1, 1, 1), (3, 2, 2))}, "observed": {"observed_value": -1.0}},
+    {"area": "petrophysics", "check": "porosity range", "status": "warn", "detail": "layer 2",
+     "affects": {"layers": [2]}},
+    {"area": "geometry", "check": "thin cells", "status": "warn", "detail": "many",
+     "affects": {"cells": _cells((2, 1, 1), count=1500, truncated=True), "layers": [1]}},
+    {"area": "wells", "check": "well in grid", "status": "fail", "detail": "W1", "affects": {"wells": ["W1"]}},
+    {"area": "geometry", "check": "aspect ratio", "status": "pass", "detail": "",
+     "affects": {"cells": _cells((1, 2, 1))}},
+    {"area": "zones", "check": "zone thickness", "status": "n/a", "detail": "no zones"},
+    {"area": "geometry", "check": "dimensions", "status": "fail", "detail": "no identity"},
+]
+
+
+def _summary(cfg, rid, findings=FINDINGS, text=None):
+    """The deck's geo version's qc_summary.json, where its QC run writes it."""
+    from arsnt.core import models
+    from arsnt.notebooks import runner
+    con = db.connect(cfg.database)
+    gv = _geo_of(cfg, rid)
+    h = models.header(con, "geo", gv)
+    con.close()
+    folder = runner.qc_dir(cfg.file_store, h["model_name"], h["version"], kind="geo", version_id=gv)
+    folder.mkdir(parents=True, exist_ok=True)
+    p = folder / "qc_summary.json"
+    p.write_text(text if text is not None else json.dumps({"overall": "fail", "findings": findings}))
+    return p
+
+
+def test_the_listing_gives_the_geo_model_s_warn_and_fail_findings_with_cells_or_layers(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    p = _summary(cfg, rid)
+    qc = ST.read_workspace_state(cfg, rid)["geo"]["geo"]["qc"]
+    assert qc["findings"] == [
+        {"area": "geometry", "check": "nonpositive bulk volume", "status": "fail", "detail": "2 cells",
+         "cells": _cells((1, 1, 1), (3, 2, 2))},
+        {"area": "petrophysics", "check": "porosity range", "status": "warn", "detail": "layer 2", "layers": [2]},
+        {"area": "geometry", "check": "thin cells", "status": "warn", "detail": "many",
+         "cells": _cells((2, 1, 1), count=1500, truncated=True), "layers": [1]}]          # as written: 1 of 1500
+    assert qc["findings_total"] == len(FINDINGS) and qc["file"]["path"] == str(p) and "sha256" not in qc["file"]
+
+
+def test_a_different_actnum_doesn_t_block_the_findings(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path)                                   # no ACTNUM registered: every geo cell active
+    _summary(cfg, rid)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["actnum"]["same"] is False and len(g["qc"]["findings"]) == 3
+
+
+def test_other_dimensions_give_no_findings(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, dims=(2, 2, 2))
+    _summary(cfg, rid)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["qc"] is None
+    assert g["qc_reason"] == "the dimensions differ: the geo model's QC cells aren't the run's cells"
+
+
+def test_no_summary_says_so(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["qc"] is None and g["qc_reason"].startswith("the geo version has no QC summary (")
+
+
+def _outside(f):
+    f[0]["affects"]["cells"]["ijk"][1] = [4, 1, 1]
+
+
+def _layer(f):
+    f[1]["affects"]["layers"] = [3]
+
+
+def _shape(f):
+    f[0]["affects"]["cells"] = [[1, 1, 1]]
+
+
+def _count(f):
+    f[0]["affects"]["cells"]["count"] = 1
+
+
+@pytest.mark.parametrize("mutate, text, says", [
+    (None, "{not json", "qc_summary.json can't be read as JSON"),
+    (None, json.dumps({"overall": "pass"}), "qc_summary.json has no findings list"),
+    (_outside, None, "finding 1 (nonpositive bulk volume) names cell (4, 1, 1), outside the 3 x 2 x 2 grid"),
+    (_layer, None, "finding 2 (porosity range) names layer K 3, outside the grid's 1 to 2"),
+    (_shape, None, "finding 1 (nonpositive bulk volume) lists its cells in a form Core doesn't read"),
+    (_count, None, "lists its cells in a form Core doesn't read"),
+])
+def test_a_summary_core_can_t_read_says_why(cfg, tmp_path, mutate, text, says):
+    import copy
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    f = copy.deepcopy(FINDINGS)
+    if mutate:
+        mutate(f)
+    _summary(cfg, rid, f, text)
+    g = ST.read_workspace_state(cfg, rid)["geo"]["geo"]
+    assert g["qc"] is None and says in g["qc_reason"]
+
+
+def test_the_findings_are_read_and_nothing_is_written(cfg, tmp_path):
+    rid = _geo(cfg, tmp_path, actnum=RUN_ACT)
+    p = _summary(cfg, rid)
+    before = sorted((q, q.stat().st_mtime_ns) for q in cfg.file_store.rglob("*"))
+    ST.read_workspace_state(cfg, rid)
+    assert sorted((q, q.stat().st_mtime_ns) for q in cfg.file_store.rglob("*")) == before and p.is_file()
+    assert "geo" not in ST.read_workspace_state(cfg, rid, 0, "PRESSURE", "layer", 1)      # a slice is unchanged
