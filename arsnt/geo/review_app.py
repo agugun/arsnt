@@ -62,12 +62,17 @@ class ReviewApp:
         self.data(self.version_id)                             # no payload: fail at start, not in the browser
 
     # ------------------------------------------------------------ data
-    def data(self, vid: int) -> dict:
+    def data(self, vid: int, keep: tuple = ()) -> dict:
         # a version changes only by going back to draft and being resubmitted: a new QC report or submission time
         # loads it again, so the findings shown are the decided report's (#336)
         h = models.header(self.con, self.kind, vid)
         key = (h["qc_report_file_id"], h["qc_ready_at"])
         if vid not in self._cache or self._cache[vid][0] != key:
+            # #544 D4: a bounded cache, by rule: the version asked for, this workbench's own version and the one a
+            # request also reads (keep: a comparison's other version); the others' arrays are let go
+            held = {int(vid), self.version_id, *(int(k) for k in keep)}
+            for old in [k for k in self._cache if isinstance(k, int) and k not in held]:
+                del self._cache[old]
             self._cache[vid] = (key, self.V.load_version(self.cfg, self.con, vid))
         d = self._cache[vid][1]
         d["header"]["status"] = h["status"]
@@ -149,7 +154,8 @@ class ReviewApp:
             d = self.preview_data(int(raw["preview_id"]))
         else:
             d = self.data(int(raw.get("version_id") or self.version_id))
-        b = self.data(int(raw["base_version_id"])) if raw.get("base_version_id") else None
+        b = self.data(int(raw["base_version_id"]), keep=(int(raw.get("version_id") or self.version_id),)) \
+            if raw.get("base_version_id") else None
         return self.V.check_spec(raw, d, b), d, b
 
     def view(self, body: dict) -> dict:

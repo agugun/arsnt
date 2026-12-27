@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geo review: an imported grid's large-grid reads. Each registered cell array and grid file is parsed at most once, by a vectorised parser that gives the old parser's values, into a derived binary copy named by the file's sha256 (`<file_store>/cache/geo-arrays/`, memory-mapped, never authoritative, rebuilt when missing or bad). The cell geometry is computed once per version. The review cache keeps only the versions in use. `tools/bench_geo_review.py` measures it. The review API's answers are unchanged (#544)
+
 - Add deterministic deck/initialization consistency checks (`evaluate_deck_checks`: component approval completeness, unit-system uniformity across `fluid`/`geo`/`well`/`res`, non-negative field/regional FIP and pressure values, and acceptance-hash freshness) as additive `deck_checks` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `deck_consistency_check_failures` in `scope_gaps` when any check fails (#542)
 
 - Geo review: an imported grid's layer map can be drawn in map coordinates (`layer_map` `axes: "map"`, offered in `meta.layer_map_axes`): each cell's top face, coloured by its own value, in one flat `mesh3d` seen from above, with the cell filter's left-out cells in grey, the faults along their cells' top edges, clicks giving the cell under the point, and `axes`, `length_unit` and `faults` in the served stats (#540)

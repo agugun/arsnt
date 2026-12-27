@@ -66,15 +66,25 @@ def corner_grid(data: dict):
     if "_corner_grid" not in data:
         cg = None
         if data.get("_grid_path"):
-            from .cells import CornerGrid
-            try:
-                cg = CornerGrid.from_grdecl(Path(data["_grid_path"]))
+            from . import array_cache
+            try:                                                    # #544: from the grid's derived copy, if any
+                cg = array_cache.grid(Path(data["_grid_path"]), data.get("_grid_sha256"), data.get("_array_cache"))
             except (ValueError, KeyError, IndexError, OSError):   # not a corner-point grid Core can read
                 cg = None
             if cg is not None and (cg.nx, cg.ny, cg.nz) != (data["nx"], data["ny"], data["nz"]):
                 cg = None
         data["_corner_grid"] = cg
     return data["_corner_grid"]
+
+
+def cell_geometry(data: dict) -> dict | None:
+    """The corner-point grid's cell geometry (geo_import_qc_lib.cell_geometry), computed once and kept on data for
+    every view that uses it (#544: grid quality, sections and maps shared one computation); None without a grid."""
+    if "_cell_geometry" not in data:
+        from ..notebooks import geo_import_qc_lib as iq
+        cg = corner_grid(data)
+        data["_cell_geometry"] = iq.cell_geometry({"grid": cg}) if cg is not None else None
+    return data["_cell_geometry"]
 
 
 def units(data: dict) -> dict | None:

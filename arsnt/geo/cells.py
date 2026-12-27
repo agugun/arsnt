@@ -117,6 +117,10 @@ def mapaxes_transform(mapaxes) -> tuple[np.ndarray, np.ndarray, np.ndarray] | No
 class CornerGrid:
     def __init__(self, nx: int, ny: int, nz: int, coord, zcorn, actnum=None, mapaxes=None, map_coords: bool = True):
         self.nx, self.ny, self.nz = int(nx), int(ny), int(nz)
+        # as given (#544: the grid's derived copy keeps them to build the same grid again)
+        self._source_actnum = None if actnum is None else np.asarray(actnum, dtype=int).reshape(-1)
+        self._source_mapaxes = None if mapaxes is None else np.asarray(mapaxes, dtype=float).reshape(-1)
+        self._map_coords = bool(map_coords)
         c = np.asarray(coord, dtype=float)
         if c.size != 6 * (nx + 1) * (ny + 1):
             raise ValueError(f"COORD has {c.size} values; a {nx} x {ny} grid needs {6 * (nx + 1) * (ny + 1)}")

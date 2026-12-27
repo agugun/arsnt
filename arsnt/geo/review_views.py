@@ -35,6 +35,7 @@ from . import grid_quality as GQ
 from . import profiles as PR
 from . import tables as TB
 from . import revisions as RV
+from . import array_cache as AC
 from . import sections as SEC
 from ..notebooks import runner
 
@@ -58,12 +59,12 @@ def load_version(cfg, con, version_id: int) -> dict:
     h = models.header(con, "geo", version_id)
     if (h.get("spec_json") or {}).get("grid_import"):
         # an imported grid (#151): no tops, logs or zones, so the views are on cell indices; its own QC findings
-        data = load_db_only(con, version_id)
+        data = load_db_only(con, version_id, AC.folder(cfg.file_store))
         _load_regions(con, data, h["spec_json"]["grid_import"].get("regions") or {})
         s = folder / "qc_summary.json"
         data["findings"] = json.loads(s.read_text()).get("findings", []) if s.is_file() else []
     elif not payload.is_file():
-        data = load_db_only(con, version_id)
+        data = load_db_only(con, version_id, AC.folder(cfg.file_store))
     else:
         data = gq.load(payload, cfg.database, version_id)
         s = folder / "qc_summary.json"
@@ -92,7 +93,7 @@ def _load_regions(con, data: dict, file_ids: dict) -> None:
     data["keywords"] = sorted(k for k in data["arrays"] if k != "ACTNUM")
 
 
-def load_db_only(con, version_id: int) -> dict:
+def load_db_only(con, version_id: int, cache=None) -> dict:
     """A geo version from the database only (no QC payload): header and cell arrays. No tops, logs, layer depths or
     areal grid, so the views are on cell indices (i, j, layer) and the well, surface and log views don't apply."""
     from pathlib import Path as _P
@@ -100,7 +101,7 @@ def load_db_only(con, version_id: int) -> dict:
     import pandas as pd
 
     from ..core.files import sha256_of
-    from ..validators._util import read_array
+    from . import array_cache
     h = models.header(con, "geo", version_id)
     nx, ny, nz = h["nx"], h["ny"], h["nz"]
     if not (nx and ny and nz):
@@ -115,8 +116,8 @@ def load_db_only(con, version_id: int) -> dict:
         same = _P(p["path"]).is_file() and sha256_of(p["path"]) == p["sha256"]
         files.append({"keyword": p["keyword"], "path": p["path"], "same": same})
         if same:
-            try:
-                v = np.asarray(read_array(p["path"]), dtype=float)
+            try:                                                  # #544: a derived binary copy, memory-mapped
+                v = array_cache.cells(p["path"], p["sha256"], cache)
             except (ValueError, OSError):
                 continue
             if v.size == nx * ny * nz:
@@ -127,12 +128,18 @@ def load_db_only(con, version_id: int) -> dict:
         if g and _P(g["path"]).is_file() and sha256_of(g["path"]) == g["sha256"]:
             grid_path = g["path"]
     if "ACTNUM" not in arrays and grid_path:                      # a corner-point grid's ACTNUM is in its grid file
-        from .cells import expand, read_keywords
-        kw = read_keywords(grid_path, {"ACTNUM"})
-        if "ACTNUM" in kw:
-            a = expand(kw["ACTNUM"], int)
-            if a.size == nx * ny * nz:
-                arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
+        a = None
+        if cache is not None:                                     # #544: from the grid's derived copy
+            try:
+                a = array_cache.grid(grid_path, g["sha256"], cache)._source_actnum
+            except (ValueError, KeyError, IndexError, OSError):
+                a = None                                          # not a grid Core reads: its ACTNUM as before
+        if a is None:
+            from .cells import expand, read_keywords
+            kw = read_keywords(grid_path, {"ACTNUM"})
+            a = expand(kw["ACTNUM"], int) if "ACTNUM" in kw else None
+        if a is not None and a.size == nx * ny * nz:
+            arrays["ACTNUM"] = a.reshape((nz, ny, nx)).astype(float)
     data = {"model_name": h["model_name"], "version": h["version"], "version_id": version_id, "header": h,
             "nx": nx, "ny": ny, "nz": nz, "arrays": arrays, "areal": None, "layer_depths": None,
             "spec": {"surfaces": [], "layers": []}, "contacts": [], "zones": [], "files": files, "findings": [],
@@ -140,7 +147,8 @@ def load_db_only(con, version_id: int) -> dict:
             "logs": pd.DataFrame(columns=["well_name", "tvd", "phi", "perm", "vsh"]),
             "upscaled": pd.DataFrame(columns=["well_name", "layer", "phi", "perm", "ntg"]),
             "db_only": True, "keywords": sorted(k for k in arrays if k != "ACTNUM"),
-            **({"_grid_path": grid_path} if grid_path else {})}     # cell geometry for volumes (#504), read when asked
+            **({"_grid_path": grid_path, "_grid_sha256": g["sha256"]} if grid_path else {}),   # cell geometry for
+            "_array_cache": cache}                                # volumes (#504), read when asked; its copy (#544)
     SEC.load_faults(con, data)                                    # #535: FAULTS and MULTFLT, as stored
     return data
 

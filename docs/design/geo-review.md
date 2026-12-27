@@ -403,6 +403,37 @@ D5 of #535; G01 of agugun/arsnt-studio#98. An imported grid's layer map can be d
 - **Served stats (D6):** `axes: "map"`, `length_unit`, and `faults` from the map trace. `summarize` says the map is in map coordinates.
 - **No rule (D7):** nothing is detected or judged.
 
+#### Large-grid reads (#544)
+
+The M2 gate of agugun/arsnt-studio#106 for imported grids: a version opens without parsing text it has parsed before,
+and a view reads only the property cells it draws (`arsnt/geo/array_cache.py`). The review API's answers are unchanged.
+
+- **Measured first (D1):** `tools/bench_geo_review.py` imports synthetic grids (10k, 100k and 1M cells, eight
+  keywords) and times opening, the first and next layer map, a section and distributions (20 warm repeats: median, p95,
+  max) and peak memory. It prints numbers and sets no target; results are on #544.
+- **The parser (D3):** `parse_cells` gives `parse_array`'s values as a numpy array. Runs of plain numeric lines go to
+  numpy in one call; lines with a repeat, a keyword or a `/` follow `parse_array`'s rules token by token. Whenever a run
+  doesn't parse to its own token count, the whole text is parsed by `parse_array`, so values and errors are always its.
+  `read_array` keeps its list answer.
+- **Derived binary copies (D6):** the first time a registered file is parsed, Core writes what it parsed under
+  `<file_store>/cache/geo-arrays/`, named by the file's sha256:
+  - a cell array as a flat float64 `<sha256>.npy`, memory-mapped read only after;
+  - the grid file as `<sha256>.grid.npz`: SPECGRID, COORD, ZCORN, ACTNUM, MAPAXES and the map flag, from which the same
+    `CornerGrid` is built (a change of plan from cell arrays only, recorded on #544: the grid's geometry was the larger
+    cost).
+  - **Never authoritative:** the source's hash is checked first, as before. A copy that is missing, unreadable, not
+    flat float64 or not a whole grid is parsed again from the source and rewritten. A folder that can't be written
+    means the parsed values are used directly. Deleting the folder changes no answer; no database row records a copy.
+- **What's read, when (D2):** the hash check stays at open, so a changed file is left out of `keywords` as before and
+  `meta` is unchanged. Each keyword is parsed at most once ever (to write its copy); after that, opening a version
+  reads only the copies' headers, and a layer map or section touches only the cells of a property it draws. The grid's
+  cell geometry is still computed over the whole grid, once per version, from its copy.
+- **One geometry:** the grid's cell geometry (`volumes.cell_geometry`) is computed once per version and shared by grid
+  quality, sections and map layer maps, which each computed it before.
+- **A bounded cache (D4):** `ReviewApp` keeps the version asked for, its own version and the other version a
+  comparison reads; opening another version lets the rest go. Previews are cached as before.
+- **Whole populations (D5):** distributions, statistics and volumes still read every cell of the keyword they're about.
+
 ### 2. Anchors: what a comment is about
 
 A click on the model panel turns into an **anchor**, a structured `item`:

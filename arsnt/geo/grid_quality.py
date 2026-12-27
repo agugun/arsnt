@@ -56,9 +56,8 @@ def geometry(data: dict) -> dict | None:
         g = {"dx": np.full(shape, float(a["dx"])), "dy": np.full(shape, float(a["dy"])), "dz": ld[1:] - ld[:-1],
              "depth": 0.5 * (ld[1:] + ld[:-1]), "bulk_volume": VOL.cell_bulk(data), "top": ld[:-1], "base": ld[1:]}
     else:
-        cg = VOL.corner_grid(data)
-        if cg is not None:
-            m = iq.cell_geometry({"grid": cg})
+        m = VOL.cell_geometry(data)                          # #544: shared with sections and maps
+        if m is not None:
             g = {"dx": m["dx"], "dy": m["dy"], "dz": m["thickness"], "depth": m["depth"], "bulk_volume": m["bulk"],
                  "top": m["top"], "base": m["bottom"]}
     if g is not None and any(np.shape(v) != shape for v in g.values()):

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..notebooks import geo_import_qc_lib as iq
 from . import grid_quality as GQ
 from . import volumes as VOL
 
@@ -49,8 +48,7 @@ def multflt(data: dict, name: str) -> str:
 def _geometry(data: dict) -> dict | None:
     """The corner-point grid's cell geometry (top, bottom, centre x, y per [k, j, i]), read once; None without one."""
     if "_corner_geometry" not in data:
-        cg = VOL.corner_grid(data) if data.get("layer_depths") is None else None
-        data["_corner_geometry"] = iq.cell_geometry({"grid": cg}) if cg is not None else None
+        data["_corner_geometry"] = VOL.cell_geometry(data) if data.get("layer_depths") is None else None   # #544
     return data["_corner_geometry"]
 
 
