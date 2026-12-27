@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add deterministic simulation summary consistency checks (`evaluate_summary_checks`: cumulative monotonicity for `FOPT`/`FGPT`/`FWPT`/`FWIT`/`FGIT`, non-negative field rates/cumulatives, non-negative `FPR`/`WBHP:*` pressures, and `[0, 1]` `FWCT` bounds) as additive `summary_checks` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), flagging `summary_consistency_check_failures` in `scope_gaps` when any check fails (#538)
+
 - Geo review: an imported corner-point grid's section is drawn by depth from its cell geometry (distance along the row or column, each layer's top as a line; a deck-only grid stays by layer index), and its FAULTS are drawn on layer maps and on the sections they cross, with the fault name and MULTFLT in the hover; the served stats give the section's basis and the faults drawn (#535)
 
 - Add deterministic well trajectory, completion, and control consistency checks (`evaluate_well_checks`: trajectory MD monotonicity and TVD ≤ MD, completion MD/IJK bounds against trajectory and linked geo grid, and well-type/control consistency) as additive `well_checks` on `arsnt well qc-data <version_id> --json` (`arsnt.well_qc_dataset` v1), flagging `well_consistency_check_failures` in `scope_gaps` when any check fails (#534)

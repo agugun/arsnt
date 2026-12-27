@@ -289,3 +289,61 @@ def test_numerical_diagnostics_full_partial_and_missing(cfg, tmp_path):
     assert ds_missing["numerical_diagnostics"]["status"] == "not_available"
     assert "numerical_convergence_not_evaluated" in ds_missing["scope_gaps"]
 
+
+def test_summary_checks_pass_fail_and_not_available(cfg, tmp_path):
+    from arsnt.validators.sim_qc_dataset import evaluate_summary_checks
+
+    assert "summary_checks" in contract.COMMANDS["results qc-data"]["json"]
+
+    # Empty series -> not_available
+    empty = evaluate_summary_checks({})
+    assert empty["status"] == "not_available"
+    assert empty["counts"] == {"pass": 0, "warn": 0, "fail": 0}
+
+    # Consistent series -> all pass
+    ok = evaluate_summary_checks({
+        "FOPT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 15000.0, 29400.0]},
+        "FOPR": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 500.0, 480.0]},
+        "FPR": {"time_days": [0.0, 30.0, 60.0], "values": [250.0, 245.0, 240.0]},
+        "WBHP:P1": {"time_days": [30.0, 60.0], "values": [180.0, 175.0]},
+        "FWCT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 0.12, 0.25]},
+    })
+    assert ok["status"] == "available"
+    assert ok["counts"]["fail"] == 0
+    assert ok["counts"]["pass"] == 6
+
+    # Violations: decreasing FOPT, negative FOPR, negative FPR, FWCT > 1
+    bad = evaluate_summary_checks({
+        "FOPT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 15000.0, 14000.0]},
+        "FOPR": {"time_days": [0.0, 30.0], "values": [500.0, -5.0]},
+        "FPR": {"time_days": [0.0, 30.0], "values": [250.0, -1.0]},
+        "FWCT": {"time_days": [0.0, 30.0], "values": [0.1, 1.25]},
+    })
+    assert bad["status"] == "available"
+    assert bad["counts"]["fail"] == 4
+    failed = {(c["vector"], c["check"]) for c in bad["checks"] if c["status"] == "fail"}
+    assert failed == {
+        ("FOPT", "cumulative_monotonic"),
+        ("FOPR", "non_negative_volumes_and_rates"),
+        ("FPR", "pressure_non_negative"),
+        ("FWCT", "water_cut_bounds"),
+    }
+
+    # DB-backed dataset flags scope_gaps when a summary check fails
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        run_id = _seed_run(con, deck_id, out_dir=str(tmp_path / "missing"), with_results=False)
+        con.executemany(
+            "INSERT INTO results (run_id, vector, time_days, value) VALUES (?, ?, ?, ?)",
+            [
+                (run_id, "FOPT", 0.0, 100.0),
+                (run_id, "FOPT", 30.0, 90.0),
+            ],
+        )
+        con.commit()
+    ds = read_workspace_sim_qc_data(cfg, run_id)
+    assert ds["summary_checks"]["counts"]["fail"] == 1
+    assert "summary_consistency_check_failures" in ds["scope_gaps"]
+    assert ds["execution_vs_qc"]["qc_evaluated"] is False
+
+
