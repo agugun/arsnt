@@ -242,3 +242,22 @@ def test_the_review_cache_keeps_the_versions_in_use(cfg):
         assert {v1, v2} <= set(app._cache)
     finally:
         app.con.close()
+
+
+def test_listing_the_views_needs_no_geometry_and_agrees_with_it(cfg, monkeypatch):
+    from arsnt.core import db
+    from arsnt.geo import grid_quality as GQ
+    from arsnt.geo import review_views as V
+    from arsnt.geo import volumes as VOL
+    vid = _imported(cfg)
+    con = db.connect(cfg.database)
+    d = V.load_version(cfg, con, vid)
+    monkeypatch.setattr(VOL, "cell_geometry", lambda data: 1 / 0)
+    monkeypatch.setattr(VOL, "cell_bulk", lambda data: 1 / 0)
+    figs, geo, groups = V.figs(d), V.geometry_keywords(d), V.volume_groups(d)
+    assert {"volumes", "grid_quality", "profile"} <= set(figs) and geo and groups
+    monkeypatch.undo()
+    assert VOL.cell_bulk(d) is not None and GQ.geometry(d) is not None   # what the listing promised
+    assert np.shape(VOL.cell_bulk(d)) == (d["nz"], d["ny"], d["nx"])
+    assert all(np.shape(v) == np.shape(VOL.cell_bulk(d)) for v in GQ.geometry(d).values())
+    con.close()

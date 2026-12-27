@@ -77,6 +77,12 @@ def corner_grid(data: dict):
     return data["_corner_grid"]
 
 
+def has_corner_grid(data: dict) -> bool:
+    """Whether the version's cell geometry comes from its corner-point grid (#544): a grid Core reads, with the
+    version's dimensions. Answers what views exist without computing the geometry (which every such grid has)."""
+    return not (data.get("layer_depths") is not None and data.get("areal")) and corner_grid(data) is not None
+
+
 def cell_geometry(data: dict) -> dict | None:
     """The corner-point grid's cell geometry (geo_import_qc_lib.cell_geometry), computed once and kept on data for
     every view that uses it (#544: grid quality, sections and maps shared one computation); None without a grid."""

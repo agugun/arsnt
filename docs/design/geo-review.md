@@ -430,6 +430,9 @@ and a view reads only the property cells it draws (`arsnt/geo/array_cache.py`). 
   cell geometry is still computed over the whole grid, once per version, from its copy.
 - **One geometry:** the grid's cell geometry (`volumes.cell_geometry`) is computed once per version and shared by grid
   quality, sections and map layer maps, which each computed it before.
+- **Listing views computes nothing:** `figs`, `geometry_keywords` and `volume_groups` (asked by `meta`) answer from
+  whether the corner-point grid loads with the version's dimensions (`volumes.has_corner_grid`), which every such grid
+  has a geometry and bulk volumes for. The geometry is computed when a view first uses it.
 - **A bounded cache (D4):** `ReviewApp` keeps the version asked for, its own version and the other version a
   comparison reads; opening another version lets the rest go. Previews are cached as before.
 - **Whole populations (D5):** distributions, statistics and volumes still read every cell of the keyword they're about.

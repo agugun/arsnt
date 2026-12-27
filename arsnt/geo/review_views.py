@@ -173,7 +173,8 @@ def layer_map_axes(data: dict) -> list[str]:
 def geometry_keywords(data: dict) -> list[str]:
     """The geometry quantities a layer map can show (#506): none without a cell geometry. Kept apart from the
     property keywords, which comments, diffs and distributions use."""
-    return list(GQ.GEOMETRY_KEYWORDS) if GQ.geometry(data) is not None else []
+    has = VOL.has_corner_grid(data) or GQ.geometry(data) is not None          # #544: as above
+    return list(GQ.GEOMETRY_KEYWORDS) if has else []
 
 
 def layer_values(data: dict, kw: str) -> np.ndarray:
@@ -189,7 +190,8 @@ def region_keywords(data: dict) -> list[str]:
 def volume_groups(data: dict) -> list[str]:
     """How the volumes view can group this version's cells (#504): none without a cell geometry."""
     if "_volume_groups" not in data:
-        data["_volume_groups"] = [] if VOL.cell_bulk(data) is None else \
+        has = VOL.has_corner_grid(data) or VOL.cell_bulk(data) is not None     # #544: no geometry computed to list
+        data["_volume_groups"] = [] if not has else \
             ["layer", *(["zone"] if zones(data) else []), *region_keywords(data)]
     return data["_volume_groups"]
 
