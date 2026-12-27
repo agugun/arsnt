@@ -38,6 +38,8 @@
 
 - Add deterministic well trajectory, completion, and control consistency checks (`evaluate_well_checks`: trajectory MD monotonicity and TVD ≤ MD, completion MD/IJK bounds against trajectory and linked geo grid, and well-type/control consistency) as additive `well_checks` on `arsnt well qc-data <version_id> --json` (`arsnt.well_qc_dataset` v1), flagging `well_consistency_check_failures` in `scope_gaps` when any check fails (#534)
 
+- Add an internal scoped laboratory fit diagnostic preview of five captured experiment series, preserving verified registry selection, exact source/payload dependency identities, pairing coverage and descriptive statistics without inferring a fit pass or changing approval gates (#568)
+
 - Add deterministic regional-vs-field Fluids-in-Place closure check (`reconcile_regional_fip`: `ROIP`/`RGIP`/`RWIP` region sums vs `FOIP`/`FGIP`/`FWIP` with `abs_delta`, `rel_delta`, `relative_tolerance`, and `all_closed`) as additive `fip_reconciliation` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `regional_fip_closure_mismatch` in `scope_gaps` when unclosed (#531)
 
 - Geo QC findings: each check's observed value, the limits it applies and where they are set (`observed`, `limits`, `evidence`), from what the check already compares, with statuses and wording unchanged (#529)
