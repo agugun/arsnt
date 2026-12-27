@@ -347,3 +347,29 @@ def test_summary_checks_pass_fail_and_not_available(cfg, tmp_path):
     assert ds["execution_vs_qc"]["qc_evaluated"] is False
 
 
+def test_summary_checks_well_level_vectors():
+    from arsnt.validators.sim_qc_dataset import evaluate_summary_checks
+
+    ok = evaluate_summary_checks({
+        "WOPT:P1": {"time_days": [0.0, 30.0], "values": [0.0, 5000.0]},
+        "WOPR:P1": {"time_days": [0.0, 30.0], "values": [0.0, 180.0]},
+        "WWCT:P1": {"time_days": [0.0, 30.0], "values": [0.0, 0.35]},
+    })
+    assert ok["status"] == "available"
+    assert ok["counts"] == {"pass": 4, "warn": 0, "fail": 0}
+
+    bad = evaluate_summary_checks({
+        "WOPT:P1": {"time_days": [0.0, 30.0], "values": [5000.0, 4900.0]},
+        "WOPR:P1": {"time_days": [0.0, 30.0], "values": [100.0, -2.0]},
+        "WWCT:P1": {"time_days": [0.0, 30.0], "values": [0.2, 1.15]},
+    })
+    assert bad["counts"]["fail"] == 3
+    failed = {(c["vector"], c["check"]) for c in bad["checks"] if c["status"] == "fail"}
+    assert failed == {
+        ("WOPT:P1", "cumulative_monotonic"),
+        ("WOPR:P1", "non_negative_volumes_and_rates"),
+        ("WWCT:P1", "water_cut_bounds"),
+    }
+
+
+

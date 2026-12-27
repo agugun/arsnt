@@ -178,9 +178,14 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
 
 
 _CUMULATIVE_VECTORS = frozenset({"FOPT", "FGPT", "FWPT", "FWIT", "FGIT"})
+_WELL_CUMULATIVE_PREFIXES = frozenset({"WOPT", "WGPT", "WWPT", "WWIT", "WGIT"})
 _NON_NEGATIVE_VECTORS = frozenset({
     "FOPR", "FGPR", "FWPR", "FWIR", "FGIR",
     "FOPT", "FGPT", "FWPT", "FWIT", "FGIT",
+})
+_WELL_NON_NEGATIVE_PREFIXES = frozenset({
+    "WOPR", "WGPR", "WWPR", "WWIR", "WGIR",
+    "WOPT", "WGPT", "WWPT", "WWIT", "WGIT",
 })
 
 
@@ -210,28 +215,31 @@ def evaluate_summary_checks(series: dict[str, dict]) -> dict:
         if not vals:
             continue
 
-        if vec in _CUMULATIVE_VECTORS:
+        prefix, sep, _entity = vec.partition(":")
+        is_well = bool(sep)
+
+        if vec in _CUMULATIVE_VECTORS or (is_well and prefix in _WELL_CUMULATIVE_PREFIXES):
             drops = sum(1 for i in range(1, len(vals)) if vals[i] < vals[i - 1] - 1e-9)
             if drops > 0:
                 _add(vec, "cumulative_monotonic", "fail", f"{drops} step(s) decreased in cumulative vector {vec}")
             else:
                 _add(vec, "cumulative_monotonic", "pass", f"{len(vals)} point(s) non-decreasing")
 
-        if vec in _NON_NEGATIVE_VECTORS:
+        if vec in _NON_NEGATIVE_VECTORS or (is_well and prefix in _WELL_NON_NEGATIVE_PREFIXES):
             vmin = min(vals)
             if vmin < -1e-9:
                 _add(vec, "non_negative_volumes_and_rates", "fail", f"minimum value {vmin:g} < 0")
             else:
                 _add(vec, "non_negative_volumes_and_rates", "pass", f"all {len(vals)} point(s) >= 0 (min={vmin:g})")
 
-        if vec == "FPR" or vec.startswith("WBHP:"):
+        if vec == "FPR" or (is_well and prefix == "WBHP"):
             vmin = min(vals)
             if vmin < 0.0:
                 _add(vec, "pressure_non_negative", "fail", f"minimum pressure {vmin:g} < 0")
             else:
                 _add(vec, "pressure_non_negative", "pass", f"all {len(vals)} point(s) >= 0 (min={vmin:g})")
 
-        if vec == "FWCT":
+        if vec == "FWCT" or (is_well and prefix == "WWCT"):
             vmin, vmax = min(vals), max(vals)
             if vmin < -1e-6 or vmax > 1.0 + 1e-6:
                 _add(vec, "water_cut_bounds", "fail", f"range [{vmin:g}, {vmax:g}] outside [0, 1]")
