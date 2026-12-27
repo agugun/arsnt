@@ -30,7 +30,9 @@ def _pressure(step):
     return np.array([100.0 * step + g for g in range(NX * NY * NZ) if g != INACTIVE], dtype=np.float32)
 
 
-def write_run(folder, *, stem="CASE", units=1, dims=(NX, NY, NZ), nactive=ACTIVE, swat_nan=False):
+def write_run(folder, *, stem="CASE", units=1, dims=(NX, NY, NZ), nactive=ACTIVE, swat_nan=False, wells=None):
+    """Core's synthetic run. wells, if given, is {well name: [(i, j, k, status), ...]}, written at every step as
+    ZWEL, IWEL and ICON at opm-common's positions (#558), or a callable(step, ih, writer) writing them itself."""
     from opm.io.ecl import EclOutput
     folder.mkdir(parents=True, exist_ok=True)
     g = EclOutput(str(folder / f"{stem}.EGRID"))
@@ -55,7 +57,12 @@ def write_run(folder, *, stem="CASE", units=1, dims=(NX, NY, NZ), nactive=ACTIVE
         dh = np.zeros(229)
         dh[0] = elapsed
         r.write("SEQNUM", np.array([step], dtype=np.int32))
-        r.write("INTEHEAD", ih)
+        if callable(wells):
+            wells(step, ih, r)
+        else:
+            _well_header(ih, wells)
+            r.write("INTEHEAD", ih)
+            _write_wells(r, wells)
         r.write("DOUBHEAD", dh)
         r.write("PRESSURE", _pressure(step))
         if step:
@@ -65,6 +72,38 @@ def write_run(folder, *, stem="CASE", units=1, dims=(NX, NY, NZ), nactive=ACTIVE
             r.write("SWAT", sw)
     del r
     return folder
+
+
+NIWELZ, NZWELZ, NICONZ = 155, 3, 26          # as OPM Flow writes them; only the positions Core reads matter
+
+
+def _well_header(ih, wells):
+    if wells:
+        ih[ST.IH_NWELLS] = len(wells)
+        ih[ST.IH_NCWMAX] = max(len(c) for c in wells.values())
+        ih[ST.IH_NIWELZ], ih[ST.IH_NZWELZ], ih[ST.IH_NICONZ] = NIWELZ, NZWELZ, NICONZ
+
+
+def _well_arrays(wells):
+    ncw = max(len(c) for c in wells.values())
+    zwel, iwel = [], np.zeros(len(wells) * NIWELZ, dtype=np.int32)
+    icon = np.zeros(len(wells) * ncw * NICONZ, dtype=np.int32)
+    for w, (name, conns) in enumerate(wells.items()):
+        zwel += [name.ljust(8)] + [""] * (NZWELZ - 1)
+        iwel[w * NIWELZ + ST.IW_NCONN] = len(conns)
+        for c, (i, j, k, st) in enumerate(conns):
+            base = (w * ncw + c) * NICONZ
+            icon[base] = c + 1
+            icon[base + ST.IC_I], icon[base + ST.IC_J], icon[base + ST.IC_K], icon[base + ST.IC_STATUS] = i, j, k, st
+    return zwel, iwel, icon
+
+
+def _write_wells(r, wells):
+    if wells:
+        zwel, iwel, icon = _well_arrays(wells)
+        r.write("ZWEL", zwel)
+        r.write("IWEL", iwel)
+        r.write("ICON", icon)
 
 
 @pytest.fixture
@@ -375,3 +414,160 @@ def test_the_comparison_reads_actnum_and_no_cell_values(cfg, tmp_path, monkeypat
     monkeypatch.setattr(ST, "_restart", Counting)
     ST.read_workspace_state(cfg, rid)
     assert {k[0] for k in reads} <= {"INTEHEAD", "DOUBHEAD"}
+
+
+# ---------------------------------------------------------------- well connections in a slice (#558)
+WELLS = {"PROD": [(1, 1, 1, 1), (1, 1, 2, -1000)], "INJ": [(3, 2, 2, 2)]}
+
+
+def _slice(files, axis, index, step=0):
+    return ST.state_slice(*files, step, "PRESSURE", axis, index)
+
+
+def _conn(well, i, j, k, st, label):
+    return {"well": well, "i": i, "j": j, "k": k, "status": st, "status_label": label}
+
+
+def test_a_slice_gives_the_step_s_connections_that_lie_in_it(tmp_path):
+    files = ST.run_files(str(write_run(tmp_path / "r", wells=WELLS)))
+    assert _slice(files, "layer", 1)["connections"] == [_conn("PROD", 1, 1, 1, 1, "open")]
+    assert _slice(files, "layer", 2)["connections"] == [_conn("PROD", 1, 1, 2, -1000, "shut"),
+                                                         _conn("INJ", 3, 2, 2, 2, "open")]
+    assert _slice(files, "column", 1)["connections"] == [_conn("PROD", 1, 1, 1, 1, "open"),
+                                                          _conn("PROD", 1, 1, 2, -1000, "shut")]
+    assert _slice(files, "row", 2)["connections"] == [_conn("INJ", 3, 2, 2, 2, "open")]
+    assert _slice(files, "column", 2)["connections"] == []                 # wells elsewhere: none in this slice
+
+
+def test_the_status_is_icon_s_value_with_opm_common_s_label():
+    assert [ST.status_label(v) for v in (1, 2, 0, -1, -1000)] == ["open", "open", "shut", "shut", "shut"]
+
+
+def test_a_step_with_no_wells_gives_none(tmp_path):
+    files = ST.run_files(str(write_run(tmp_path / "r")))
+    sl = _slice(files, "layer", 1)
+    assert sl["connections"] == [] and "connections_reason" not in sl
+
+
+def _writer(mutate):
+    def write(step, ih, r):
+        zwel, iwel, icon = _well_arrays(WELLS)
+        _well_header(ih, WELLS)
+        arrays = {"ZWEL": zwel, "IWEL": iwel, "ICON": icon}
+        mutate(ih, arrays)
+        r.write("INTEHEAD", ih)
+        for name, a in arrays.items():
+            if a is not None:
+                r.write(name, a)
+    return write
+
+
+def _drop_icon(ih, a):
+    a["ICON"] = None
+
+
+def _short_icon(ih, a):
+    a["ICON"] = a["ICON"][:-1]
+
+
+def _outside(ih, a):
+    a["ICON"][ST.IC_I] = NX + 1
+
+
+def _too_many(ih, a):
+    a["IWEL"][ST.IW_NCONN] = 9
+
+
+def _lgr(ih, a):
+    a["LGRNAMES"] = ["LGR1"]
+
+
+@pytest.mark.parametrize("mutate, says", [
+    (_drop_icon, "report step 0: INTEHEAD gives 2 wells but the file has no ICON: connections not read"),
+    (_short_icon, "report step 0: ICON has 103 values, INTEHEAD gives 104: connections not read"),
+    (_outside, "report step 0: well PROD's connection 1 is at (4, 1, 1), outside the 3 x 2 x 2 grid: connections "
+               "not read"),
+    (_too_many, "report step 0: well PROD has 9 connections, INTEHEAD allows 2: connections not read"),
+])
+def test_well_arrays_that_don_t_hold_together_are_not_read(tmp_path, mutate, says):
+    files = ST.run_files(str(write_run(tmp_path / "r", wells=_writer(mutate))))
+    sl = _slice(files, "layer", 1)
+    assert sl["connections"] is None and sl["connections_reason"] == says
+    assert sl["values"][0][0] == 0.0                                      # the slice itself is still given
+
+
+def test_local_grids_are_said_and_their_connections_not_read(tmp_path):
+    files = ST.run_files(str(write_run(tmp_path / "r", wells=_writer(_lgr))))
+    sl = _slice(files, "layer", 1)
+    assert sl["connections_note"] == "the restart file has local grids: connections in them are not read"
+    assert sl["connections"] == [_conn("PROD", 1, 1, 1, 1, "open")]
+
+
+def test_only_the_asked_step_s_well_arrays_are_read(tmp_path, monkeypatch):
+    files = ST.run_files(str(write_run(tmp_path / "r", wells=WELLS)))
+    reads = []
+    real = ST._restart
+
+    class Counting:
+        def __init__(self, path):
+            self.inner = real(path)
+            self.report_steps = self.inner.report_steps
+
+        def arrays(self, step):
+            return self.inner.arrays(step)
+
+        def __getitem__(self, key):
+            reads.append(key)
+            return self.inner[key]
+    monkeypatch.setattr(ST, "_restart", Counting)
+    _slice(files, "layer", 1, step=1)
+    assert sorted({k for k in reads if k[0] not in ("INTEHEAD", "DOUBHEAD")}) == [
+        ("ICON", 1), ("IWEL", 1), ("PRESSURE", 1), ("ZWEL", 1)]
+    reads.clear()
+    ST.listing(*files)
+    assert {k[0] for k in reads} <= {"INTEHEAD", "DOUBHEAD"}               # the listing reads no well array
+
+
+def test_the_cli_gives_the_connections(cfg, tmp_path, capsys):
+    out = write_run(tmp_path / "run1", wells=WELLS)
+    con = db.connect(cfg.database)
+    rid = _seed_run(con, _seed_deck(con), out_dir=str(out))
+    con.close()
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    capsys.readouterr()
+    main(["--config", str(toml), "results", "state", str(rid), "--json", "--step", "1", "--kw", "PRESSURE",
+          "--row", "2"])
+    assert json.loads(capsys.readouterr().out)["connections"] == [_conn("INJ", 3, 2, 2, 2, "open")]
+
+
+def test_a_real_opm_flow_run_s_connections(tmp_path):
+    """SPE1 with a second PROD connection shut by COMPDAT, run by OPM Flow for two report steps: the connections
+    as Flow wrote them, against the deck."""
+    import shutil
+    pytest.importorskip("opm.io")
+    flow = shutil.which("flow")
+    if not flow:
+        pytest.skip("needs OPM Flow")
+    from pathlib import Path
+    from arsnt.sim.runner import run_deck
+    text = (Path(__file__).parent / "data" / "spe1" / "SPE1CASE1.DATA").read_text()
+    for old, new in (("   2 1 1 2 /", "   2 2 1 2 /"),
+                     ("\t'PROD'\t10\t10\t3\t3\t'OPEN'\t1*\t1*\t0.5 /",
+                      "\t'PROD'\t10\t10\t2\t2\t'SHUT'\t1*\t1*\t0.5 /\n\t'PROD'\t10\t10\t3\t3\t'OPEN'\t1*\t1*\t0.5 /")):
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    sched = text.index("TSTEP", text.index("SCHEDULE"))
+    text = text[:sched] + "TSTEP\n31 28 /\nEND\n"
+    deck = tmp_path / "deck" / "SPE1W.DATA"
+    deck.parent.mkdir()
+    deck.write_text(text)
+    assert run_deck(deck, tmp_path / "out", flow)["ok"]
+    files = ST.run_files(str(tmp_path / "out"))
+    step = max(ST.listing(*files)["steps"], key=lambda s: s["index"])["index"]
+    col = ST.state_slice(*files, step, "PRESSURE", "column", 10)
+    assert col["connections"] == [_conn("PROD", 10, 10, 2, col["connections"][0]["status"], "shut"),
+                                  _conn("PROD", 10, 10, 3, col["connections"][1]["status"], "open")]
+    lay = ST.state_slice(*files, step, "PRESSURE", "layer", 1)
+    assert [(c["well"], c["i"], c["j"], c["k"], c["status_label"]) for c in lay["connections"]] == [
+        ("INJ", 1, 1, 1, "open")]

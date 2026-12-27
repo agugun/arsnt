@@ -96,7 +96,10 @@ COMMANDS = {
     # "not compared", actnum {counts, cells listed up to 1000 per kind, listed_up_to, same}} or null with reason);
     # with a slice,
     # step, keyword, unit (Eclipse convention, or null with reason), slice {axis, index, rows, columns, shape},
-    # values (rows x columns, inactive cells null) and stats {min, max, count, inactive, non_finite}
+    # values (rows x columns, inactive cells null), stats {min, max, count, inactive, non_finite} and connections
+    # (#558: the step's well connections in the slice, from ZWEL, IWEL and ICON, each {well, i, j, k, status,
+    # status_label}; [] with no wells; null with connections_reason where not read exactly; connections_note for
+    # local grids)
     "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",
                       "json": ["run", "files", "grid", "unit_system"],
                       "exit": {"0": "the listing, or the slice asked for",
