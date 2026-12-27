@@ -219,6 +219,92 @@ def reconcile_regional_fip(init_view: dict) -> dict:
     }
 
 
+def evaluate_deck_checks(
+    components: list[dict],
+    init_view: dict,
+    review_state: str,
+) -> dict:
+    """Evaluate deterministic, read-only deck/initialization consistency checks."""
+    import math
+
+    checks: list[dict] = []
+
+    def _add(area: str, check: str, status: str, detail: str) -> None:
+        checks.append({
+            "area": area,
+            "check": check,
+            "status": status,
+            "detail": detail,
+        })
+
+    # 1. Component approval completeness
+    unapproved = [str(c.get("kind") or "?") for c in components if c.get("status") != "approved"]
+    if not components:
+        _add("components", "components_approved", "warn", "no linked component revisions recorded")
+    elif unapproved:
+        _add("components", "components_approved", "fail", f"unapproved component(s): {', '.join(unapproved)}")
+    else:
+        _add("components", "components_approved", "pass", f"all {len(components)} linked component(s) approved")
+
+    # 2. Unit-system uniformity
+    unit_systems = sorted({str(c["unit_system"]).upper() for c in components if c.get("unit_system")})
+    if not unit_systems:
+        _add("components", "unit_system_uniformity", "warn", "no unit system recorded on linked components")
+    elif len(unit_systems) > 1:
+        _add("components", "unit_system_uniformity", "fail", f"mixed unit systems: {', '.join(unit_systems)}")
+    else:
+        _add("components", "unit_system_uniformity", "pass", f"uniform unit system: {unit_systems[0]}")
+
+    # 3. Non-negative field & regional FIP / pressure
+    if init_view.get("status") == "available":
+        neg_items: list[str] = []
+        checked_count = 0
+        in_place = init_view.get("in_place") or {}
+        for k in ("FOIP", "FGIP", "FWIP", "FPR"):
+            v = in_place.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                checked_count += 1
+                if float(v) < 0.0:
+                    neg_items.append(f"Field {k}={float(v):g}")
+        for idx, reg in enumerate(init_view.get("regions") or [], 1):
+            if not isinstance(reg, dict):
+                continue
+            rlabel = f"Region {reg.get('region', idx)}"
+            for k in ("ROIP", "RGIP", "RWIP"):
+                v = reg.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                    checked_count += 1
+                    if float(v) < 0.0:
+                        neg_items.append(f"{rlabel} {k}={float(v):g}")
+        if checked_count > 0:
+            if neg_items:
+                _add("fip", "fip_non_negative", "fail", f"negative value(s): {', '.join(neg_items[:4])}")
+            else:
+                _add("fip", "fip_non_negative", "pass", f"all {checked_count} stored FIP/pressure value(s) >= 0")
+
+    # 4. Acceptance hash freshness
+    if review_state == "accepted_current":
+        _add("acceptance", "acceptance_hash_freshness", "pass", "init_view SHA-256 matches accepted review")
+    elif review_state == "stale_acceptance":
+        _add("acceptance", "acceptance_hash_freshness", "fail", "init_view SHA-256 changed since acceptance")
+    elif review_state == "rejected":
+        _add("acceptance", "acceptance_hash_freshness", "fail", "latest initialization review decision is rejected")
+    else:
+        _add("acceptance", "acceptance_hash_freshness", "warn", "initialization acceptance is pending")
+
+    counts = {
+        "pass": sum(1 for c in checks if c["status"] == "pass"),
+        "warn": sum(1 for c in checks if c["status"] == "warn"),
+        "fail": sum(1 for c in checks if c["status"] == "fail"),
+    }
+    return {
+        "status": "available",
+        "reason": None,
+        "counts": counts,
+        "checks": checks,
+    }
+
+
 def _fingerprint(deck: dict, components: list[dict], latest_review: dict | None, view_sha256: str | None) -> str:
     payload = {
         "deck": deck,
@@ -240,6 +326,7 @@ def build(
     """Assemble the deterministic arsnt.init_qc_dataset v1 payload."""
     review_state = _review_state(latest_review, init_view)
     fip_rec = reconcile_regional_fip(init_view)
+    deck_checks = evaluate_deck_checks(components, init_view, review_state)
     checks = init_view.get("checks") or []
     warn_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "warn")
     fail_checks = sum(1 for c in checks if isinstance(c, dict) and str(c.get("status") or "").lower() == "fail")
@@ -258,6 +345,8 @@ def build(
         scope_gaps.append("unit_system_mismatch")
     if fip_rec.get("status") == "available" and fip_rec.get("all_closed") is False:
         scope_gaps.append("regional_fip_closure_mismatch")
+    if deck_checks["counts"]["fail"] > 0:
+        scope_gaps.append("deck_consistency_check_failures")
     scope_gaps.append("independent_fip_reconciliation_not_evaluated")
     scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
 
@@ -276,6 +365,7 @@ def build(
         "stored_source_fingerprint": _fingerprint(deck, components, latest_review, init_view.get("view_sha256")),
         "init_view": init_view,
         "fip_reconciliation": fip_rec,
+        "deck_checks": deck_checks,
         "init_review": {
             "state": review_state,
             "review_count": review_count,
