@@ -217,6 +217,12 @@ output folder.
   file numbers it), `date`, `elapsed_days` and `keywords`.
   - A cell keyword is a numeric array with one value per active cell, as written. Nothing is derived.
   - Only headers and the array index are read.
+  - **`regions` (#573):** the INIT file of the same case gives the region numbers OPM Flow used: its integer
+    arrays with one value per active cell whose names end in `NUM` (FIPNUM, SATNUM, EQLNUM, ...), as written. Each
+    is `keyword` and `values`, a list of `value` and `cells`. Core doesn't choose which count as regions. `files`
+    gains `INIT`.
+    - **Null with `regions_reason`** when the folder has no INIT file of the case, or its INTEHEAD gives other grid
+      dimensions or another active-cell count than the EGRID. The rest of the listing still answers.
 - **The run's grid against its deck's geo version (#550), in the listing only:** `geo` gives the run's `deck_id`
   and `geo`, or `geo` null with a `reason`.
   - **`geo`:** `geo_version_id`, `model_name` and `version`; `dims` (the geo version's) and `run_dims` (the
@@ -247,12 +253,22 @@ output folder.
       arrays are missing, their sizes don't match INTEHEAD, or a connection lies outside the grid: never trimmed.
     - **Local grids:** their connections aren't read; `connections_note` says so when the file has local grids.
   - Only that step's array of that keyword, and that step's well arrays, are read.
+- **With `--region NAME=N` as well (#573):** the slice within one region of the run's INIT file, one keyword and one
+  value.
+  - **Values:** cells outside the region are null. `stats` adds `outside_region`, the active cells outside it, kept
+    apart from `inactive`; `min`, `max`, `count` and `non_finite` are over the region's cells only.
+  - **Echo:** `region` gives `keyword`, `value` and `cells_in_slice`, and `files` gains `INIT`.
+  - **Unchanged:** `connections`, all of the slice's, since a well isn't in a region.
+  - **Read:** one INIT array besides the slice's.
+  - **Refused:** several values (`FIPNUM=2,3`); a name not ending in `NUM`; no INIT file, or one for another grid;
+    a keyword the INIT file doesn't hold as an integer array per active cell; a value no cell holds; a region
+    without a slice.
 - **Refused (exit 1, the reason on stderr):** no output folder, UNRST or EGRID; several cases in the folder; a
   restart header whose grid dimensions or active-cell count differ from the EGRID's; a step or keyword not written;
-  a slice outside the grid.
+  a slice outside the grid; a region as above.
 
 Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
-part of it. `tools/bench_results_state.py` measures it.
+part of it, nor region averages or in-place volumes. `tools/bench_results_state.py` measures it.
 
 ## Looking a view up without building it
 

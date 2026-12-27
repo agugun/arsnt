@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Results: `results state` lists the run's regions, the integer `NUM` keywords of its INIT file (FIPNUM, SATNUM, EQLNUM, ...) with each value's cell count, or why not, and gives a slice within one region with `--region NAME=N`: the cells outside it null and counted apart as `outside_region`, the stats over the region only, the well connections unchanged. One keyword and one value; refused with the reason otherwise (#573)
+
 - Add an internal scoped PVT curve policy preview of 13 existing PVTO/PVDO/PVDG rules, with independently checked region/branch instance coverage, exact warning identity and captured source evidence; proposed severities only, no new tolerances or approval gate (#559)
 
 - Extend `well qc-data` `well_checks` (`evaluate_well_checks`) with positive completion diameter (`completion_diameter_positive`) and `(event_date, mode)` schedule uniqueness (`event_date_uniqueness`) checks under the existing v1 schema (#556)
