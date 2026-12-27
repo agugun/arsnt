@@ -123,8 +123,9 @@ def _cell_keywords(rst, step: int, nactive: int) -> list[str]:
     return [a[0] for a in rst.arrays(step) if a[1].name in NUMERIC and int(a[2]) == nactive]
 
 
-def listing(unrst: Path, egrid: Path) -> dict:
-    """The run's report steps and the cell keywords at each, from the headers and the array index only."""
+def listing(unrst: Path, egrid: Path, grid_out: dict | None = None) -> dict:
+    """The run's report steps and the cell keywords at each, from the headers and the array index only. grid_out, if
+    given, receives the run grid's dims and ACTNUM as read here (for the link to its geo version, #550)."""
     dims, actnum = _grid(egrid)
     rst = _restart(unrst)
     steps, systems = [], set()
@@ -135,6 +136,8 @@ def listing(unrst: Path, egrid: Path) -> dict:
         steps.append({"index": head["index"], "date": head["date"], "elapsed_days": head["elapsed_days"],
                       "keywords": _cell_keywords(rst, s, head["nactive"])})
     system = next(iter(systems)) if len(systems) == 1 else None
+    if grid_out is not None:
+        grid_out.update(dims=dims, actnum=actnum)
     return {"files": {"UNRST": _file(unrst), "EGRID": _file(egrid)},
             "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
             "unit_system": system, "steps": steps}
@@ -189,30 +192,138 @@ def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, in
             "values": shown, "stats": stats}
 
 
-def _run(cfg, run_id: int) -> dict:
+DIFF_LIST_LIMIT = 1000        # cells listed per kind of ACTNUM difference: a size limit on the answer (#550)
+
+
+def _geo_actnum(con, file_store, geo_vid: int) -> dict:
+    """The geo version's dimensions and ACTNUM, read as Core's geo review reads it (a registered ACTNUM, else the
+    grid file's), and nothing else. A derived copy (#544) named by the registered hash is that content; the source
+    is hashed only when there is no copy. A changed source is not compared. Nothing is written: no copy is made."""
+    from ..core import models
+    from ..core.files import sha256_of
+    from ..geo import array_cache
+    from ..geo.cells import expand, read_keywords
+    h = models.header(con, "geo", geo_vid)
+    out = {"geo_version_id": geo_vid, "model_name": h["model_name"], "version": h["version"],
+           "dims": [h["nx"], h["ny"], h["nz"]] if h["nx"] and h["ny"] and h["nz"] else None}
+    if out["dims"] is None:
+        return {**out, "actnum": None, "actnum_source": None, "reason": "the geo version has no grid dimensions"}
+    n = h["nx"] * h["ny"] * h["nz"]
+    cache = array_cache.folder(file_store)
+
+    def registered(path, sha, copy):
+        if copy is not None and copy.is_file():
+            return True
+        return Path(path).is_file() and sha256_of(path) == sha
+    row = con.execute("SELECT g.const_value, f.path, f.sha256 FROM geo_properties g LEFT JOIN files f ON f.id = "
+                      "g.file_id WHERE g.version_id = ? AND g.keyword = 'ACTNUM'", (geo_vid,)).fetchone()
+    if row is not None:
+        if row["path"] is None:
+            a = np.full(n, float(row["const_value"] or 0.0))
+        elif not registered(row["path"], row["sha256"], cache / f"{row['sha256']}.npy"):
+            return {**out, "actnum": None, "actnum_source": "registered ACTNUM file",
+                    "reason": "the ACTNUM file changed since it was registered (or is missing): not compared"}
+        else:                                     # read only: an existing copy is used, none is written
+            copy = cache / f"{row['sha256']}.npy"
+            a = np.asarray(array_cache.cells(row["path"], row["sha256"], cache if copy.is_file() else None))
+        src = "registered ACTNUM"
+    else:
+        g = con.execute("SELECT path, sha256 FROM files WHERE id = ?", (h["grid_file_id"],)).fetchone() \
+            if h.get("grid_file_id") else None
+        if g is None:
+            return {**out, "actnum": np.ones(n, bool), "actnum_source": "none registered: every cell active"}
+        copy = cache / f"{g['sha256']}.grid.npz"
+        a = None
+        if copy.is_file():
+            try:
+                with np.load(copy, allow_pickle=False) as z:
+                    a = np.asarray(z["actnum"]) if "actnum" in z.files else np.ones(n)
+            except (OSError, ValueError, EOFError):
+                a = None
+        if a is None:
+            if not registered(g["path"], g["sha256"], None):
+                return {**out, "actnum": None, "actnum_source": "grid file",
+                        "reason": "the grid file changed since it was registered (or is missing): not compared"}
+            kw = read_keywords(g["path"], {"ACTNUM"})
+            a = expand(kw["ACTNUM"], int) if "ACTNUM" in kw else np.ones(n)
+        src = "grid file"
+    a = np.asarray(a).reshape(-1)
+    if a.size != n:
+        return {**out, "actnum": None, "actnum_source": src,
+                "reason": f"the geo version's ACTNUM has {a.size} values for {n} cells: not compared"}
+    return {**out, "actnum": a > 0, "actnum_source": src}
+
+
+def _ijk(index: np.ndarray, dims: tuple) -> list[list[int]]:
+    nx, ny, _ = dims
+    return [[int(g % nx) + 1, int(g // nx % ny) + 1, int(g // (nx * ny)) + 1] for g in index]
+
+
+def compare_grids(run_dims: tuple, run_act: np.ndarray, geo: dict) -> dict:
+    """The run's grid against its geo version's, exactly: dimensions, then ACTNUM cell by cell. Geometry is not
+    compared. Differing cells listed by I, J, K, up to DIFF_LIST_LIMIT of each kind; the counts are always whole."""
+    out = {k: v for k, v in geo.items() if k != "actnum"}
+    out["run_dims"] = list(run_dims)
+    out["geometry"] = "not compared"
+    if geo.get("dims") is None or geo.get("actnum") is None:
+        return {**out, "same_dims": None if geo.get("dims") is None else list(run_dims) == geo["dims"],
+                "actnum": None}
+    if list(run_dims) != geo["dims"]:
+        return {**out, "same_dims": False, "actnum": None,
+                "reason": "the dimensions differ: ACTNUM not compared"}
+    g, r = geo["actnum"], np.asarray(run_act, bool)
+    kinds = {"active_in_both": g & r, "active_in_geo_only": g & ~r, "active_in_run_only": ~g & r,
+             "inactive_in_both": ~g & ~r}
+    counts = {k: int(m.sum()) for k, m in kinds.items()}
+    cells = {k: _ijk(np.flatnonzero(kinds[k])[:DIFF_LIST_LIMIT], run_dims)
+             for k in ("active_in_geo_only", "active_in_run_only")}
+    return {**out, "same_dims": True,
+            "actnum": {"counts": counts, "cells": cells, "listed_up_to": DIFF_LIST_LIMIT,
+                       "same": counts["active_in_geo_only"] == 0 and counts["active_in_run_only"] == 0}}
+
+
+def geo_link(con, file_store, run: dict, run_dims: tuple, run_act: np.ndarray) -> dict:
+    """The run's deck, its geo version and the comparison of their grids (#550); or null geo with the reason."""
+    deck = con.execute("SELECT id, geo_version_id FROM decks WHERE id = ?", (run["deck_id"],)).fetchone()
+    if deck is None:
+        return {"deck_id": run["deck_id"], "geo": None, "reason": f"deck {run['deck_id']} is not in the workspace"}
+    if deck["geo_version_id"] is None:
+        return {"deck_id": deck["id"], "geo": None, "reason": "the deck names no geo version"}
+    return {"deck_id": deck["id"],
+            "geo": compare_grids(run_dims, run_act, _geo_actnum(con, file_store, deck["geo_version_id"]))}
+
+
+def _open(cfg):
     state = database_state(cfg.database)
     if state["state"] != "current":
         raise ValueError(state["message"])
-    with closing(sqlite3.connect(cfg.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as con:
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA query_only = ON")
-        if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
-            raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
-        row = con.execute("SELECT id, deck_id, status, out_dir FROM runs WHERE id = ?", (run_id,)).fetchone()
-    if row is None:
-        raise LookupError(f"no simulation run {run_id}")
-    return dict(row)
+    con = sqlite3.connect(cfg.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA query_only = ON")
+    if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
+        con.close()
+        raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
+    return con
 
 
 def read_workspace_state(cfg, run_id: int, step: int | None = None, keyword: str | None = None,
                          axis: str | None = None, index: int | None = None) -> dict:
-    """The listing, or with step, keyword and a slice the slice: strictly read-only."""
+    """The listing (with the run's link to its geo version, #550), or with step, keyword and a slice the slice:
+    strictly read-only."""
     if type(run_id) is not int or run_id < 1:
         raise ValueError("simulation run ID must be a positive integer")
     asked = [step is not None, keyword is not None, axis is not None]
     if any(asked) and not all(asked):
         raise StateError("a slice needs a report step, a keyword, and one of a layer, row or column")
-    run = _run(cfg, run_id)
-    unrst, egrid = run_files(run["out_dir"])
-    body = listing(unrst, egrid) if step is None else state_slice(unrst, egrid, step, keyword, axis, index)
-    return {"run": {"id": run["id"], "deck_id": run["deck_id"], "status": run["status"]}, **body}
+    with closing(_open(cfg)) as con:
+        row = con.execute("SELECT id, deck_id, status, out_dir FROM runs WHERE id = ?", (run_id,)).fetchone()
+        if row is None:
+            raise LookupError(f"no simulation run {run_id}")
+        run = dict(row)
+        unrst, egrid = run_files(run["out_dir"])
+        head = {"run": {"id": run["id"], "deck_id": run["deck_id"], "status": run["status"]}}
+        if step is not None:
+            return {**head, **state_slice(unrst, egrid, step, keyword, axis, index)}
+        grid: dict = {}
+        body = listing(unrst, egrid, grid)
+        return {**head, **body, "geo": geo_link(con, cfg.file_store, run, grid["dims"], grid["actnum"])}

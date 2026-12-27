@@ -7,6 +7,9 @@ arsnt.sim.state:
   layer     PRESSURE at the last step, layer 1 (warm repeats)
   row       SWAT at the middle step, the middle row (warm repeats)
   column    SGAS at the first step, the middle column (warm repeats)
+  geo       the run's grid against a geo version's (#550): the geo version's ACTNUM as a registered GRDECL file,
+            hashed and parsed (no derived copy yet; nothing is written), then compared cell by cell
+  geo_copy  the same with the file's derived copy present (#544), read without hashing the source
 and the process's peak resident memory, with the UNRST's size. Warm timings report median, p95 and max. It sets no
 target and judges nothing: it prints numbers, with the platform. Sizes are nx x ny x nz; the default runs 10k, 100k
 and 1M cells. Each size runs in its own process, so peak memory is that size's.
@@ -68,6 +71,32 @@ def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int) -> None:
     del r
 
 
+def _geo_compare(folder: Path, nx: int, ny: int, nz: int) -> dict:
+    """Times the comparison as arsnt.sim.state reads a registered ACTNUM: hashed and parsed without a copy, then
+    from the copy a geo review would have made."""
+    from arsnt.core.files import sha256_of
+    from arsnt.geo import array_cache
+    from arsnt.sim import state as ST
+    from opm.io.ecl import EclFile
+    run_act = np.asarray(EclFile(str(folder / "BENCH.EGRID"))["ACTNUM"]) != 0
+    src = folder / "ACTNUM.GRDECL"
+    src.write_text("ACTNUM\n" + "\n".join(" ".join(map(str, row)) for row in
+                                          np.ones(nx * ny * nz, dtype=int).reshape(-1, 20)) + "\n/\n")
+    cache = folder / "cache"
+
+    def once(with_copy: bool) -> float:
+        t0 = time.perf_counter()
+        sha = sha256_of(src) if not with_copy else SHA[0]
+        a = array_cache.cells(src, sha, cache if with_copy else None)
+        ST.compare_grids((nx, ny, nz), run_act, {"geo_version_id": 1, "dims": [nx, ny, nz], "actnum": a > 0})
+        return time.perf_counter() - t0
+    SHA = [sha256_of(src)]
+    first = once(False)
+    array_cache.cells(src, SHA[0], cache)                  # the copy a geo review makes
+    return {"geo_s": round(first, 3), "geo_copy_s": round(once(True), 4),
+            "actnum_file_bytes": src.stat().st_size}
+
+
 def _warm(fn, repeat: int) -> dict:
     t = []
     for _ in range(repeat):
@@ -98,6 +127,7 @@ def run_one(size: str, steps: int, repeat: int) -> dict:
                "layer": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1), repeat),
                "row": _warm(lambda: ST.state_slice(unrst, egrid, mid, "SWAT", "row", (ny + 1) // 2), repeat),
                "column": _warm(lambda: ST.state_slice(unrst, egrid, 0, "SGAS", "column", (nx + 1) // 2), repeat)}
+        out.update(_geo_compare(folder, nx, ny, nz))
     out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     return out
 
@@ -121,7 +151,8 @@ def main(argv=None):
         r = rows[-1]
         print(f"{r['size']:>13} {r['cells']:>9} cells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB: "
               f"listing {r['listing_s']:.3f} s, layer {r['layer']['median_s']:.3f} s, row {r['row']['median_s']:.3f} s, "
-              f"column {r['column']['median_s']:.3f} s (medians), peak {r['peak_rss_mb']} MB")
+              f"column {r['column']['median_s']:.3f} s (medians); geo {r['geo_s']:.3f} s, with copy "
+              f"{r['geo_copy_s']:.3f} s; peak {r['peak_rss_mb']} MB")
     info = {"platform": platform.platform(), "python": platform.python_version(), "runs": rows}
     print(info["platform"], "Python", info["python"])
     if a.json:
