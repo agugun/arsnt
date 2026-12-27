@@ -234,6 +234,16 @@ output folder.
     `listed_up_to` (1,000) of each kind; the counts are always whole. `same` is true when no cell differs.
     `actnum` is null with a `reason` where the geo version's file changed since it was registered.
   - **`geometry`:** "not compared". COORD and ZCORN aren't read, so the same ACTNUM doesn't mean the same grid.
+  - **`qc` (#578), where the dimensions match:** the geo version's QC findings with status warn or fail that name
+    cells or layers (#497's `affects`), as its QC run wrote them in `qc_summary.json`, in the file's order. Each is
+    `area`, `check`, `status`, `detail`, and `cells` (`count`, `ijk` 1-based, `truncated`: up to 1,000 cells as
+    written, the count exact) and/or `layers` (1-based K). `file` (`path`, `size_bytes`, `modified`) and
+    `findings_total`, every finding in the file.
+    - **Passed through:** nothing is re-evaluated and no QC is run; findings that pass, are n/a, or name only
+      wells or zones are left out. The file isn't hashed.
+    - **Null with `qc_reason`:** the dimensions differ or aren't recorded; the geo version has no QC summary; it
+      isn't JSON or has no findings list; or a finding's cells or layers aren't in #497's form or lie outside the
+      grid. A different ACTNUM doesn't block it: cells are by I, J, K.
   - **Bounded and read-only:** only the two ACTNUM arrays are read. The geo version's comes from #544's derived
     copy when there is one (named by the registered hash); otherwise its file is hashed and parsed, and no copy is
     written.

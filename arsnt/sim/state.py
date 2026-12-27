@@ -20,10 +20,15 @@ UNRST's headers and array index; with one, one keyword at one step is read and o
   regions. The listing gives each with its values and cells per value; a slice can be asked within one region (one
   keyword, one value), with the cells outside it null, counted apart from inactive ones, and the stats over the
   region's cells only. Nothing is read from the deck or the geo version.
+- **The geo model's QC findings** (#578): where the run's grid has its geo version's dimensions (#550), the listing
+  gives that version's QC findings with status warn or fail that name cells or layers, as its QC run wrote them in
+  qc_summary.json (#497's `affects`, bounded at 1,000 cells per finding). Passed through: nothing is re-evaluated,
+  no QC is run, the file isn't hashed.
 """
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import sqlite3
 from contextlib import closing
@@ -444,6 +449,71 @@ def compare_grids(run_dims: tuple, run_act: np.ndarray, geo: dict) -> dict:
                        "same": counts["active_in_geo_only"] == 0 and counts["active_in_run_only"] == 0}}
 
 
+QC_STATUSES = ("warn", "fail")    # the findings passed through (#578, maintainer's decision): warn and fail only
+
+
+def _qc_cells(cells, dims: tuple) -> dict | None:
+    """#497's affects.cells, checked: {count, ijk, truncated}, every cell inside the grid; None when malformed."""
+    nx, ny, nz = dims
+    if not (isinstance(cells, dict) and type(cells.get("count")) is int and isinstance(cells.get("ijk"), list)
+            and isinstance(cells.get("truncated"), bool)):
+        return None
+    ijk = cells["ijk"]
+    if not all(isinstance(c, list) and len(c) == 3 and all(type(v) is int for v in c) for c in ijk) \
+            or cells["count"] < len(ijk):
+        return None
+    return {"count": cells["count"], "ijk": ijk, "truncated": cells["truncated"]}
+
+
+def geo_qc(con, file_store, geo_vid: int, dims: tuple) -> dict:
+    """The geo version's QC findings with status warn or fail that name cells or layers (#578), from its
+    qc_summary.json as its QC run wrote it; null with the reason where it can't be read. Read only."""
+    from ..core import models
+    from ..notebooks import runner
+    h = models.header(con, "geo", geo_vid)
+    path = runner.qc_dir(file_store, h["model_name"], h["version"], kind="geo", version_id=geo_vid) / "qc_summary.json"
+    if not path.is_file():
+        return {"qc": None, "qc_reason": f"the geo version has no QC summary ({path})"}
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as e:
+        return {"qc": None, "qc_reason": f"{path.name} can't be read as JSON: {e}"}
+    findings = summary.get("findings") if isinstance(summary, dict) else None
+    if not isinstance(findings, list):
+        return {"qc": None, "qc_reason": f"{path.name} has no findings list"}
+    nx, ny, nz = dims
+    out = []
+    for n, f in enumerate(findings, 1):
+        if not isinstance(f, dict) or f.get("status") not in QC_STATUSES:
+            continue
+        affects = f.get("affects") if isinstance(f.get("affects"), dict) else {}
+        cells, layers = affects.get("cells"), affects.get("layers")
+        if not cells and not layers:
+            continue
+        item = {k: f.get(k) for k in ("area", "check", "status", "detail")}
+        if cells:
+            c = _qc_cells(cells, dims)
+            if c is None:
+                return {"qc": None, "qc_reason": f"{path.name}: finding {n} ({f.get('check')}) lists its cells in a "
+                                                 "form Core doesn't read"}
+            bad = next((x for x in c["ijk"] if not (1 <= x[0] <= nx and 1 <= x[1] <= ny and 1 <= x[2] <= nz)), None)
+            if bad is not None:
+                return {"qc": None, "qc_reason": f"{path.name}: finding {n} ({f.get('check')}) names cell "
+                                                 f"({', '.join(map(str, bad))}), outside the {nx} x {ny} x {nz} grid"}
+            item["cells"] = c
+        if layers:
+            if not (isinstance(layers, list) and all(type(k) is int for k in layers)):
+                return {"qc": None, "qc_reason": f"{path.name}: finding {n} ({f.get('check')}) lists its layers in a "
+                                                 "form Core doesn't read"}
+            bad = next((k for k in layers if not 1 <= k <= nz), None)
+            if bad is not None:
+                return {"qc": None, "qc_reason": f"{path.name}: finding {n} ({f.get('check')}) names layer K {bad}, "
+                                                 f"outside the grid's 1 to {nz}"}
+            item["layers"] = layers
+        out.append(item)
+    return {"qc": {"file": _file(path), "findings_total": len(findings), "findings": out}}
+
+
 def geo_link(con, file_store, run: dict, run_dims: tuple, run_act: np.ndarray) -> dict:
     """The run's deck, its geo version and the comparison of their grids (#550); or null geo with the reason."""
     deck = con.execute("SELECT id, geo_version_id FROM decks WHERE id = ?", (run["deck_id"],)).fetchone()
@@ -451,8 +521,13 @@ def geo_link(con, file_store, run: dict, run_dims: tuple, run_act: np.ndarray) -
         return {"deck_id": run["deck_id"], "geo": None, "reason": f"deck {run['deck_id']} is not in the workspace"}
     if deck["geo_version_id"] is None:
         return {"deck_id": deck["id"], "geo": None, "reason": "the deck names no geo version"}
-    return {"deck_id": deck["id"],
-            "geo": compare_grids(run_dims, run_act, _geo_actnum(con, file_store, deck["geo_version_id"]))}
+    geo = compare_grids(run_dims, run_act, _geo_actnum(con, file_store, deck["geo_version_id"]))
+    if geo["same_dims"]:                       # #578: the geo model's QC cells mean the run's cells
+        geo.update(geo_qc(con, file_store, deck["geo_version_id"], tuple(run_dims)))
+    else:
+        geo.update(qc=None, qc_reason="the geo version has no grid dimensions" if geo["same_dims"] is None else
+                   "the dimensions differ: the geo model's QC cells aren't the run's cells")
+    return {"deck_id": deck["id"], "geo": geo}
 
 
 def _open(cfg):

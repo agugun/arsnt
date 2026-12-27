@@ -101,7 +101,10 @@ COMMANDS = {
     # status_label}; [] with no wells; null with connections_reason where not read exactly; connections_note for
     # local grids). #573: the listing's regions (the run's INIT NUM keywords, each {keyword, values [{value, cells}]};
     # null with regions_reason) and files.INIT; a slice with --region NAME=N gives region {keyword, value,
-    # cells_in_slice}, stats.outside_region, the cells outside it null, and files.INIT. The args string stays as
+    # cells_in_slice}, stats.outside_region, the cells outside it null, and files.INIT. #578: the listing's geo.qc
+    # (where the dims match): the geo version's warn and fail QC findings naming cells or layers, each {area, check,
+    # status, detail, cells {count, ijk, truncated}, layers}, with file and findings_total; null with qc_reason.
+    # The args string stays as
     # #546 declared it: Studio checks it exactly, and finds --region from the listing's regions field
     "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",
                       "json": ["run", "files", "grid", "unit_system"],
