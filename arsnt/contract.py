@@ -99,12 +99,16 @@ COMMANDS = {
     # values (rows x columns, inactive cells null), stats {min, max, count, inactive, non_finite} and connections
     # (#558: the step's well connections in the slice, from ZWEL, IWEL and ICON, each {well, i, j, k, status,
     # status_label}; [] with no wells; null with connections_reason where not read exactly; connections_note for
-    # local grids)
+    # local grids). #573: the listing's regions (the run's INIT NUM keywords, each {keyword, values [{value, cells}]};
+    # null with regions_reason) and files.INIT; a slice with --region NAME=N gives region {keyword, value,
+    # cells_in_slice}, stats.outside_region, the cells outside it null, and files.INIT. The args string stays as
+    # #546 declared it: Studio checks it exactly, and finds --region from the listing's regions field
     "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",
                       "json": ["run", "files", "grid", "unit_system"],
                       "exit": {"0": "the listing, or the slice asked for",
                                "1": "refused or failed (no restart file, grid mismatch, step or keyword not "
-                                    "written, slice outside the grid), the reason on stderr"}},
+                                    "written, slice outside the grid, region not in the run's INIT file), the "
+                                    "reason on stderr"}},
     "deck qc-data": {"args": "<deck_id> --json",
                      "json": ["schema", "deck", "components", "stored_source_fingerprint", "init_view",
                               "fip_reconciliation", "deck_checks", "init_review", "counts", "scope_gaps",

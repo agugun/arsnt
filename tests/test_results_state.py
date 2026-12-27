@@ -571,3 +571,206 @@ def test_a_real_opm_flow_run_s_connections(tmp_path):
     lay = ST.state_slice(*files, step, "PRESSURE", "layer", 1)
     assert [(c["well"], c["i"], c["j"], c["k"], c["status_label"]) for c in lay["connections"]] == [
         ("INJ", 1, 1, 1, "open")]
+
+
+# ---- #573: slices within one region, from the run's INIT file
+
+def _fip(g):
+    """FIPNUM per global cell: 1 in columns I 1-2, 2 in column I 3."""
+    return 1 if g % NX < 2 else 2
+
+
+def write_init(folder, *, stem="CASE", dims=(NX, NY, NZ), nactive=ACTIVE, keywords=None):
+    """The run's INIT file: INTEHEAD, PORV for every cell and, per active cell, FIPNUM and SATNUM, plus arrays that
+    aren't region keywords (an integer one not named NUM, a NUM one of reals, a NUM one per global cell)."""
+    from opm.io.ecl import EclOutput
+    ih = np.zeros(411, dtype=np.int32)
+    ih[ST.IH_UNITS] = 1
+    ih[ST.IH_NX], ih[ST.IH_NY], ih[ST.IH_NZ] = dims
+    ih[ST.IH_NACTIVE] = nactive
+    act = [g for g in range(NX * NY * NZ) if g != INACTIVE]
+    if keywords is None:
+        keywords = {"FIPNUM": np.array([_fip(g) for g in act], dtype=np.int32),
+                    "SATNUM": np.ones(ACTIVE, dtype=np.int32),
+                    "MULTIDX": np.ones(ACTIVE, dtype=np.int32),
+                    "REALNUM": np.ones(ACTIVE, dtype=np.float32),
+                    "GLOBNUM": np.ones(NX * NY * NZ, dtype=np.int32)}
+    f = EclOutput(str(folder / f"{stem}.INIT"))
+    f.write("INTEHEAD", ih)
+    f.write("PORV", np.ones(NX * NY * NZ, dtype=np.float32))
+    for kw, arr in keywords.items():
+        f.write(kw, arr)
+    del f
+    return folder
+
+
+def _regioned(tmp_path, name="r", **kw):
+    out = write_run(tmp_path / name, wells=kw.pop("wells", None), swat_nan=kw.pop("swat_nan", False))
+    write_init(out, **kw)
+    return ST.run_files(str(out)), out
+
+
+def test_the_listing_gives_the_init_file_s_num_keywords_with_their_values(tmp_path):
+    files, out = _regioned(tmp_path)
+    r = ST.listing(*files)
+    assert r["regions"] == [
+        {"keyword": "FIPNUM", "values": [{"value": 1, "cells": 7}, {"value": 2, "cells": 4}]},
+        {"keyword": "SATNUM", "values": [{"value": 1, "cells": ACTIVE}]}]              # only integer NUM per cell
+    assert "regions_reason" not in r and r["files"]["INIT"]["path"] == str(out / "CASE.INIT")
+
+
+def test_without_an_init_file_the_listing_says_why(tmp_path):
+    r = ST.listing(*ST.run_files(str(write_run(tmp_path / "r"))))
+    assert r["regions"] is None and "no CASE.INIT in" in r["regions_reason"] and "INIT" not in r["files"]
+    assert r["steps"]                                                                  # the listing still answers
+
+
+@pytest.mark.parametrize("kw, says", [
+    ({"dims": (NX, NY, 3)}, "is for a 3 x 2 x 3 grid, the EGRID is 3 x 2 x 2"),
+    ({"nactive": ACTIVE + 1}, f"has {ACTIVE + 1} active cells, the EGRID has {ACTIVE}"),
+])
+def test_an_init_file_for_another_grid_isn_t_read(tmp_path, kw, says):
+    files, _ = _regioned(tmp_path, **kw)
+    r = ST.listing(*files)
+    assert r["regions"] is None and says in r["regions_reason"]
+    with pytest.raises(ST.StateError, match=says):
+        ST.state_slice(*files, 1, "PRESSURE", "layer", 1, ("FIPNUM", 2))
+
+
+def test_a_region_slice_nulls_the_cells_outside_it_and_counts_them_apart(tmp_path):
+    files, out = _regioned(tmp_path, wells=WELLS)
+    whole = ST.state_slice(*files, 1, "PRESSURE", "layer", 1)
+    r = ST.state_slice(*files, 1, "PRESSURE", "layer", 1, ("FIPNUM", 2))
+    assert r["values"] == [[None, None, 102.0], [None, None, 105.0]]           # column I 3; (2, 2, 1) inactive
+    assert r["stats"] == {"min": 102.0, "max": 105.0, "count": 2, "inactive": 1, "non_finite": 0,
+                          "outside_region": 3}
+    assert r["region"] == {"keyword": "FIPNUM", "value": 2, "cells_in_slice": 2}
+    assert r["files"]["INIT"]["path"] == str(out / "CASE.INIT")
+    assert r["connections"] == whole["connections"] != []                       # a well isn't in a region (D2)
+    one = ST.state_slice(*files, 1, "PRESSURE", "layer", 1, ("FIPNUM", 1))
+    assert one["values"] == [[100.0, 101.0, None], [103.0, None, None]]
+    assert one["stats"]["count"] == 3 and one["stats"]["outside_region"] == 2 and one["stats"]["inactive"] == 1
+    assert "region" not in whole and "outside_region" not in whole["stats"] and "INIT" not in whole["files"]
+
+
+def test_a_region_slice_on_a_section_and_non_finite_values_only_inside_it(tmp_path):
+    files, _ = _regioned(tmp_path, swat_nan=True)                               # SWAT NaN at global cell 0
+    r = ST.state_slice(*files, 1, "SWAT", "row", 1, ("FIPNUM", 1))
+    assert r["values"] == [[None, 0.25, None], [0.25, 0.25, None]]
+    assert r["stats"] == {"min": 0.25, "max": 0.25, "count": 3, "inactive": 0, "non_finite": 1,
+                          "outside_region": 2}
+    other = ST.state_slice(*files, 1, "SWAT", "row", 1, ("FIPNUM", 2))
+    assert other["stats"]["non_finite"] == 0 and other["stats"]["count"] == 2   # the NaN isn't in region 2
+    assert ST.state_slice(*files, 1, "SWAT", "row", 1, ("SATNUM", 1))["stats"]["outside_region"] == 0
+
+
+@pytest.mark.parametrize("text, says", [
+    ("FIPNUM=2,3", "one region per slice: FIPNUM=2,3 names several values"),
+    ("FIPNUM=2 3", "one region per slice"),
+    ("FIPNUM", "a region is NAME=N"),
+    ("=2", "a region is NAME=N"),
+    ("PORV=1", "whose name ends in NUM"),
+    ("FIPNUM=two", "a region value is an integer"),
+])
+def test_a_region_that_isn_t_one_num_keyword_and_one_value_is_refused(text, says):
+    with pytest.raises(ST.StateError, match=says):
+        ST.parse_region(text)
+
+
+def test_the_region_text_is_read_as_one_keyword_and_value():
+    assert ST.parse_region(" fipnum = 2 ") == ("FIPNUM", 2) and ST.parse_region(None) is None
+
+
+@pytest.mark.parametrize("region, says", [
+    (("EQLNUM", 1), "has no integer cell keyword EQLNUM; its NUM keywords are FIPNUM, SATNUM"),
+    (("REALNUM", 1), "has no integer cell keyword REALNUM"),
+    (("GLOBNUM", 1), "has no integer cell keyword GLOBNUM"),
+    (("FIPNUM", 7), "FIPNUM in CASE.INIT holds no cell with value 7; it holds 1, 2"),
+])
+def test_a_region_the_init_file_doesn_t_hold_is_refused(tmp_path, region, says):
+    files, _ = _regioned(tmp_path)
+    with pytest.raises(ST.StateError, match=says):
+        ST.state_slice(*files, 1, "PRESSURE", "layer", 1, region)
+
+
+def test_a_region_without_an_init_file_or_a_slice_is_refused(cfg, run):
+    rid, out = run
+    with pytest.raises(ST.StateError, match="no CASE.INIT in .*: the run's region numbers are in its INIT file"):
+        ST.read_workspace_state(cfg, rid, 1, "PRESSURE", "layer", 1, region="FIPNUM=1")
+    with pytest.raises(ST.StateError, match="a region narrows a slice"):
+        ST.read_workspace_state(cfg, rid, region="FIPNUM=1")
+
+
+def test_a_region_slice_reads_one_init_array(tmp_path, monkeypatch):
+    from opm.io.ecl import EclFile
+    files, _ = _regioned(tmp_path)
+    reads = []
+
+    class Counting(EclFile):
+        def __getitem__(self, key):
+            reads.append(key)
+            return super().__getitem__(key)
+    monkeypatch.setattr("opm.io.ecl.EclFile", Counting)
+    ST.state_slice(*files, 1, "PRESSURE", "layer", 1, ("FIPNUM", 2))
+    assert [k for k in reads if k not in ("INTEHEAD", "ACTNUM")] == ["FIPNUM"]
+    reads.clear()
+    ST.listing(*files)
+    assert [k for k in reads if k not in ("INTEHEAD", "ACTNUM")] == ["FIPNUM", "SATNUM"]   # the NUM keywords only
+
+
+def test_the_cli_gives_a_region_slice_and_refuses_with_the_reason(cfg, tmp_path, capsys):
+    out = write_init(write_run(tmp_path / "run1"))
+    con = db.connect(cfg.database)
+    rid = _seed_run(con, _seed_deck(con), out_dir=str(out))
+    con.close()
+    toml = tmp_path / "arsnt.toml"
+    toml.write_text(f'[paths]\ndatabase = "{cfg.database}"\nfile_store = "{cfg.file_store}"\n')
+    capsys.readouterr()
+    main(["--config", str(toml), "results", "state", str(rid), "--json", "--step", "1", "--kw", "PRESSURE",
+          "--layer", "1", "--region", "FIPNUM=2"])
+    r = json.loads(capsys.readouterr().out)
+    assert r["region"] == {"keyword": "FIPNUM", "value": 2, "cells_in_slice": 2}
+    main(["--config", str(toml), "results", "state", str(rid), "--json"])
+    assert json.loads(capsys.readouterr().out)["regions"][0]["keyword"] == "FIPNUM"
+    with pytest.raises(SystemExit) as e:
+        main(["--config", str(toml), "results", "state", str(rid), "--json", "--step", "1", "--kw", "PRESSURE",
+              "--layer", "1", "--region", "FIPNUM=1,2"])
+    assert e.value.code == 1 and "one region per slice" in capsys.readouterr().err
+
+
+def test_the_contract_s_args_stay_as_studio_checks_them():
+    """Studio checks the declared args exactly (agugun/arsnt-studio sim_state_data.ARGS): --region is found from the
+    listing's regions field, as #550's and #558's fields are, so the declaration is unchanged."""
+    assert contract.COMMANDS["results state"]["args"] == (
+        "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]")
+
+
+def test_a_real_opm_flow_run_s_regions(tmp_path):
+    """SPE1 with FIPNUM 1 in layer K 1 and 2 below, run by OPM Flow: the regions as Flow wrote them in its INIT
+    file, against the deck."""
+    import shutil
+    pytest.importorskip("opm.io")
+    flow = shutil.which("flow")
+    if not flow:
+        pytest.skip("needs OPM Flow")
+    from pathlib import Path
+    from arsnt.sim.runner import run_deck
+    text = (Path(__file__).parent / "data" / "spe1" / "SPE1CASE1.DATA").read_text()
+    assert text.count("\nSOLUTION") == 1 and "\nREGIONS" not in text
+    text = text.replace("\nSOLUTION", "\nREGIONS\nFIPNUM\n100*1 200*2 /\n\nSOLUTION")
+    sched = text.index("TSTEP", text.index("SCHEDULE"))
+    text = text[:sched] + "TSTEP\n31 /\nEND\n"
+    deck = tmp_path / "deck" / "SPE1R.DATA"
+    deck.parent.mkdir()
+    deck.write_text(text)
+    assert run_deck(deck, tmp_path / "out", flow)["ok"]
+    files = ST.run_files(str(tmp_path / "out"))
+    listing = ST.listing(*files)
+    fip = next(r for r in listing["regions"] if r["keyword"] == "FIPNUM")
+    assert fip["values"] == [{"value": 1, "cells": 100}, {"value": 2, "cells": 200}]
+    step = max(s["index"] for s in listing["steps"])
+    col = ST.state_slice(*files, step, "PRESSURE", "column", 10, ("FIPNUM", 1))
+    assert col["slice"]["rows"] == "K"
+    assert all(v is not None for v in col["values"][0]) and all(v is None for row in col["values"][1:] for v in row)
+    assert col["stats"]["count"] == 10 and col["stats"]["outside_region"] == 20
+    assert col["region"] == {"keyword": "FIPNUM", "value": 1, "cells_in_slice": 10}

@@ -15,6 +15,11 @@ UNRST's headers and array index; with one, one keyword at one step is read and o
 - **Well connections** (#558): a slice also gives the step's well connections that lie in it, read from the restart
   file's ZWEL, IWEL and ICON only (what OPM Flow connected, not the deck's COMPDAT), with ICON's status as written
   and opm-common's label for it. Connections in local grids are not read.
+- **Regions** (#573): the run's INIT file of the same case gives the region numbers OPM Flow used, as its integer cell
+  keywords whose names end in NUM (FIPNUM, SATNUM, EQLNUM, ...), as written; Core doesn't choose which count as
+  regions. The listing gives each with its values and cells per value; a slice can be asked within one region (one
+  keyword, one value), with the cells outside it null, counted apart from inactive ones, and the stats over the
+  region's cells only. Nothing is read from the deck or the geo version.
 """
 from __future__ import annotations
 
@@ -84,6 +89,86 @@ def run_files(out_dir: str | None) -> tuple[Path, Path]:
     return unrst[0], egrid
 
 
+def init_file(unrst: Path) -> Path | None:
+    """The INIT file of the restart file's case, beside it, or None (#573)."""
+    return next((p for p in unrst.parent.iterdir() if p.is_file() and p.suffix.upper() == ".INIT"
+                 and p.stem.upper() == unrst.stem.upper()), None)
+
+
+def _region_keywords(f, nactive: int) -> list[str]:
+    return [a[0] for a in f.arrays if a[1].name == "INTE" and a[0].upper().endswith("NUM") and int(a[2]) == nactive]
+
+
+def _init(init: Path | None, unrst: Path, dims: tuple, actnum: np.ndarray):
+    """The run's INIT file, opened and checked against its EGRID: (EclFile, region keywords). Refused with the
+    reason when it's missing or for another grid."""
+    from opm.io.ecl import EclFile
+    if init is None:
+        raise StateError(f"no {unrst.stem}.INIT in {unrst.parent}: the run's region numbers are in its INIT file")
+    f = EclFile(str(init))
+    if "INTEHEAD" not in [a[0] for a in f.arrays]:
+        raise StateError(f"{init.name} has no INTEHEAD: its grid can't be checked against the EGRID")
+    ih = np.asarray(f["INTEHEAD"])
+    idims, nact = (int(ih[IH_NX]), int(ih[IH_NY]), int(ih[IH_NZ])), int(ih[IH_NACTIVE])
+    if idims != dims:
+        raise StateError(f"{init.name} is for a {' x '.join(map(str, idims))} grid, the EGRID is "
+                         f"{' x '.join(map(str, dims))}")
+    if nact != int(actnum.sum()):
+        raise StateError(f"{init.name} has {nact} active cells, the EGRID has {int(actnum.sum())}")
+    return f, _region_keywords(f, nact)
+
+
+def regions(unrst: Path, dims: tuple, actnum: np.ndarray) -> dict:
+    """The listing's regions (#573): each NUM keyword of the INIT file with its values and the cells per value; null
+    with the reason where the INIT can't be read."""
+    init = init_file(unrst)
+    try:
+        f, kws = _init(init, unrst, dims, actnum)
+    except StateError as e:
+        return {"regions": None, "regions_reason": str(e)}
+    out = []
+    for kw in kws:
+        vals, counts = np.unique(np.asarray(f[kw], dtype=np.int64), return_counts=True)
+        out.append({"keyword": kw, "values": [{"value": int(v), "cells": int(c)} for v, c in zip(vals, counts)]})
+    return {"regions": out, "init": _file(init)}
+
+
+def parse_region(text: str | None) -> tuple[str, int] | None:
+    """--region NAME=N: one NUM keyword and one value (#573, D4)."""
+    if text is None:
+        return None
+    name, eq, value = str(text).partition("=")
+    name, value = name.strip().upper(), value.strip()
+    if not eq or not name or not value:
+        raise StateError(f"a region is NAME=N, e.g. FIPNUM=2, not {text!r}")
+    if not name.endswith("NUM"):
+        raise StateError(f"a region is an INIT keyword whose name ends in NUM (FIPNUM, SATNUM, ...), not {name}")
+    if "," in value or " " in value:
+        raise StateError(f"one region per slice: {name}={value} names several values")
+    try:
+        return name, int(value)
+    except ValueError:
+        raise StateError(f"a region value is an integer, not {value!r}") from None
+
+
+def _region_mask(unrst: Path, dims: tuple, actnum: np.ndarray, region: tuple[str, int]) -> tuple[np.ndarray, Path]:
+    """The global cells of one region, from the run's INIT file; refused with the reason (#573, D3)."""
+    kw, value = region
+    init = init_file(unrst)
+    f, kws = _init(init, unrst, dims, actnum)
+    if kw not in kws:
+        raise StateError(f"{init.name} has no integer cell keyword {kw}; its NUM keywords are "
+                         f"{', '.join(kws) or 'none'}")
+    nums = np.asarray(f[kw], dtype=np.int64)
+    if not (nums == value).any():
+        held = np.unique(nums)
+        raise StateError(f"{kw} in {init.name} holds no cell with value {value}; it holds "
+                         f"{', '.join(map(str, held)) or 'none'}")
+    full = np.zeros(actnum.size, bool)
+    full[actnum] = nums == value
+    return full, init
+
+
 def _grid(egrid: Path) -> tuple[tuple[int, int, int], np.ndarray]:
     from opm.io.ecl import EclFile, EGrid
     nx, ny, nz = (int(n) for n in EGrid(str(egrid)).dimension)
@@ -146,9 +231,10 @@ def listing(unrst: Path, egrid: Path, grid_out: dict | None = None) -> dict:
     system = next(iter(systems)) if len(systems) == 1 else None
     if grid_out is not None:
         grid_out.update(dims=dims, actnum=actnum)
-    return {"files": {"UNRST": _file(unrst), "EGRID": _file(egrid)},
-            "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
-            "unit_system": system, "steps": steps}
+    reg = regions(unrst, dims, actnum)
+    files = {"UNRST": _file(unrst), "EGRID": _file(egrid), **({"INIT": reg.pop("init")} if "init" in reg else {})}
+    return {"files": files, "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
+            "unit_system": system, "steps": steps, **reg}
 
 
 def _plane(dims: tuple, axis: str, index: int) -> tuple[np.ndarray, list[str]]:
@@ -165,8 +251,10 @@ def _plane(dims: tuple, axis: str, index: int) -> tuple[np.ndarray, list[str]]:
     return g[:, :, index - 1], ["K", "J"]
 
 
-def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, index: int) -> dict:
-    """One keyword at one report step, on one layer, row or column; inactive cells null."""
+def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, index: int,
+                region: tuple[str, int] | None = None) -> dict:
+    """One keyword at one report step, on one layer, row or column; inactive cells null. With region (keyword,
+    value), within that region only: the cells outside it null and counted apart (#573)."""
     if axis not in AXES:
         raise StateError(f"a slice is a layer, row or column, not {axis!r}")
     dims, actnum = _grid(egrid)
@@ -181,23 +269,32 @@ def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, in
                          f"{', '.join(kws) or 'none'}")
     active = np.asarray(rst[keyword, step], dtype=float)
     cells, along = _plane(dims, axis, index)
+    files = {"UNRST": _file(unrst), "EGRID": _file(egrid)}
+    inside, echo = np.ones(actnum.size, bool), {}
+    if region is not None:
+        inside, init = _region_mask(unrst, dims, actnum, region)
+        files["INIT"] = _file(init)
     full = np.full(actnum.size, np.nan)
     full[actnum] = active
     vals = full[cells]
     on = actnum[cells]
-    finite = on & np.isfinite(vals)
+    mine = on & inside[cells]
+    finite = mine & np.isfinite(vals)
     shown = [[float(v) if ok else None for v, ok in zip(row, oks)] for row, oks in zip(vals, finite)]
     stats = {"min": float(vals[finite].min()) if finite.any() else None,
              "max": float(vals[finite].max()) if finite.any() else None,
-             "count": int(finite.sum()), "inactive": int((~on).sum()), "non_finite": int((on & ~finite).sum())}
-    return {"files": {"UNRST": _file(unrst), "EGRID": _file(egrid)},
+             "count": int(finite.sum()), "inactive": int((~on).sum()), "non_finite": int((mine & ~finite).sum())}
+    if region is not None:
+        stats["outside_region"] = int((on & ~mine).sum())
+        echo = {"region": {"keyword": region[0], "value": region[1], "cells_in_slice": int(mine.sum())}}
+    return {"files": files,
             "grid": {"dims": list(dims), "active_cells": int(actnum.sum())},
             "unit_system": head["unit_system"],
             "step": {"index": head["index"], "date": head["date"], "elapsed_days": head["elapsed_days"]},
             "keyword": keyword, **unit(keyword, head["unit_system"]),
             "slice": {"axis": axis, "index": index, "rows": along[0], "columns": along[1],
                       "shape": [int(cells.shape[0]), int(cells.shape[1])]},
-            "values": shown, "stats": stats, **well_connections(rst, step, dims, axis, index)}
+            **echo, "values": shown, "stats": stats, **well_connections(rst, step, dims, axis, index)}
 
 
 def status_label(status: int) -> str:
@@ -372,14 +469,17 @@ def _open(cfg):
 
 
 def read_workspace_state(cfg, run_id: int, step: int | None = None, keyword: str | None = None,
-                         axis: str | None = None, index: int | None = None) -> dict:
-    """The listing (with the run's link to its geo version, #550), or with step, keyword and a slice the slice:
-    strictly read-only."""
+                         axis: str | None = None, index: int | None = None, region: str | None = None) -> dict:
+    """The listing (with the run's link to its geo version, #550), or with step, keyword and a slice the slice, within
+    one region if asked (NAME=N, #573): strictly read-only."""
     if type(run_id) is not int or run_id < 1:
         raise ValueError("simulation run ID must be a positive integer")
     asked = [step is not None, keyword is not None, axis is not None]
     if any(asked) and not all(asked):
         raise StateError("a slice needs a report step, a keyword, and one of a layer, row or column")
+    if region is not None and step is None:
+        raise StateError("a region narrows a slice: ask for a report step, a keyword and a layer, row or column too")
+    reg = parse_region(region)
     with closing(_open(cfg)) as con:
         row = con.execute("SELECT id, deck_id, status, out_dir FROM runs WHERE id = ?", (run_id,)).fetchone()
         if row is None:
@@ -388,7 +488,7 @@ def read_workspace_state(cfg, run_id: int, step: int | None = None, keyword: str
         unrst, egrid = run_files(run["out_dir"])
         head = {"run": {"id": run["id"], "deck_id": run["deck_id"], "status": run["status"]}}
         if step is not None:
-            return {**head, **state_slice(unrst, egrid, step, keyword, axis, index)}
+            return {**head, **state_slice(unrst, egrid, step, keyword, axis, index, reg)}
         grid: dict = {}
         body = listing(unrst, egrid, grid)
         return {**head, **body, "geo": geo_link(con, cfg.file_store, run, grid["dims"], grid["actnum"])}

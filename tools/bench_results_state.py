@@ -1,14 +1,15 @@
-"""Time Core's restart-state slices on synthetic runs of growing size (#546, D3), with their well connections (#558).
+"""Time Core's restart-state slices on synthetic runs of growing size (#546, D3), with their well connections (#558)
+and regions (#573).
 
 Writes a synthetic run per size with opm.io's EclOutput: an EGRID (every tenth cell inactive) and a UNRST of
 --steps report steps, each with PRESSURE, SWAT and SGAS (one value per active cell) and --wells vertical wells, each
-connected in up to 10 layers from the top, written as ZWEL, IWEL and ICON (#558; every slice reads them). Then times,
-through
-arsnt.sim.state:
-  listing   the report steps and cell keywords (headers and the array index only)
+connected in up to 10 layers from the top, written as ZWEL, IWEL and ICON (#558; every slice reads them), and an INIT
+file with FIPNUM (one region per column block of ten) and SATNUM (#573). Then times, through arsnt.sim.state:
+  listing   the report steps and cell keywords, and the INIT file's regions with their values and cells per value
   layer     PRESSURE at the last step, layer 1 (warm repeats)
   row       SWAT at the middle step, the middle row (warm repeats)
   column    SGAS at the first step, the middle column (warm repeats)
+  region    PRESSURE at the last step, layer 1, within FIPNUM 1 (#573; warm repeats)
   geo       the run's grid against a geo version's (#550): the geo version's ACTNUM as a registered GRDECL file,
             hashed and parsed (no derived copy yet; nothing is written), then compared cell by cell
   geo_copy  the same with the file's derived copy present (#544), read without hashing the source
@@ -100,6 +101,15 @@ def write_run(folder: Path, nx: int, ny: int, nz: int, steps: int, wells: int = 
         for kw in ("PRESSURE", "SWAT", "SGAS"):
             r.write(kw, rng.random(nact, dtype=np.float32))
     del r
+    f = EclOutput(str(folder / "BENCH.INIT"))             # #573: FIPNUM by blocks of ten columns, one SATNUM
+    ih = np.zeros(411, dtype=np.int32)
+    ih[ST.IH_UNITS], ih[ST.IH_NACTIVE] = 1, nact
+    ih[ST.IH_NX], ih[ST.IH_NY], ih[ST.IH_NZ] = nx, ny, nz
+    f.write("INTEHEAD", ih)
+    f.write("PORV", np.ones(n, dtype=np.float32))
+    f.write("FIPNUM", (np.arange(n)[act != 0] % nx // 10 + 1).astype(np.int32))
+    f.write("SATNUM", np.ones(nact, dtype=np.int32))
+    del f
 
 
 def _geo_compare(folder: Path, nx: int, ny: int, nz: int) -> dict:
@@ -159,7 +169,10 @@ def run_one(size: str, steps: int, repeat: int, wells: int = 0) -> dict:
                "listing_s": round(first_listing, 4),
                "layer": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1), repeat),
                "row": _warm(lambda: ST.state_slice(unrst, egrid, mid, "SWAT", "row", (ny + 1) // 2), repeat),
-               "column": _warm(lambda: ST.state_slice(unrst, egrid, 0, "SGAS", "column", (nx + 1) // 2), repeat)}
+               "column": _warm(lambda: ST.state_slice(unrst, egrid, 0, "SGAS", "column", (nx + 1) // 2), repeat),
+               "regions": len(listing["regions"][0]["values"]),
+               "region": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1, ("FIPNUM", 1)),
+                               repeat)}
         out.update(_geo_compare(folder, nx, ny, nz))
     out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     return out
@@ -186,7 +199,7 @@ def main(argv=None):
         r = rows[-1]
         print(f"{r['size']:>13} {r['cells']:>9} cells, {r['wells']} wells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB: "
               f"listing {r['listing_s']:.3f} s, layer {r['layer']['median_s']:.3f} s, row {r['row']['median_s']:.3f} s, "
-              f"column {r['column']['median_s']:.3f} s (medians); geo {r['geo_s']:.3f} s, with copy "
+              f"column {r['column']['median_s']:.3f} s, region {r['region']['median_s']:.3f} s (medians); geo {r['geo_s']:.3f} s, with copy "
               f"{r['geo_copy_s']:.3f} s; peak {r['peak_rss_mb']} MB")
     info = {"platform": platform.platform(), "python": platform.python_version(), "runs": rows}
     print(info["platform"], "Python", info["python"])
