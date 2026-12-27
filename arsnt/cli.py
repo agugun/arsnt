@@ -240,7 +240,7 @@ def cmd_results_state(args):
     axis = next(((a, getattr(args, a)) for a in ("layer", "row", "column") if getattr(args, a) is not None), (None, None))
     try:
         cfg = cfgmod.load(args.config)
-        result = read_workspace_state(cfg, args.run_id, args.step, args.kw, *axis)
+        result = read_workspace_state(cfg, args.run_id, args.step, args.kw, *axis, region=args.region)
         rendered = json.dumps(result, indent=2, allow_nan=False)
     except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
         print(str(e), file=sys.stderr)
@@ -2582,6 +2582,8 @@ def main(argv=None):
     sl.add_argument("--layer", type=int, help="layer K (1-based)")
     sl.add_argument("--row", type=int, help="row J (1-based): a section along I")
     sl.add_argument("--column", type=int, help="column I (1-based): a section along J")
+    x.add_argument("--region", metavar="NAME=N", help="within one region of the run's INIT file, e.g. FIPNUM=2: the "
+                                                      "cells outside it null, the stats over it only (#573)")
     x.add_argument("--json", action="store_true", required=True, help="emit the JSON answer")
     x.set_defaults(fn=cmd_results_state)
     gm = sub.add_parser("geo", help="geo modeler").add_subparsers(dest="gcmd", required=True)
