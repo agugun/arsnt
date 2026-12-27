@@ -178,6 +178,27 @@ def cmd_fluid_qc_data(args):
     print(rendered)
 
 
+
+def cmd_fluid_review_data(args):
+    """Read-only review transport; no build, submission or acceptance."""
+    import json
+    import sqlite3
+
+    from .fluid.review_transport import read_review_evidence, read_review_summary
+
+    try:
+        cfg = cfgmod.load(args.config)
+        if args.scope_evidence:
+            result = read_review_evidence(cfg, args.version_id, args.review_id,
+                                          args.scope, args.inventory_sha256)
+        else:
+            result = read_review_summary(cfg, args.version_id, args.review_id)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
 def cmd_res_qc_data(args):
     """Declared read-only rock dataset transport for Studio, never a QC/approval writer (#475)."""
     import json
@@ -2274,6 +2295,18 @@ def main(argv=None):
     x.add_argument("version_id", type=int)
     x.add_argument("--json", action="store_true", required=True)
     x.set_defaults(fn=cmd_fluid_qc_data)
+    x = fl.add_parser("review-data", help="read consolidated draft fluid review findings, without evidence bodies")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--review-id", required=True)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_review_data, scope_evidence=False)
+    x = fl.add_parser("review-evidence", help="read one exact fluid review scope, bound to the summary digest")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--review-id", required=True)
+    x.add_argument("--scope", required=True)
+    x.add_argument("--inventory-sha256", required=True)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_review_data, scope_evidence=True)
     x = fl.add_parser("qc", help="re-run the standard QC notebook for a draft version (prints the new report's file id)")
     x.add_argument("version_id", type=int)
     x.set_defaults(fn=cmd_model_notebook)

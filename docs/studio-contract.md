@@ -152,6 +152,42 @@ the HTML bytes need not exist. Studio must not autonomously select payloads from
 files or recalculate engineering rules. This command is independent of the existing
 report display and can be used for built and imported fluid model revisions.
 
+## Consolidated fluid draft review and selected-scope evidence (#580)
+
+These additive contract-1 commands do not replace `fluid qc-data` or established
+acceptance controls. Feature-detect both commands and their version-1
+`dataset_schema` entries. Old Core: keep the existing review/plot path.
+
+```sh
+arsnt --config <workspace.toml> fluid review-data <version_id> --review-id ID --json
+arsnt --config <workspace.toml> fluid review-evidence <version_id> --review-id ID --scope SCOPE --inventory-sha256 SHA256 --json
+```
+
+Use a caller-generated nonblank review ID, retained across the summary and its
+evidence requests. Summary schema `arsnt.fluid_review_summary` v1 returns
+`inventory` (all six ordered scopes, recorded state, rule assessments and refs)
+and `inventory_sha256` (SHA-256 of canonical inventory JSON: sorted keys,
+compact separators, ASCII escaping, no NaN). There are no raw evidence document
+bodies in the summary. Do not interpret recorded rules as successful QC.
+
+Evidence schema `arsnt.fluid_review_evidence` v1 returns `version_id`,
+`review_id`, `revision_sha256`, `inventory_sha256`, `engineering_acceptance`,
+and one `evidence` object containing `scope`, `source`, `sha256`,
+`canonical_json`. Hash the ASCII bytes of the decoded `canonical_json` string
+directly, then parse that string and resolve the finding's JSON Pointer
+against it. Match the selected scope, source and digest to the summary;
+validate request identity and discard late responses for a different review.
+
+Both commands execute a fresh single capture in the background; the latter
+refuses if the entire inventory digest differs from the requested snapshot.
+Exit 0 returns the draft data even with mandatory failures, warnings or
+unavailable lab diagnostics. Exit 1 is stderr-only refusal: refresh the
+summary on a changed inventory; do not mix old findings with new evidence.
+Do not use this digest as source authentication or a freshness guarantee after
+capture. The summary and selected scope reduce transfer, not necessarily
+capture cost or individual scope size. No DB/file writes or cache, no
+engineering acceptance (`not_evaluated`), and no new approval authority.
+
 ## Read-only native rock (SCAL) QA/QC data (#475)
 
 `arsnt --config <workspace.toml> res qc-data <version_id> --json` is an additive command, with contract 1 and
