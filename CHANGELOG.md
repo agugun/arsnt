@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) locking in contract revision 1, schema 27, all five v1 QC dataset commands and additive diagnostic keys, `results state`, `review readiness`, Remaster/ResInsight handoff declarations, and read-only `database_state` checks (#582)
+
 - Results: `results state` lists the run's regions, the integer `NUM` keywords of its INIT file (FIPNUM, SATNUM, EQLNUM, ...) with each value's cell count, or why not, and gives a slice within one region with `--region NAME=N`: the cells outside it null and counted apart as `outside_region`, the stats over the region only, the well connections unchanged. One keyword and one value; refused with the reason otherwise (#573)
 
 - Add an internal scoped PVT curve policy preview of 13 existing PVTO/PVDO/PVDG rules, with independently checked region/branch instance coverage, exact warning identity and captured source evidence; proposed severities only, no new tolerances or approval gate (#559)

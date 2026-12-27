@@ -1,0 +1,98 @@
+"""Core-side M5 cross-repository contract, schema-27, and read-only release gates (#582 / #445).
+
+Runs with pure Python stdlib (no numpy/pandas/opm required) to lock in the
+Core–Studio v1.3.0 contract surface before release.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+
+from arsnt import contract
+from arsnt.core import db
+
+
+def test_m5_contract_identity_schema_27_and_review_api():
+    desc = contract.describe()
+    assert desc["contract"] == 1
+    assert desc["schema"] == 27
+    assert desc["workspace"] is None
+
+    expected_api = {
+        "GET /api/meta",
+        "GET /api/comments",
+        "GET /api/diff",
+        "POST /api/view",
+        "POST /api/locate",
+        "POST /api/comments",
+        "POST /api/messages",
+        "POST /api/decide",
+    }
+    assert expected_api <= set(desc["review_api"])
+
+
+@pytest.mark.parametrize(
+    "cmd_name,schema_name,required_keys",
+    [
+        ("fluid qc-data", "arsnt.fluid_qc_dataset", {"schema", "revision", "tables", "outcomes", "scope_gaps"}),
+        ("res qc-data", "arsnt.rock_qc_dataset", {"schema", "revision", "tables", "outcomes", "scope_gaps"}),
+        ("well qc-data", "arsnt.well_qc_dataset", {"schema", "revision", "tables", "well_summaries", "well_checks", "scope_gaps"}),
+        (
+            "results qc-data",
+            "arsnt.sim_qc_dataset",
+            {"schema", "run", "deck", "summary_vectors", "series", "summary_checks", "numerical_diagnostics", "scope_gaps"},
+        ),
+        (
+            "deck qc-data",
+            "arsnt.init_qc_dataset",
+            {"schema", "deck", "components", "init_view", "fip_reconciliation", "deck_checks", "acceptance_gate", "scope_gaps"},
+        ),
+    ],
+)
+def test_m5_all_five_qc_dataset_commands_and_additive_keys_declared(cmd_name, schema_name, required_keys):
+    cmds = contract.describe()["commands"]
+    assert cmd_name in cmds
+    spec = cmds[cmd_name]
+    assert spec["dataset_schema"] == {"name": schema_name, "version": 1}
+    assert required_keys <= set(spec["json"])
+    assert "0" in spec["exit"] and "1" in spec["exit"]
+
+
+def test_m5_restart_state_readiness_remaster_and_resinsight_handoff_declared():
+    cmds = contract.describe()["commands"]
+
+    # Restart state slices
+    rs = cmds["results state"]
+    assert {"run", "files", "grid", "unit_system"} <= set(rs["json"])
+
+    # Review readiness
+    rr = cmds["review readiness"]
+    assert {"kind", "version_id", "status", "legacy_review", "engineering_acceptance"} <= set(rr["json"])
+
+    # ResInsight & Remaster handoff preserved
+    ro = cmds["results open"]
+    assert "--dry-run" in ro["args"]
+    assert {"ok", "spoken_summary"} <= set(ro["json"])
+    for name in ("remaster run", "remaster status", "remaster list", "remaster remove", "projects"):
+        assert name in cmds
+        assert isinstance(cmds[name]["json"], list)
+
+
+def test_m5_fresh_schema_27_database_state_is_current_and_readonly(tmp_path):
+    db_path = tmp_path / "opm.db"
+    db.init_db(db_path)
+    before_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
+
+    state = contract.database_state(db_path)
+    assert state["state"] == "current"
+    assert state["schema"] == 27
+    assert state["pending"] == []
+
+    # JSON-serializable without NaN/Infinity
+    blob = json.dumps(contract.describe(), allow_nan=False)
+    assert '"contract": 1' in blob
+
+    after_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
+    assert after_sha == before_sha
