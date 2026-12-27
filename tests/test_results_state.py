@@ -738,8 +738,11 @@ def test_the_cli_gives_a_region_slice_and_refuses_with_the_reason(cfg, tmp_path,
     assert e.value.code == 1 and "one region per slice" in capsys.readouterr().err
 
 
-def test_the_contract_declares_the_region_option():
-    assert "[--region NAME=N]" in contract.COMMANDS["results state"]["args"]
+def test_the_contract_s_args_stay_as_studio_checks_them():
+    """Studio checks the declared args exactly (agugun/arsnt-studio sim_state_data.ARGS): --region is found from the
+    listing's regions field, as #550's and #558's fields are, so the declaration is unchanged."""
+    assert contract.COMMANDS["results state"]["args"] == (
+        "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]")
 
 
 def test_a_real_opm_flow_run_s_regions(tmp_path):

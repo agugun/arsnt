@@ -101,9 +101,9 @@ COMMANDS = {
     # status_label}; [] with no wells; null with connections_reason where not read exactly; connections_note for
     # local grids). #573: the listing's regions (the run's INIT NUM keywords, each {keyword, values [{value, cells}]};
     # null with regions_reason) and files.INIT; a slice with --region NAME=N gives region {keyword, value,
-    # cells_in_slice}, stats.outside_region, the cells outside it null, and files.INIT
-    "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I) "
-                              "[--region NAME=N]]",
+    # cells_in_slice}, stats.outside_region, the cells outside it null, and files.INIT. The args string stays as
+    # #546 declared it: Studio checks it exactly, and finds --region from the listing's regions field
+    "results state": {"args": "<run_id> --json [--step N --kw NAME (--layer K | --row J | --column I)]",
                       "json": ["run", "files", "grid", "unit_system"],
                       "exit": {"0": "the listing, or the slice asked for",
                                "1": "refused or failed (no restart file, grid mismatch, step or keyword not "
