@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add internal read-only fluid acceptance preflight with registered evidence, current source and legacy guard checks, exact draft warning intents and explicit non-eligibility; no approval or schema change (#600)
+
 - Register exact draft fluid review bundle receipts transactionally in the existing file registry, with strict identity, historical reload and orphan-retry guards; no schema or acceptance change (#597)
 
 - Add Core-side M5 source provenance and SPE1/SPE9 sample-fixture contract gates (`tests/test_m5_core_provenance_gates.py`) (#595)

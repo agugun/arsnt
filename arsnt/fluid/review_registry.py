@@ -142,9 +142,16 @@ def load_registered(cfg, version_id: int, review_id: str) -> tuple[RegisteredRev
     with closing(_open(cfg, writable=False)) as con:
         con.execute("BEGIN")
         _check_schema(con)
-        row = _registered_row(con, path)
-        if row is None:
-            raise qc.PolicyError("fluid review bundle is not registered")
-        record = _verify(cfg, path, row, version_id, review_id)
+        record = _load_in_snapshot(cfg, con, path, version_id, review_id)
         con.execute("COMMIT")
     return record
+
+
+def _load_in_snapshot(cfg, con, path, version_id, review_id):
+    """Verify the exact registered bundle in a caller-owned read snapshot."""
+    if not con.in_transaction:
+        raise qc.PolicyError("registered review load requires a transaction")
+    row = _registered_row(con, path)
+    if row is None:
+        raise qc.PolicyError("fluid review bundle is not registered")
+    return _verify(cfg, path, row, version_id, review_id)
