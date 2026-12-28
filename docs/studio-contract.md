@@ -298,7 +298,14 @@ output folder.
     - **`[]`** when the step has no wells. **Null with `connections_reason`** when INTEHEAD names wells but the
       arrays are missing, their sizes don't match INTEHEAD, or a connection lies outside the grid: never trimmed.
     - **Local grids:** their connections aren't read; `connections_note` says so when the file has local grids.
-  - Only that step's array of that keyword, and that step's well arrays, are read.
+  - **Read (#584):** of that step's array of that keyword, only the slice's cells; and that step's well arrays.
+    - **How:** the UNRST's record headers are walked to the array, and only the data records the slice's cells fall
+      in are read, only the values asked.
+    - **Checked:** the array found must be the one opm.io's index lists for the step (name, type, count), and each
+      data record read must hold the byte count its header gives. No full-grid value array is built.
+    - **Which files:** big-endian binary UNRST with 4-byte record markers, as OPM Flow writes them; arrays under
+      2³¹ values.
+    - **Not changed:** the EGRID's ACTNUM is read whole, as for every listing.
 - **With `--region NAME=N` as well (#573):** the slice within one region of the run's INIT file, one keyword and one
   value.
   - **Values:** cells outside the region are null. `stats` adds `outside_region`, the active cells outside it, kept
@@ -311,7 +318,8 @@ output folder.
     without a slice.
 - **Refused (exit 1, the reason on stderr):** no output folder, UNRST or EGRID; several cases in the folder; a
   restart header whose grid dimensions or active-cell count differ from the EGRID's; a step or keyword not written;
-  a slice outside the grid; a region as above.
+  a slice outside the grid; a region as above; a slice's array that the file doesn't frame as its header says, is
+  truncated, or isn't the one opm.io's index lists (#584: no fallback to reading the whole array).
 
 Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
 part of it, nor region averages or in-place volumes. `tools/bench_results_state.py` measures it.

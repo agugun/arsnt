@@ -1,5 +1,6 @@
 """Time Core's restart-state slices on synthetic runs of growing size (#546, D3), with their well connections (#558)
-and regions (#573).
+and regions (#573), each slice read two ways (#584): as Core reads it, only the slice's cells from the UNRST, and as
+#546 read it, the step's whole keyword array through opm.io, spread over the grid.
 
 Writes a synthetic run per size with opm.io's EclOutput: an EGRID (every tenth cell inactive) and a UNRST of
 --steps report steps, each with PRESSURE, SWAT and SGAS (one value per active cell) and --wells vertical wells, each
@@ -13,9 +14,14 @@ file with FIPNUM (one region per column block of ten) and SATNUM (#573). Then ti
   geo       the run's grid against a geo version's (#550): the geo version's ACTNUM as a registered GRDECL file,
             hashed and parsed (no derived copy yet; nothing is written), then compared cell by cell
   geo_copy  the same with the file's derived copy present (#544), read without hashing the source
-and the process's peak resident memory, with the UNRST's size. Warm timings report median, p95 and max. It sets no
-target and judges nothing: it prints numbers, with the platform. Sizes are nx x ny x nz; the default runs 10k, 100k
-and 1M cells. Each size runs in its own process, so peak memory is that size's.
+with the UNRST's size. Warm timings report median, p95 and max. For each way of reading, the reading process's peak
+resident memory and, per slice, the bytes one slice reads (the process's rchar from /proc/self/io: every byte read
+from a file, the EGRID's and INIT's included, whether the page cache held it or not).
+
+Each size is written in a process of its own, then read in one process per way, so each peak is that reading's
+alone. It sets no target and judges nothing: it prints numbers, with the platform. Sizes are nx x ny x nz; the
+default runs 10k, 100k and 1M cells; 10M is opt-in (#584, maintainer's decision), e.g. --sizes 200x250x200 (a UNRST
+of about 0.5 GB per 10 steps, and minutes to write).
 
 Usage: python tools/bench_results_state.py [--sizes 25x20x20,50x40x50,100x100x100] [--steps 10] [--repeat 10]
                                            [--wells 500] [--json out.json]
@@ -149,33 +155,87 @@ def _warm(fn, repeat: int) -> dict:
             "max_s": round(t[-1], 4)}
 
 
-def run_one(size: str, steps: int, repeat: int, wells: int = 0) -> dict:
+def _rchar() -> int | None:
+    try:
+        return int(next(line.split()[1] for line in open("/proc/self/io") if line.startswith("rchar:")))
+    except (OSError, StopIteration):
+        return None
+
+
+def _whole_array_read(ST) -> None:
+    """#546's read, for comparison: the step's whole array through opm.io, spread over the grid, and the plane's
+    global indices from a full-grid range. Only the value read changes; the rest of state_slice is Core's."""
+    def plane(dims, axis, index):
+        nx, ny, nz = dims
+        n = {"layer": nz, "row": ny, "column": nx}[axis]
+        if not 1 <= index <= n:
+            raise ST.StateError(f"{ST.AXES[axis]} {index} is outside the grid")
+        g = np.arange(nx * ny * nz).reshape(nz, ny, nx)
+        if axis == "layer":
+            return g[index - 1], ["J", "I"]
+        return (g[:, index - 1, :], ["K", "I"]) if axis == "row" else (g[:, :, index - 1], ["K", "J"])
+
+    def values(unrst, rst, step, keyword, aidx):
+        active = np.asarray(rst[keyword, step], dtype=float)
+        padded = np.append(active, np.nan)                   # aidx -1 (inactive) reads the NaN at the end
+        return padded[aidx]
+    ST._plane, ST._slice_values = plane, values
+
+
+def read_one(folder: Path, size: str, way: str, repeat: int) -> dict:
+    """The slices read one way, in this process: timings, bytes read per slice, and the reading's peak memory."""
     from arsnt.sim import state as ST
+    nx, ny, _ = (int(v) for v in size.split("x"))
+    if way == "whole":
+        _whole_array_read(ST)
+    unrst, egrid = ST.run_files(str(folder))
+    t0 = time.perf_counter()
+    listing = ST.listing(unrst, egrid)
+    first_listing = time.perf_counter() - t0
+    last, mid = listing["steps"][-1]["index"], listing["steps"][len(listing["steps"]) // 2]["index"]
+    asks = {"layer": (last, "PRESSURE", "layer", 1, None), "row": (mid, "SWAT", "row", (ny + 1) // 2, None),
+            "column": (0, "SGAS", "column", (nx + 1) // 2, None),
+            "region": (last, "PRESSURE", "layer", 1, ("FIPNUM", 1))}
+    out = {"way": way, "listing_s": round(first_listing, 4)}
+    for name, (step, kw, axis, index, region) in asks.items():
+        before = _rchar()
+        answer = ST.state_slice(unrst, egrid, step, kw, axis, index, region)
+        after = _rchar()
+        out[name] = _warm(lambda: ST.state_slice(unrst, egrid, step, kw, axis, index, region), repeat)
+        out[name]["bytes_read"] = after - before if before is not None and after is not None else None
+        out[name]["values"] = answer["values"]               # compared between the ways, then dropped
+        if name == "layer":
+            out["connections_in_layer_1"] = len(answer["connections"])
+    out["regions"] = len(listing["regions"][0]["values"])
+    out["active_cells"] = listing["grid"]["active_cells"]
+    if way == "slice":
+        out.update(_geo_compare(folder, *(int(v) for v in size.split("x"))))
+    out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    return out
+
+
+def _child(*args) -> dict:
+    p = subprocess.run([sys.executable, __file__, *map(str, args)], capture_output=True, text=True, check=True)
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def run_one(size: str, steps: int, repeat: int, wells: int = 0) -> dict:
+    """One size: written in a process of its own, then read in one process per way."""
     nx, ny, nz = (int(v) for v in size.split("x"))
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
-        t0 = time.perf_counter()
-        write_run(folder, nx, ny, nz, steps, wells)
-        written = time.perf_counter() - t0
-        unrst, egrid = ST.run_files(str(folder))
-        t0 = time.perf_counter()
-        listing = ST.listing(unrst, egrid)
-        first_listing = time.perf_counter() - t0
-        last, mid = listing["steps"][-1]["index"], listing["steps"][len(listing["steps"]) // 2]["index"]
-        layer1 = ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1)
-        out = {"size": size, "cells": nx * ny * nz, "active_cells": listing["grid"]["active_cells"], "steps": steps,
-               "wells": min(wells, nx * ny), "connections_in_layer_1": len(layer1["connections"]),
-               "unrst_bytes": unrst.stat().st_size, "write_s": round(written, 2),
-               "listing_s": round(first_listing, 4),
-               "layer": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1), repeat),
-               "row": _warm(lambda: ST.state_slice(unrst, egrid, mid, "SWAT", "row", (ny + 1) // 2), repeat),
-               "column": _warm(lambda: ST.state_slice(unrst, egrid, 0, "SGAS", "column", (nx + 1) // 2), repeat),
-               "regions": len(listing["regions"][0]["values"]),
-               "region": _warm(lambda: ST.state_slice(unrst, egrid, last, "PRESSURE", "layer", 1, ("FIPNUM", 1)),
-                               repeat)}
-        out.update(_geo_compare(folder, nx, ny, nz))
-    out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
-    return out
+        wrote = _child("--write", folder, "--one", size, "--steps", steps, "--wells", wells)
+        ways = {w: _child("--read", w, folder, "--one", size, "--repeat", repeat) for w in ("slice", "whole")}
+        unrst_bytes = next(folder.glob("*.UNRST")).stat().st_size
+    for kind in ("layer", "row", "column", "region"):
+        if ways["slice"][kind].pop("values") != ways["whole"][kind].pop("values"):
+            raise SystemExit(f"{size}: the two ways' {kind} slices differ")
+    s = ways["slice"]
+    return {"size": size, "cells": nx * ny * nz, "active_cells": s.pop("active_cells"), "steps": steps,
+            "wells": min(wells, nx * ny), "connections_in_layer_1": s.pop("connections_in_layer_1"),
+            "regions": s.pop("regions"), "unrst_bytes": unrst_bytes, "write_s": wrote["write_s"],
+            "slice": s, "whole": {k: v for k, v in ways["whole"].items()
+                                  if k not in ("active_cells", "connections_in_layer_1", "regions")}}
 
 
 def main(argv=None):
@@ -186,21 +246,32 @@ def main(argv=None):
     ap.add_argument("--wells", type=int, default=500)
     ap.add_argument("--json")
     ap.add_argument("--one", help=argparse.SUPPRESS)          # a single size, in this process
+    ap.add_argument("--write", type=Path, help=argparse.SUPPRESS)
+    ap.add_argument("--read", nargs=2, metavar=("WAY", "FOLDER"), help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
-    if a.one:
-        print(json.dumps(run_one(a.one, a.steps, a.repeat, a.wells)))
+    if a.write:
+        nx, ny, nz = (int(v) for v in a.one.split("x"))
+        t0 = time.perf_counter()
+        write_run(a.write, nx, ny, nz, a.steps, a.wells)
+        print(json.dumps({"write_s": round(time.perf_counter() - t0, 2)}))
+        return
+    if a.read:
+        print(json.dumps(read_one(Path(a.read[1]), a.one, a.read[0], a.repeat)))
         return
     rows = []
     for size in a.sizes.split(","):
-        p = subprocess.run([sys.executable, __file__, "--one", size, "--steps", str(a.steps),
-                            "--repeat", str(a.repeat), "--wells", str(a.wells)],
-                           capture_output=True, text=True, check=True)
-        rows.append(json.loads(p.stdout.strip().splitlines()[-1]))
+        rows.append(run_one(size, a.steps, a.repeat, a.wells))
         r = rows[-1]
-        print(f"{r['size']:>13} {r['cells']:>9} cells, {r['wells']} wells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB: "
-              f"listing {r['listing_s']:.3f} s, layer {r['layer']['median_s']:.3f} s, row {r['row']['median_s']:.3f} s, "
-              f"column {r['column']['median_s']:.3f} s, region {r['region']['median_s']:.3f} s (medians); geo {r['geo_s']:.3f} s, with copy "
-              f"{r['geo_copy_s']:.3f} s; peak {r['peak_rss_mb']} MB")
+        print(f"{r['size']:>13} {r['cells']:>9} cells, {r['wells']} wells, UNRST {r['unrst_bytes'] / 2**20:7.1f} MiB; "
+              f"listing {r['slice']['listing_s']:.3f} s; geo {r['slice']['geo_s']:.3f} s, with copy "
+              f"{r['slice']['geo_copy_s']:.3f} s")
+        for way in ("slice", "whole"):
+            w = r[way]
+            print(f"{'':>15}{way:>6}: " + ", ".join(
+                f"{k} {w[k]['median_s']:.4f} s {w[k]['bytes_read'] / 2**20:.2f} MiB"
+                if w[k]['bytes_read'] is not None else f"{k} {w[k]['median_s']:.4f} s"
+                for k in ("layer", "row", "column", "region"))
+                + f" (medians, read per slice); peak {w['peak_rss_mb']} MB")
     info = {"platform": platform.platform(), "python": platform.python_version(), "runs": rows}
     print(info["platform"], "Python", info["python"])
     if a.json:
