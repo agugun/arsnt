@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add internal immutable six-scope fluid review evidence bundle publication and verified historical reload, binding exact draft inventory, rule/profile/run snapshots and canonical evidence; no acceptance, CLI or schema change (#585)
+
 - Extend Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) with `fluid review-data`/`fluid review-evidence` transport contract assertions and a schema-26 to schema-27 read-only/upgrade gate (#586)
 
 - `arsnt results state`: a slice reads only its own cells from the UNRST, not the step's whole keyword array. The record headers are walked to the array, which must be the one opm.io's index lists (refused otherwise, with no fallback), and only the data records holding the slice's cells are read; no full-grid value array is built. The answer is unchanged, value for value. `tools/bench_results_state.py` times each slice both ways, with peak memory and bytes read; 10M cells is opt-in through `--sizes` (#584)

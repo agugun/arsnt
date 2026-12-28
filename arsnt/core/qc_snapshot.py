@@ -92,6 +92,11 @@ def publish(file_store: Path, expected: qc.RunIdentity, snapshot: PolicySnapshot
     _validate(snapshot, expected)
     raw = _encode(snapshot)
     path = _path(file_store, expected)
+    return _publish_bytes(path, raw)
+
+
+def _publish_bytes(path: Path, raw: bytes) -> str:
+    """Shared atomic create-if-absent primitive for internal QC records."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
