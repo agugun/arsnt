@@ -5,13 +5,13 @@ every displayed severity is the existing **draft** classification. This
 inventory is not an approved catalog/profile, eligibility token or decision.
 See [engineering decisions and coverage gaps](fluid-production-policy-review.md).
 
-**68 base definitions:** 54 mandatory,
+**73 base definitions:** 59 mandatory,
 9 material, 5 advisory. Dynamic scope
 instances are expanded at runtime; these counts are not finding counts.
 Missing populations have explicit unavailable instances where implemented.
 N/A reasons below are the currently declared codes, not proposed changes.
 
-## fluid.stored_presence_numeric.preview (32)
+## fluid.stored_presence_numeric.preview (37)
 
 | Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
@@ -47,6 +47,11 @@ N/A reasons below are the currently declared codes, not proposed changes.
 | `fluid.numeric.rsvd.rs` | 1 | mandatory | rsvd.rs: finite numeric value >= 0; METRIC sm3/sm3, FIELD Mscf/stb | Revision/table/column; all stored rows | `no_stored_optional_rows` |
 | `fluid.numeric.pbvd.depth` | 1 | mandatory | pbvd.depth: finite numeric value; METRIC m, FIELD ft | Revision/table/column; all stored rows | `no_stored_optional_rows` |
 | `fluid.numeric.pbvd.pb` | 1 | mandatory | pbvd.pb: finite numeric value > 0; METRIC bar, FIELD psia | Revision/table/column; all stored rows | `no_stored_optional_rows` |
+| `fluid.header.phase_declaration` | 1 | mandatory | Nonempty unique OIL/WATER/GAS tokens | Revision/header | None |
+| `fluid.header.phase_switches` | 1 | mandatory | DISGAS and VAPOIL are binary integers; enabled switches require OIL and GAS | Revision/header | None |
+| `fluid.header.model_type` | 1 | mandatory | Model type matches the importer classification for declared phases and switches | Revision/header | None |
+| `fluid.header.pvt_family` | 1 | mandatory | No populated undeclared-phase or alternate PVT family without verified rendering semantics | Revision/header | None |
+| `fluid.header.candidate_usage` | 1 | mandatory | Built/imported METRIC/FIELD black oil with OIL and GAS, DISGAS=1 and VAPOIL=0; declaration only | Revision/header | None |
 
 ## fluid.stored_curves.preview (13)
 
@@ -126,7 +131,8 @@ the matrix when these sources change. No runtime uses this document.
 | `arsnt/validators/fluid_depth.py` | `7e1f5ade0c069da4aba8ec1c4913b5c0b1d1405343f32421b8bb123a507f8ee6` |
 | `arsnt/validators/fluid_plausibility.py` | `4a8d06c5aff73b34c86047b5b69a0cb94dfefab4fc57e425d3e3af746bbbd696` |
 | `arsnt/validators/fluid_lab_match.py` | `b8e740672085b302958050d745e13f4dc29faea5c3ed5d4dd3a6a24d46fb3948` |
-| `arsnt/validators/fluid_policy_preview.py` | `752f7e467d48a9b3c6ebaf916cd18bf4ce38879e660e3d21b115d8811b60087c` |
+| `arsnt/validators/fluid_policy_preview.py` | `39778cd316ccf8a74660ad38380a48a2dd061f704dc09063e0ad895aeb858165` |
+| `arsnt/validators/fluid_header_policy.py` | `c76cc28acbbb2571dbd09d591b4a16f6735e16e8ece9d90393aefcedd0aa8d55` |
 | `arsnt/validators/fluid_curve_policy_preview.py` | `945b6ce97dd79bf335717789e7bd782b16b3d4cebf1350a2bc2d76ee84c75634` |
 | `arsnt/validators/fluid_region_depth_policy_preview.py` | `211a77a718d4a9af714536c2e97cce168b27e408bea577503022ad6575c1e6fe` |
 | `arsnt/validators/fluid_pvtg_policy_preview.py` | `f7fe9fa052e2c69617385a49d648b30b454ac715c387ca45f1c5a001002efcec` |

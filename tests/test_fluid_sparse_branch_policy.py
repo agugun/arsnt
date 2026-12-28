@@ -164,6 +164,8 @@ def test_v1_historical_receipt_remains_exact_and_needs_current_refresh(cfg):
         con.execute("INSERT INTO files(path,sha256,kind,size_bytes,note) VALUES(?,?,?,?,?)",
                     (str(path), receipt.file_sha256, "other_input", len(raw), registry._note(receipt)))
     old_record, old = registry.load_registered(cfg, vid, receipt.review_id)
+    assert old.previews[0].snapshot.catalog.version == 1
+    assert not any(r.rule_id.startswith("fluid.header.") for r in old.previews[0].snapshot.catalog.rules)
     old_curve = old.previews[1]
     assert old_curve.snapshot.catalog.version == 1
     assert instance(old_curve, BO, 1, 10).reason == "insufficient_pairs"
@@ -171,6 +173,8 @@ def test_v1_historical_receipt_remains_exact_and_needs_current_refresh(cfg):
     current = review_inventory.read_workspace_fluid_review(cfg, vid, receipt.review_id)
     assert current.inventory.revision_sha256 == old.inventory.revision_sha256
     assert current.inventory.sha256 != old.inventory.sha256
+    assert current.previews[0].snapshot.catalog.version == 2
+    assert sum(r.rule_id.startswith("fluid.header.") for r in current.previews[0].snapshot.catalog.rules) == 5
     assert instance(current.previews[1], BO, 1, 10).reason == SPARSE
     with pytest.raises(qc.PolicyError, match="inventory changed"):
         acceptance_preflight.read_preflight(cfg, vid, receipt.review_id, receipt.inventory_sha256)

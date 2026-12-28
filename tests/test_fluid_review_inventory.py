@@ -164,6 +164,6 @@ def test_changed_stored_source_rejected(connection, captures):
 
 def test_wrong_catalog(captures):
     p = captures[2][0]
-    catalog = replace(p.snapshot.catalog, version=2)
+    catalog = replace(p.snapshot.catalog, version=p.snapshot.catalog.version + 1)
     with pytest.raises(qc.PolicyError):
         build(captures, (replace(p, snapshot=replace(p.snapshot, catalog=catalog)),))

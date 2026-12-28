@@ -204,3 +204,14 @@ draft policy versions, still 68 base definitions. Existing v1 historical
 receipts are preserved, but current policy evidence now requires refresh.
 D2 solver verification, D1/D3/D4/D5 coverage, authority, and all production
 activation gates are outstanding.
+
+## D1/D3 header checkpoint (#633)
+
+[Stored fluid header and declared usage](fluid-header-policy.md) adds five
+mandatory draft revision-level rules to the stored presence/numeric policy
+catalog/profile v2. The regenerated inventory now contains 73 base definitions
+(59 mandatory, 9 material, 5 advisory). The earlier counts and evidence are
+historical. The bounded black-oil declaration is not yet validated renderer or
+solver coverage. Populated alternate families remain captured and numerically
+checked; unresolved production semantics block. Provenance, renderer/Flow
+fixtures, D4/D5 and activation are outstanding. No legacy approval changes.

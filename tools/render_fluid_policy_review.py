@@ -20,6 +20,7 @@ from arsnt.validators import (
     fluid_curve_policy_preview as curve_preview,
     fluid_curves as curves,
     fluid_depth as depth,
+    fluid_header_policy as header_policy,
     fluid_lab_match as lab,
     fluid_numeric as numeric,
     fluid_plausibility as plausibility,
@@ -44,6 +45,7 @@ SOURCE_PATHS = (
     "arsnt/validators/fluid_plausibility.py",
     "arsnt/validators/fluid_lab_match.py",
     "arsnt/validators/fluid_policy_preview.py",
+    "arsnt/validators/fluid_header_policy.py",
     "arsnt/validators/fluid_curve_policy_preview.py",
     "arsnt/validators/fluid_region_depth_policy_preview.py",
     "arsnt/validators/fluid_pvtg_policy_preview.py",
@@ -84,6 +86,8 @@ def rows():
         spec = static[r.rule_id]
         out.append(_row(stored_preview.SCOPE, r.rule_id, spec, spec.description,
                         "Revision/table/column; all stored rows"))
+    for spec in header_policy.specs():
+        out.append(_row(stored_preview.SCOPE, spec.rule_id, spec, spec.description, "Revision/header"))
     curve_rules = curves.PVTO_RULES + tuple(r for rs in curves.SIMPLE_RULES.values() for r in rs)
     for r in curve_rules:
         spec = curve_preview._spec(r, {}, r.rule_id)
