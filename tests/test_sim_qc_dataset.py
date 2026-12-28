@@ -377,4 +377,59 @@ def test_summary_checks_well_level_vectors():
     }
 
 
+def test_material_balance_closed_imbalanced_aquifer_and_not_tested():
+    from arsnt.validators.sim_qc_dataset import evaluate_material_balance
+
+    # Closed 3-phase balance including water injection (FWIT) and aquifer influx (FAQT)
+    closed = evaluate_material_balance({
+        "FOIP": {"time_days": [0.0, 30.0, 60.0], "values": [100000.0, 95000.0, 90000.0]},
+        "FOPT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 5000.0, 10000.0]},
+        "FWIP": {"time_days": [0.0, 30.0, 60.0], "values": [50000.0, 51500.0, 53000.0]},
+        "FWPT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 1000.0, 2000.0]},
+        "FWIT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 2000.0, 4000.0]},
+        "FAQT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 500.0, 1000.0]},
+        "FGIP": {"time_days": [0.0, 30.0, 60.0], "values": [200000.0, 192000.0, 184000.0]},
+        "FGPT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 10000.0, 20000.0]},
+        "FGIT": {"time_days": [0.0, 30.0, 60.0], "values": [0.0, 2000.0, 4000.0]},
+    })
+    assert closed["status"] == "available"
+    assert closed["counts"] == {"pass": 3, "fail": 0, "not_tested": 0}
+    by_phase = {p["phase"]: p for p in closed["phases"]}
+    assert by_phase["oil"]["max_abs_residual"] == pytest.approx(0.0)
+    assert by_phase["water"]["influx_vector"] == "FAQT"
+    assert by_phase["water"]["max_abs_residual"] == pytest.approx(0.0)
+    assert by_phase["gas"]["max_abs_residual"] == pytest.approx(0.0)
+
+    # Imbalanced oil (>0.1% tolerance) + missing water/gas -> partial, 1 fail, 2 not_tested (never pass)
+    imbalanced = evaluate_material_balance({
+        "FOIP": {"time_days": [0.0, 30.0], "values": [100000.0, 90000.0]},
+        "FOPT": {"time_days": [0.0, 30.0], "values": [0.0, 5000.0]},
+    })
+    assert imbalanced["status"] == "partial"
+    assert imbalanced["counts"] == {"pass": 0, "fail": 1, "not_tested": 2}
+    oil = next(p for p in imbalanced["phases"] if p["phase"] == "oil")
+    assert oil["status"] == "fail"
+    assert oil["max_abs_residual"] == pytest.approx(5000.0)
+    assert oil["max_rel_residual"] == pytest.approx(0.05)
+
+
+def test_numerical_diagnostics_step_series_and_cnv_mb(tmp_path):
+    from arsnt.validators.sim_qc_dataset import inspect_numerical_diagnostics
+
+    log = tmp_path / "run.log"
+    log.write_text(
+        "Report step 1/3 at day 10.0/60.0, date = 2025-01-11\n"
+        "  CNV = 1.2e-4  MB = 3.5e-7\n"
+        "Report step 2/3 at day 30.0/60.0, date = 2025-01-31\n"
+        "  CNV = 2.5e-4  MB = 8.0e-7\n"
+        "Report step 3/3 at day 60.0/60.0, date = 2025-03-02\n"
+        "Total time steps: 15\n",
+        encoding="utf-8",
+    )
+    diag = inspect_numerical_diagnostics(str(log))
+    assert diag["status"] == "available"
+    assert len(diag["step_series"]) == 3
+    assert [s["dt_days"] for s in diag["step_series"]] == [10.0, 20.0, 30.0]
+    assert diag["cnv_max"] == pytest.approx(2.5e-4)
+    assert diag["mb_max"] == pytest.approx(8.0e-7)
 
