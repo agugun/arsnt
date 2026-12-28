@@ -30,6 +30,8 @@ def roundtrip(cfg, deck, name):
 def test_spe1_roundtrip(cfg):
     from tests.spe1_template import DECK
     r, v = roundtrip(cfg, str(DECK), "SPE1IMP")
+    assert r["structured_qc"]["status"] == "captured", r["structured_qc"]
+    assert r["structured_qc"]["version_id"] == r["versions"]["fluid"]
     assert r["schedule_mode"] == "model"
     assert v["comparison"]["levels"][2]["vectors_compared"] > 10
 

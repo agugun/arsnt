@@ -14,11 +14,14 @@ from pathlib import Path
 import sqlite3
 
 from ..contract import database_state
-from ..core import db, files, qc_policy as qc
+from ..core import db, files, models, qc_policy as qc
 from ..core.config import Config
-from ..validators.fluid_policy_preview import _bytes
+from ..validators.fluid_policy_preview import _bytes, _sha
 from . import review_store
-from .review_inventory import FluidWorkspaceReview
+from .review_inventory import FluidWorkspaceReview, read_workspace_fluid_review
+
+
+AUTO_REVIEW_PREFIX = "auto-qc-v1:"
 
 
 @dataclass(frozen=True)
@@ -106,33 +109,65 @@ def register_current(cfg, version_id: int, review_id: str,
     retry may register it. Never repair/delete a registered file or bless an
     arbitrary caller-supplied receipt.
     """
+    qc._text(review_id, "review ID")
+    if review_id.startswith(AUTO_REVIEW_PREFIX):
+        raise qc.PolicyError("automatic QC review IDs are reserved for model submission")
     qc._sha(expected_inventory_sha256, "expected inventory digest")
     cfg = _pinned(cfg)
     path = _path(cfg, version_id, review_id)
     with closing(_open(cfg, writable=True)) as con, db.transaction(con):
         _check_schema(con)
-        row = _registered_row(con, path)
-        prior = None
-        if row is not None:
-            prior, _ = _verify(cfg, path, row, version_id, review_id)
-            if prior.receipt.inventory_sha256 != expected_inventory_sha256:
-                raise qc.PolicyError("different fluid review already registered for this identity")
-        # Core captures through a separate read-only connection while this
-        # BEGIN IMMEDIATE holds the database writer lock. No competing DB
-        # source/registry update can occur between capture and registration.
-        receipt = review_store.publish(cfg, version_id, review_id, expected_inventory_sha256)
-        if _path(cfg, version_id, review_id) != path:
-            raise qc.PolicyError("fluid review bundle path changed")
-        review_store.load(Path(cfg.file_store).resolve(), receipt)
-        if prior is not None:
-            if prior.receipt != receipt:
-                raise qc.PolicyError("different fluid review already registered for this identity")
-            return prior
-        cur = con.execute(
-            "INSERT INTO files(path, sha256, kind, size_bytes, note) VALUES (?,?,?,?,?)",
-            (str(path), receipt.file_sha256, "other_input", path.stat().st_size, _note(receipt)),
-        )
-        return RegisteredReview(cur.lastrowid, receipt)
+        return _register_locked(cfg, con, path, version_id, review_id, expected_inventory_sha256)
+
+
+def submission_review_id(version_id: int, report_id: int, submitted_at: str) -> str:
+    qc._version(version_id, "fluid revision ID")
+    qc._version(report_id, "QC report ID")
+    qc._text(submitted_at, "submission time")
+    return AUTO_REVIEW_PREFIX + _sha(_bytes({
+        "version_id": version_id, "qc_report_file_id": report_id, "qc_ready_at": submitted_at,
+    }))
+
+
+def register_submission(cfg, version_id: int, report_id: int, submitted_at: str) -> RegisteredReview:
+    """Routine QC, not engineer registration or acceptance; bind the exact submission."""
+    review_id = submission_review_id(version_id, report_id, submitted_at)
+    cfg = _pinned(cfg)
+    path = _path(cfg, version_id, review_id)
+    with closing(_open(cfg, writable=True)) as con, db.transaction(con):
+        _check_schema(con)
+        header = models.header(con, "fluid", version_id)
+        if (header["status"] != "qc_ready" or header["qc_report_file_id"] != report_id
+                or header["qc_ready_at"] != submitted_at):
+            raise qc.PolicyError("fluid submission changed; automatic QC capture refused")
+        models.check_qc_report(con, report_id)
+        current = read_workspace_fluid_review(cfg, version_id, review_id)
+        return _register_locked(cfg, con, path, version_id, review_id, current.inventory.sha256)
+
+
+def _register_locked(cfg, con, path, version_id, review_id, expected_inventory_sha256):
+    row = _registered_row(con, path)
+    prior = None
+    if row is not None:
+        prior, _ = _verify(cfg, path, row, version_id, review_id)
+        if prior.receipt.inventory_sha256 != expected_inventory_sha256:
+            raise qc.PolicyError("different fluid review already registered for this identity")
+    # Core captures through a separate read-only connection while this
+    # BEGIN IMMEDIATE holds the database writer lock. No competing DB
+    # source/registry update can occur between capture and registration.
+    receipt = review_store.publish(cfg, version_id, review_id, expected_inventory_sha256)
+    if _path(cfg, version_id, review_id) != path:
+        raise qc.PolicyError("fluid review bundle path changed")
+    review_store.load(Path(cfg.file_store).resolve(), receipt)
+    if prior is not None:
+        if prior.receipt != receipt:
+            raise qc.PolicyError("different fluid review already registered for this identity")
+        return prior
+    cur = con.execute(
+        "INSERT INTO files(path, sha256, kind, size_bytes, note) VALUES (?,?,?,?,?)",
+        (str(path), receipt.file_sha256, "other_input", path.stat().st_size, _note(receipt)),
+    )
+    return RegisteredReview(cur.lastrowid, receipt)
 
 
 def load_registered(cfg, version_id: int, review_id: str) -> tuple[RegisteredReview, FluidWorkspaceReview]:
