@@ -426,11 +426,13 @@ def build_model(cfg, con, study: str, kind: str, model_name: str, *, geo_version
         from ..geo.static_view import after_build, after_res_build
         sv = after_build(cfg, con, vid) if kind == "geo" else after_res_build(cfg, con, vid)
         say = sv.pop("static_view_say")
+    qc_notice = sub.get("structured_qc", {}).get("message", "")
     return {"ok": True, "status": sub["header"]["status"], "version_id": vid, "version": v["version"],
             "qc_report": str(rep), "assumptions": assumptions, **sv,
+            **({"structured_qc": sub["structured_qc"]} if "structured_qc" in sub else {}),
             "spoken_summary": f"{kind.capitalize()} model {model_name} version {v['version']} {review_state(sub)}: "
                               f"rebuilt from {Path(info['source_path']).name}, "
-                              f"{sum(len(r) for r in tables.values())} table rows." + say}
+                              f"{sum(len(r) for r in tables.values())} table rows." + say + (" " + qc_notice if qc_notice else "")}
 
 
 def deck_spec(con, study: str, name: str, requirement: str, ids: dict) -> dict:

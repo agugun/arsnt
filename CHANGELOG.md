@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
+
 - Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
 
 - Initialization QC: each region number names a table the deck has. For each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the initialized cells hold, the initialization view lists the cells and pore volume and whether the deck's stored fluid and res versions hold each kind of table for it: a value with cells but a missing table fails, a table no cell uses is reported. `arsnt deck qc-data` gives it as `region_references`, with a check per array in `deck_checks` (#618)

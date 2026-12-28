@@ -234,7 +234,9 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
             (json.dumps(qc), qc_report_file_id, version_id))
         _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready', qc_ready_at = ? WHERE id = ?",
             (submitted, version_id))
-    return header(con, kind, version_id)
+        # Return this transaction's submission identity, not a later concurrent revision.
+        h = header(con, kind, version_id)
+    return h
 
 
 def _now() -> datetime:

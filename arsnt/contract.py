@@ -28,6 +28,8 @@ from .fluid.review_receipt_transport import (
     RECEIPT_SCHEMA, SCHEMA_VERSION as RECEIPT_VERSION, ARGS as RECEIPT_ARGS, FIELDS as RECEIPT_FIELDS,
 )
 
+from .fluid.auto_review_transport import SCHEMA as AUTO_REVIEW_SCHEMA, VERSION as AUTO_REVIEW_VERSION, ARGS as AUTO_REVIEW_ARGS, FIELDS as AUTO_REVIEW_FIELDS
+
 CONTRACT = 1
 
 # The tables and columns Studio's read-only board reads directly (each one is checked on a fresh database by
@@ -80,6 +82,10 @@ COMMANDS = {
                       "dataset_schema": {"name": FLUID_QC_SCHEMA, "version": FLUID_QC_VERSION},
                       "exit": {"0": "read-only dataset (including failed checks or unavailable lab evidence)",
                                "1": "refused or failed, the reason on stderr"}},
+    "fluid auto-review": {"args": AUTO_REVIEW_ARGS, "json": list(AUTO_REVIEW_FIELDS),
+                          "dataset_schema": {"name": AUTO_REVIEW_SCHEMA, "version": AUTO_REVIEW_VERSION},
+                          "exit": {"0": "read-only submission evidence discovery, not acceptance",
+                                   "1": "refused or failed, reason on stderr"}},
     "fluid review-preflight": {"args": PREFLIGHT_ARGS, "json": list(PREFLIGHT_FIELDS),
                                "request_schema": {"name": PREFLIGHT_REQUEST, "version": PREFLIGHT_VERSION},
                                "dataset_schema": {"name": PREFLIGHT_RESPONSE, "version": PREFLIGHT_VERSION},

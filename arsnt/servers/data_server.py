@@ -12,6 +12,7 @@ import functools
 import getpass
 import hashlib
 import json
+import logging
 import os
 import threading
 
@@ -136,6 +137,26 @@ class DataService:
         if accept_validator_errors and self.profile != "import":
             raise ToolError(FORBIDDEN, "only the import profile may submit with validator findings")
         h = models.submit_for_review(self.con, kind, version_id, qc_report_file_id, metrics, accept_validator_errors)
+        structured = {}
+        qc_notice = ""
+        if kind == "fluid":
+            from ..fluid import review_registry
+            identity = {"version_id": version_id, "qc_report_file_id": qc_report_file_id,
+                        "qc_ready_at": h["qc_ready_at"]}
+            detail = {"trigger": "model_submission", **identity, "engineering_acceptance": "not_evaluated"}
+            try:
+                record = review_registry.register_submission(
+                    self.cfg, version_id, qc_report_file_id, h["qc_ready_at"])
+                detail.update(status="captured", review_id=record.receipt.review_id,
+                              file_id=record.file_id, inventory_sha256=record.receipt.inventory_sha256,
+                              file_sha256=record.receipt.file_sha256)
+            except Exception:
+                # The legacy submission is already committed. Never misreport a capture
+                # failure as a failed submission or a successful structured QC run.
+                logging.getLogger(__name__).exception("Structured fluid QC capture failed (version %s)", version_id)
+                detail.update(status="failed", message="Structured fluid QC capture failed; refresh review evidence.")
+                qc_notice = " " + detail["message"]
+            structured = {"structured_qc": detail}
         auto = None
         if self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]:
             # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible.
@@ -148,11 +169,11 @@ class DataService:
         if auto:
             h = auto
             self._audit("auto_approve", {"kind": kind, "version_id": version_id}, "ok")
-            return {"ok": True, "header": h, "auto_approved": True,
+            return {"ok": True, "header": h, "auto_approved": True, **structured,
                     "spoken_summary": f"{kind} {h['model_name']} version {h['version']} passed its validator and was "
-                                      f"approved automatically (approval is disabled)."}
-        return {"ok": True, "header": h,
-                "spoken_summary": f"{kind} {h['model_name']} version {h['version']} is waiting for your review."}
+                                      f"approved automatically (approval is disabled)." + qc_notice}
+        return {"ok": True, "header": h, **structured,
+                "spoken_summary": f"{kind} {h['model_name']} version {h['version']} is waiting for your review." + qc_notice}
 
     def return_to_draft(self, kind: str, version_id: int) -> dict:
         """Move a qc_ready version back to draft for revision (a new QC report will be needed)."""
