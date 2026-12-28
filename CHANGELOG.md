@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Register exact draft fluid review bundle receipts transactionally in the existing file registry, with strict identity, historical reload and orphan-retry guards; no schema or acceptance change (#597)
+
 - Add internal immutable six-scope fluid review evidence bundle publication and verified historical reload, binding exact draft inventory, rule/profile/run snapshots and canonical evidence; no acceptance, CLI or schema change (#585)
 
 - Extend Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) with `fluid review-data`/`fluid review-evidence` transport contract assertions and a schema-26 to schema-27 read-only/upgrade gate (#586)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -15,6 +16,11 @@ KINDS = {
 }
 
 
+# Reserved for the internal fluid review registration operation. Generic
+# agent file registration cannot assert this receipt type.
+FLUID_REVIEW_RECEIPT_PREFIX = "ARSNT fluid review receipt v1: "
+
+
 def sha256_of(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -25,9 +31,13 @@ def sha256_of(path: Path) -> str:
 
 def register_file(con: sqlite3.Connection, path: str | Path, kind: str, note: str | None = None) -> int:
     """Record a file (idempotent on path + content). Returns its file id."""
+    if isinstance(note, str) and note.startswith(FLUID_REVIEW_RECEIPT_PREFIX):
+        raise ToolError(INVALID_INPUT, "fluid review receipt notes are reserved for Core registration")
     if kind not in KINDS:
         raise ToolError(INVALID_INPUT, f"unknown file kind '{kind}'", {"allowed": sorted(KINDS)})
     p = Path(linux_path(path)).expanduser().resolve()   # a Windows path (C:\\...) too, in WSL (#141)
+    if p.parent.name == "fluid-review-v1" and re.fullmatch(r"[0-9a-f]{64}\.json", p.name):
+        raise ToolError(INVALID_INPUT, "fluid review bundle paths are reserved for Core registration")
     if not p.is_file():
         raise ToolError(NOT_FOUND, f"file not found: {p}")
     digest = sha256_of(p)
