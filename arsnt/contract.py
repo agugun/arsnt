@@ -17,6 +17,11 @@ from .validators.rock_qc_schema import SCHEMA_NAME as ROCK_QC_SCHEMA, SCHEMA_VER
 from .validators.well_qc_schema import SCHEMA_NAME as WELL_QC_SCHEMA, SCHEMA_VERSION as WELL_QC_VERSION
 from .validators.sim_qc_dataset import SCHEMA_NAME as SIM_QC_SCHEMA, SCHEMA_VERSION as SIM_QC_VERSION
 from .validators.init_qc_dataset import SCHEMA_NAME as INIT_QC_SCHEMA, SCHEMA_VERSION as INIT_QC_VERSION
+from .fluid.preflight_transport import (
+    REQUEST_SCHEMA as PREFLIGHT_REQUEST, RESPONSE_SCHEMA as PREFLIGHT_RESPONSE,
+    SCHEMA_VERSION as PREFLIGHT_VERSION, ARGS as PREFLIGHT_ARGS, FIELDS as PREFLIGHT_FIELDS,
+    MAX_REQUEST_BYTES as PREFLIGHT_MAX_BYTES, MAX_INTENTS as PREFLIGHT_MAX_INTENTS,
+)
 from .fluid.review_transport import SUMMARY_SCHEMA, EVIDENCE_SCHEMA, SCHEMA_VERSION as FLUID_REVIEW_VERSION
 
 CONTRACT = 1
@@ -71,6 +76,12 @@ COMMANDS = {
                       "dataset_schema": {"name": FLUID_QC_SCHEMA, "version": FLUID_QC_VERSION},
                       "exit": {"0": "read-only dataset (including failed checks or unavailable lab evidence)",
                                "1": "refused or failed, the reason on stderr"}},
+    "fluid review-preflight": {"args": PREFLIGHT_ARGS, "json": list(PREFLIGHT_FIELDS),
+                               "request_schema": {"name": PREFLIGHT_REQUEST, "version": PREFLIGHT_VERSION},
+                               "dataset_schema": {"name": PREFLIGHT_RESPONSE, "version": PREFLIGHT_VERSION},
+                               "max_request_bytes": PREFLIGHT_MAX_BYTES, "max_intents": PREFLIGHT_MAX_INTENTS,
+                               "exit": {"0": "read-only draft preflight, including unresolved blockers; not approval",
+                                        "1": "refused or failed; reason on stderr"}},
     "fluid review-data": {"args": "<version_id> --review-id ID --json",
                           "json": ["schema", "inventory", "inventory_sha256"],
                           "dataset_schema": {"name": SUMMARY_SCHEMA, "version": FLUID_REVIEW_VERSION},
