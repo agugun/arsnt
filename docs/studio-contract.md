@@ -255,6 +255,49 @@ capture. The summary and selected scope reduce transfer, not necessarily
 capture cost or individual scope size. No DB/file writes or cache, no
 engineering acceptance (`not_evaluated`), and no new approval authority.
 
+## Draft fluid review receipt registration and historical lookup (#602)
+
+Additive contract-1 commands, schema unchanged. Feature-detect both exact
+command declarations and `dataset_schema: {name: "arsnt.fluid_review_receipt",
+version: 1}` before use. Do not fall back to writing SQLite or treating an
+unregistered bundle as a receipt.
+
+```sh
+arsnt --config <workspace.toml> fluid review-register <version_id> --review-id ID --inventory-sha256 SHA256 --json
+arsnt --config <workspace.toml> fluid review-receipt <version_id> --review-id ID --inventory-sha256 SHA256 --json
+```
+
+- **Registration writes:** explicitly register the exact displayed inventory
+  as immutable draft evidence in Core's existing file registry. Core captures
+  current source under its writer transaction and refuses differing inventory,
+  conflicting records, corruption or invalid workspace. Exact fresh retries
+  reuse the same receipt. Never auto-register on merely opening or inspecting
+  a read-only view; future decision preparation can invoke this operation
+  without adding another mandatory engineer click.
+- **Historical lookup reads:** verify the registered receipt and bundle for
+  the exact expected inventory without refreshing source data or adopting an
+  orphan. It is valid to retrieve history after source data changes. This is
+  not a currentness check and must not prepare a decision by itself.
+- Exit 0: one strict JSON receipt with `schema`, `version_id`, `review_id`,
+  `inventory_sha256`, `file_id` (Core registry ID), `file_sha256` (whole
+  immutable bundle digest), `source_check` (`matched_at_capture` for register,
+  `not_checked` for historical lookup), `engineering_acceptance`
+  (`not_evaluated`) and `acceptance_enabled` (false). Verify schema and all
+  displayed request identities. The neutral receipt file ID is not a legacy
+  QC report file ID. No filesystem paths, caller-provided receipt, actor or
+  approval are accepted.
+- Exit 1: stderr-only refusal; refresh a stale review, never substitute
+  another receipt. A failed registration can leave an unregistered immutable
+  file after publication but before DB commit; a fresh identical retry may
+  recover it, not arbitrary orphan adoption. Missing/older workspaces are
+  refused, never silently created or upgraded. Syntax errors follow ordinary
+  CLI argument parsing.
+- Neither operation accepts/acknowledges findings, changes model status,
+  or proves complete engineering policy. Even `matched_at_capture` is
+  only an as-of capture observation. A future authorized decision must
+  independently revalidate current source, approved policy, exact warnings,
+  actor and legacy gates; receipt success must not enable approval.
+
 ## Read-only native rock (SCAL) QA/QC data (#475)
 
 `arsnt --config <workspace.toml> res qc-data <version_id> --json` is an additive command, with contract 1 and

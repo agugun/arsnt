@@ -219,6 +219,24 @@ def cmd_fluid_review_data(args):
         raise SystemExit(1) from None
     print(rendered)
 
+def cmd_fluid_review_receipt(args):
+    """Explicit receipt registration or read-only historical lookup; never a decision."""
+    import json
+    import sqlite3
+
+    from .fluid.review_receipt_transport import review_receipt
+
+    try:
+        cfg = cfgmod.load(args.config)
+        result = review_receipt(cfg, args.version_id, args.review_id, args.inventory_sha256,
+                                register=args.register_receipt)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_res_qc_data(args):
     """Declared read-only rock dataset transport for Studio, never a QC/approval writer (#475)."""
     import json
@@ -2332,6 +2350,16 @@ def main(argv=None):
     x.add_argument("--inventory-sha256", required=True)
     x.add_argument("--json", action="store_true", required=True)
     x.set_defaults(fn=cmd_fluid_review_data, scope_evidence=True)
+    for name, register, help_text in (
+        ("review-register", True, "register exact draft fluid evidence (writes receipt only; no approval)"),
+        ("review-receipt", False, "read a verified historical draft receipt (no current source check)"),
+    ):
+        x = fl.add_parser(name, help=help_text)
+        x.add_argument("version_id", type=int)
+        x.add_argument("--review-id", required=True)
+        x.add_argument("--inventory-sha256", required=True)
+        x.add_argument("--json", action="store_true", required=True)
+        x.set_defaults(fn=cmd_fluid_review_receipt, register_receipt=register)
     x = fl.add_parser("qc", help="re-run the standard QC notebook for a draft version (prints the new report's file id)")
     x.add_argument("version_id", type=int)
     x.set_defaults(fn=cmd_model_notebook)
