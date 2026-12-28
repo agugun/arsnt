@@ -44,6 +44,8 @@ REGION_VECTORS = ["ROIP", "RGIP", "RWIP", "RPR"]
 SPLIT_FIELD = ["FOIPL", "FOIPG", "FGIPG", "FGIPL"]      # Flow's liquid / vaporized oil, free / dissolved gas (#608)
 SPLIT_REGION = ["ROIPL", "ROIPG", "RGIPG", "RGIPL"]
 RESTART_ASK = " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' /"   # the initial state, Flow's FVFs and its pore volume (#608)
+# What Flow writes for 'BO' etc.: 1OVERBO (OPM 2026.10 and before), and BO as well from later versions (#608)
+FVF_ARRAYS = ("BO", "BG", "BW", "1OVERBO", "1OVERBG", "1OVERBW")
 STEP_DAYS = 1e-4
 SW_TOL = 0.01         # below the OWC: water saturation within this of the table's maximum
 SGAS_NONE = 1e-3      # below the GOC: no more free gas than this
@@ -430,7 +432,7 @@ def initial_state(folder: Path) -> dict:
     step = 0
     names = [a[0] for a in rst.arrays(step)]
     state = {k: np.asarray(rst[k, step], dtype=float)
-             for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV", "BO", "BG", "BW", "RPORV") if k in names}
+             for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV", "RPORV", *FVF_ARRAYS) if k in names}
     init = EclFile(str(folder / f"{stem}.INIT"))
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
@@ -477,7 +479,8 @@ FIP_COMPONENTS = (       # name, Flow's field vector, region vector, the arrays 
 )
 FIP_BASIS = {
     "pore_volume": "RPORV: Flow's pore volume at the cell's pressure, the one its own fluids in place use",
-    "formation_volume_factors": "BO, BG, BW: Flow's per-cell values at report step 0",
+    "formation_volume_factors": "Flow's per-cell values at report step 0: its 1OVERBO, 1OVERBG, 1OVERBW where "
+                                "written (the reciprocals its own fluids in place use), else BO, BG, BW",
     "oil_saturation": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
     "pvt_evaluation": "not evaluated: Flow's formation volume factors are used, not Core's own (#608 D2)",
     "judged": False,
@@ -580,18 +583,26 @@ def independent_fip(s: dict) -> dict:
     if "RPORV" not in have:
         return {"status": "not_available", "basis": FIP_BASIS,
                 "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+    inv, used = {}, {}                  # 1/B per phase: Flow's 1OVERB<x> where written, else 1/B<x>
+    for b in ("BO", "BG", "BW"):
+        if f"1OVER{b}" in have:
+            inv[b], used[b] = st[f"1OVER{b}"], f"1OVER{b}"
+        elif b in have:
+            with np.errstate(divide="ignore"):
+                inv[b], used[b] = 1.0 / st[b], b
+    have = (have - set(FVF_ARRAYS)) | set(inv)
     zero = np.zeros(n)
     sw = st["SWAT"] if "SWAT" in have else zero
     sg = st["SGAS"] if "SGAS" in have else zero
     so = 1.0 - sw - sg
     pv = st["RPORV"]
-    with np.errstate(divide="ignore", invalid="ignore"):
+    with np.errstate(invalid="ignore"):
         cell = {
-            "oil_liquid": pv * so / st["BO"] if "BO" in have else None,
-            "oil_vaporized": pv * sg * st["RV"] / st["BG"] if {"BG", "RV", "SGAS"} <= have else None,
-            "gas_free": pv * sg / st["BG"] if {"BG", "SGAS"} <= have else None,
-            "gas_dissolved": pv * so * st["RS"] / st["BO"] if {"BO", "RS"} <= have else None,
-            "water": pv * sw / st["BW"] if {"BW", "SWAT"} <= have else None,
+            "oil_liquid": pv * so * inv["BO"] if "BO" in have else None,
+            "oil_vaporized": pv * sg * st["RV"] * inv["BG"] if {"BG", "RV", "SGAS"} <= have else None,
+            "gas_free": pv * sg * inv["BG"] if {"BG", "SGAS"} <= have else None,
+            "gas_dissolved": pv * so * st["RS"] * inv["BO"] if {"BO", "RS"} <= have else None,
+            "water": pv * sw * inv["BW"] if {"BW", "SWAT"} <= have else None,
         }
     if cell["oil_liquid"] is not None:
         cell["oil_total"] = cell["oil_liquid"] + (cell["oil_vaporized"] if cell["oil_vaporized"] is not None else 0)
@@ -625,7 +636,7 @@ def independent_fip(s: dict) -> dict:
             core = float(values[fipnum == r].sum())
             regions[r].append({"component": name, "flow_vector": f"{rv}:{r}", "status": "evaluated",
                                **_compare(core, (split.get("regions") or {}).get(r, {}).get(rv))})
-    return {"status": "available", "basis": FIP_BASIS, "cells": n,
+    return {"status": "available", "basis": FIP_BASIS, "cells": n, "fvf_arrays": used,
             "field": field, "regions": [{"region": r, "components": regions[r]} for r in region_ids]}
 
 
