@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity and capture diagnostics; no change to legacy approval gates (#613)
+
 - Extend Core-side M5 contract release-gate tests (`tests/test_m5_core_contract_gates.py`) to lock in `fluid review-register`, `fluid review-receipt`, and `fluid review-preflight` declarations (#606)
 
 - Declare read-only fluid acceptance preflight via bounded versioned stdin JSON and exact draft warning/receipt bindings; no acknowledgment, eligibility or approval change (#604)
