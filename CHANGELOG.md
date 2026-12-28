@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
+
 - Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
 
 - Extend Core-side M5 contract release-gate tests (`tests/test_m5_core_contract_gates.py`) to lock in `fluid review-register`, `fluid review-receipt`, and `fluid review-preflight` declarations (#606)
