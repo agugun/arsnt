@@ -93,7 +93,10 @@ def rows():
             population = "Highest Rs branch per PVTNUM"
         else:
             population = "PVTNUM"
-        out.append(_row(curve_preview.SCOPE, r.rule_id, spec, r.criterion, population))
+        criterion = r.criterion
+        if spec.version != r.version:
+            criterion += f"; source predicate v{r.version}, policy applicability v{spec.version}"
+        out.append(_row(curve_preview.SCOPE, r.rule_id, spec, criterion, population))
     for r in (curves.REGION_UNION, *curves.REGION_RULES.values(), *depth.RULES):
         spec = region_preview._spec(r, {})
         population = "EQLNUM" if r in (depth.RSVD_RANGE, depth.PBVD_RANGE) else "Revision/table set"
@@ -148,7 +151,7 @@ def render():
     for scope in SCOPES:
         selected = tuple(r for r in definitions if r.scope == scope.scope)
         lines.extend((f"## {scope.scope} ({len(selected)})", "",
-                      "| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |",
+                      "| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |",
                       "| --- | ---: | --- | --- | --- | --- |"))
         for r in selected:
             cols = (f"`{r.rule_id}`", str(r.version), r.severity, r.criterion,
