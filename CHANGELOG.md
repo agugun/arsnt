@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Validate draft fluid material-warning acknowledgment intents against exact complete review findings, with nonblank justifications, stale and duplicate refusal, and no persisted acknowledgment or eligibility change (#589)
+
+- Add internal immutable six-scope fluid review evidence bundle publication and verified historical reload, binding exact draft inventory, rule/profile/run snapshots and canonical evidence; no acceptance, CLI or schema change (#585)
+
 - `arsnt results state`: the run's ACTNUM is read once per answer, not twice. The grid dimensions come from the EGRID's GRIDHEAD instead of opm.io's `EGrid`, which read ACTNUM again, and the mask is built without a 64-bit copy. An EGRID without a GRIDHEAD, or whose GRIDHEAD gives no dimensions, is refused. Answers are unchanged (#594)
 
 - Extend Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) with `fluid review-data`/`fluid review-evidence` transport contract assertions and a schema-26 to schema-27 read-only/upgrade gate (#586)
