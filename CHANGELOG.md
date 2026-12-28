@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
+
 - Initialization QC: fluid in place from the initialized cells. The initialization view asks OPM Flow for its per-cell formation volume factors and pore volume at pressure (RPTRST BO, BG, BW, RPORV) and its split in-place vectors, sums oil, vaporized oil, free and dissolved gas and water over the field and each FIPNUM region, and sets each sum beside Flow's with the difference, never judged. `arsnt deck qc-data` gives it as `independent_fip`; Flow's PVT evaluation is not checked, and `scope_gaps` says so. A view made again has a new hash, so an earlier acceptance of it is stale (#608)
 
 - Extend Core-side M5 contract release-gate tests (`tests/test_m5_core_contract_gates.py`) to lock in `fluid review-register`, `fluid review-receipt`, and `fluid review-preflight` declarations (#606)
