@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
+
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 
 - `arsnt deck qc-data` says whether the initialization view still describes the deck as it is now (`init_view.current`, `init_view.not_current_reason`, `acceptance_gate.view_current`, and `init_view_not_current` in `scope_gaps`), by the check acceptance and runs already use. Found by the gate tests: a view left from before a deck change Flow refuses was shown as the deck's (#622)
