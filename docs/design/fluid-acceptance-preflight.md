@@ -79,3 +79,63 @@ Docs impact: Developer Guide (preflight and consistency boundary), Test
 Cases (the synthetic and regression tests), Troubleshooting (refresh/refusal
 and policy blockers), all planned. No original guide or Command Reference
 edits; independent review, CI and full paired SPE1/SPE9 UAT remain pending.
+
+## Exact locked decision-target revalidation (#627)
+
+The read-only public preflight and its declared v1 transport are unchanged.
+Split source capture and projection into shared internal operations.
+`ReviewedDecisionTarget` contains only the displayed revision/review ID,
+inventory digest, registered receipt file ID/digest, and legacy QC report
+ID/digest and exact submission timestamp. None is a credential, actor,
+authorization, eligibility assertion or reusable preflight result.
+
+`_locked_decision_preflight(cfg, target, intents)` is an internal transaction
+building block, not a CLI/MCP command or production decision entry point.
+Open the existing current-schema DB without creation or upgrade, acquire
+`BEGIN IMMEDIATE`, then recapture and verify the actual registered bundle,
+current sources and legacy review guard on the same connection. Match the
+complete reviewed receipt and submission identities; even manual review IDs
+cannot let an old submission be reused after resubmission with the same
+report. Reproject all scopes and bind warning intents under the writer lock.
+Refuse stale, corrupt or non-reviewable submissions and legacy guard failures.
+The context retains the lock through subsequent caller checks and rolls back
+on an exception. No production caller, mutation or decision is added.
+The result still contains every draft mandatory/material blocker and the
+three production-authority blockers, even with valid warning intents.
+
+A future authorized decision service must use the same transaction for
+authorization, approved catalog/profile and completeness verification,
+real acknowledgment construction and decision persistence. It must address
+Core-controlled file consistency: SQLite's writer lock does not lock
+external report, lab or bundle bytes against a filesystem writer.
+Do not expose or use this helper as an approval action until those outstanding
+requirements are satisfied. No schema, numerical rule, legacy approval,
+Studio or Command Reference change. Developer Guide (transaction boundary),
+Test Cases (exact identity, contention and rollback), Troubleshooting
+(refresh behavior) planned; originals not edited or approved. User Guide and
+Engineering Methods not affected.
+
+Verification base: Core main `34282a8741a45b7e1a9ffe337a391285687fbdbd`,
+merged #625 and M3 #626 changes outside this slice. Tests exercise actual
+synthetic manual and automatic six-scope receipts, legacy same-report
+resubmission, receipt/report ID and digest mismatches, invalid target and
+warning intent inputs, tampered evidence, open change comment and rollback.
+The test uses a separate SQLite connection with timeout zero to confirm that
+a second writer cannot begin during projection or the yielded transaction,
+and can acquire the lock after release. No field data, simulation or UAT.
+
+Final focused regression: **199 passed, 5 warnings, zero skips** in 41.00 s,
+Python 3.12.16, pytest 9.2.0, xdist 3.9.0, MCP 2.4.1 and Plotly 7.3.0.
+38 new parameterized tests and 161 existing tests:
+`tests/test_fluid_locked_preflight.py`, `test_fluid_acceptance_preflight.py`,
+`test_fluid_preflight_transport.py`, `test_fluid_auto_qc.py`,
+`test_fluid_auto_qc_lifecycle.py`, `test_fluid_review_registry.py`,
+`test_fluid_review_receipt_transport.py`, `test_review_readiness.py`,
+`test_qc_policy.py` and `test_data_server.py`, under `tests/`,
+with `python -m pytest -q -n 4`. Warnings were anyio pytest plugin
+deprecations. The initial test fixture selected an unrelated report; the
+corrected fixture links the exact lab payload. The initial broad run also
+encountered an installed MCP 1.x dependency; installed the declared 2.x
+dependency, then ran the complete selected suite successfully. Compile and
+changed-file whitespace checks passed. Source subset from GitHub, not the
+whole release suite. CI, review and UAT remain outstanding.
