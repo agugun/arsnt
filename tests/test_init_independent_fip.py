@@ -174,3 +174,31 @@ def test_a_view_made_before_608_says_so(cfg):
 
 def test_the_contract_declares_it():
     assert "independent_fip" in contract.COMMANDS["deck qc-data"]["json"]
+
+
+# ---- real OPM Flow (CI): SPE1's initialization view
+
+def test_spe1_s_cells_beside_flow_s_fluids_in_place(tmp_path):
+    """SPE1 (oil, gas, water, dissolved gas, no vaporized oil) initialised by OPM Flow: Flow writes the FVFs and
+    RPORV asked for, and Core's sums stand beside Flow's vectors. No tolerance: only that both are there and the
+    differences are their arithmetic."""
+    import math
+    import shutil
+    from pathlib import Path
+    pytest.importorskip("opm.io")
+    flow = shutil.which("flow")
+    if not flow:
+        pytest.skip("needs OPM Flow")
+    deck = Path(__file__).parent / "data" / "spe1" / "SPE1CASE1.DATA"
+    IV._run(deck, tmp_path / "init", flow, 600)
+    s = IV.initial_state(tmp_path / "init")
+    assert {"BO", "BG", "BW", "RPORV", "RS"} <= set(s["state"]) and "RV" not in s["state"]
+    out = IV.independent_fip(s)
+    assert out["status"] == "available"
+    f = _by(out["field"])
+    assert f["oil_vaporized"]["status"] == "not_evaluated" and f["oil_vaporized"]["missing"] == ["RV"]
+    for name in ("oil_liquid", "oil_total", "gas_free", "gas_dissolved", "gas_total", "water"):
+        row = f[name]
+        assert row["status"] == "evaluated" and row["flow"] is not None and row["unit"], name
+        assert math.isfinite(row["core"]) and row["abs_delta"] == pytest.approx(row["core"] - row["flow"]), name
+    assert [r["region"] for r in out["regions"]] == [1]
