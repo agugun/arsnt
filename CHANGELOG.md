@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
+
 - Extend Core-side M5 contract release-gate tests (`tests/test_m5_core_contract_gates.py`) to lock in `fluid review-register`, `fluid review-receipt`, and `fluid review-preflight` declarations (#606)
 
 - Declare read-only fluid acceptance preflight via bounded versioned stdin JSON and exact draft warning/receipt bindings; no acknowledgment, eligibility or approval change (#604)
