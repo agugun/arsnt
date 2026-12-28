@@ -68,6 +68,17 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     assert r["structured_qc"]["engineering_acceptance"] == "not_evaluated"
     assert abs(r["metrics"]["psat_error_pct"]) < 0.5
     assert all(c["passed"] for c in r["checks"].values())
+    from arsnt.pvt.tuning_evidence import read_stored
+    from arsnt.core import models
+    from contextlib import closing
+    with closing(db.connect(cfg.database)) as source_con:
+        stored = models.header(source_con, "fluid", r["version_id"])["spec_json"]
+    observed = read_stored(stored)
+    assert observed == r["tuning_evidence"]
+    assert observed["reported_checks"] == r["checks"]
+    assert observed["inputs"]["dl"] == fi["dl"]
+    assert observed["engineering_acceptance"] == "not_evaluated"
+    assert json.loads((Path(r["qc_report"]).parent / "payload.json").read_bytes())["tuning_evidence"] == observed
     html = open(r["qc_report"]).read()
     assert "FieldA_Oil version 1" in html and "within tolerance" in html
     # Captured experiment evidence is available independently of rendered HTML.
@@ -112,6 +123,9 @@ def test_html_build_captures_structured_qc_without_notebook(tmp_path, cfg, pvt, 
         assert record.file_id == detail["file_id"]
         assert len(review.inventory.scopes) == 6
         assert review.inventory.engineering_acceptance == "not_evaluated"
+        from arsnt.pvt.tuning_evidence import read_stored
+        from arsnt.core import models
+        assert read_stored(models.header(svc.con, "fluid", result["version_id"])["spec_json"]) == result["tuning_evidence"]
     finally:
         svc.con.close()
 
@@ -123,6 +137,43 @@ def test_tolerance_miss_stops_for_decision(tmp_path, cfg, pvt, truth):
     r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False, options=no_regression)
     assert not r["ok"] and r["status"] == "needs_decision" and not r["checks"]["bo"]["passed"]
     assert data.list_models(kind="fluid")["models"] == []  # nothing written
+    assert next(o for o in r["tuning_evidence"]["observations"] if o["check"] == "bo")["comparison_result"] == "fail"
+    assert r["tuning_evidence"]["engineering_acceptance"] == "not_evaluated"
     r = build_fluid_model(fi, "FieldA_Oil", data=data, pvt=pvt, gaps=gaps, inline_js=False, accept_tolerance_miss=True,
                           options=no_regression)
     assert r["ok"] and any("tolerance miss accepted" in a for a in r["assumptions"])
+    assert next(o for o in r["tuning_evidence"]["observations"] if o["check"] == "bo")["comparison_result"] == "fail"
+    assert r["tuning_evidence"]["engineering_acceptance"] == "not_evaluated"
+    from arsnt.pvt.tuning_evidence import read_stored
+    from arsnt.core import models
+    captured = read_stored(models.header(data.con, "fluid", r["version_id"])["spec_json"])
+    assert captured == r["tuning_evidence"]
+    assert json.loads((Path(r["qc_report"]).parent / "payload.json").read_bytes())["tuning_evidence"] == captured
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_actual_summary_tune_captures_config_and_stage_source(cfg, truth, explicit):
+    from arsnt.pvt import engine
+    from arsnt.pvt.defaults import DEFAULT_STAGES
+
+    spec, psat = truth
+    cfg.tolerances = {"psat": .015, "bo": .025, "rs": .035, "mu_o": .12, "gor": .055}
+    service = PVTService(cfg)
+    stages = [engine.Stage(25., 38.), engine.Stage(1.01325, 15.56)] if explicit else DEFAULT_STAGES
+    model = engine.separator_test(spec, stages)
+    supplied = [{"pressure": s.pressure, "temperature": s.temperature} for s in stages]
+    result = service.tune(service._store(spec), psat, measured_gor=model["gor_sm3_sm3"],
+                          measured_bo=model["bo_at_pb"], stages=supplied if explicit else None,
+                          regress_dl=False, recombine=False)
+    record = result["tuning_evidence"]
+    assert record["capture_state"] == "recorded"
+    assert record["configured_tolerances"] == cfg.tolerances
+    assert record["inputs"]["summary_stages"] == supplied
+    assert record["inputs"]["summary_stage_source"] == ("explicit" if explicit else "default")
+    assert record["reported_checks"] == result["checks"]
+    by_key = {o["check"]: o for o in record["observations"]}
+    assert by_key["gor"]["configured_tolerance"] == .055
+    assert by_key["bo_fb"]["configured_tolerance"] == .025
+    assert by_key["gor"]["comparison_result"] == ("pass" if result["checks"]["gor"]["passed"] else "fail")
+    assert by_key["bo"]["reason"] == "dl_not_supplied"
+    assert record["engineering_acceptance"] == "not_evaluated"
