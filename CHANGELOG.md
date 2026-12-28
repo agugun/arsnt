@@ -60,6 +60,8 @@
 
 - Geo review cell filter on layer maps, sections and profiles: the cells the filter leaves out are drawn in a grey state of their own (a `filtered_out` trace, or a dotted band on a profile), never as inactive or as a value, with the colour range and region legend unchanged; the title and `stats.filter` count the picture's own active cells; a click on a left-out cell is still that cell, and `describe` says `passes_filter: false`. The diff map takes no filter, and the active-cell map draws every cell (#520)
 
+- Declare additive read-only fluid review summary and digest-bound selected-scope evidence commands for native Studio, with exact revision/review identity and no change to acceptance or approval gates (#580)
+
 - Add read-only versioned simulation run QA/QC dataset transport (`arsnt results qc-data <run_id> --json`, schema `arsnt.sim_qc_dataset` v1, declared in `arsnt contract --json`): returns run identity/status, linked deck & model-version provenance, deterministic stored-source fingerprint, indexed summary vectors & time series, read-only Flow log diagnostics (`runner.progress`), lazy output-file inventory (without loading 3D arrays), counts, explicit `scope_gaps`, and `execution_vs_qc` separation without modifying the database (#518)
 
 - Add an internal version-1 JSON envelope for consolidated fluid review inventories and exact per-scope evidence documents, with deterministic order and inventory/evidence association checks; no public CLI or approval change (#576)
