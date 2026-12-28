@@ -33,6 +33,11 @@ def read_workspace_fluid_review(cfg, version_id: int, review_id: str) -> FluidWo
     qc._version(version_id, "fluid revision ID")
     qc._text(review_id, "review ID")
     data = qc_data.read_workspace_fluid_qc_data(cfg, version_id)
+    return _project(data, version_id, review_id)
+
+
+def _project(data, version_id, review_id):
+    """Project the six scopes from one materialized Core source capture."""
     fingerprint = data["stored_source_fingerprint"]["sha256"]
     previews = (
         fluid_policy_preview._project(data, review_id),
