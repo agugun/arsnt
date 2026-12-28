@@ -14,9 +14,9 @@ def test_inventory_is_current_and_deterministic():
         "Fluid source rules changed; regenerate the candidate inventory and request engineering review"
     )
     assert review.render() == review.render()
-    assert len(review.rows()) == 68
+    assert len(review.rows()) == 73
     assert Counter(r.severity for r in review.rows()) == {
-        "mandatory": 54, "material": 9, "advisory": 5,
+        "mandatory": 59, "material": 9, "advisory": 5,
     }
 
 

@@ -12,6 +12,7 @@ import json
 
 from ..core import qc_policy as qc
 from ..core.qc_snapshot import PolicySnapshot
+from . import fluid_header_policy as header_policy
 from . import fluid_numeric as numeric, fluid_presence as presence
 from .fluid_qc_dataset import FINGERPRINT_HEADER, read_fluid_qc_dataset
 
@@ -31,7 +32,7 @@ def _sha(value: bytes) -> str:
 
 
 def catalog() -> qc.RuleCatalog:
-    """Only existing structural requirements and finite/sign constraints."""
+    """Existing stored-data rules plus draft declaration and usage checks."""
     rules = []
     for rule in presence.RULES:
         na = ("phase_absent",) if rule.phase else ()
@@ -53,7 +54,7 @@ def catalog() -> qc.RuleCatalog:
             "core/schema.sql; fluid_numeric.evaluate_numeric",
             "Every stored row, even in an alternate table; empty required or unknown table blocks. "
             "Absence of optional depth rows only exempts stored-cell validity.", na))
-    return qc.RuleCatalog("fluid.stored_presence_numeric.preview", 1, SCOPE, tuple(rules))
+    return qc.RuleCatalog("fluid.stored_presence_numeric.preview", 2, SCOPE, tuple(rules) + header_policy.specs())
 
 
 @dataclass(frozen=True)
@@ -75,22 +76,26 @@ def read_preview(con, version_id: int, run_id: str) -> FluidPolicyPreview:
 def _project(data, run_id):
     version_id = data["revision"]["id"]
     rules = catalog()
-    profile = qc.RuleProfile("fluid.stored_presence_numeric.preview", 1, rules.sha256,
-                             "ARSNT draft mapping", "Proposed schema-backed checks only; not reviewed for activation")
+    profile = qc.RuleProfile("fluid.stored_presence_numeric.preview", 2, rules.sha256,
+                             "ARSNT draft mapping", "Proposed stored-data and declaration checks; not reviewed for activation")
     revision = data["revision"]
     selected = [o for o in data["outcomes"] if o["family"] in ("presence", "numeric")]
+    selected.extend(header_policy.evaluate(revision, data["tables"]))
     by_id = {o["rule_id"]: (i, o) for i, o in enumerate(selected)}
     if len(by_id) != len(selected) or set(by_id) != {r.rule_id for r in rules.rules}:
         raise qc.PolicyError("incomplete or duplicate scoped fluid rule observations")
     # The empty external list is a statement about this narrow preview only.
-    manifest = {"scope": SCOPE, "external_dependencies_evaluated": [],
+    manifest = {"scope": SCOPE, "policy_version": 2, "external_dependencies_evaluated": [],
                 "excluded": ["curve_region", "depth_consistency", "plausibility",
-                             "laboratory", "case_dependencies"]}
+                             "laboratory", "case_dependencies", "solver_validation", "source_provenance"]}
     evidence = _bytes({
         "schema": SCHEMA, "revision": {k: revision[k] for k in FINGERPRINT_HEADER},
         "stored_source_fingerprint": data["stored_source_fingerprint"],
         "dependencies": manifest, "tables": data["tables"],
-        "rule_catalog": [r for r in data["rule_catalog"] if r["rule_id"] in by_id],
+        "rule_catalog": [r for r in data["rule_catalog"] if r["rule_id"] in by_id] + [
+            {"rule_id": r.rule_id, "rule_version": r.version, "family": "header_policy",
+             "legacy_key": None, "legacy_severity": None, "definition": {"criterion": r.description}}
+            for r in header_policy.specs()],
         "outcomes": selected,
     })
     digest = _sha(evidence)
