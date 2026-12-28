@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wire `operational_controls` and `history_alignment` diagnostics into `results qc-data` v1 (`arsnt.sim_qc_dataset`) and declare both in `arsnt/contract.py` (#619)
+
 - Tests: the M3 initialization QC gate on OPM Flow. SPE1 and SPE9 (OPM's, as `arsnt samples` gives it) go from approved models through their initialization view to `arsnt deck qc-data`, with fluid in place from the cells beside Flow's, depth profiles and region references; an invalid region is refused by Flow or failed by Core's check; an acceptance goes stale when the view is made from a changed deck (#622)
 
 - Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)

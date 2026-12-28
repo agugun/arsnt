@@ -26,8 +26,9 @@ def read_workspace_sim_qc_data(cfg, run_id: int) -> dict:
         if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
             raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
         run, deck, results = dataset._capture(con, run_id)
+        well_events = dataset._capture_well_events(con, deck.get("well_version_id"))
         con.execute("COMMIT")
     log_diag = dataset.inspect_log(run.get("log_path"))
     num_diag = dataset.inspect_numerical_diagnostics(run.get("log_path"))
     artifacts = dataset.inspect_output_artifacts(run.get("out_dir"))
-    return dataset.build(run, deck, results, log_diag, artifacts, num_diag)
+    return dataset.build(run, deck, results, log_diag, artifacts, num_diag, well_events=well_events)

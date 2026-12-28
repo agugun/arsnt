@@ -96,8 +96,9 @@ def _cells(con, deck_id: int) -> int:
 
 @needs_flow
 def test_a_region_naming_no_table_is_refused_by_flow(cfg):
-    """(a) The deck's SATNUM names table 2, and the deck holds one: Flow refuses it, so there is no view, the dataset
-    says so, and nobody can accept it."""
+    """(a) The deck's SATNUM names table 2, and the deck holds one: Flow refuses it ("Invalid region numbers", already
+    in the dry run that lists what the deck reads), so there is no view, the dataset says so, and nobody can accept
+    it."""
     d = _deck(cfg, "SPE1")
     con = db.connect(cfg.database)
     deck = Path(d["path"])
@@ -107,7 +108,8 @@ def test_a_region_naming_no_table_is_refused_by_flow(cfg):
     deck.write_text(text[:i] + ("" if "\nREGIONS\n" in text[:i] else "REGIONS\n") + bad + text[i:])
     with pytest.raises(ToolError) as e:
         IV.build_init_view(cfg, con, d["deck_id"])
-    assert e.value.code == "INIT_VIEW_FAILED" and "OPM Flow could not initialise" in e.value.message
+    assert e.value.code == "INIT_VIEW_FAILED"                         # at Core's dry run, before the view itself
+    assert "Invalid region numbers" in e.value.message, e.value.message   # Flow's own reason
     ds = read_workspace_init_qc_data(cfg, d["deck_id"])
     assert ds["init_view"]["status"] != "available"
     assert "init_view_unavailable" in ds["scope_gaps"]
