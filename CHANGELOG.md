@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
+
 - Initialization QC: each region number names a table the deck has. For each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the initialized cells hold, the initialization view lists the cells and pore volume and whether the deck's stored fluid and res versions hold each kind of table for it: a value with cells but a missing table fails, a table no cell uses is reported. `arsnt deck qc-data` gives it as `region_references`, with a check per array in `deck_checks` (#618)
 
 - Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
