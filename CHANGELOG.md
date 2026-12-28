@@ -4,7 +4,11 @@
 
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 
+- `arsnt deck qc-data` says whether the initialization view still describes the deck as it is now (`init_view.current`, `init_view.not_current_reason`, `acceptance_gate.view_current`, and `init_view_not_current` in `scope_gaps`), by the check acceptance and runs already use. Found by the gate tests: a view left from before a deck change Flow refuses was shown as the deck's (#622)
+
 - Wire `operational_controls` and `history_alignment` diagnostics into `results qc-data` v1 (`arsnt.sim_qc_dataset`) and declare both in `arsnt/contract.py` (#619)
+
+- Tests: the M3 initialization QC gate on OPM Flow. SPE1 and SPE9 (OPM's, as `arsnt samples` gives it) go from approved models through their initialization view to `arsnt deck qc-data`, with fluid in place from the cells beside Flow's, depth profiles and region references; an invalid region is refused by Flow or failed by Core's check; an acceptance goes stale when the view is made from a changed deck (#622)
 
 - Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
 

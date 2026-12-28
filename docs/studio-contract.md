@@ -435,6 +435,23 @@ output folder.
 Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
 part of it, nor region averages or in-place volumes. `tools/bench_results_state.py` measures it.
 
+## Whether the initialization view still describes the deck (#622)
+
+`arsnt deck qc-data <deck_id> --json` says whether its initialization view still describes the deck as it is now. It
+uses the check that accepting the view and running the deck already use: the deck file, the files its runs read, the
+study's Flow options and the view's case files, each against what the view records it was made from.
+
+- **`init_view.current`:** true or false; null when there's no view.
+- **`init_view.not_current_reason`:** why not, as the check words it ("its deck file changed", "files its runs read
+  changed (…)", …); null when current.
+- **`acceptance_gate.view_current`:** the same value, beside `review_state`.
+- **`scope_gaps`:** gains `init_view_not_current` when false.
+- **When it happens:** for example, when Flow refuses a changed deck at its dry run. Making the view again stops
+  before its folder is cleared, so the earlier view stays.
+- **What it means for the other blocks:** the view's `independent_fip`, `depth_profiles` and `region_references` are
+  still given, but describe the earlier deck. Acceptance and the run already refuse such a view; Studio shouldn't
+  present it as the deck's.
+
 ## Fluid in place from the initialized cells (#608)
 
 `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1, #522) gives `independent_fip`: the deck's

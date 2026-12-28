@@ -27,5 +27,17 @@ def read_workspace_init_qc_data(cfg, deck_id: int) -> dict:
             raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
         deck, components, latest_review, rev_count = dataset._capture(con, deck_id)
         con.execute("COMMIT")
-    init_view = dataset.inspect_init_view(cfg.file_store, deck["name"], deck["id"])
+        init_view = dataset.inspect_init_view(cfg.file_store, deck["name"], deck["id"])
+        init_view.update(_current(cfg, con, deck["id"], init_view))
     return dataset.build(deck, components, latest_review, rev_count, init_view)
+
+
+def _current(cfg, con, deck_id: int, init_view: dict) -> dict:
+    """Whether the view still describes the deck as it is now (#622), by the check the acceptance and the run use
+    (init_review.not_the_decks: the deck file, the files its runs read, the Flow options, the case files). Reads
+    only. A view that isn't there is neither."""
+    if init_view.get("status") != "available":
+        return {"current": None, "not_current_reason": None}
+    from .init_review import not_the_decks
+    why = not_the_decks(cfg, con, deck_id, init_view, init_view["view_sha256"])
+    return {"current": why is None, "not_current_reason": why}
