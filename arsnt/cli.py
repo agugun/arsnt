@@ -179,6 +179,26 @@ def cmd_fluid_qc_data(args):
 
 
 
+def cmd_fluid_preflight(args):
+    """Read-only preflight; accept draft intents via bounded standard input."""
+    import json
+    import sqlite3
+
+    from .fluid.preflight_transport import MAX_REQUEST_BYTES, parse_request, preflight_response
+
+    try:
+        if sys.stdin.isatty():
+            raise ValueError("pipe the fluid preflight JSON request via stdin")
+        request = parse_request(sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1))
+        cfg = cfgmod.load(args.config)
+        result = preflight_response(cfg, request)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_fluid_review_data(args):
     """Read-only review transport; no build, submission or acceptance."""
     import json
@@ -2313,6 +2333,11 @@ def main(argv=None):
     x.add_argument("version_id", type=int)
     x.add_argument("--json", action="store_true", required=True)
     x.set_defaults(fn=cmd_fluid_qc_data)
+    x = fl.add_parser("review-preflight", help="read-only draft fluid decision preflight; never an approval")
+    x.add_argument("--request-stdin", action="store_true", required=True,
+                   help="read the versioned JSON request from stdin (no justification in command arguments)")
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_preflight)
     x = fl.add_parser("review-data", help="read consolidated draft fluid review findings, without evidence bodies")
     x.add_argument("version_id", type=int)
     x.add_argument("--review-id", required=True)

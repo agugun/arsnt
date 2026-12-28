@@ -152,6 +152,73 @@ the HTML bytes need not exist. Studio must not autonomously select payloads from
 files or recalculate engineering rules. This command is independent of the existing
 report display and can be used for built and imported fluid model revisions.
 
+## Read-only fluid acceptance preflight (#604)
+
+Feature-detect the additive `fluid review-preflight` declaration (contract 1,
+schema unchanged). It consumes one versioned JSON request through standard
+input; invoke in the background with the exact selected workspace config,
+not through shell interpolation or temporary request files.
+
+```sh
+arsnt --config <workspace.toml> fluid review-preflight --request-stdin --json
+```
+
+Request schema `arsnt.fluid_preflight_request` v1, exact example (illustrative
+digests; replace with the displayed validated summary/finding identities):
+
+```json
+{
+  "schema": {"name": "arsnt.fluid_preflight_request", "version": 1},
+  "version_id": 1,
+  "review_id": "review-id",
+  "inventory_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "intents": [
+    {
+      "scope": "fluid.stored_curves.preview",
+      "finding_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "justification": "Engineering rationale for the exact warning",
+      "confirmed": true
+    }
+  ]
+}
+```
+
+Each intent is a draft from the selected material warning. Empty/partial
+batches allowed, but every supplied intent must match. Unknown, missing or
+duplicate keys, wrong schema/types, invalid UTF-8, invalid/duplicate warning
+identities, false confirmation and blank rationale are refused. Transport
+limits (declared in the contract) are 262144 UTF-8 bytes including JSON
+and 512 intents; never truncate or silently omit intent records to meet
+limits. No credentials, actor identity, acceptance flags or arbitrary
+receipt paths/IDs are accepted.
+
+Exit 0: `arsnt.fluid_preflight` v1. Validate exact request identities and
+schema, then use the returned `revision_sha256`, `inventory_sha256`,
+`receipt` (Core `file_id` and `file_sha256`), `source_check`
+(`matched_at_capture`), and `intent_batch_sha256` (the Core canonical
+batch binding including justification). `bound_intents` lists scope,
+finding, rule/version, run/snapshot and evidence references, not the
+justification text. `legacy` gives the existing status, exact report ID/
+digest, submission timestamp, guard outcome/reason and open change
+comment IDs. `blockers` lists Core code, scope, rule and finding where
+applicable; `draft_intent_supplied` does not clear the original blocker.
+The response always has `engineering_acceptance: "not_evaluated"` and
+`acceptance_enabled: false`. No engineering verdict or decision token.
+The receipt must already be registered; this operation never registers
+evidence or updates anything. The current verified source was checked
+only as of capture, not indefinitely. No approval or warning policy
+calculation or acknowledgment in Studio.
+
+Exit 1: no stdout JSON; stderr refusal including stale source, missing
+or corrupted receipt, malformed or mismatched intents. Refresh the
+review on stale evidence, never retry with a different identity/automatic
+registration, never fall back to direct database writes. Standard CLI
+argument syntax errors use argparse's normal exit. A successful diagnostic
+must not enable actual acceptance: future authenticated human decision
+transactions must independently revalidate the approved policy and all
+guards. Keep the existing approval path unchanged; this slice is a
+read-only preflight capability.
+
 ## Consolidated fluid draft review and selected-scope evidence (#580)
 
 These additive contract-1 commands do not replace `fluid qc-data` or established

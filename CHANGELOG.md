@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Declare read-only fluid acceptance preflight via bounded versioned stdin JSON and exact draft warning/receipt bindings; no acknowledgment, eligibility or approval change (#604)
+
 - Declare Core-owned exact draft fluid review receipt registration and historical read commands; no engineering acceptance, report link or schema change (#602)
 
 - Add internal read-only fluid acceptance preflight with registered evidence, current source and legacy guard checks, exact draft warning intents and explicit non-eligibility; no approval or schema change (#600)
