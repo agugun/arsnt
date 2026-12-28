@@ -130,6 +130,7 @@ def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
         "checks": list(data.get("checks") or []),
         "made_from": data.get("made_from") if isinstance(data.get("made_from"), dict) else None,
         "independent_fip": data.get("independent_fip") if isinstance(data.get("independent_fip"), dict) else None,
+        "depth_profiles": data.get("depth_profiles") if isinstance(data.get("depth_profiles"), dict) else None,
     }
 
 
@@ -318,6 +319,17 @@ def independent_fip_block(init_view: dict) -> dict:
     return block
 
 
+def depth_profiles_block(init_view: dict) -> dict:
+    """The init view's pressure and saturations against depth (#609), as it recorded them; passed through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("depth_profiles")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before depth profiles (#609); make it again"}
+    return block
+
+
 def _fingerprint(deck: dict, components: list[dict], latest_review: dict | None, view_sha256: str | None) -> str:
     payload = {
         "deck": deck,
@@ -367,7 +379,11 @@ def build(
         scope_gaps.append("fip_pvt_evaluation_not_independent")         # Flow's FVFs are used (#608 D2)
         if any(c.get("status") != "evaluated" for c in ifip.get("field") or []):
             scope_gaps.append("independent_fip_partial")
-    scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
+    profiles = depth_profiles_block(init_view)
+    if profiles["status"] != "available":
+        scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
+    else:
+        scope_gaps.append("hydrostatic_profile_not_computed")           # #609 D4: no densities used
 
     return {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
@@ -382,9 +398,11 @@ def build(
         },
         "components": components,
         "stored_source_fingerprint": _fingerprint(deck, components, latest_review, init_view.get("view_sha256")),
-        "init_view": {k: v for k, v in init_view.items() if k != "independent_fip"},   # given on its own (#608)
+        "init_view": {k: v for k, v in init_view.items()                                 # given on their own
+                      if k not in ("independent_fip", "depth_profiles")},              # (#608, #609)
         "fip_reconciliation": fip_rec,
         "independent_fip": ifip,
+        "depth_profiles": profiles,
         "deck_checks": deck_checks,
         "init_review": {
             "state": review_state,
