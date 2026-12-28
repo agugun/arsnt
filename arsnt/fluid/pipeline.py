@@ -203,11 +203,12 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
     sub = D("submit_for_review", kind="fluid", version_id=vid, qc_report_file_id=rid,
             metrics={**{k: (round(x, 4) if isinstance(x, float) else x) for k, x in metrics.items()},
                      **{k: x for k, x in qc_extra.items() if k != "qc_notebook"}})
+    qc_notice = sub.get("structured_qc", {}).get("message", "")
     return {"ok": True, "status": sub["header"]["status"], "version_id": vid, "version": v["version"],
-            "qc_report": str(report), **qc_extra, "metrics": metrics, "checks": tuned["checks"],
+            "qc_report": str(report), **({"structured_qc": sub["structured_qc"]} if "structured_qc" in sub else {}), **qc_extra, "metrics": metrics, "checks": tuned["checks"],
             "assumptions": assumptions,
             "spoken_summary": (f"Fluid {model_name} version {v['version']} {review_state(sub)}. Bubble point "
                                f"{psat:.0f} bar, Rs {metrics['rs_at_pb']:.0f}, Bo {metrics['bo_at_pb']:.3f}; "
                                f"all checks within tolerance." if tuned["within_tolerance"] else
                                f"Fluid {model_name} version {v['version']} {review_state(sub)}, with an accepted "
-                               f"tolerance miss.") + findings_say}
+                               f"tolerance miss.") + findings_say + (" " + qc_notice if qc_notice else "")}

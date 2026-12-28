@@ -4,9 +4,13 @@
 
 - Wire `operational_controls` and `history_alignment` diagnostics into `results qc-data` v1 (`arsnt.sim_qc_dataset`) and declare both in `arsnt/contract.py` (#619)
 
+- Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
+
 - Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
 
 - Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
+
+- Initialization QC: pressure and saturations against depth. The initialization view bins each equilibration region's cells by depth, one bin the region's median cell thickness, and gives each bin's minimum, maximum and pore-volume-weighted mean pressure, water, gas and oil saturation, beside the region's datum and contacts. `arsnt deck qc-data` gives it as `depth_profiles`; no hydrostatic profile is computed, and `scope_gaps` says so (#609)
 
 - Initialization QC: fluid in place from the initialized cells. The initialization view asks OPM Flow for its per-cell formation volume factors and pore volume at pressure (RPTRST BO, BG, BW, RPORV) and its split in-place vectors, sums oil, vaporized oil, free and dissolved gas and water over the field and each FIPNUM region, and sets each sum beside Flow's with the difference, never judged. `arsnt deck qc-data` gives it as `independent_fip`; Flow's PVT evaluation is not checked, and `scope_gaps` says so. A view made again has a new hash, so an earlier acceptance of it is stale (#608)
 

@@ -19,6 +19,10 @@ Fluid in place from the cells (#608): Flow is also asked for its per-cell format
 pore volume at pressure it uses for its own fluids in place (RPORV), and for its split in-place vectors. Core sums
 PV·S/B per phase (with Rs and Rv for dissolved gas and vaporized oil) over the field and each FIPNUM region and sets
 the sums beside Flow's: differences reported, never judged. Flow's PVT evaluation is not checked.
+
+Pressure and saturations against depth (#609): per EQLNUM region, the active cells binned by depth, one bin the
+region's median cell thickness, with each bin's minimum, maximum and pore-volume-weighted mean, beside the region's
+datum and contacts as stored. No hydrostatic profile is computed.
 """
 from __future__ import annotations
 
@@ -483,6 +487,85 @@ FIP_BASIS = {
 }
 
 
+# ---- #609: pressure and saturations against depth, per equilibration region
+
+PROFILE_QUANTITIES = ("PRESSURE", "SWAT", "SGAS", "SOIL")
+
+
+def _stats(x: np.ndarray, pv: np.ndarray) -> dict:
+    """Minimum, maximum and pore-volume-weighted mean over the finite values; the others counted."""
+    ok = np.isfinite(x)
+    out = {"min": None, "max": None, "pv_mean": None, "non_finite": int((~ok).sum())}
+    if ok.any():
+        w = pv[ok]
+        out["min"], out["max"] = float(x[ok].min()), float(x[ok].max())
+        out["pv_mean"] = float((w * x[ok]).sum() / w.sum()) if w.sum() > 0 else None
+    return out
+
+
+def depth_profiles(s: dict, contacts: list[dict]) -> dict:
+    """Report step 0 per EQLNUM region, binned by cell-centre depth (#609 D1-D4). A bin is the region's median active
+    cell thickness (INIT's DZ); the first starts at its shallowest cell centre. Bins without a cell are left out."""
+    st, sta = s["state"], s["static"]
+    porv = sta.get("PORV")
+    if porv is None or "DEPTH" not in sta or "PRESSURE" not in st:
+        return {"status": "not_available", "reason": "the initial state has no PORV, DEPTH or PRESSURE"}
+    active = porv > 0
+    n = int(active.sum())
+
+    def per_cell(name):
+        a = sta.get(name)
+        if a is None:
+            return None
+        return a[active] if a.size == porv.size else a if a.size == n else None
+    depth, dz, eqln = per_cell("DEPTH"), per_cell("DZ"), per_cell("EQLNUM")
+    if depth is None or st["PRESSURE"].size != n:
+        return {"status": "not_available", "reason": "DEPTH and the restart arrays don't cover the same active cells"}
+    if "RPORV" in st and st["RPORV"].size == n:
+        pv, pv_name = st["RPORV"], "RPORV"
+    else:
+        pv, pv_name = porv[active], "PORV"
+    zero = np.zeros(n)
+    sw = st["SWAT"] if "SWAT" in st and st["SWAT"].size == n else None
+    sg = st["SGAS"] if "SGAS" in st and st["SGAS"].size == n else None
+    q = {"PRESSURE": st["PRESSURE"], "SWAT": sw, "SGAS": sg,
+         "SOIL": 1.0 - (sw if sw is not None else zero) - (sg if sg is not None else zero)
+         if sw is not None or sg is not None else None}
+    q = {k: v for k, v in q.items() if v is not None}
+    eql = eqln.astype(int) if eqln is not None else np.ones(n, dtype=int)
+    by_region = {int(c.get("eqlnum", 1)): c for c in contacts}
+    regions = []
+    for r in sorted(int(x) for x in np.unique(eql)):
+        sel = eql == r
+        c = by_region.get(r)
+        ref = ({"datum_depth": c.get("datum_depth"), "datum_pressure": c.get("datum_pressure"),
+                "owc_depth": c.get("owc_depth"), "goc_depth": c.get("goc_depth")} if c else None)
+        row = {"eqlnum": r, "cells": int(sel.sum()), "contacts": ref,
+               "contacts_reason": None if c else "the res model stores no contacts for this region"}
+        thick = dz[sel] if dz is not None else None
+        step = float(np.median(thick)) if thick is not None and thick.size else None
+        if step is None or not np.isfinite(step) or step <= 0:
+            regions.append({**row, "status": "not_available", "bin_thickness": None, "bins": [],
+                            "reason": "no positive median cell thickness (INIT's DZ)"})
+            continue
+        d = depth[sel]
+        top = float(d.min())
+        idx = np.floor((d - top) / step).astype(int)
+        bins = []
+        for b in np.unique(idx):
+            m = idx == b
+            w = pv[sel][m]
+            bins.append({"top": top + b * step, "bottom": top + (b + 1) * step, "cells": int(m.sum()),
+                         "pore_volume": float(w.sum()),
+                         **{k: _stats(v[sel][m], w) for k, v in q.items()}})
+        regions.append({**row, "status": "available", "bin_thickness": step, "bins": bins})
+    return {"status": "available", "pore_volume": pv_name, "quantities": list(q),
+            "units": {"pressure": (s.get("units") or {}).get("FPR")},
+            "soil": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
+            "hydrostatic_profile": "not computed: it needs phase densities (#609 D4)",
+            "judged": False, "regions": regions}
+
+
 def _compare(core: float | None, flow: float | None) -> dict:
     """Core's sum beside Flow's: the difference, never judged; a zero of Flow's is said, not divided by."""
     if core is None or flow is None:
@@ -676,6 +759,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "in_place": s["in_place"], "units": s["units"], "regions": s["regions"],
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
                "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
+               "depth_profiles": depth_profiles(s, contacts),
                "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
                              "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
