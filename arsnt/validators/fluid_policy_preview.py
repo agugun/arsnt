@@ -13,8 +13,9 @@ import json
 from ..core import qc_policy as qc
 from ..core.qc_snapshot import PolicySnapshot
 from . import fluid_header_policy as header_policy
+from . import fluid_component_dependencies as components, fluid_lab_match as lab, fluid_qc_dataset as dataset
 from . import fluid_numeric as numeric, fluid_presence as presence
-from .fluid_qc_dataset import FINGERPRINT_HEADER, read_fluid_qc_dataset
+from .fluid_qc_dataset import FINGERPRINT_HEADER
 
 SCOPE = "fluid.stored_presence_numeric.preview"
 SCHEMA = "arsnt.fluid_stored_policy_preview.v1"
@@ -70,7 +71,21 @@ def read_preview(con, version_id: int, run_id: str) -> FluidPolicyPreview:
     The caller receives no authoritative eligibility decision. The dependency
     digest binds a deliberately limited manifest, not real case dependencies.
     """
-    return _project(read_fluid_qc_dataset(con, version_id), run_id)
+    own = not con.in_transaction
+    if own:
+        con.execute("BEGIN")
+    try:
+        header, tables = dataset._capture_stored_source(con, version_id)
+        captured = components.capture(con, version_id)
+        if own:
+            con.execute("COMMIT")
+    except BaseException:
+        if own and con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+    data = dataset._build(header, tables, lab.evaluate_lab_matches(version_id, None))
+    data["component_dependencies"] = components.project(captured)
+    return _project(data, run_id)
 
 
 def _project(data, run_id):
@@ -84,8 +99,14 @@ def _project(data, run_id):
     by_id = {o["rule_id"]: (i, o) for i, o in enumerate(selected)}
     if len(by_id) != len(selected) or set(by_id) != {r.rule_id for r in rules.rules}:
         raise qc.PolicyError("incomplete or duplicate scoped fluid rule observations")
-    # The empty external list is a statement about this narrow preview only.
+    # Partial component-source integrity is not case/engineering validation.
+    component_manifest = data["component_dependencies"]
+    source_revision = component_manifest["source_integrity"]["revision"]
+    if (component_manifest["schema"] != components.SCHEMA or
+            any(source_revision[k] != revision[k] for k in ("id", "fluid_model_id", "version", "origin"))):
+        raise qc.PolicyError("component dependency revision mismatch")
     manifest = {"scope": SCOPE, "policy_version": 2, "external_dependencies_evaluated": [],
+                "component_dependencies": component_manifest,
                 "excluded": ["curve_region", "depth_consistency", "plausibility",
                              "laboratory", "case_dependencies", "solver_validation", "source_provenance"]}
     evidence = _bytes({

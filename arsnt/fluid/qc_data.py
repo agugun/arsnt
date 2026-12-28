@@ -15,6 +15,7 @@ from pathlib import Path
 from ..contract import database_state
 from ..core import db
 from ..validators import fluid_lab_match as lab
+from ..validators import fluid_component_dependencies as components
 from ..validators import fluid_qc_dataset as dataset
 
 
@@ -132,7 +133,7 @@ def _lab_match(version_id, info, path):
     return lab.evaluate_lab_matches(version_id, None)
 
 
-def read_workspace_fluid_qc_data(cfg, version_id: int) -> dict:
+def read_workspace_fluid_qc_data(cfg, version_id: int, *, include_component_dependencies=False) -> dict:
     """Only read a current workspace and one exact fluid revision.
 
     Row and registry reads share a SQLite snapshot. File bytes are checked
@@ -152,27 +153,31 @@ def read_workspace_fluid_qc_data(cfg, version_id: int) -> dict:
         # Recheck in the snapshot: may have changed since database_state().
         if con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version() or db.pending(con):
             raise ValueError("Workspace schema changed; run arsnt contract --json and refresh.")
-        captured = _capture_workspace_source(con, version_id, qc_root)
+        captured = _capture_workspace_source(con, version_id, qc_root,
+                                             include_component_dependencies=include_component_dependencies)
         con.execute("COMMIT")
     return _build_captured_data(version_id, captured)
 
 
-def _capture_workspace_source(con, version_id, qc_root):
+def _capture_workspace_source(con, version_id, qc_root, *, include_component_dependencies=True):
     """Detach source rows and artifact metadata in the caller's read snapshot."""
     if not con.in_transaction:
         raise ValueError("fluid source capture requires a transaction")
     header, tables = dataset._capture_stored_source(con, version_id)
     info, path = _selection_metadata(con, header, qc_root)
-    return header, tables, info, path
+    dependencies = components.capture(con, version_id) if include_component_dependencies else None
+    return header, tables, info, path, dependencies
 
 
 def _build_captured_data(version_id, captured):
     """Verify captured artifact bytes and project without further DB reads."""
-    header, tables, info, path = captured
+    header, tables, info, path, dependencies = captured
     # No further reads of mutable registry/table metadata.
     match = _lab_match(version_id, info, path)
     result = dataset._build(header, tables, match)
     result["laboratory_matching"]["artifact_selection"] = info
     if info["state"] == "verified":
         result["laboratory_matching"]["artifact_trust"] = "registry_bytes_verified"
+    if dependencies is not None:
+        result["component_dependencies"] = components.project(dependencies)
     return result
