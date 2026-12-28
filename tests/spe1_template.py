@@ -23,21 +23,24 @@ def _ok(r: dict) -> dict:
     return r
 
 
-def build(cfg, name: str = STUDY) -> dict:
+def build(cfg, name: str = STUDY, deck: Path = DECK, requirement: str = "Learn ARSNT on sample data: SPE1 from its "
+          "deck", includes: tuple[Path, ...] = ()) -> dict:
     """The study in cfg's workspace, every step through the profile that does it; a person (the reviewer) approves
-    each model. Returns the deck build's result, with "study" and the four "models" ({kind: version_id})."""
+    each model. Returns the deck build's result, with "study" and the four "models" ({kind: version_id}). Another
+    deck, with the files it includes, makes another study the same way (SPE9, tests/spe9_template.py, #622)."""
     from arsnt.cli import _study_build
     from arsnt.core import db, studies
     from arsnt.servers.data_server import DataService, wrap
     from tests.study_start import start_study
     call = lambda prof, tool, **k: _ok(wrap(DataService(prof, cfg), tool)(**k))  # noqa: E731
     con = db.connect(cfg.database)
-    start_study(cfg, name=name, requirement="Learn ARSNT on sample data: SPE1 from its deck")
+    start_study(cfg, name=name, requirement=requirement)
     inbox = Path(studies.status(con, name)["study"]["folder"]) / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
-    shutil.copy(DECK, inbox / DECK.name)                  # as the sample study's inbox holds it
+    for f in (deck, *includes):
+        shutil.copy(f, inbox / f.name)                    # as the sample study's inbox holds it
     call("data", "start_task", name=name)
-    m = call("data", "load_deck_data", name=name, deck_path=DECK.name)
+    m = call("data", "load_deck_data", name=name, deck_path=deck.name)
     assert m["all_ready"], m.get("issues") or m
     call("data", "complete_task", name=name, result={})
     rv = DataService("reviewer", cfg)
