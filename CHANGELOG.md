@@ -14,6 +14,8 @@
 
 - Tests: the M3 initialization QC gate on OPM Flow. SPE1 and SPE9 (OPM's, as `arsnt samples` gives it) go from approved models through their initialization view to `arsnt deck qc-data`, with fluid in place from the cells beside Flow's, depth profiles and region references; an invalid region is refused by Flow or failed by Core's check; an acceptance goes stale when the view is made from a changed deck (#622)
 
+- Add read-only registered fluid source integrity observations and black-oil renderer text verification without claiming full import provenance, solver validation or acceptance (#635)
+
 - Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
 
 - Document the source-derived draft fluid production acceptance rule inventory, explicit engineering decisions and coverage gaps; add reproducible review inventory and drift checks without activating acceptance (#629)
