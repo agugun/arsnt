@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Core-side M5 source provenance and SPE1/SPE9 sample-fixture contract gates (`tests/test_m5_core_provenance_gates.py`) (#595)
+
 - Extend Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) with `fluid review-data`/`fluid review-evidence` transport contract assertions and a schema-26 to schema-27 read-only/upgrade gate (#586)
 
 - Add Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) locking in contract revision 1, schema 27, all five v1 QC dataset commands and additive diagnostic keys, `results state`, `review readiness`, Remaster/ResInsight handoff declarations, and read-only `database_state` checks (#582)
