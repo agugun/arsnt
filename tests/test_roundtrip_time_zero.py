@@ -121,7 +121,8 @@ def test_the_time_zero_deck_asks_for_restarts_in_solution():
     text = roundtrip.time_zero_text(DECK.read_text())
     lines = [ln.strip() for ln in text.splitlines()]
     sol, sch = lines.index("SOLUTION"), lines.index("SCHEDULE")
-    assert lines[sol + 1: sol + 3] == ["RPTRST", "'BASIC=2' /"] and sol < sch
+    from arsnt.deck.init_view import RESTART_ASK              # #608: Flow's FVFs and pore volume too, unread here
+    assert lines[sol + 1: sol + 3] == ["RPTRST", RESTART_ASK.strip()] and sol < sch
     assert "WELSPECS" not in lines[sch:] and "TSTEP" in lines[sch:]
 
 

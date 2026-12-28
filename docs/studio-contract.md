@@ -435,6 +435,34 @@ output folder.
 Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
 part of it, nor region averages or in-place volumes. `tools/bench_results_state.py` measures it.
 
+## Fluid in place from the initialized cells (#608)
+
+`arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1, #522) gives `independent_fip`: the deck's
+initialization view summed cell by cell, set beside OPM Flow's own fluids in place. Nothing is judged.
+
+- **Where it comes from:** the initialization view (`arsnt deck init`) asks Flow, at report step 0, for its per-cell
+  formation volume factors (RPTRST `BO`, `BG`, `BW`) and its pore volume at pressure (`RPORV`, the one its own fluids
+  in place use). For `BO`, OPM 2026.10 writes `1OVERBO` (1/Bo, what its fluids in place multiply by), later versions
+  `BO` as well; Core uses `1OVERB<x>` where written, else `B<x>`, and `fvf_arrays` names which. Its summary also gains Flow's split vectors (`FOIPL`, `FOIPG`, `FGIPG`, `FGIPL` and their region
+  forms). The view records the sums in `init_view.json`; `deck qc-data` passes them through.
+- **The sums,** per active cell, over the field and each FIPNUM region (one region when there is no FIPNUM):
+  - `oil_liquid` PV·So/Bo; `oil_vaporized` PV·Sg·Rv/Bg; `oil_total` their sum (liquid only where RV isn't written);
+  - `gas_free` PV·Sg/Bg; `gas_dissolved` PV·So·Rs/Bo; `gas_total` their sum (free only where RS isn't written);
+  - `water` PV·Sw/Bw;
+  - So = 1 − SWAT − SGAS, a phase not written counting 0, as Flow reads a restart.
+- **Each row:** `component`, `sums`, `flow_vector` (`FOIPL`, or `ROIPL:2` for a region), `unit` (Flow's), `core`,
+  `flow`, `abs_delta` (core − flow), `rel_delta` (over |flow|; null where Flow's value is 0, with `flow_zero` true),
+  `status` (`evaluated`, or `not_evaluated` with a `reason`: an array not written, named in `missing`, or a value that
+  isn't finite).
+- **`basis`** says what was used. `pvt_evaluation` is "not evaluated": Flow's FVFs are taken as written, so Flow's
+  PVT evaluation isn't checked. `judged` is false: no tolerance, no pass or fail.
+- **`status` `not_available`, with a `reason`:** no initialization view, a view made before #608 ("make it again"), or
+  a restart file without RPORV.
+- **`scope_gaps`:** `independent_fip_reconciliation_not_evaluated` while it isn't available; otherwise
+  `fip_pvt_evaluation_not_independent`, and `independent_fip_partial` when a field component wasn't evaluated.
+- **Acceptance:** the view's deck asks Flow for more, so a view made again has another hash and an earlier acceptance
+  of it is stale (maintainer's decision on #608).
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
