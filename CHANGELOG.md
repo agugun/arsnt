@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Declare Core-owned exact draft fluid review receipt registration and historical read commands; no engineering acceptance, report link or schema change (#602)
+
 - Register exact draft fluid review bundle receipts transactionally in the existing file registry, with strict identity, historical reload and orphan-retry guards; no schema or acceptance change (#597)
 
 - Add Core-side M5 source provenance and SPE1/SPE9 sample-fixture contract gates (`tests/test_m5_core_provenance_gates.py`) (#595)
