@@ -1619,22 +1619,23 @@ def test_a_view_made_before_394_made_again_still_satisfies_its_acceptance(cfg, m
     def before_394(text):
         lines = new(text).splitlines()
         i = lines.index("SOLUTION")
-        assert lines[i + 1:i + 4] == ["RPTRST", " 'BASIC=2' /", ""]
+        assert lines[i + 1:i + 4] == ["RPTRST", init_view.RESTART_ASK, ""]
         return "\n".join(lines[:i + 1] + lines[i + 4:]) + "\n"
     monkeypatch.setattr(init_view, "init_deck_text", before_394)
     con, deck, folder = _accepted(cfg)
     before = (folder / "init_view.json").read_bytes()
     monkeypatch.undo()
     v = init_view.build_init_view(cfg, con, deck)
-    assert "'BASIC=2' /" in next(folder.glob("INIT_*.DATA")).read_text().split("SUMMARY")[0]
+    assert init_view.RESTART_ASK in next(folder.glob("INIT_*.DATA")).read_text().split("SUMMARY")[0]
     assert (folder / "init_view.json").read_bytes() == before and v["view_sha256"] == ir.latest(con, deck)[
         "init_view_sha256"]
     ir.require(cfg, con, deck)
 
 
 def test_the_view_deck_asks_for_restarts_in_solution():
-    from arsnt.deck.init_view import init_deck_text
+    from arsnt.deck.init_view import RESTART_ASK, init_deck_text
     from tests.spe1_template import DECK
     lines = init_deck_text(DECK.read_text()).splitlines()
     sol, sch = lines.index("SOLUTION"), lines.index("SCHEDULE")
-    assert lines[sol + 1:sol + 3] == ["RPTRST", " 'BASIC=2' /"] and lines[sch + 1:sch + 3] == ["RPTRST", " 'BASIC=2' /"]
+    assert RESTART_ASK == " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' /"            # #608: Flow's FVFs and pore volume too
+    assert lines[sol + 1:sol + 3] == ["RPTRST", RESTART_ASK] and lines[sch + 1:sch + 3] == ["RPTRST", RESTART_ASK]
