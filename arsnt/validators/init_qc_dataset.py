@@ -394,6 +394,8 @@ def build(
     scope_gaps = []
     if init_view.get("status") != "available":
         scope_gaps.append("init_view_unavailable")
+    elif init_view.get("current") is False:
+        scope_gaps.append("init_view_not_current")      # it no longer describes the deck as it is (#622)
     if review_state == "stale_acceptance":
         scope_gaps.append("stale_init_acceptance")
     if unapproved:
@@ -460,6 +462,7 @@ def build(
             "deck_status": deck["status"],
             "review_state": review_state,
             "view_sha256": init_view.get("view_sha256"),
+            "view_current": init_view.get("current"),
             "accepted_sha256": (latest_review or {}).get("init_view_sha256"),
             "unit_systems": unit_systems,
             "all_components_approved": not unapproved,

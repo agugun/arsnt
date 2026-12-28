@@ -284,3 +284,35 @@ def test_deck_checks_pass_warn_and_failures(cfg, tmp_path):
     assert "deck_consistency_check_failures" in ds["scope_gaps"]
 
 
+
+
+def test_a_view_that_no_longer_describes_the_deck_says_so(cfg, monkeypatch):
+    """#622: deck qc-data asks the acceptance's own check (init_review.not_the_decks) whether the view still describes
+    the deck; when it doesn't, the view says why and the scope gap and the gate say so too."""
+    from arsnt.deck import init_review
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_validated_deck(con)
+    _write_init_view(cfg.file_store, "SYNTH_DECK", deck_id)
+    seen = []
+
+    def check(cfg_, con_, deck_, view, sha):
+        seen.append((deck_, sha, view.get("made_from")))
+        return why
+    monkeypatch.setattr(init_review, "not_the_decks", check)
+    why = None
+    ds = read_workspace_init_qc_data(cfg, deck_id)
+    assert seen[0][0] == deck_id and seen[0][1] == ds["init_view"]["view_sha256"] and seen[0][2]["deck_sha256"]
+    assert ds["init_view"]["current"] is True and ds["init_view"]["not_current_reason"] is None
+    assert ds["acceptance_gate"]["view_current"] is True and "init_view_not_current" not in ds["scope_gaps"]
+    why = "its deck file changed"
+    ds = read_workspace_init_qc_data(cfg, deck_id)
+    assert ds["init_view"]["current"] is False and ds["init_view"]["not_current_reason"] == why
+    assert ds["acceptance_gate"]["view_current"] is False and "init_view_not_current" in ds["scope_gaps"]
+
+
+def test_no_view_is_neither_current_nor_not(cfg):
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_validated_deck(con)
+    ds = read_workspace_init_qc_data(cfg, deck_id)
+    assert ds["init_view"]["current"] is None and ds["acceptance_gate"]["view_current"] is None
+    assert "init_view_not_current" not in ds["scope_gaps"] and "init_view_unavailable" in ds["scope_gaps"]

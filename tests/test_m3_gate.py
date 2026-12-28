@@ -58,6 +58,7 @@ def test_a_supported_deck_from_its_view_to_the_dataset(cfg, which):
     d = _deck(cfg, which)
     ds = read_workspace_init_qc_data(cfg, d["deck_id"])
     assert ds["init_view"]["status"] == "available" and ds["init_review"]["state"] == "pending"
+    assert ds["init_view"]["current"] is True and ds["acceptance_gate"]["view_current"] is True
 
     fip = ds["independent_fip"]
     assert fip["status"] == "available" and fip["cells"] > 0
@@ -96,8 +97,9 @@ def _cells(con, deck_id: int) -> int:
 
 @needs_flow
 def test_a_region_naming_no_table_is_refused_by_flow(cfg):
-    """(a) The deck's SATNUM names table 2, and the deck holds one: Flow refuses it ("Invalid region numbers", already
-    in the dry run that lists what the deck reads), so there is no view, the dataset says so, and nobody can accept
+    """(a) The deck's SATNUM names table 2, and the deck holds one: Flow refuses it ("Invalid region numbers"),
+    already in the dry run that lists what the deck reads, so before the view's folder is cleared: the view made at
+    the deck's build stays. The dataset says it no longer describes the deck (#622's finding), and nobody can accept
     it."""
     d = _deck(cfg, "SPE1")
     con = db.connect(cfg.database)
@@ -111,11 +113,9 @@ def test_a_region_naming_no_table_is_refused_by_flow(cfg):
     assert e.value.code == "INIT_VIEW_FAILED"                         # at Core's dry run, before the view itself
     assert "Invalid region numbers" in e.value.message, e.value.message   # Flow's own reason
     ds = read_workspace_init_qc_data(cfg, d["deck_id"])
-    assert ds["init_view"]["status"] != "available"
-    assert "init_view_unavailable" in ds["scope_gaps"]
-    for block in ("independent_fip", "depth_profiles", "region_references"):
-        assert ds[block]["status"] == "not_available"
-    with pytest.raises(ToolError, match="has no initialisation view"):
+    assert ds["init_view"]["current"] is False and ds["init_view"]["not_current_reason"] == "its deck file changed"
+    assert "init_view_not_current" in ds["scope_gaps"] and ds["acceptance_gate"]["view_current"] is False
+    with pytest.raises(ToolError, match="its deck file changed"):
         ir.accept(cfg, con, d["deck_id"], "tester")
 
 
@@ -165,6 +165,7 @@ def test_an_acceptance_goes_stale_when_the_view_is_made_from_a_changed_deck(cfg)
     IV.build_init_view(cfg, con, d["deck_id"])
     ds = read_workspace_init_qc_data(cfg, d["deck_id"])
     assert ds["init_review"]["state"] == "stale_acceptance" and "stale_init_acceptance" in ds["scope_gaps"]
+    assert ds["init_view"]["current"] is True                         # made from the deck as it now is
     assert ds["acceptance_gate"]["view_sha256"] != ds["acceptance_gate"]["accepted_sha256"]
     with pytest.raises(ToolError) as e:
         ir.require(cfg, con, d["deck_id"])
