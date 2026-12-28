@@ -154,6 +154,13 @@ class DataService:
                 # The legacy submission is already committed. Never misreport a capture
                 # failure as a failed submission or a successful structured QC run.
                 logging.getLogger(__name__).exception("Structured fluid QC capture failed (version %s)", version_id)
+                try:
+                    review_registry.record_submission_failure(
+                        self.cfg, version_id, qc_report_file_id, h["qc_ready_at"])
+                except Exception:
+                    # Storage failure must not turn a committed submission into a
+                    # reported build failure. A committed pending marker remains.
+                    logging.getLogger(__name__).exception("Could not persist automatic fluid QC failure")
                 detail.update(status="failed", message="Structured fluid QC capture failed; refresh review evidence.")
                 qc_notice = " " + detail["message"]
             structured = {"structured_qc": detail}

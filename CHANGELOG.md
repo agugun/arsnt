@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
+
 - `arsnt deck qc-data` says whether the initialization view still describes the deck as it is now (`init_view.current`, `init_view.not_current_reason`, `acceptance_gate.view_current`, and `init_view_not_current` in `scope_gaps`), by the check acceptance and runs already use. Found by the gate tests: a view left from before a deck change Flow refuses was shown as the deck's (#622)
 
 - Wire `operational_controls` and `history_alignment` diagnostics into `results qc-data` v1 (`arsnt.sim_qc_dataset`) and declare both in `arsnt/contract.py` (#619)

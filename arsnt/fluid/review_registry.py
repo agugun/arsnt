@@ -16,8 +16,8 @@ import sqlite3
 from ..contract import database_state
 from ..core import db, files, models, qc_policy as qc
 from ..core.config import Config
-from ..validators.fluid_policy_preview import _bytes, _sha
-from . import review_store
+from ..validators.fluid_policy_preview import _bytes
+from . import capture_lifecycle, review_store
 from .review_inventory import FluidWorkspaceReview, read_workspace_fluid_review
 
 
@@ -124,9 +124,38 @@ def submission_review_id(version_id: int, report_id: int, submitted_at: str) -> 
     qc._version(version_id, "fluid revision ID")
     qc._version(report_id, "QC report ID")
     qc._text(submitted_at, "submission time")
-    return AUTO_REVIEW_PREFIX + _sha(_bytes({
-        "version_id": version_id, "qc_report_file_id": report_id, "qc_ready_at": submitted_at,
-    }))
+    return AUTO_REVIEW_PREFIX + capture_lifecycle.submission_key(version_id, report_id, submitted_at)
+
+
+class SubmissionChanged(qc.PolicyError):
+    """An automatic operation targeted a non-current or non-reviewable submission."""
+
+
+def _check_submission(con, version_id, report_id, submitted_at):
+    header = models.header(con, "fluid", version_id)
+    if (header["status"] != "qc_ready" or header["qc_report_file_id"] != report_id
+            or header["qc_ready_at"] != submitted_at):
+        raise SubmissionChanged("fluid submission changed; automatic QC capture refused")
+    return header
+
+
+def record_submission_failure(cfg, version_id, report_id, submitted_at):
+    """Best-effort failure record; never overwrite another submission or a receipt."""
+    review_id = submission_review_id(version_id, report_id, submitted_at)
+    cfg = _pinned(cfg)
+    # Pure path construction: the file store itself might be the failed resource.
+    path = review_store._path(cfg.file_store, version_id, review_id)
+    with closing(_open(cfg, writable=True)) as con, db.transaction(con):
+        _check_schema(con)
+        try:
+            _check_submission(con, version_id, report_id, submitted_at)
+        except SubmissionChanged:
+            return False
+        if (capture_lifecycle.latest(con, version_id, report_id, submitted_at) == "captured"
+                or _registered_row(con, path) is not None):
+            return False
+        capture_lifecycle.record(con, version_id, report_id, submitted_at, "failed")
+        return True
 
 
 def register_submission(cfg, version_id: int, report_id: int, submitted_at: str) -> RegisteredReview:
@@ -136,13 +165,16 @@ def register_submission(cfg, version_id: int, report_id: int, submitted_at: str)
     path = _path(cfg, version_id, review_id)
     with closing(_open(cfg, writable=True)) as con, db.transaction(con):
         _check_schema(con)
-        header = models.header(con, "fluid", version_id)
-        if (header["status"] != "qc_ready" or header["qc_report_file_id"] != report_id
-                or header["qc_ready_at"] != submitted_at):
-            raise qc.PolicyError("fluid submission changed; automatic QC capture refused")
+        _check_submission(con, version_id, report_id, submitted_at)
+        marker = capture_lifecycle.latest(con, version_id, report_id, submitted_at)
+        if marker == "captured" and _registered_row(con, path) is None:
+            raise qc.PolicyError("automatic QC receipt registration is missing; not repaired")
         models.check_qc_report(con, report_id)
         current = read_workspace_fluid_review(cfg, version_id, review_id)
-        return _register_locked(cfg, con, path, version_id, review_id, current.inventory.sha256)
+        record = _register_locked(cfg, con, path, version_id, review_id, current.inventory.sha256)
+        # Receipt registration and successful state are committed together.
+        capture_lifecycle.record(con, version_id, report_id, submitted_at, "captured")
+        return record
 
 
 def _register_locked(cfg, con, path, version_id, review_id, expected_inventory_sha256):
