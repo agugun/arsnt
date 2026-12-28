@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Initialization QC: pressure and saturations against depth. The initialization view bins each equilibration region's cells by depth, one bin the region's median cell thickness, and gives each bin's minimum, maximum and pore-volume-weighted mean pressure, water, gas and oil saturation, beside the region's datum and contacts. `arsnt deck qc-data` gives it as `depth_profiles`; no hydrostatic profile is computed, and `scope_gaps` says so (#609)
+
 - Initialization QC: fluid in place from the initialized cells. The initialization view asks OPM Flow for its per-cell formation volume factors and pore volume at pressure (RPTRST BO, BG, BW, RPORV) and its split in-place vectors, sums oil, vaporized oil, free and dissolved gas and water over the field and each FIPNUM region, and sets each sum beside Flow's with the difference, never judged. `arsnt deck qc-data` gives it as `independent_fip`; Flow's PVT evaluation is not checked, and `scope_gaps` says so. A view made again has a new hash, so an earlier acceptance of it is stale (#608)
 
 - Extend Core-side M5 contract release-gate tests (`tests/test_m5_core_contract_gates.py`) to lock in `fluid review-register`, `fluid review-receipt`, and `fluid review-preflight` declarations (#606)

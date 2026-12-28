@@ -462,6 +462,25 @@ initialization view summed cell by cell, set beside OPM Flow's own fluids in pla
 - **Acceptance:** the view's deck asks Flow for more, so a view made again has another hash and an earlier acceptance
   of it is stale (maintainer's decision on #608).
 
+## Pressure and saturations against depth (#609)
+
+`arsnt deck qc-data <deck_id> --json` gives `depth_profiles`: the initialization view's report step 0, per EQLNUM
+region (one region when there is no EQLNUM), summarized by depth. Nothing is judged.
+
+- **The bins:** each region's active cells, by cell-centre depth (INIT's DEPTH), in bins one `bin_thickness` thick:
+  the region's median active-cell thickness (INIT's DZ), so the bins follow the model's layering. The first bin
+  starts at the region's shallowest cell centre; a bin with no cell is left out. Without DZ, the region is
+  `not_available` with a `reason`.
+- **Each bin:** `top`, `bottom`, `cells`, `pore_volume`, and for each of `PRESSURE`, `SWAT`, `SGAS` and `SOIL` (those
+  written; `quantities` lists them) its `min`, `max`, `pv_mean` (pore-volume-weighted) and `non_finite` (values left
+  out). SOIL is 1 − SWAT − SGAS, as in #608.
+- **`pore_volume`** names the weights: `RPORV` (Flow's, at pressure, #608) where written, else INIT's `PORV`.
+- **Each region:** `eqlnum`, `cells`, `bin_thickness`, `bins`, and `contacts`: the res model's datum depth and
+  pressure, OWC and GOC as stored, or null with `contacts_reason`.
+- **Not computed:** a hydrostatic profile, which needs phase densities; `scope_gaps` gives
+  `hydrostatic_profile_not_computed` in place of `pressure_saturation_depth_profiles_not_extracted` once profiles are
+  there. A view made before #609 says to make it again.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
