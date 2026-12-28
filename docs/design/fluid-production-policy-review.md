@@ -191,3 +191,16 @@ This is a measured source behavior discrepancy, not proof of OPM acceptance.
 `test_fluid_review_inventory.py` and `test_qc_policy.py` under `tests/`.
 3 new and 113 existing tests; anyio pytest plugin deprecation warnings.
 No field data, OPM run, UAT, master-document approval or full-suite claim.
+
+## D2 implementation checkpoint (#631)
+
+Owner explicitly approved D1–D5 directions on 2026-12-28 (recorded on #629,
+#630 and #446). The original proposal and original test evidence above are
+historical. [D2 applicability implementation](fluid-sparse-branch-applicability.md)
+adds curve policy catalog/profile v2 and two interval rule versions 2; raw
+source predicates and all other classifications remain unchanged. The
+[regenerated rule inventory](fluid-policy-rule-inventory.md) shows current
+draft policy versions, still 68 base definitions. Existing v1 historical
+receipts are preserved, but current policy evidence now requires refresh.
+D2 solver verification, D1/D3/D4/D5 coverage, authority, and all production
+activation gates are outstanding.

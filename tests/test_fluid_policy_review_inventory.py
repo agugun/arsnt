@@ -36,15 +36,14 @@ def test_every_draft_definition_matches_actual_six_scope_capture(capture):
     assert captured.inventory.engineering_acceptance == "not_evaluated"
 
 
-# Fixture demonstrates an observed legacy/draft applicability discrepancy.
-# Change it together with the owner-reviewed D2 applicability policy, not by
-# relaxing the draft evaluator assertion without a replacement safety test.
+# D2 retains the observed legacy/source discrepancy but corrects the policy
+# classification only when the independently captured population proves N/A.
 from tests.test_fluid_qc_dataset import connection, insert, version  # noqa: E402,F401
 from tests.test_fluid_curve_policy_preview import findings, instance, live  # noqa: E402
 from arsnt.validators import fluid, fluid_curve_policy_preview  # noqa: E402
 
 
-def test_review_gap_nonhighest_single_saturated_branch(connection):
+def test_review_policy_nonhighest_single_saturated_branch(connection):
     vid = version(connection)
     connection.execute("UPDATE fluid_model_versions SET phases='OIL',has_disgas=1 WHERE id=?", (vid,))
     insert(connection, vid, "density", pvtnum=1, oil=850, water=1020, gas=0.9)
@@ -55,7 +54,7 @@ def test_review_gap_nonhighest_single_saturated_branch(connection):
     branch = instance(p, "fluid.curve.pvto.undersaturated_bo", 1, 10)
     top = instance(p, "fluid.curve.pvto.highest_rs_rows", 1, 20)
     assert top.result == "pass"
-    assert branch.result == "not_evaluated" and branch.reason == "insufficient_pairs"
-    assert next(f for f in findings(p).findings if f.rule_id == branch.rule_id).blocker == (
-        "mandatory_not_evaluated"
-    )
+    assert branch.result == "not_evaluated" and branch.applicability == "not_applicable"
+    assert branch.rule_version == 2
+    assert branch.reason == fluid_curve_policy_preview._SPARSE_REASON
+    assert next(f for f in findings(p).findings if f.rule_id == branch.rule_id).blocker is None

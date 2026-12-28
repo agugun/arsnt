@@ -13,7 +13,7 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.stored_presence_numeric.preview (32)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.table_presence.pvto` | 1 | mandatory | Require 1 or more rows in PVTO; Declared OIL phase; has_disgas = 1 | Revision/table | `alternate_pvt_family`, `phase_absent` |
 | `fluid.table_presence.pvdo` | 1 | mandatory | Require 1 or more rows in PVDO; Declared OIL phase; has_disgas = 0 | Revision/table | `alternate_pvt_family`, `phase_absent` |
@@ -50,12 +50,12 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.stored_curves.preview (13)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.curve.pvto.saturated_count` | 1 | mandatory | exactly one saturated row | PVTNUM/Rs branch | `table_not_required` |
 | `fluid.curve.pvto.saturated_lowest_pressure` | 1 | mandatory | saturated row at lowest pressure | PVTNUM/Rs branch | `table_not_required` |
-| `fluid.curve.pvto.undersaturated_bo` | 1 | mandatory | Bo nonincreasing above Pb | PVTNUM/Rs branch | `table_not_required` |
-| `fluid.curve.pvto.undersaturated_mu` | 1 | material | viscosity nondecreasing above Pb | PVTNUM/Rs branch | `table_not_required` |
+| `fluid.curve.pvto.undersaturated_bo` | 2 | mandatory | Bo nonincreasing above Pb; source predicate v1, policy applicability v2 | PVTNUM/Rs branch | `no_undersaturated_interval_in_valid_nonhighest_branch`, `table_not_required` |
+| `fluid.curve.pvto.undersaturated_mu` | 2 | material | viscosity nondecreasing above Pb; source predicate v1, policy applicability v2 | PVTNUM/Rs branch | `no_undersaturated_interval_in_valid_nonhighest_branch`, `table_not_required` |
 | `fluid.curve.pvto.saturated_pressure` | 1 | mandatory | saturated pressure strictly increasing with Rs | PVTNUM | `table_not_required` |
 | `fluid.curve.pvto.saturated_bo` | 1 | mandatory | saturated Bo nondecreasing with Rs | PVTNUM | `table_not_required` |
 | `fluid.curve.pvto.highest_rs_rows` | 1 | mandatory | highest Rs block has at least two rows | Highest Rs branch per PVTNUM | `table_not_required` |
@@ -68,7 +68,7 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.stored_region_depth.preview (10)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.region.contiguous` | 1 | mandatory | present region union is 1..N | Revision/table set | None |
 | `fluid.region.pvto.coverage` | 1 | mandatory | present table covers the full present-region union | Revision/table set | `table_not_required` |
@@ -83,7 +83,7 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.stored_pvtg_structure.preview (3)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.pvtg.saturated_count` | 1 | mandatory | Exactly one flagged saturated row at each region/pressure branch | PVTNUM/pressure branch | `table_not_required` |
 | `fluid.pvtg.saturated_max_rv` | 1 | mandatory | The flagged saturated row has the maximum stored Rv in its branch | PVTNUM/pressure branch | `table_not_required` |
@@ -91,7 +91,7 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.stored_plausibility.preview (5)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.plausibility.pvtw.bw` | 1 | material | METRIC inclusive (0.9, 1.2) rm3/sm3; FIELD inclusive (0.9, 1.2) rb/stb | Typed property row / PVTNUM | `table_not_required` |
 | `fluid.plausibility.pvtw.mu_w` | 1 | material | METRIC inclusive (0.1, 2.0) cP; FIELD inclusive (0.1, 2.0) cP | Typed property row / PVTNUM | `table_not_required` |
@@ -101,7 +101,7 @@ N/A reasons below are the currently declared codes, not proposed changes.
 
 ## fluid.captured_lab_fit_diagnostic.preview (5)
 
-| Source rule ID | Version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
+| Source rule ID | Policy version | Draft severity | Criterion / basis | Instance | Declared N/A codes |
 | --- | ---: | --- | --- | --- | --- |
 | `fluid.lab_match.cce.relative_volume` | 1 | advisory | Descriptive lab cce.relative_volume vs EOS cce.relative_volume; V/Vsat; CCE relative to saturation volume | Captured experiment series | None |
 | `fluid.lab_match.dl.bo` | 1 | advisory | Descriptive lab dl.bo vs EOS dl_lab_steps.bo_d; rm3/sm3; DL relative to residual oil | Captured experiment series | None |
@@ -127,7 +127,7 @@ the matrix when these sources change. No runtime uses this document.
 | `arsnt/validators/fluid_plausibility.py` | `4a8d06c5aff73b34c86047b5b69a0cb94dfefab4fc57e425d3e3af746bbbd696` |
 | `arsnt/validators/fluid_lab_match.py` | `b8e740672085b302958050d745e13f4dc29faea5c3ed5d4dd3a6a24d46fb3948` |
 | `arsnt/validators/fluid_policy_preview.py` | `752f7e467d48a9b3c6ebaf916cd18bf4ce38879e660e3d21b115d8811b60087c` |
-| `arsnt/validators/fluid_curve_policy_preview.py` | `0c3fc63820103f101d27173c77e1b05ce3d57ed89ed79bc60c54e1a304070438` |
+| `arsnt/validators/fluid_curve_policy_preview.py` | `945b6ce97dd79bf335717789e7bd782b16b3d4cebf1350a2bc2d76ee84c75634` |
 | `arsnt/validators/fluid_region_depth_policy_preview.py` | `211a77a718d4a9af714536c2e97cce168b27e408bea577503022ad6575c1e6fe` |
 | `arsnt/validators/fluid_pvtg_policy_preview.py` | `f7fe9fa052e2c69617385a49d648b30b454ac715c387ca45f1c5a001002efcec` |
 | `arsnt/validators/fluid_plausibility_policy_preview.py` | `ed7ee1b806f6ca62ad78592ced678f2e789bf4389f1f9a8cc6bf198ed3f95905` |

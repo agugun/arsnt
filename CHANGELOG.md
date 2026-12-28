@@ -16,6 +16,8 @@
 
 - Document the source-derived draft fluid production acceptance rule inventory, explicit engineering decisions and coverage gaps; add reproducible review inventory and drift checks without activating acceptance (#629)
 
+- Add evidence-defined non-highest sparse PVTO interval applicability in draft curve policy v2, with exact region/branch proof and historical v1 receipt compatibility; raw source predicates and acceptance gates unchanged (#631)
+
 - Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
 
 - Initialization QC: each region number names a table the deck has. For each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the initialized cells hold, the initialization view lists the cells and pore volume and whether the deck's stored fluid and res versions hold each kind of table for it: a value with cells but a missing table fails, a table no cell uses is reported. `arsnt deck qc-data` gives it as `region_references`, with a check per array in `deck_checks` (#618)
