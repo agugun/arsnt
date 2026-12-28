@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Core-side M5 packaging, license/dependency hygiene, and live `arsnt contract --json` subprocess read-only gates (`tests/test_m5_core_packaging_gates.py`) (#592)
+
 - Validate draft fluid material-warning acknowledgment intents against exact complete review findings, with nonblank justifications, stale and duplicate refusal, and no persisted acknowledgment or eligibility change (#589)
 
 - Add internal immutable six-scope fluid review evidence bundle publication and verified historical reload, binding exact draft inventory, rule/profile/run snapshots and canonical evidence; no acceptance, CLI or schema change (#585)
