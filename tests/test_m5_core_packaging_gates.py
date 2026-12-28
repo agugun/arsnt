@@ -27,6 +27,7 @@ def _run_cli(config_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
             str(config_path),
             *args,
         ],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=60,
