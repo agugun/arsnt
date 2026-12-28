@@ -74,6 +74,21 @@ def _capture(con: sqlite3.Connection, run_id: int) -> tuple[dict, dict, list[tup
     return run, deck, results
 
 
+def _capture_well_events(con: sqlite3.Connection, well_version_id: int | None) -> list[dict]:
+    """Read scheduled well_events for a deck's well_version_id strictly read-only."""
+    if not isinstance(well_version_id, int) or well_version_id < 1:
+        return []
+    rows = con.execute(
+        """SELECT well_name, event_date, mode, status, control,
+                  oil_rate, water_rate, gas_rate, bhp, thp
+             FROM well_events
+            WHERE version_id = ?
+            ORDER BY well_name, event_date""",
+        (well_version_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def inspect_log(log_path: str | None) -> dict:
     """Read-only Flow log inspection via existing sim.runner.progress (no wall-clock fields)."""
     if not log_path or not str(log_path).strip():
@@ -530,8 +545,11 @@ def build(
     log_diagnostics: dict,
     output_artifacts: dict,
     numerical_diagnostics: dict | None = None,
+    well_events: list[dict] | None = None,
 ) -> dict:
     """Assemble the deterministic arsnt.sim_qc_dataset v1 payload."""
+    from .sim_m4_diagnostics import evaluate_history_alignment, evaluate_operational_controls
+
     if numerical_diagnostics is None:
         numerical_diagnostics = {
             "status": "not_available",
@@ -577,6 +595,8 @@ def build(
 
     summary_checks = evaluate_summary_checks(series)
     material_balance = evaluate_material_balance(series)
+    operational_controls = evaluate_operational_controls(well_events or [], series)
+    history_alignment = evaluate_history_alignment(series)
 
     scope_gaps = []
     if not results:
@@ -597,7 +617,8 @@ def build(
         scope_gaps.append("material_balance_not_evaluated")
     elif material_balance["counts"]["fail"] > 0:
         scope_gaps.append("material_balance_check_failures")
-    scope_gaps.append("history_alignment_not_evaluated")
+    if history_alignment["status"] != "available":
+        scope_gaps.append("history_alignment_not_evaluated")
 
     return {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
@@ -633,6 +654,8 @@ def build(
         "series": series,
         "summary_checks": summary_checks,
         "material_balance": material_balance,
+        "operational_controls": operational_controls,
+        "history_alignment": history_alignment,
         "log_diagnostics": log_diagnostics,
         "numerical_diagnostics": numerical_diagnostics,
         "output_artifacts": output_artifacts,

@@ -42,7 +42,11 @@ def test_m5_contract_identity_schema_27_and_review_api():
         (
             "results qc-data",
             "arsnt.sim_qc_dataset",
-            {"schema", "run", "deck", "summary_vectors", "series", "summary_checks", "numerical_diagnostics", "scope_gaps"},
+            {
+                "schema", "run", "deck", "summary_vectors", "series",
+                "summary_checks", "material_balance", "operational_controls",
+                "history_alignment", "numerical_diagnostics", "scope_gaps",
+            },
         ),
         (
             "deck qc-data",
