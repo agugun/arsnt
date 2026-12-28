@@ -305,7 +305,8 @@ output folder.
       data record read must hold the byte count its header gives. No full-grid value array is built.
     - **Which files:** big-endian binary UNRST with 4-byte record markers, as OPM Flow writes them; arrays under
       2³¹ values.
-    - **Not changed:** the EGRID's ACTNUM is read whole, as for every listing.
+    - **The grid (#594):** the EGRID's ACTNUM is read whole, once per answer, for listings too; the dimensions come
+      from its GRIDHEAD. An EGRID without a GRIDHEAD, or whose GRIDHEAD gives no dimensions, is refused.
 - **With `--region NAME=N` as well (#573):** the slice within one region of the run's INIT file, one keyword and one
   value.
   - **Values:** cells outside the region are null. `stats` adds `outside_region`, the active cells outside it, kept
