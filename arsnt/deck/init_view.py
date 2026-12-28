@@ -14,6 +14,11 @@ same deck). The initialisation gate (init_review.require) runs a deck only while
 
 Checks, when the deck's res model has contacts: cells clearly below the OWC hold water only, and cells clearly below
 the GOC hold no free gas.
+
+Fluid in place from the cells (#608): Flow is also asked for its per-cell formation volume factors (BO, BG, BW) and the
+pore volume at pressure it uses for its own fluids in place (RPORV), and for its split in-place vectors. Core sums
+PV·S/B per phase (with Rs and Rv for dissolved gas and vaporized oil) over the field and each FIPNUM region and sets
+the sums beside Flow's: differences reported, never judged. Flow's PVT evaluation is not checked.
 """
 from __future__ import annotations
 
@@ -32,6 +37,9 @@ from ..sim.runner import prepare
 
 FIELD_VECTORS = ["FOIP", "FGIP", "FWIP", "FPR"]
 REGION_VECTORS = ["ROIP", "RGIP", "RWIP", "RPR"]
+SPLIT_FIELD = ["FOIPL", "FOIPG", "FGIPG", "FGIPL"]      # Flow's liquid / vaporized oil, free / dissolved gas (#608)
+SPLIT_REGION = ["ROIPL", "ROIPG", "RGIPG", "RGIPL"]
+RESTART_ASK = " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' /"   # the initial state, Flow's FVFs and its pore volume (#608)
 STEP_DAYS = 1e-4
 SW_TOL = 0.01         # below the OWC: water saturation within this of the table's maximum
 SGAS_NONE = 1e-3      # below the GOC: no more free gas than this
@@ -372,11 +380,11 @@ def init_deck_text(text: str) -> str:
         head = head[:i_grid + 1] + ["INIT"] + head[i_grid + 1:]
     i_sol = _section_index(head, "SOLUTION")       # restarts asked for here too, so Flow writes report step 0 (#394)
     if i_sol is not None:
-        head = head[:i_sol + 1] + ["RPTRST", " 'BASIC=2' /", ""] + head[i_sol + 1:]
+        head = head[:i_sol + 1] + ["RPTRST", RESTART_ASK, ""] + head[i_sol + 1:]
     tail = ["-- Initialisation view (arsnt): the deck at time zero. SUMMARY and SCHEDULE replaced:",
             "-- fluids in place, no wells, one 1e-4 day step so Flow writes the initial state. Not for simulation.",
-            "SUMMARY", *FIELD_VECTORS, *[x for v in REGION_VECTORS for x in (v, "/")],
-            "SCHEDULE", "RPTRST", " 'BASIC=2' /", "TSTEP", f" {STEP_DAYS:g} /", "END"]
+            "SUMMARY", *FIELD_VECTORS, *SPLIT_FIELD, *[x for v in (*REGION_VECTORS, *SPLIT_REGION) for x in (v, "/")],
+            "SCHEDULE", "RPTRST", RESTART_ASK, "TSTEP", f" {STEP_DAYS:g} /", "END"]
     return "\n".join(head + tail) + "\n"
 
 
@@ -417,7 +425,8 @@ def initial_state(folder: Path) -> dict:
     rst = _restart(folder / f"{stem}.UNRST")
     step = 0
     names = [a[0] for a in rst.arrays(step)]
-    state = {k: np.asarray(rst[k, step], dtype=float) for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV") if k in names}
+    state = {k: np.asarray(rst[k, step], dtype=float)
+             for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV", "BO", "BG", "BW", "RPORV") if k in names}
     init = EclFile(str(folder / f"{stem}.INIT"))
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
@@ -432,11 +441,109 @@ def initial_state(folder: Path) -> dict:
         except Exception:  # noqa: BLE001
             pass
     regions: dict[int, dict] = {}
+    split: dict = {"field": {}, "regions": {}, "units": {}}             # #608: kept apart from what views list
     for k in sorted(keys):
         m = re.match(r"^(ROIP|RGIP|RWIP|RPR):(\d+)$", k)
         if m:
             regions.setdefault(int(m.group(2)), {})[m.group(1)] = float(smry[k][0])
-    return {"stem": stem, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions}
+        m = re.match(r"^(ROIP|RGIP|RWIP|ROIPL|ROIPG|RGIPG|RGIPL):(\d+)$", k)
+        if m:
+            split["regions"].setdefault(int(m.group(2)), {})[m.group(1)] = float(smry[k][0])
+    for k in ("FOIP", "FGIP", "FWIP", *SPLIT_FIELD):
+        if k in keys:
+            split["field"][k] = float(smry[k][0])
+            try:
+                split["units"][k] = smry.units(k)
+            except Exception:  # noqa: BLE001
+                pass
+    return {"stem": stem, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions,
+            "split": split}
+
+
+# ---- #608: fluid in place from the initialized cells, beside Flow's
+
+FIP_COMPONENTS = (       # name, Flow's field vector, region vector, the arrays it needs, what it sums
+    ("oil_liquid", "FOIPL", "ROIPL", ("RPORV", "BO"), "PV·So/Bo"),
+    ("oil_vaporized", "FOIPG", "ROIPG", ("RPORV", "SGAS", "BG", "RV"), "PV·Sg·Rv/Bg"),
+    ("oil_total", "FOIP", "ROIP", ("RPORV", "BO"), "PV·So/Bo + PV·Sg·Rv/Bg (the second where RV is)"),
+    ("gas_free", "FGIPG", "RGIPG", ("RPORV", "SGAS", "BG"), "PV·Sg/Bg"),
+    ("gas_dissolved", "FGIPL", "RGIPL", ("RPORV", "BO", "RS"), "PV·So·Rs/Bo"),
+    ("gas_total", "FGIP", "RGIP", ("RPORV", "SGAS", "BG"), "PV·Sg/Bg + PV·So·Rs/Bo (the second where RS is)"),
+    ("water", "FWIP", "RWIP", ("RPORV", "SWAT", "BW"), "PV·Sw/Bw"),
+)
+FIP_BASIS = {
+    "pore_volume": "RPORV: Flow's pore volume at the cell's pressure, the one its own fluids in place use",
+    "formation_volume_factors": "BO, BG, BW: Flow's per-cell values at report step 0",
+    "oil_saturation": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
+    "pvt_evaluation": "not evaluated: Flow's formation volume factors are used, not Core's own (#608 D2)",
+    "judged": False,
+}
+
+
+def _compare(core: float | None, flow: float | None) -> dict:
+    """Core's sum beside Flow's: the difference, never judged; a zero of Flow's is said, not divided by."""
+    if core is None or flow is None:
+        return {"core": core, "flow": flow, "abs_delta": None, "rel_delta": None, "flow_zero": None}
+    d = core - flow
+    return {"core": core, "flow": flow, "abs_delta": d, "rel_delta": None if flow == 0 else d / abs(flow),
+            "flow_zero": flow == 0}
+
+
+def independent_fip(s: dict) -> dict:
+    """Fluid in place summed from the initialized cells with Flow's FVFs and pore volume, beside Flow's own (#608)."""
+    st, sta, split = s["state"], s["static"], s.get("split") or {}
+    n = st["PRESSURE"].size if "PRESSURE" in st else 0
+    have = {k for k, v in st.items() if v.size == n and n}
+    if "RPORV" not in have:
+        return {"status": "not_available", "basis": FIP_BASIS,
+                "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+    zero = np.zeros(n)
+    sw = st["SWAT"] if "SWAT" in have else zero
+    sg = st["SGAS"] if "SGAS" in have else zero
+    so = 1.0 - sw - sg
+    pv = st["RPORV"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cell = {
+            "oil_liquid": pv * so / st["BO"] if "BO" in have else None,
+            "oil_vaporized": pv * sg * st["RV"] / st["BG"] if {"BG", "RV", "SGAS"} <= have else None,
+            "gas_free": pv * sg / st["BG"] if {"BG", "SGAS"} <= have else None,
+            "gas_dissolved": pv * so * st["RS"] / st["BO"] if {"BO", "RS"} <= have else None,
+            "water": pv * sw / st["BW"] if {"BW", "SWAT"} <= have else None,
+        }
+    if cell["oil_liquid"] is not None:
+        cell["oil_total"] = cell["oil_liquid"] + (cell["oil_vaporized"] if cell["oil_vaporized"] is not None else 0)
+    else:
+        cell["oil_total"] = None
+    if cell["gas_free"] is not None:
+        cell["gas_total"] = cell["gas_free"] + (cell["gas_dissolved"] if cell["gas_dissolved"] is not None else 0)
+    else:
+        cell["gas_total"] = None
+    fip = sta.get("FIPNUM")
+    fipnum = fip.astype(int) if fip is not None and fip.size == n else np.ones(n, dtype=int)
+    region_ids = sorted(int(r) for r in np.unique(fipnum))
+    units = split.get("units") or {}
+    field, regions = [], {r: [] for r in region_ids}
+    for name, fv, rv, needs, sums in FIP_COMPONENTS:
+        missing = [k for k in needs if k not in have]
+        values = cell[name]
+        finite = values is not None and bool(np.isfinite(values).all())
+        row = {"component": name, "sums": sums, "flow_vector": fv, "unit": units.get(fv), "missing": missing}
+        if values is None or not finite:
+            why = (f"not written: {', '.join(missing)}" if missing else "a cell's value isn't finite (a zero FVF)")
+            field.append({**row, "status": "not_evaluated", "reason": why,
+                          **_compare(None, (split.get("field") or {}).get(fv))})
+            for r in region_ids:
+                regions[r].append({"component": name, "flow_vector": f"{rv}:{r}", "status": "not_evaluated",
+                                   "reason": why, **_compare(None, (split.get("regions") or {}).get(r, {}).get(rv))})
+            continue
+        flow = (split.get("field") or {}).get(fv)
+        field.append({**row, "status": "evaluated", **_compare(float(values.sum()), flow)})
+        for r in region_ids:
+            core = float(values[fipnum == r].sum())
+            regions[r].append({"component": name, "flow_vector": f"{rv}:{r}", "status": "evaluated",
+                               **_compare(core, (split.get("regions") or {}).get(r, {}).get(rv))})
+    return {"status": "available", "basis": FIP_BASIS, "cells": n,
+            "field": field, "regions": [{"region": r, "components": regions[r]} for r in region_ids]}
 
 
 def _table_ends(swof: list[dict]) -> dict[int, tuple[float, float]]:
@@ -557,7 +664,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
     summary = {"deck_id": deck_id, "deck": d["name"], "res_version_id": d.get("res_version_id"),
                "in_place": s["in_place"], "units": s["units"], "regions": s["regions"],
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
-               "hydrocarbon_pv_fraction": hc, "checks": found,
+               "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
                "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
                              "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
