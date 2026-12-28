@@ -91,3 +91,35 @@ def test_existing_configured_auto_approval_is_unchanged(cfg, qc_file):
         assert result["header"]["status"] == "approved"
         assert result["structured_qc"]["status"] == "captured"
         assert result["structured_qc"]["engineering_acceptance"] == "not_evaluated"
+
+def test_discovery_read_only_and_stale(cfg, imported, tmp_path, capsys):
+    from arsnt.fluid.auto_review_transport import read_auto_review
+    from tests.test_fluid_qc_contract import _run, _toml
+
+    vid, rid = imported
+    assert read_auto_review(cfg, vid)["state"] == "not_submitted"
+    svc = DataService("import", cfg)
+    with closing(svc.con):
+        result = submit(svc, imported)["structured_qc"]
+        before = cfg.database.read_bytes()
+        captured = read_auto_review(cfg, vid)
+        assert captured["state"] == "captured"
+        assert captured["receipt"]["file_id"] == result["file_id"]
+        assert captured["summary"]["inventory_sha256"] == result["inventory_sha256"]
+        code, out, err = _run(capsys, "--config", str(_toml(cfg, tmp_path)),
+                              "fluid", "auto-review", str(vid), "--json")
+        import json
+        assert code == 0 and json.loads(out) == captured, err
+        assert cfg.database.read_bytes() == before
+        svc.return_to_draft("fluid", vid)
+        assert read_auto_review(cfg, vid)["state"] == "not_submitted"
+        models.submit_for_review(svc.con, "fluid", vid, rid, accept_validator_errors=True)
+        assert read_auto_review(cfg, vid)["state"] == "not_registered"
+        from arsnt.fluid.acceptance_preflight import read_preflight
+        with pytest.raises(qc.PolicyError, match="submission changed"):
+            read_preflight(cfg, vid, result["review_id"], result["inventory_sha256"])
+        submit_time = models.header(svc.con, "fluid", vid)["qc_ready_at"]
+        registry.register_submission(cfg, vid, rid, submit_time)
+        payload = next(cfg.file_store.rglob("payload.json"))
+        payload.write_bytes(payload.read_bytes() + b" ")
+        assert read_auto_review(cfg, vid)["state"] == "stale"

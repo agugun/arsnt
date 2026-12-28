@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity and capture diagnostics; no change to legacy approval gates (#613)
+- Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
 
 - Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
 

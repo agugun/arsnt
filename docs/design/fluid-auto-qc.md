@@ -35,6 +35,14 @@ failure is also included in their spoken summaries. Non-fluid submissions do
 not run the hook. Legacy settings (including explicitly configured auto-approval)
 retain their behavior until a separately authorized replacement is implemented.
 
+## Read-only discovery
+
+`arsnt fluid auto-review <version_id> --json` discovers only the exact current
+submission receipt. Captured means the complete inventory matches the recorded
+receipt at the read snapshot; stale, not_submitted and not_registered return no
+receipt or summary. Missing registration cannot distinguish old Core from failed
+capture. Corrupt evidence refuses. No registry writes or acceptance.
+
 ## Boundaries and next steps
 
 Legacy validation/report-generation failure still returns/keeps a draft before
