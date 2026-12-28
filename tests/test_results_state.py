@@ -234,10 +234,23 @@ def test_only_the_asked_step_and_keyword_are_read(tmp_path, monkeypatch):
         def __getitem__(self, key):
             reads.append(key)
             return self.inner[key]
+    located, read = [], []
+    real_locate, real_values = ST.eclbin.locate, ST.eclbin.read_values
+
+    def locate(path, step, name):
+        located.append((name, step))
+        return real_locate(path, step, name)
+
+    def values(path, arr, indices):
+        read.append((arr.name, indices.tolist()))
+        return real_values(path, arr, indices)
     monkeypatch.setattr(ST, "_restart", Counting)
+    monkeypatch.setattr(ST.eclbin, "locate", locate)
+    monkeypatch.setattr(ST.eclbin, "read_values", values)
     ST.state_slice(*files, 1, "SWAT", "layer", 1)
-    assert [k for k in reads if k[0] not in ("INTEHEAD", "DOUBHEAD")] == [("SWAT", 1)]
+    assert [k for k in reads if k[0] not in ("INTEHEAD", "DOUBHEAD")] == []      # no whole cell array (#584)
     assert {k[1] for k in reads} == {1}
+    assert located == [("SWAT", 1)] and read == [("SWAT", [0, 1, 2, 3, 4])]     # layer 1's five active cells
     reads.clear()
     ST.listing(*files)
     assert {k[0] for k in reads} <= {"INTEHEAD", "DOUBHEAD"}               # the listing reads no cell array
@@ -522,7 +535,7 @@ def test_only_the_asked_step_s_well_arrays_are_read(tmp_path, monkeypatch):
     monkeypatch.setattr(ST, "_restart", Counting)
     _slice(files, "layer", 1, step=1)
     assert sorted({k for k in reads if k[0] not in ("INTEHEAD", "DOUBHEAD")}) == [
-        ("ICON", 1), ("IWEL", 1), ("PRESSURE", 1), ("ZWEL", 1)]
+        ("ICON", 1), ("IWEL", 1), ("ZWEL", 1)]                     # PRESSURE's slice is read directly (#584)
     reads.clear()
     ST.listing(*files)
     assert {k[0] for k in reads} <= {"INTEHEAD", "DOUBHEAD"}               # the listing reads no well array

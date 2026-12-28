@@ -11,7 +11,11 @@ UNRST's headers and array index; with one, one keyword at one step is read and o
   records the unit system, not each array's unit. A keyword or unit system outside Core's table says so.
 - **Provenance**: the run, its UNRST and EGRID paths, sizes and modification times, and the step's date. The files
   aren't hashed (#546, maintainer's decision).
-- **Bounded**: only the asked step's array of the asked keyword is read; only the slice is returned.
+- **Bounded**: only the asked step's array of the asked keyword is read, and of it only the slice's cells (#584): the
+  UNRST's record headers are walked to that array, which must agree with opm.io's index of the step (name, count,
+  type) or the slice is refused, and only the data records the slice's cells fall in are read. The slice's active
+  indices come from ACTNUM's running count one layer at a time; no full-grid value array is built. ACTNUM itself is
+  read whole, as for every listing. Only the slice is returned.
 - **Well connections** (#558): a slice also gives the step's well connections that lie in it, read from the restart
   file's ZWEL, IWEL and ICON only (what OPM Flow connected, not the deck's COMPDAT), with ICON's status as written
   and opm-common's label for it. Connections in local grids are not read.
@@ -38,6 +42,7 @@ import numpy as np
 
 from ..contract import database_state
 from ..core import db
+from . import eclbin
 
 # INTEHEAD: unit system, grid dimensions, active cells, date of the report step (day, month, year)
 IH_UNITS, IH_NX, IH_NY, IH_NZ, IH_NACTIVE, IH_DAY, IH_MONTH, IH_YEAR = 2, 8, 9, 10, 11, 64, 65, 66
@@ -243,17 +248,63 @@ def listing(unrst: Path, egrid: Path, grid_out: dict | None = None) -> dict:
 
 
 def _plane(dims: tuple, axis: str, index: int) -> tuple[np.ndarray, list[str]]:
-    """Global cell indices of the slice, as rows x columns, and what rows and columns run along."""
+    """Global cell indices of the slice, as rows x columns, and what rows and columns run along (i fastest, then j,
+    then k); only the slice's own indices are made (#584)."""
     nx, ny, nz = dims
     n = {"layer": nz, "row": ny, "column": nx}[axis]
     if not 1 <= index <= n:
         raise StateError(f"{AXES[axis]} {index} is outside the grid: {AXES[axis]} runs 1 to {n}")
-    g = np.arange(nx * ny * nz).reshape(nz, ny, nx)      # i fastest, then j, then k
+    i, j, k = np.arange(nx), np.arange(ny), np.arange(nz)
     if axis == "layer":
-        return g[index - 1], ["J", "I"]
+        return (index - 1) * nx * ny + j[:, None] * nx + i[None, :], ["J", "I"]
     if axis == "row":
-        return g[:, index - 1, :], ["K", "I"]
-    return g[:, :, index - 1], ["K", "J"]
+        return k[:, None] * nx * ny + (index - 1) * nx + i[None, :], ["K", "I"]
+    return k[:, None] * nx * ny + j[None, :] * nx + (index - 1), ["K", "J"]
+
+
+def _active_index(actnum: np.ndarray, dims: tuple, cells: np.ndarray) -> np.ndarray:
+    """Each active cell of the slice's index in the restart arrays (one value per active cell, in global order), -1
+    for an inactive one: ACTNUM's running count, taken one layer at a time (#584 D3)."""
+    nx, ny, _ = dims
+    per = nx * ny
+    out = np.full(cells.shape, -1, dtype=np.int64)
+    before = 0                                           # active cells in the layers below the one counted
+    layers = cells // per
+    for k in range(int(layers.max()) + 1):
+        layer = actnum[k * per:(k + 1) * per]
+        here = layers == k
+        if here.any():
+            run = np.cumsum(layer) - 1                   # one layer's running count
+            pos = cells[here] - k * per
+            out[here] = np.where(layer[pos], before + run[pos], -1)
+        before += int(np.count_nonzero(layer))
+    return out
+
+
+def _slice_values(unrst: Path, rst, step: int, keyword: str, aidx: np.ndarray) -> np.ndarray:
+    """The keyword's values at the slice's active indices (NaN where -1), read from the UNRST directly (#584 D1),
+    after checking the array found is the one opm.io's index lists for the step (D2): refused otherwise."""
+    listed = [(a[0], a[1].name, int(a[2])) for a in rst.arrays(step) if a[0] == keyword]
+    try:
+        arr = eclbin.locate(unrst, step, keyword)
+    except eclbin.ReadError as e:
+        raise StateError(f"the slice can't be read: {e}") from None
+    if not listed or (arr.name, arr.kind, arr.count) != listed[0]:
+        want = f"{listed[0][0]}, {listed[0][1]}, {listed[0][2]} values" if listed else "nothing"
+        raise StateError(f"the slice can't be read: {unrst.name}'s {keyword} in report step {step} is "
+                         f"{arr.kind} with {arr.count} values where opm.io's index lists {want}")
+    on = aidx >= 0
+    order = np.argsort(aidx[on], kind="stable")
+    wanted = aidx[on][order]
+    try:
+        got = eclbin.read_values(unrst, arr, wanted)
+    except eclbin.ReadError as e:
+        raise StateError(f"the slice can't be read: {e}") from None
+    vals = np.full(aidx.shape, np.nan)
+    placed = np.empty(len(wanted))
+    placed[order] = got
+    vals[on] = placed
+    return vals
 
 
 def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, index: int,
@@ -272,16 +323,13 @@ def state_slice(unrst: Path, egrid: Path, step: int, keyword: str, axis: str, in
     if keyword not in kws:
         raise StateError(f"report step {step} of {unrst.name} has no cell keyword {keyword}; it has "
                          f"{', '.join(kws) or 'none'}")
-    active = np.asarray(rst[keyword, step], dtype=float)
     cells, along = _plane(dims, axis, index)
+    vals = _slice_values(unrst, rst, step, keyword, _active_index(actnum, dims, cells))
     files = {"UNRST": _file(unrst), "EGRID": _file(egrid)}
     inside, echo = np.ones(actnum.size, bool), {}
     if region is not None:
         inside, init = _region_mask(unrst, dims, actnum, region)
         files["INIT"] = _file(init)
-    full = np.full(actnum.size, np.nan)
-    full[actnum] = active
-    vals = full[cells]
     on = actnum[cells]
     mine = on & inside[cells]
     finite = mine & np.isfinite(vals)
