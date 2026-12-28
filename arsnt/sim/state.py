@@ -15,7 +15,7 @@ UNRST's headers and array index; with one, one keyword at one step is read and o
   UNRST's record headers are walked to that array, which must agree with opm.io's index of the step (name, count,
   type) or the slice is refused, and only the data records the slice's cells fall in are read. The slice's active
   indices come from ACTNUM's running count one layer at a time; no full-grid value array is built. ACTNUM itself is
-  read whole, as for every listing. Only the slice is returned.
+  read whole, once per answer, with the grid dimensions from GRIDHEAD (#594). Only the slice is returned.
 - **Well connections** (#558): a slice also gives the step's well connections that lie in it, read from the restart
   file's ZWEL, IWEL and ICON only (what OPM Flow connected, not the deck's COMPDAT), with ICON's status as written
   and opm-common's label for it. Connections in local grids are not read.
@@ -180,11 +180,19 @@ def _region_mask(unrst: Path, dims: tuple, actnum: np.ndarray, region: tuple[str
 
 
 def _grid(egrid: Path) -> tuple[tuple[int, int, int], np.ndarray]:
-    from opm.io.ecl import EclFile, EGrid
-    nx, ny, nz = (int(n) for n in EGrid(str(egrid)).dimension)
+    """The run grid's dimensions, from the EGRID's GRIDHEAD (items 2-4, as opm-common's EGrid takes them), and its
+    ACTNUM as a mask, read once and compared with 0 as written (#594): opm.io's EGrid would read ACTNUM again."""
+    from opm.io.ecl import EclFile
     f = EclFile(str(egrid))
     names = [a[0] for a in f.arrays]
-    actnum = (np.asarray(f["ACTNUM"], dtype=np.int64) != 0) if "ACTNUM" in names else np.ones(nx * ny * nz, bool)
+    if "GRIDHEAD" not in names:
+        raise StateError(f"{egrid.name} has no GRIDHEAD, so no grid dimensions")
+    gh = np.asarray(f["GRIDHEAD"])
+    dims = tuple(int(v) for v in gh[1:4])
+    if len(dims) != 3 or min(dims) < 1:
+        raise StateError(f"{egrid.name}: GRIDHEAD gives no grid dimensions ({', '.join(map(str, gh[1:4].tolist()))})")
+    nx, ny, nz = dims
+    actnum = (np.asarray(f["ACTNUM"]) != 0) if "ACTNUM" in names else np.ones(nx * ny * nz, bool)
     if actnum.size != nx * ny * nz:
         raise StateError(f"{egrid.name}: ACTNUM has {actnum.size} values for a {nx} x {ny} x {nz} grid")
     return (nx, ny, nz), actnum

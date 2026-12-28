@@ -725,10 +725,10 @@ def test_a_region_slice_reads_one_init_array(tmp_path, monkeypatch):
             return super().__getitem__(key)
     monkeypatch.setattr("opm.io.ecl.EclFile", Counting)
     ST.state_slice(*files, 1, "PRESSURE", "layer", 1, ("FIPNUM", 2))
-    assert [k for k in reads if k not in ("INTEHEAD", "ACTNUM")] == ["FIPNUM"]
+    assert [k for k in reads if k not in ("INTEHEAD", "GRIDHEAD", "ACTNUM")] == ["FIPNUM"]    # GRIDHEAD: #594
     reads.clear()
     ST.listing(*files)
-    assert [k for k in reads if k not in ("INTEHEAD", "ACTNUM")] == ["FIPNUM", "SATNUM"]   # the NUM keywords only
+    assert [k for k in reads if k not in ("INTEHEAD", "GRIDHEAD", "ACTNUM")] == ["FIPNUM", "SATNUM"]   # NUM only
 
 
 def test_the_cli_gives_a_region_slice_and_refuses_with_the_reason(cfg, tmp_path, capsys):
@@ -787,6 +787,15 @@ def test_a_real_opm_flow_run_s_regions(tmp_path):
     assert all(v is not None for v in col["values"][0]) and all(v is None for row in col["values"][1:] for v in row)
     assert col["stats"]["count"] == 10 and col["stats"]["outside_region"] == 20
     assert col["region"] == {"keyword": "FIPNUM", "value": 1, "cells_in_slice": 10}
+    from opm.io.ecl import EGrid, ERst
+    dims, actnum = ST._grid(files[1])
+    assert list(dims) == [int(n) for n in EGrid(str(files[1])).dimension]           # #594: GRIDHEAD's are EGrid's
+    whole = np.full(actnum.size, np.nan)                                           # #584: as opm.io reads it
+    whole[actnum] = np.asarray(ERst(str(files[0]))["PRESSURE", step], dtype=float)
+    layer = ST.state_slice(*files, step, "PRESSURE", "layer", 2)
+    want = whole.reshape(dims[2], dims[1], dims[0])[1]
+    assert [[v for v in row] for row in layer["values"]] == [[None if np.isnan(v) else float(v) for v in row]
+                                                             for row in want]
 
 
 # ---- #578: the geo model's QC findings that name cells or layers
