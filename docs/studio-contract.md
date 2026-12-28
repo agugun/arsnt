@@ -482,6 +482,33 @@ region (one region when there is no EQLNUM), summarized by depth. Nothing is jud
   `hydrostatic_profile_not_computed` in place of `pressure_saturation_depth_profiles_not_extracted` once profiles are
   there. A view made before #609 says to make it again.
 
+## Each region number names a table the deck has (#618)
+
+`arsnt deck qc-data <deck_id> --json` gives `region_references`: each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the
+initialization view's active cells hold, beside the tables the deck's stored fluid and res versions hold for that
+number.
+
+- **The tables, per array** (from the deck's versions):
+  - SATNUM: `swof`, `sgof`, `swfn`, `sgfn`, `sof3`;
+  - PVTNUM: `pvto`, `pvdo`, `pvtg`, `pvdg`, `pvtw`, `density`;
+  - EQLNUM: `contacts`, `rsvd`, `pbvd`;
+  - rock records go with the array the res version selects them by (`rock_selector`, PVTNUM by default, or ROCKNUM,
+    #485). ROCKNUM is listed only when rock is selected by it.
+
+  The kinds checked for an array are those its models hold for any number.
+- **Each array:** `array`, `written` (false: not in the INIT, so every active cell counts as region 1, as Flow reads
+  a deck without it, with a `note`), `status`, `values` and `unused`.
+- **Each value:** `value`, `cells`, `pore_volume` (`pore_volume` at the top names RPORV or PORV), `tables` (kind →
+  whether this number has one), `missing`, and `status`: `fail` when a kind is missing, else `pass`.
+- **`unused`:** each stored table number no active cell uses, as `{table, value}`, with no status (maintainer's
+  decision).
+- **`not_evaluated`, with a `reason`:** an array whose models hold no table selected by it, as for a deck imported
+  without stored tables. No fallback to TABDIMS or EQLDIMS counts.
+- **`deck_checks`:** one check per array evaluated, in area `regions` (`satnum_tables` …), pass or fail, so
+  `deck_consistency_check_failures` counts a failure.
+- **`scope_gaps`:** `region_references_not_evaluated` while not available (a view made before #618 says to make it
+  again); `region_references_partial` when an array wasn't evaluated.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)

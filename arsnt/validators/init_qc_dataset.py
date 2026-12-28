@@ -131,6 +131,8 @@ def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
         "made_from": data.get("made_from") if isinstance(data.get("made_from"), dict) else None,
         "independent_fip": data.get("independent_fip") if isinstance(data.get("independent_fip"), dict) else None,
         "depth_profiles": data.get("depth_profiles") if isinstance(data.get("depth_profiles"), dict) else None,
+        "region_references": data.get("region_references") if isinstance(data.get("region_references"), dict)
+        else None,
     }
 
 
@@ -284,7 +286,23 @@ def evaluate_deck_checks(
             else:
                 _add("fip", "fip_non_negative", "pass", f"all {checked_count} stored FIP/pressure value(s) >= 0")
 
-    # 4. Acceptance hash freshness
+    # 4. Each region number names a table the deck has (#618): one check per array evaluated
+    refs = init_view.get("region_references") if init_view.get("status") == "available" else None
+    ref_arrays = refs.get("arrays") or [] if isinstance(refs, dict) and refs.get("status") == "available" else []
+    for a in ref_arrays:
+        if a.get("status") not in ("pass", "fail"):
+            continue
+        bad = [f"{a['array']} {v['value']} ({v['cells']} cells): no {', '.join(v['missing'])}"
+               for v in a.get("values") or [] if v.get("status") == "fail"]
+        unused = len(a.get("unused") or [])
+        tail = f"; {unused} stored table(s) no cell uses" if unused else ""
+        if bad:
+            _add("regions", f"{a['array'].lower()}_tables", "fail", "; ".join(bad[:4]) + tail)
+        else:
+            _add("regions", f"{a['array'].lower()}_tables", "pass",
+                 f"every {a['array']} value ({len(a.get('values') or [])}) has its tables" + tail)
+
+    # 5. Acceptance hash freshness
     if review_state == "accepted_current":
         _add("acceptance", "acceptance_hash_freshness", "pass", "init_view SHA-256 matches accepted review")
     elif review_state == "stale_acceptance":
@@ -327,6 +345,20 @@ def depth_profiles_block(init_view: dict) -> dict:
     if not isinstance(block, dict):
         return {"status": "not_available",
                 "reason": "the initialization view was made before depth profiles (#609); make it again"}
+    return block
+
+
+VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references")     # #608, #609, #618
+
+
+def region_references_block(init_view: dict) -> dict:
+    """The init view's region numbers beside the stored tables (#618), as it recorded them; passed through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("region_references")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before region references (#618); make it again"}
     return block
 
 
@@ -379,6 +411,11 @@ def build(
         scope_gaps.append("fip_pvt_evaluation_not_independent")         # Flow's FVFs are used (#608 D2)
         if any(c.get("status") != "evaluated" for c in ifip.get("field") or []):
             scope_gaps.append("independent_fip_partial")
+    refs = region_references_block(init_view)
+    if refs["status"] != "available":
+        scope_gaps.append("region_references_not_evaluated")
+    elif any(a.get("status") == "not_evaluated" for a in refs.get("arrays") or []):
+        scope_gaps.append("region_references_partial")
     profiles = depth_profiles_block(init_view)
     if profiles["status"] != "available":
         scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
@@ -398,11 +435,11 @@ def build(
         },
         "components": components,
         "stored_source_fingerprint": _fingerprint(deck, components, latest_review, init_view.get("view_sha256")),
-        "init_view": {k: v for k, v in init_view.items()                                 # given on their own
-                      if k not in ("independent_fip", "depth_profiles")},              # (#608, #609)
+        "init_view": {k: v for k, v in init_view.items() if k not in VIEW_BLOCKS},    # given on their own
         "fip_reconciliation": fip_rec,
         "independent_fip": ifip,
         "depth_profiles": profiles,
+        "region_references": refs,
         "deck_checks": deck_checks,
         "init_review": {
             "state": review_state,

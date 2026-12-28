@@ -23,6 +23,10 @@ the sums beside Flow's: differences reported, never judged. Flow's PVT evaluatio
 Pressure and saturations against depth (#609): per EQLNUM region, the active cells binned by depth, one bin the
 region's median cell thickness, with each bin's minimum, maximum and pore-volume-weighted mean, beside the region's
 datum and contacts as stored. No hydrostatic profile is computed.
+
+Region and table references (#618): each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the active cells hold, beside the
+tables the deck's stored fluid and res versions hold for that number. A value with cells but a missing table fails; a
+table no cell uses is reported only.
 """
 from __future__ import annotations
 
@@ -436,7 +440,7 @@ def initial_state(folder: Path) -> dict:
     init = EclFile(str(folder / f"{stem}.INIT"))
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
-              if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM")}
+              if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM", "PVTNUM", "ROCKNUM")}
     smry = ESmry(str(folder / f"{stem}.SMSPEC"))
     keys = set(smry.keys())
     in_place = {k: float(smry[k][0]) for k in FIELD_VECTORS if k in keys}
@@ -564,6 +568,84 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
             "soil": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
             "hydrostatic_profile": "not computed: it needs phase densities (#609 D4)",
             "judged": False, "regions": regions}
+
+
+# ---- #618: each region number names a table the deck has
+
+# the array, and the stored tables (model, table, its region column) a value of it names; rock is added by selector
+REFERENCE_TABLES = {
+    "SATNUM": [("res", t, "satnum") for t in ("swof", "sgof", "swfn", "sgfn", "sof3")],
+    "PVTNUM": [("fluid", t, "pvtnum") for t in ("pvto", "pvdo", "pvtg", "pvdg", "pvtw", "density")],
+    "EQLNUM": [("res", "contacts", "eqlnum"), ("fluid", "rsvd", "eqlnum"), ("fluid", "pbvd", "eqlnum")],
+    "ROCKNUM": [],
+}
+
+
+def stored_tables(con, deck: dict) -> dict:
+    """Per region array, per table kind the deck's stored versions hold, the region numbers it has (#618 D2). Rock
+    records go with the array the res version selects them by (rock_selector: PVTNUM, or ROCKNUM, #485)."""
+    vids = {"fluid": deck.get("fluid_version_id"), "res": deck.get("res_version_id")}
+    sel = None
+    if vids["res"]:
+        r = con.execute("SELECT rock_selector FROM res_model_versions WHERE id = ?", (vids["res"],)).fetchone()
+        sel = (r[0] if r else None) or "PVTNUM"
+    out = {}
+    for array, kinds in REFERENCE_TABLES.items():
+        kinds = kinds + ([("res", "rock", "region")] if sel == array else [])
+        held = {}
+        for model, table, col in kinds:
+            if not vids[model]:
+                continue
+            nums = sorted({int(r[0]) for r in con.execute(
+                f"SELECT DISTINCT {col} FROM {table} WHERE version_id = ?", (vids[model],))})
+            if nums:
+                held[table] = nums
+        out[array] = held
+    return {"tables": out, "rock_selector": sel}
+
+
+def region_references(s: dict, stored: dict) -> dict:
+    """Each region number the active cells hold, beside the stored tables for it (#618 D1-D4). Per array the table
+    kinds are those the models hold for any number: a value with cells that lacks one fails; a table number no cell
+    uses is listed, without a status. An array the INIT doesn't write counts as region 1, as Flow reads it."""
+    st, sta = s["state"], s["static"]
+    porv = sta.get("PORV")
+    if porv is None:
+        return {"status": "not_available", "reason": "the INIT file has no PORV, so no active cells"}
+    active = porv > 0
+    n = int(active.sum())
+    if "RPORV" in st and st["RPORV"].size == n:
+        pv, pv_name = st["RPORV"], "RPORV"
+    else:
+        pv, pv_name = porv[active], "PORV"
+    arrays = []
+    for array in REFERENCE_TABLES:
+        held = (stored.get("tables") or {}).get(array) or {}
+        if array == "ROCKNUM" and not held and stored.get("rock_selector") != "ROCKNUM":
+            continue                                   # rock is selected by PVTNUM: no ROCKNUM to check
+        a = sta.get(array)
+        written = a is not None and a.size in (porv.size, n)
+        vals = (a[active] if a.size == porv.size else a).astype(int) if written else np.ones(n, dtype=int)
+        row = {"array": array, "written": written,
+               "note": None if written else "not in the INIT file: every active cell counts as region 1, as Flow "
+                                            "reads a deck without it"}
+        if not held:
+            arrays.append({**row, "status": "not_evaluated", "values": [], "unused": [],
+                           "reason": "the deck's stored models hold no table selected by " + array})
+            continue
+        used = sorted(int(v) for v in np.unique(vals))
+        values = []
+        for v in used:
+            m = vals == v
+            missing = sorted(k for k, nums in held.items() if v not in nums)
+            values.append({"value": v, "cells": int(m.sum()), "pore_volume": float(pv[m].sum()),
+                           "tables": {k: v in nums for k, nums in sorted(held.items())},
+                           "missing": missing, "status": "fail" if missing else "pass"})
+        unused = [{"table": k, "value": x} for k, nums in sorted(held.items()) for x in nums if x not in used]
+        arrays.append({**row, "status": "fail" if any(x["status"] == "fail" for x in values) else "pass",
+                       "values": values, "unused": unused})
+    return {"status": "available", "pore_volume": pv_name, "rock_selector": stored.get("rock_selector"),
+            "arrays": arrays}
 
 
 def _compare(core: float | None, flow: float | None) -> dict:
@@ -760,6 +842,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
                "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
                "depth_profiles": depth_profiles(s, contacts),
+               "region_references": region_references(s, stored_tables(con, d)),
                "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
                              "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
