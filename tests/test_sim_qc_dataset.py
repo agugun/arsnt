@@ -433,3 +433,69 @@ def test_numerical_diagnostics_step_series_and_cnv_mb(tmp_path):
     assert diag["cnv_max"] == pytest.approx(2.5e-4)
     assert diag["mb_max"] == pytest.approx(8.0e-7)
 
+
+def test_results_qc_data_includes_operational_controls_and_history_alignment(cfg, tmp_path):
+    with db.connect(cfg.database) as con:
+        deck_id = _seed_deck(con)
+        wm_id = con.execute("INSERT INTO well_models (name) VALUES ('W_M4')").lastrowid
+        g_vid = con.execute("SELECT geo_version_id FROM decks WHERE id = ?", (deck_id,)).fetchone()[0]
+        w_vid = con.execute(
+            "INSERT INTO well_model_versions (well_model_id, version, status, unit_system, geo_version_id, start_date, origin) "
+            "VALUES (?, 1, 'draft', 'METRIC', ?, '2025-01-01', 'built')",
+            (wm_id, g_vid),
+        ).lastrowid
+        con.execute("INSERT INTO well_groups (version_id, group_name, parent_group) VALUES (?, 'G1', 'FIELD')", (w_vid,))
+        con.execute(
+            "INSERT INTO wells (version_id, well_name, group_name, well_type, preferred_phase, head_i, head_j, ref_depth) "
+            "VALUES (?, 'P1', 'G1', 'PRODUCER', 'OIL', 1, 1, 2000.0)",
+            (w_vid,),
+        )
+        con.execute(
+            "INSERT INTO well_events (version_id, well_name, event_date, mode, status, control, oil_rate, bhp) "
+            "VALUES (?, 'P1', '2025-01-01', 'PREDICTION', 'OPEN', 'ORAT', 120.0, 150.0)",
+            (w_vid,),
+        )
+        deck_row = con.execute(
+            "SELECT fluid_version_id, geo_version_id, res_version_id FROM decks WHERE id = ?",
+            (deck_id,),
+        ).fetchone()
+        rep_id = con.execute("SELECT id FROM files LIMIT 1").fetchone()[0]
+        con.execute(
+            "UPDATE well_model_versions SET status = 'qc_ready', qc_json = '{}', qc_report_file_id = ? WHERE id = ?",
+            (rep_id, w_vid),
+        )
+        con.execute(
+            "INSERT INTO approvals (model_kind, version_id, decision, reviewer, comment, qc_report_file_id) "
+            "VALUES ('well', ?, 'approved', 'tester', 'ok', ?)",
+            (w_vid, rep_id),
+        )
+        m4_deck_id = con.execute(
+            "INSERT INTO decks (name, requirement_text, spec_json, fluid_version_id, geo_version_id, well_version_id, res_version_id, status, origin) "
+            "VALUES ('M4_CTRL_DECK', 'M4 controls test', '{}', ?, ?, ?, ?, 'ready', 'built')",
+            (deck_row["fluid_version_id"], deck_row["geo_version_id"], w_vid, deck_row["res_version_id"]),
+        ).lastrowid
+        run_id = _seed_run(con, m4_deck_id, out_dir=str(tmp_path / "no_out"), with_results=False)
+        con.executemany(
+            "INSERT INTO results (run_id, vector, time_days, value) VALUES (?, ?, ?, ?)",
+            [
+                (run_id, "WOPR:P1", 30.0, 100.0),
+                (run_id, "WOPRH:P1", 30.0, 105.0),
+                (run_id, "WBHP:P1", 30.0, 180.0),
+                (run_id, "WBHPH:P1", 30.0, 175.0),
+            ],
+        )
+        con.commit()
+
+    before = hashlib.sha256(cfg.database.read_bytes()).hexdigest()
+    ds = read_workspace_sim_qc_data(cfg, run_id)
+    assert hashlib.sha256(cfg.database.read_bytes()).hexdigest() == before
+
+    assert ds["operational_controls"]["status"] == "available"
+    assert ds["operational_controls"]["wells"][0]["well_name"] == "P1"
+    assert ds["operational_controls"]["wells"][0]["status"] == "shortfall_info"
+
+    assert ds["history_alignment"]["status"] == "available"
+    assert ds["history_alignment"]["counts"]["pairs"] == 2
+    assert "history_alignment_not_evaluated" not in ds["scope_gaps"]
+
+
