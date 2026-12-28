@@ -68,6 +68,12 @@ def read_preflight(cfg, version_id: int, review_id: str, expected_inventory_sha2
             raise qc.PolicyError("displayed fluid review does not match registered inventory; refresh review")
         captured = qc_data._capture_workspace_source(con, version_id, cfg.file_store / "qc")
         readiness = models.review_readiness(con, "fluid", version_id)
+        if review_id.startswith(review_registry.AUTO_REVIEW_PREFIX):
+            report = readiness["qc_report"] or {}
+            if (readiness["status"] == "draft" or not report.get("id") or not readiness["qc_ready_at"]
+                    or review_registry.submission_review_id(
+                        version_id, report["id"], readiness["qc_ready_at"]) != review_id):
+                raise qc.PolicyError("automatic fluid submission changed; refresh review")
         con.execute("COMMIT")
     # Project once from the detached source; check all evidence association,
     # rule/profile/run identities and bytes rather than just table fingerprints.

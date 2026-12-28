@@ -83,6 +83,8 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
                                               metrics={"imported_from": Path(deck_path).name},
                                               accept_validator_errors=True)
         _ok(sub)
+        if "structured_qc" in sub:
+            result["structured_qc"] = sub["structured_qc"]
         result["versions"][kind] = v["version_id"]
         result["validator"][kind] = {"errors": [e["message"] for e in val["errors"]][:10], "warnings": len(val["warnings"])}
         return v
@@ -101,6 +103,9 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
                   spoken_summary=(f"Imported {Path(deck_path).name} as {name}: fluid, geo, res and well models are waiting for "
                                   f"your review. {imp['coverage']['counts'].get('passthrough', 0)} keywords are carried "
                                   f"verbatim; schedule is {imp['coverage']['schedule_mode']}."))
+    qc_notice = result.get("structured_qc", {}).get("message")
+    if qc_notice:
+        result["spoken_summary"] += " " + qc_notice
     result["ok"] = True
     return result
 

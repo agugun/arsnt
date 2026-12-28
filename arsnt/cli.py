@@ -219,6 +219,21 @@ def cmd_fluid_review_data(args):
         raise SystemExit(1) from None
     print(rendered)
 
+def cmd_fluid_auto_review(args):
+    """Read the current submission's automatic draft evidence; never write."""
+    import json
+    import sqlite3
+    from .fluid.auto_review_transport import read_auto_review
+
+    try:
+        result = read_auto_review(cfgmod.load(args.config), args.version_id)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_fluid_review_receipt(args):
     """Explicit receipt registration or read-only historical lookup; never a decision."""
     import json
@@ -2338,6 +2353,10 @@ def main(argv=None):
                    help="read the versioned JSON request from stdin (no justification in command arguments)")
     x.add_argument("--json", action="store_true", required=True)
     x.set_defaults(fn=cmd_fluid_preflight)
+    x = fl.add_parser("auto-review", help="read automatic submission draft evidence (no writes)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_auto_review)
     x = fl.add_parser("review-data", help="read consolidated draft fluid review findings, without evidence bodies")
     x.add_argument("version_id", type=int)
     x.add_argument("--review-id", required=True)

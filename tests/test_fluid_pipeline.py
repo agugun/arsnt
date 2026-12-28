@@ -1,6 +1,7 @@
 """Fluid modeler end to end: Excel -> tuned EOS -> tables -> draft -> QC report -> qc_ready."""
 import json
 import random
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,8 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     fi, gaps = read_lab_report(lab_workbook(tmp_path / "lab.xlsx", truth))
     r = build_fluid_model(fi, "FieldA_Oil", data=DataService("fluid", cfg), pvt=pvt, gaps=gaps, inline_js=False)
     assert r["ok"] and r["status"] == "qc_ready", r
+    assert r["structured_qc"]["status"] == "captured", r["structured_qc"]
+    assert r["structured_qc"]["engineering_acceptance"] == "not_evaluated"
     assert abs(r["metrics"]["psat_error_pct"]) < 0.5
     assert all(c["passed"] for c in r["checks"].values())
     html = open(r["qc_report"]).read()
@@ -92,6 +95,25 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     metric = next(x for x in doc.nums if x.src.get("path") == ["metrics", "psat_error_pct"])
     assert metric.src["table"] == "fluid_model_versions" and metric.src["where"] == {"id": r["version_id"]}
     assert study_report.read_source(con, metric.src) == metric.value == round(r["metrics"]["psat_error_pct"], 4)
+
+
+def test_html_build_captures_structured_qc_without_notebook(tmp_path, cfg, pvt, truth):
+    from arsnt.fluid.review_registry import load_registered
+
+    cfg = replace(cfg, qc_report="html")
+    fi, gaps = read_lab_report(lab_workbook(tmp_path / "lab.xlsx", truth))
+    svc = DataService("fluid", cfg)
+    try:
+        result = build_fluid_model(fi, "AutoQC", data=svc, pvt=pvt, gaps=gaps, inline_js=False)
+        assert result["ok"] and result["status"] == "qc_ready", result
+        detail = result["structured_qc"]
+        assert detail["status"] == "captured", detail
+        record, review = load_registered(cfg, result["version_id"], detail["review_id"])
+        assert record.file_id == detail["file_id"]
+        assert len(review.inventory.scopes) == 6
+        assert review.inventory.engineering_acceptance == "not_evaluated"
+    finally:
+        svc.con.close()
 
 
 def test_tolerance_miss_stops_for_decision(tmp_path, cfg, pvt, truth):
