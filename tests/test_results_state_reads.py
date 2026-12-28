@@ -214,3 +214,57 @@ def test_the_reader_refuses_what_it_doesn_t_read(tmp_path):
         eclbin.locate(p, 0, "PRESSURE")
     with pytest.raises(eclbin.ReadError, match="not a numeric array"):
         eclbin.read_values(p, eclbin.Located("ZWEL", 1, "CHAR", 24), np.array([0]))
+
+
+# ---- #594: the grid dimensions from GRIDHEAD, ACTNUM read once
+
+def test_the_dimensions_are_egrid_s_and_actnum_is_read_once(big, tmp_path, monkeypatch):
+    import opm.io.ecl as ecl
+    from tests.test_results_state import write_run
+    small = ST.run_files(str(write_run(tmp_path / "small")))
+    for files in (big, small):
+        dims, actnum = ST._grid(files[1])
+        assert list(dims) == [int(n) for n in ecl.EGrid(str(files[1])).dimension]
+        assert actnum.dtype == bool
+    reads = []
+    real = ecl.EclFile
+
+    class Counting:
+        def __init__(self, path):
+            self.inner, self.path = real(path), path
+
+        @property
+        def arrays(self):
+            return self.inner.arrays
+
+        def __getitem__(self, key):
+            if key == "ACTNUM" and self.path.endswith(".EGRID"):
+                reads.append(key)
+            return self.inner[key]
+    monkeypatch.setattr(ecl, "EclFile", Counting)
+    monkeypatch.setattr(ecl, "EGrid", lambda *a: pytest.fail("EGrid reads ACTNUM again"))
+    ST.state_slice(*big, 4, "PRESSURE", "column", 3)
+    assert reads == ["ACTNUM"]
+    reads.clear()
+    ST.listing(*big)
+    assert reads == ["ACTNUM"]
+
+
+def _egrid(path, gridhead=True, dims=(2, 1, 1)):
+    from opm.io.ecl import EclOutput
+    g = EclOutput(str(path))
+    g.write("FILEHEAD", np.array([3, 2007] + [0] * 98, dtype=np.int32))
+    if gridhead:
+        g.write("GRIDHEAD", np.array([1, *dims] + [0] * 96, dtype=np.int32))
+    g.write("ACTNUM", np.ones(2, dtype=np.int32))
+    g.write("ENDGRID", np.array([], dtype=np.int32))
+    del g
+    return path
+
+
+def test_an_egrid_without_dimensions_is_refused(tmp_path):
+    with pytest.raises(ST.StateError, match="A.EGRID has no GRIDHEAD, so no grid dimensions"):
+        ST._grid(_egrid(tmp_path / "A.EGRID", gridhead=False))
+    with pytest.raises(ST.StateError, match=r"B.EGRID: GRIDHEAD gives no grid dimensions \(2, 0, 1\)"):
+        ST._grid(_egrid(tmp_path / "B.EGRID", dims=(2, 0, 1)))
+    assert ST._grid(_egrid(tmp_path / "C.EGRID"))[0] == (2, 1, 1)
