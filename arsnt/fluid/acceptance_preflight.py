@@ -5,10 +5,10 @@ verdict, authorization token, or substitute for the legacy decision gate.
 """
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 
-from ..core import models, qc_policy as qc
+from ..core import db, models, qc_policy as qc
 from ..validators.fluid_review_inventory import ReviewInventory
 from . import qc_data, review_inventory, review_registry, warning_intents
 
@@ -55,26 +55,41 @@ def read_preflight(cfg, version_id: int, review_id: str, expected_inventory_sha2
     Invalid, unregistered, corrupt or stale input refuses the entire request.
     A subsequent authorized writer must independently revalidate everything.
     """
+    _check_request(version_id, review_id, expected_inventory_sha256, intents)
+    cfg = review_registry._pinned(cfg)
+    with closing(review_registry._open(cfg, writable=False)) as con:
+        con.execute("BEGIN")
+        snapshot = _capture(cfg, con, version_id, review_id, expected_inventory_sha256)
+        con.execute("COMMIT")
+    return _project(version_id, review_id, expected_inventory_sha256, intents, snapshot)
+
+
+def _check_request(version_id, review_id, expected_inventory_sha256, intents):
     qc._version(version_id, "fluid revision ID")
     qc._text(review_id, "review ID")
     warning_intents._check_intents(expected_inventory_sha256, intents)
-    cfg = review_registry._pinned(cfg)
+
+
+def _capture(cfg, con, version_id, review_id, expected_inventory_sha256):
+    """Collect the registered receipt, stored sources and legacy guard in one snapshot."""
     path = review_registry._path(cfg, version_id, review_id)
-    with closing(review_registry._open(cfg, writable=False)) as con:
-        con.execute("BEGIN")
-        review_registry._check_schema(con)
-        registered, historical = review_registry._load_in_snapshot(cfg, con, path, version_id, review_id)
-        if registered.receipt.inventory_sha256 != expected_inventory_sha256:
-            raise qc.PolicyError("displayed fluid review does not match registered inventory; refresh review")
-        captured = qc_data._capture_workspace_source(con, version_id, cfg.file_store / "qc")
-        readiness = models.review_readiness(con, "fluid", version_id)
-        if review_id.startswith(review_registry.AUTO_REVIEW_PREFIX):
-            report = readiness["qc_report"] or {}
-            if (readiness["status"] == "draft" or not report.get("id") or not readiness["qc_ready_at"]
-                    or review_registry.submission_review_id(
-                        version_id, report["id"], readiness["qc_ready_at"]) != review_id):
-                raise qc.PolicyError("automatic fluid submission changed; refresh review")
-        con.execute("COMMIT")
+    review_registry._check_schema(con)
+    registered, historical = review_registry._load_in_snapshot(cfg, con, path, version_id, review_id)
+    if registered.receipt.inventory_sha256 != expected_inventory_sha256:
+        raise qc.PolicyError("displayed fluid review does not match registered inventory; refresh review")
+    captured = qc_data._capture_workspace_source(con, version_id, cfg.file_store / "qc")
+    readiness = models.review_readiness(con, "fluid", version_id)
+    if review_id.startswith(review_registry.AUTO_REVIEW_PREFIX):
+        report = readiness["qc_report"] or {}
+        if (readiness["status"] == "draft" or not report.get("id") or not readiness["qc_ready_at"]
+                or review_registry.submission_review_id(
+                    version_id, report["id"], readiness["qc_ready_at"]) != review_id):
+            raise qc.PolicyError("automatic fluid submission changed; refresh review")
+    return registered, historical, captured, readiness
+
+
+def _project(version_id, review_id, expected_inventory_sha256, intents, snapshot):
+    registered, historical, captured, readiness = snapshot
     # Project once from the detached source; check all evidence association,
     # rule/profile/run identities and bytes rather than just table fingerprints.
     current = review_inventory._project(qc_data._build_captured_data(version_id, captured),
@@ -103,3 +118,61 @@ def read_preflight(cfg, version_id: int, review_id: str, expected_inventory_sha2
                                              assessment.finding_sha256,
                                              assessment.finding_sha256 in proposed))
     return FluidAcceptancePreflight(registered, current.inventory, batch, legacy, tuple(blockers))
+
+
+@dataclass(frozen=True)
+class ReviewedDecisionTarget:
+    """Exact displayed identities only; never a credential or approval token."""
+
+    version_id: int
+    review_id: str
+    inventory_sha256: str
+    receipt_file_id: int
+    receipt_file_sha256: str
+    report_file_id: int
+    report_sha256: str
+    submitted_at: str
+
+    def __post_init__(self):
+        qc._version(self.version_id, "fluid revision ID")
+        qc._text(self.review_id, "review ID")
+        qc._sha(self.inventory_sha256, "inventory digest")
+        qc._version(self.receipt_file_id, "review receipt file ID")
+        qc._sha(self.receipt_file_sha256, "receipt file digest")
+        qc._version(self.report_file_id, "QC report file ID")
+        qc._sha(self.report_sha256, "QC report digest")
+        qc._text(self.submitted_at, "QC submission timestamp")
+
+
+@contextmanager
+def _locked_decision_preflight(cfg, target: ReviewedDecisionTarget,
+                               intents: tuple[warning_intents.WarningIntent, ...] = ()):
+    """Internal building block for a future authorized decision, not a decision API.
+
+    Revalidate the exact displayed targets under BEGIN IMMEDIATE and retain
+    that same transaction through the caller's subsequent checks. Never
+    accept a previously computed preflight, a receipt supplied as evidence,
+    or caller-supplied authority. Currently there is no production caller.
+    The yielded preflight always remains non-eligible; callers must not
+    perform a decision on its basis. SQLite does not lock external file
+    bytes; a future decision service must also address file consistency.
+    """
+    if not isinstance(target, ReviewedDecisionTarget):
+        raise qc.PolicyError("exact reviewed fluid decision target required")
+    _check_request(target.version_id, target.review_id, target.inventory_sha256, intents)
+    cfg = review_registry._pinned(cfg)
+    with closing(review_registry._open(cfg, writable=True)) as con, db.transaction(con):
+        snapshot = _capture(cfg, con, target.version_id, target.review_id, target.inventory_sha256)
+        registered, _, _, readiness = snapshot
+        report = readiness["qc_report"] or {}
+        if (registered.file_id != target.receipt_file_id
+                or registered.receipt.file_sha256 != target.receipt_file_sha256):
+            raise qc.PolicyError("fluid review receipt changed; refresh review")
+        if (readiness["status"] != "qc_ready" or report.get("id") != target.report_file_id
+                or report.get("sha256") != target.report_sha256
+                or readiness["qc_ready_at"] != target.submitted_at):
+            raise qc.PolicyError("fluid submission changed; refresh review")
+        result = _project(target.version_id, target.review_id, target.inventory_sha256, intents, snapshot)
+        if not result.legacy.guard_passed:
+            raise qc.PolicyError("legacy fluid review guard refused: " + str(result.legacy.reason))
+        yield con, result
