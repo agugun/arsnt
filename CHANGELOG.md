@@ -4,6 +4,8 @@
 
 - Add internal immutable six-scope fluid review evidence bundle publication and verified historical reload, binding exact draft inventory, rule/profile/run snapshots and canonical evidence; no acceptance, CLI or schema change (#585)
 
+- Extend Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) with `fluid review-data`/`fluid review-evidence` transport contract assertions and a schema-26 to schema-27 read-only/upgrade gate (#586)
+
 - Add Core-side M5 release-gate test suite (`tests/test_m5_core_contract_gates.py`) locking in contract revision 1, schema 27, all five v1 QC dataset commands and additive diagnostic keys, `results state`, `review readiness`, Remaster/ResInsight handoff declarations, and read-only `database_state` checks (#582)
 
 - Results: `results state`'s listing gives the deck's geo model's QC findings with status warn or fail that name cells or layers (`geo.qc`), as its QC run wrote them, where the run's grid has the geo model's dimensions; null with the reason otherwise. Passed through: nothing re-evaluated, no QC run (#578)

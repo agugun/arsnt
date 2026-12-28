@@ -96,3 +96,74 @@ def test_m5_fresh_schema_27_database_state_is_current_and_readonly(tmp_path):
 
     after_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
     assert after_sha == before_sha
+
+
+@pytest.mark.parametrize(
+    "cmd_name,schema_name,required_keys",
+    [
+        (
+            "fluid review-data",
+            "arsnt.fluid_review_summary",
+            {"schema", "inventory", "inventory_sha256"},
+        ),
+        (
+            "fluid review-evidence",
+            "arsnt.fluid_review_evidence",
+            {
+                "schema",
+                "version_id",
+                "review_id",
+                "revision_sha256",
+                "inventory_sha256",
+                "engineering_acceptance",
+                "evidence",
+            },
+        ),
+    ],
+)
+def test_m5_fluid_review_transport_commands_declared(cmd_name, schema_name, required_keys):
+    cmds = contract.describe()["commands"]
+    assert cmd_name in cmds
+    spec = cmds[cmd_name]
+    assert spec["dataset_schema"] == {"name": schema_name, "version": 1}
+    assert required_keys <= set(spec["json"])
+    assert "0" in spec["exit"] and "1" in spec["exit"]
+
+
+def test_m5_schema_26_to_27_upgrade_gate_and_readonly_stability(tmp_path):
+    db_path = tmp_path / "data" / "opm.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    con = db.connect(db_path, upgrade=False, create=True)
+    try:
+        con.executescript(db.schema_sql())
+        for name, sql in db.MIGRATIONS[:-1]:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone():
+                for stmt in db._statements(sql):
+                    con.execute(stmt)
+        con.execute("PRAGMA user_version = 26")
+        con.execute("INSERT OR REPLACE INTO arsnt_meta(key, value) VALUES ('schema_by', '1.2.0')")
+        con.commit()
+    finally:
+        con.close()
+
+    pre_upgrade_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
+    pre_state = contract.database_state(db_path)
+    assert pre_state["state"] == "upgrade"
+    assert pre_state["schema"] == 26
+    assert "rock_lab_series" in pre_state["pending"] or len(pre_state["pending"]) >= 1
+    assert hashlib.sha256(db_path.read_bytes()).hexdigest() == pre_upgrade_sha
+
+    # Explicit upgrade to schema 27
+    upgraded = db.connect(db_path, upgrade=True)
+    try:
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 27
+    finally:
+        upgraded.close()
+
+    post_upgrade_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
+    post_state = contract.database_state(db_path)
+    assert post_state["state"] == "current"
+    assert post_state["schema"] == 27
+    assert post_state["pending"] == []
+    assert hashlib.sha256(db_path.read_bytes()).hexdigest() == post_upgrade_sha
+
