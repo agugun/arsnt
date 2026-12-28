@@ -19,6 +19,10 @@ from .validators.sim_qc_dataset import SCHEMA_NAME as SIM_QC_SCHEMA, SCHEMA_VERS
 from .validators.init_qc_dataset import SCHEMA_NAME as INIT_QC_SCHEMA, SCHEMA_VERSION as INIT_QC_VERSION
 from .fluid.review_transport import SUMMARY_SCHEMA, EVIDENCE_SCHEMA, SCHEMA_VERSION as FLUID_REVIEW_VERSION
 
+from .fluid.review_receipt_transport import (
+    RECEIPT_SCHEMA, SCHEMA_VERSION as RECEIPT_VERSION, ARGS as RECEIPT_ARGS, FIELDS as RECEIPT_FIELDS,
+)
+
 CONTRACT = 1
 
 # The tables and columns Studio's read-only board reads directly (each one is checked on a fresh database by
@@ -82,6 +86,14 @@ COMMANDS = {
                               "dataset_schema": {"name": EVIDENCE_SCHEMA, "version": FLUID_REVIEW_VERSION},
                               "exit": {"0": "exact selected-scope evidence for the requested inventory",
                                        "1": "refused or failed, including changed inventory; reason on stderr"}},
+    "fluid review-register": {"args": RECEIPT_ARGS, "json": list(RECEIPT_FIELDS),
+                              "dataset_schema": {"name": RECEIPT_SCHEMA, "version": RECEIPT_VERSION},
+                              "exit": {"0": "draft evidence receipt registered or exact fresh retry (writes receipt only)",
+                                       "1": "refused or failed; reason on stderr"}},
+    "fluid review-receipt": {"args": RECEIPT_ARGS, "json": list(RECEIPT_FIELDS),
+                             "dataset_schema": {"name": RECEIPT_SCHEMA, "version": RECEIPT_VERSION},
+                             "exit": {"0": "verified historical receipt, read-only, current sources not checked",
+                                      "1": "refused or failed; reason on stderr"}},
     "res qc-data": {"args": "<version_id> --json",
                     "json": ["schema", "revision", "saturation_family", "grid_cells", "region_sources",
                              "rocknum_rock_evidence", "derived_end_points", "simulator_endpoints", "rock_pore_volume",
