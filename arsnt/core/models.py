@@ -230,6 +230,11 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
         # through a return to draft, which clears qc_ready_at; the schema's own stamp is the fallback
         prev = (header(con, kind, version_id)["qc_json"] or {}).get("submitted_at")
         qc["submitted_at"] = submitted = submission_time(prev)
+        if kind == "fluid":
+            # Atomic with the legacy submission; a crash before capture is
+            # observable without modifying the frozen engineering header.
+            from ..fluid.capture_lifecycle import record
+            record(con, version_id, qc_report_file_id, submitted, "pending")
         _db(con.execute, f"UPDATE {k['versions']} SET qc_json = ?, qc_report_file_id = ? WHERE id = ?",
             (json.dumps(qc), qc_report_file_id, version_id))
         _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready', qc_ready_at = ? WHERE id = ?",

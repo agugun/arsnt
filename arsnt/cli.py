@@ -234,6 +234,28 @@ def cmd_fluid_auto_review(args):
     print(rendered)
 
 
+def cmd_fluid_auto_qc_lifecycle(args):
+    """Read capture lifecycle or explicitly retry the exact submitted revision."""
+    import json
+    import sqlite3
+    from .fluid.auto_review_transport import RetryRefused, read_auto_qc_status, retry_auto_qc
+    from .fluid.review_registry import SubmissionChanged
+
+    try:
+        cfg = cfgmod.load(args.config)
+        if args.retry:
+            result = retry_auto_qc(cfg, args.version_id, args.report_id, args.submitted_at)
+        else:
+            result = read_auto_qc_status(cfg, args.version_id)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        # Do not expose raw file errors or configuration paths on this transport.
+        print(str(e) if isinstance(e, (RetryRefused, SubmissionChanged)) else
+              "Automatic fluid QC operation refused; inspect Core diagnostics.", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_fluid_review_receipt(args):
     """Explicit receipt registration or read-only historical lookup; never a decision."""
     import json
@@ -2357,6 +2379,16 @@ def main(argv=None):
     x.add_argument("version_id", type=int)
     x.add_argument("--json", action="store_true", required=True)
     x.set_defaults(fn=cmd_fluid_auto_review)
+    x = fl.add_parser("auto-qc-status", help="read automatic QC capture lifecycle (no writes)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_auto_qc_lifecycle, retry=False)
+    x = fl.add_parser("retry-auto-qc", help="retry automatic QC for the exact current submission (not approval)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--report-id", type=int, required=True)
+    x.add_argument("--submitted-at", required=True)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_fluid_auto_qc_lifecycle, retry=True)
     x = fl.add_parser("review-data", help="read consolidated draft fluid review findings, without evidence bodies")
     x.add_argument("version_id", type=int)
     x.add_argument("--review-id", required=True)
