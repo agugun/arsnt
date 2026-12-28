@@ -112,6 +112,19 @@ def test_what_isn_t_written_isn_t_evaluated():
     assert out["status"] == "not_available" and "RPORV" in out["reason"]
 
 
+def test_flow_s_reciprocals_are_used_where_written():
+    """OPM 2026.10 writes 1OVERBO for RPTRST 'BO'; later versions BO as well. Where both are, 1OVERBO is used."""
+    field, _ = _hand()
+    s = _state(drop=("BO",))
+    s["state"]["1OVERBO"] = 1 / np.asarray(CELLS["BO"])
+    out = IV.independent_fip(s)
+    assert out["fvf_arrays"] == {"BO": "1OVERBO", "BG": "BG", "BW": "BW"}
+    assert _by(out["field"])["oil_liquid"]["core"] == pytest.approx(field["oil_liquid"])
+    s["state"]["BO"] = np.full(4, 99.0)                                # both: the reciprocal wins
+    assert IV.independent_fip(s)["fvf_arrays"]["BO"] == "1OVERBO"
+    assert _by(IV.independent_fip(s)["field"])["oil_liquid"]["core"] == pytest.approx(field["oil_liquid"])
+
+
 def test_a_zero_fvf_isn_t_summed():
     s = _state()
     s["state"]["BG"][0] = 0.0
@@ -192,9 +205,11 @@ def test_spe1_s_cells_beside_flow_s_fluids_in_place(tmp_path):
     deck = Path(__file__).parent / "data" / "spe1" / "SPE1CASE1.DATA"
     IV._run(deck, tmp_path / "init", flow, 600)
     s = IV.initial_state(tmp_path / "init")
-    assert {"BO", "BG", "BW", "RPORV", "RS"} <= set(s["state"]) and "RV" not in s["state"]
+    st = set(s["state"])
+    assert {"RPORV", "RS"} <= st and "RV" not in st
+    assert all({b, f"1OVER{b}"} & st for b in ("BO", "BG", "BW"))     # 1OVERB<x> in 2026.10, B<x> later too
     out = IV.independent_fip(s)
-    assert out["status"] == "available"
+    assert out["status"] == "available" and set(out["fvf_arrays"]) == {"BO", "BG", "BW"}
     f = _by(out["field"])
     assert f["oil_vaporized"]["status"] == "not_evaluated" and f["oil_vaporized"]["missing"] == ["RV"]
     for name in ("oil_liquid", "oil_total", "gas_free", "gas_dissolved", "gas_total", "water"):

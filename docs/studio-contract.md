@@ -442,7 +442,8 @@ initialization view summed cell by cell, set beside OPM Flow's own fluids in pla
 
 - **Where it comes from:** the initialization view (`arsnt deck init`) asks Flow, at report step 0, for its per-cell
   formation volume factors (RPTRST `BO`, `BG`, `BW`) and its pore volume at pressure (`RPORV`, the one its own fluids
-  in place use). Its summary also gains Flow's split vectors (`FOIPL`, `FOIPG`, `FGIPG`, `FGIPL` and their region
+  in place use). For `BO`, OPM 2026.10 writes `1OVERBO` (1/Bo, what its fluids in place multiply by), later versions
+  `BO` as well; Core uses `1OVERB<x>` where written, else `B<x>`, and `fvf_arrays` names which. Its summary also gains Flow's split vectors (`FOIPL`, `FOIPG`, `FGIPG`, `FGIPL` and their region
   forms). The view records the sums in `init_view.json`; `deck qc-data` passes them through.
 - **The sums,** per active cell, over the field and each FIPNUM region (one region when there is no FIPNUM):
   - `oil_liquid` PV·So/Bo; `oil_vaporized` PV·Sg·Rv/Bg; `oil_total` their sum (liquid only where RV isn't written);
