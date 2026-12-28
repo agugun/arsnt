@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Register exact draft fluid review bundle receipts transactionally in the existing file registry, with strict identity, historical reload and orphan-retry guards; no schema or acceptance change (#597)
+
 - Add Core-side M5 source provenance and SPE1/SPE9 sample-fixture contract gates (`tests/test_m5_core_provenance_gates.py`) (#595)
 
 - Add Core-side M5 packaging, license/dependency hygiene, and live `arsnt contract --json` subprocess read-only gates (`tests/test_m5_core_packaging_gates.py`) (#592)
