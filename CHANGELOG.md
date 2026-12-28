@@ -8,6 +8,8 @@
 
 - Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
 
+- Initialization QC: each region number names a table the deck has. For each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the initialized cells hold, the initialization view lists the cells and pore volume and whether the deck's stored fluid and res versions hold each kind of table for it: a value with cells but a missing table fails, a table no cell uses is reported. `arsnt deck qc-data` gives it as `region_references`, with a check per array in `deck_checks` (#618)
+
 - Add independent read-only oil/water/gas material balance reconciliation (`material_balance`) and per-step numerical convergence series (`numerical_diagnostics.step_series`, `cnv_max`, `mb_max`) to `results qc-data` v1 (`arsnt.sim_qc_dataset`) (#610)
 
 - Initialization QC: pressure and saturations against depth. The initialization view bins each equilibration region's cells by depth, one bin the region's median cell thickness, and gives each bin's minimum, maximum and pore-volume-weighted mean pressure, water, gas and oil saturation, beside the region's datum and contacts. `arsnt deck qc-data` gives it as `depth_profiles`; no hydrostatic profile is computed, and `scope_gaps` says so (#609)
