@@ -127,6 +127,9 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
         "failed_time_steps": None,
         "timestep_cuts": 0,
         "solver_time_s": None,
+        "cnv_max": None,
+        "mb_max": None,
+        "step_series": [],
         "convergence_warnings": [],
     }
     if not log_path or not str(log_path).strip():
@@ -153,13 +156,46 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
 
     cut_re = re.compile(r"chopping\s+time\s+step|reducing\s+time\s+step|time\s+step\s+failed", re.IGNORECASE)
     warn_re = re.compile(r"convergence\s+fail|material\s+balance|linear\s+solver\s+failed", re.IGNORECASE)
+    step_re = re.compile(r"Report\s+step\s+(\d+)\s*/\s*\d+\s+at\s+day\s+([\d.]+)", re.IGNORECASE)
+    cnv_re = re.compile(r"\bCNV\s*[:=]\s*([\d.eE+-]+)", re.IGNORECASE)
+    mb_re = re.compile(r"\bMB\s*[:=]\s*([\d.eE+-]+)", re.IGNORECASE)
+
     cuts = 0
     warnings: list[str] = []
+    step_series: list[dict] = []
+    prev_day = 0.0
+    cnv_max: float | None = None
+    mb_max: float | None = None
+
     for ln in text.splitlines():
         if cut_re.search(ln):
             cuts += 1
         if warn_re.search(ln) and len(warnings) < 20:
             warnings.append(ln.strip())
+        sm = step_re.search(ln)
+        if sm and len(step_series) < 2000:
+            step_num = int(sm.group(1))
+            day = float(sm.group(2))
+            if math.isfinite(day):
+                dt = max(0.0, day - prev_day)
+                step_series.append({"step": step_num, "day": day, "dt_days": dt})
+                prev_day = day
+        cm = cnv_re.search(ln)
+        if cm:
+            try:
+                val = abs(float(cm.group(1)))
+                if math.isfinite(val):
+                    cnv_max = val if cnv_max is None else max(cnv_max, val)
+            except ValueError:
+                pass
+        mm = mb_re.search(ln)
+        if mm:
+            try:
+                val = abs(float(mm.group(1)))
+                if math.isfinite(val):
+                    mb_max = val if mb_max is None else max(mb_max, val)
+            except ValueError:
+                pass
 
     has_metrics = any(v is not None for v in (total_steps, nl_iters, lin_iters, failed_steps, solver_s))
     status = "available" if has_metrics else "partial"
@@ -173,6 +209,9 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
         "failed_time_steps": failed_steps,
         "timestep_cuts": cuts,
         "solver_time_s": solver_s,
+        "cnv_max": cnv_max,
+        "mb_max": mb_max,
+        "step_series": step_series,
         "convergence_warnings": warnings,
     }
 
@@ -267,6 +306,217 @@ def evaluate_summary_checks(series: dict[str, dict]) -> dict:
     }
 
 
+DEFAULT_MATERIAL_BALANCE_TOLERANCE = 1e-3  # 0.1% relative residual vs scale
+
+
+def _series_map(series: dict[str, dict], vector: str) -> dict[float, float] | None:
+    s = series.get(vector)
+    if not isinstance(s, dict):
+        return None
+    ts = s.get("time_days") or []
+    vs = s.get("values") or []
+    if not ts or len(ts) != len(vs):
+        return None
+    out: dict[float, float] = {}
+    for t, v in zip(ts, vs):
+        ft, fv = float(t), float(v)
+        if math.isfinite(ft) and math.isfinite(fv):
+            out[ft] = fv
+    return out or None
+
+
+def evaluate_material_balance(
+    series: dict[str, dict],
+    *,
+    relative_tolerance: float = DEFAULT_MATERIAL_BALANCE_TOLERANCE,
+) -> dict:
+    """Independently reconcile oil, water, and gas inventories against cumulative production/injection/influx.
+
+    Uses exact aligned timestamps (no interpolation). Missing vectors or <2 aligned steps are marked
+    ``not_tested`` (never silently ``pass``).
+    """
+    if not isinstance(relative_tolerance, (int, float)) or isinstance(relative_tolerance, bool) or not math.isfinite(float(relative_tolerance)) or float(relative_tolerance) <= 0.0:
+        raise ValueError("relative_tolerance must be a finite positive number")
+    tol = float(relative_tolerance)
+
+    specs = (
+        (
+            "oil",
+            "FOIP",
+            "FOPT",
+            "FOIT",
+            None,
+            "Reconciles ΔFOIP = FOIP(t0) - FOIP(t) against ΔFOPT - ΔFOIT; FOIP represents total surface-equivalent oil (free + vaporized oil where enabled).",
+        ),
+        (
+            "water",
+            "FWIP",
+            "FWPT",
+            "FWIT",
+            "FAQT",
+            "Reconciles ΔFWIP = FWIP(t0) - FWIP(t) against ΔFWPT - ΔFWIT - ΔFAQT (aquifer influx FAQT included when stored).",
+        ),
+        (
+            "gas",
+            "FGIP",
+            "FGPT",
+            "FGIT",
+            None,
+            "Reconciles ΔFGIP = FGIP(t0) - FGIP(t) against ΔFGPT - ΔFGIT; FGIP represents total surface-equivalent gas (free + dissolved gas where enabled).",
+        ),
+    )
+
+    phases: list[dict] = []
+    for phase, ip_vec, prod_vec, inj_vec, influx_vec, assumptions in specs:
+        ip_map = _series_map(series, ip_vec)
+        prod_map = _series_map(series, prod_vec)
+        inj_map = _series_map(series, inj_vec) if inj_vec else None
+        influx_map = _series_map(series, influx_vec) if influx_vec else None
+
+        missing = []
+        if ip_map is None:
+            missing.append(ip_vec)
+        if prod_map is None:
+            missing.append(prod_vec)
+
+        if missing:
+            phases.append({
+                "phase": phase,
+                "status": "not_tested",
+                "reason": f"missing required summary vector(s): {', '.join(missing)}",
+                "inventory_vector": ip_vec,
+                "production_vector": prod_vec,
+                "injection_vector": inj_vec if inj_map is not None else None,
+                "influx_vector": influx_vec if influx_map is not None else None,
+                "point_count": 0,
+                "initial_in_place": None,
+                "final_in_place": None,
+                "net_produced": None,
+                "cumulative_injected": None,
+                "cumulative_influx": None,
+                "max_abs_residual": None,
+                "max_rel_residual": None,
+                "worst_time_days": None,
+                "series": {"time_days": [], "abs_residual": [], "rel_residual": []},
+                "assumptions": assumptions,
+            })
+            continue
+
+        common = set(ip_map) & set(prod_map)
+        if inj_map is not None:
+            common &= set(inj_map)
+        if influx_map is not None:
+            common &= set(influx_map)
+        times = sorted(common)
+        if len(times) < 2:
+            phases.append({
+                "phase": phase,
+                "status": "not_tested",
+                "reason": f"fewer than 2 exact aligned timestamps across {ip_vec}/{prod_vec}",
+                "inventory_vector": ip_vec,
+                "production_vector": prod_vec,
+                "injection_vector": inj_vec if inj_map is not None else None,
+                "influx_vector": influx_vec if influx_map is not None else None,
+                "point_count": len(times),
+                "initial_in_place": ip_map[times[0]] if times else None,
+                "final_in_place": ip_map[times[-1]] if times else None,
+                "net_produced": None,
+                "cumulative_injected": None,
+                "cumulative_influx": None,
+                "max_abs_residual": None,
+                "max_rel_residual": None,
+                "worst_time_days": None,
+                "series": {"time_days": [], "abs_residual": [], "rel_residual": []},
+                "assumptions": assumptions,
+            })
+            continue
+
+        t0, t_end = times[0], times[-1]
+        ip0 = ip_map[t0]
+        ip_end = ip_map[t_end]
+        p0 = prod_map[t0]
+        i0 = inj_map[t0] if inj_map is not None else 0.0
+        q0 = influx_map[t0] if influx_map is not None else 0.0
+
+        net_prod_end = prod_map[t_end] - p0
+        cum_inj_end = (inj_map[t_end] - i0) if inj_map is not None else 0.0
+        cum_influx_end = (influx_map[t_end] - q0) if influx_map is not None else 0.0
+        scale = max(abs(ip0), abs(net_prod_end), abs(cum_inj_end), abs(cum_influx_end), 1e-12)
+
+        abs_res_list: list[float] = []
+        rel_res_list: list[float] = []
+        max_abs = 0.0
+        max_rel = 0.0
+        worst_t = t0
+
+        for t in times:
+            delta_ip = ip0 - ip_map[t]
+            dp = prod_map[t] - p0
+            di = (inj_map[t] - i0) if inj_map is not None else 0.0
+            dq = (influx_map[t] - q0) if influx_map is not None else 0.0
+            net_out = dp - di - dq
+            res = delta_ip - net_out
+            abs_r = abs(res)
+            rel_r = abs_r / scale
+            abs_res_list.append(abs_r)
+            rel_res_list.append(rel_r)
+            if rel_r > max_rel or (rel_r == max_rel and abs_r > max_abs):
+                max_rel = rel_r
+                max_abs = abs_r
+                worst_t = t
+
+        phase_status = "pass" if max_rel <= tol else "fail"
+        phases.append({
+            "phase": phase,
+            "status": phase_status,
+            "reason": None if phase_status == "pass" else f"max relative residual {max_rel * 100.0:.4g}% exceeds tolerance {tol * 100.0:.4g}% at day {worst_t:g}",
+            "inventory_vector": ip_vec,
+            "production_vector": prod_vec,
+            "injection_vector": inj_vec if inj_map is not None else None,
+            "influx_vector": influx_vec if influx_map is not None else None,
+            "point_count": len(times),
+            "initial_in_place": ip0,
+            "final_in_place": ip_end,
+            "net_produced": net_prod_end,
+            "cumulative_injected": cum_inj_end,
+            "cumulative_influx": cum_influx_end,
+            "max_abs_residual": max_abs,
+            "max_rel_residual": max_rel,
+            "worst_time_days": worst_t,
+            "series": {
+                "time_days": times,
+                "abs_residual": abs_res_list,
+                "rel_residual": rel_res_list,
+            },
+            "assumptions": assumptions,
+        })
+
+    counts = {
+        "pass": sum(1 for p in phases if p["status"] == "pass"),
+        "fail": sum(1 for p in phases if p["status"] == "fail"),
+        "not_tested": sum(1 for p in phases if p["status"] == "not_tested"),
+    }
+    tested = counts["pass"] + counts["fail"]
+    if tested == 0:
+        status = "not_available"
+        reason = "no phase had both stored inventory (FOIP/FWIP/FGIP) and cumulative production vectors"
+    elif tested < len(phases):
+        status = "partial"
+        reason = f"{counts['not_tested']} phase(s) not tested due to missing summary vectors"
+    else:
+        status = "available"
+        reason = None
+
+    return {
+        "status": status,
+        "reason": reason,
+        "relative_tolerance": tol,
+        "normalization": "max(|initial_in_place|, |net_produced|, |cumulative_injected|, |cumulative_influx|)",
+        "counts": counts,
+        "phases": phases,
+    }
+
+
 def _fingerprint(run: dict, deck: dict, results: list[tuple[str, float, float]]) -> str:
     payload = {"run": run, "deck": deck, "results": results}
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -292,6 +542,9 @@ def build(
             "failed_time_steps": None,
             "timestep_cuts": 0,
             "solver_time_s": None,
+            "cnv_max": None,
+            "mb_max": None,
+            "step_series": [],
             "convergence_warnings": [],
         }
 
@@ -323,6 +576,7 @@ def build(
         series[vec] = {"time_days": ts, "values": vs}
 
     summary_checks = evaluate_summary_checks(series)
+    material_balance = evaluate_material_balance(series)
 
     scope_gaps = []
     if not results:
@@ -339,6 +593,10 @@ def build(
         scope_gaps.append("numerical_convergence_not_evaluated")
     if summary_checks["counts"]["fail"] > 0:
         scope_gaps.append("summary_consistency_check_failures")
+    if material_balance["status"] == "not_available":
+        scope_gaps.append("material_balance_not_evaluated")
+    elif material_balance["counts"]["fail"] > 0:
+        scope_gaps.append("material_balance_check_failures")
     scope_gaps.append("history_alignment_not_evaluated")
 
     return {
@@ -374,6 +632,7 @@ def build(
         "summary_vectors": summary_vectors,
         "series": series,
         "summary_checks": summary_checks,
+        "material_balance": material_balance,
         "log_diagnostics": log_diagnostics,
         "numerical_diagnostics": numerical_diagnostics,
         "output_artifacts": output_artifacts,
