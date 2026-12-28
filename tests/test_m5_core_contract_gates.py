@@ -167,3 +167,47 @@ def test_m5_schema_26_to_27_upgrade_gate_and_readonly_stability(tmp_path):
     assert post_state["pending"] == []
     assert hashlib.sha256(db_path.read_bytes()).hexdigest() == post_upgrade_sha
 
+
+def test_m5_fluid_review_receipt_and_preflight_commands_declared():
+    cmds = contract.describe()["commands"]
+
+    for name in ("fluid review-register", "fluid review-receipt"):
+        assert name in cmds
+        spec = cmds[name]
+        assert spec["dataset_schema"] == {"name": "arsnt.fluid_review_receipt", "version": 1}
+        assert {
+            "schema",
+            "version_id",
+            "review_id",
+            "inventory_sha256",
+            "file_id",
+            "file_sha256",
+            "source_check",
+            "engineering_acceptance",
+            "acceptance_enabled",
+        } <= set(spec["json"])
+        assert "0" in spec["exit"] and "1" in spec["exit"]
+
+    pre = cmds["fluid review-preflight"]
+    assert pre["dataset_schema"] == {"name": "arsnt.fluid_preflight", "version": 1}
+    assert pre["request_schema"] == {"name": "arsnt.fluid_preflight_request", "version": 1}
+    assert pre["max_request_bytes"] == 262144
+    assert pre["max_intents"] == 512
+    assert {
+        "schema",
+        "version_id",
+        "review_id",
+        "revision_sha256",
+        "inventory_sha256",
+        "receipt",
+        "source_check",
+        "intent_batch_sha256",
+        "bound_intents",
+        "legacy",
+        "blockers",
+        "engineering_acceptance",
+        "acceptance_enabled",
+    } <= set(pre["json"])
+    assert "0" in pre["exit"] and "1" in pre["exit"]
+
+
