@@ -6,6 +6,8 @@
 
 - Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence, preserving complete study-build JSON even for large observations, without changing the legacy build decision or production acceptance gates (#637)
 
+- Capture final tuning comparator operands and explicit positive-target pairing coverage with semantic replay and historical v1 readback; legacy tuning decisions and approval gates unchanged (#644)
+
 - Add five mandatory draft fluid header and declared-usage observations to stored policy v2, including explicit unresolved alternate-family and noncandidate states; preserve raw evidence, historical receipts and locked production approval (#633)
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
@@ -19,6 +21,8 @@
 - Tests: the M3 initialization QC gate on OPM Flow. SPE1 and SPE9 (OPM's, as `arsnt samples` gives it) go from approved models through their initialization view to `arsnt deck qc-data`, with fluid in place from the cells beside Flow's, depth profiles and region references; an invalid region is refused by Flow or failed by Core's check; an acceptance goes stale when the view is made from a changed deck (#622)
 
 - Add read-only registered fluid source integrity observations and black-oil renderer text verification without claiming full import provenance, solver validation or acceptance (#635)
+
+- Record bounded nested INCLUDE source observations around direct fluid import and support read-only comparison with the current registered root; no parser-equivalence, receipt-currentness or engineering acceptance claim (#643)
 
 - Bind exact fluid component specification and registered source dependency observations to current review receipts, retaining historical bundles and locked acceptance (#640)
 

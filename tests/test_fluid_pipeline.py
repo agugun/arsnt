@@ -78,6 +78,11 @@ def test_build_to_qc_ready(tmp_path, cfg, pvt, truth):
     assert observed["reported_checks"] == r["checks"]
     assert observed["inputs"]["dl"] == fi["dl"]
     assert observed["engineering_acceptance"] == "not_evaluated"
+    assert observed["schema"] == "arsnt.fluid_tuning_observation.v2"
+    pair_checks = {c["check"]: c for c in observed["pair_coverage"]["checks"]}
+    for key in ("bo", "rs", "mu_o"):
+        assert pair_checks[key]["actual_pair_count"] > 0
+        assert pair_checks[key]["legacy_aggregate"] == "consistent"
     assert json.loads((Path(r["qc_report"]).parent / "payload.json").read_bytes())["tuning_evidence"] == observed
     html = open(r["qc_report"]).read()
     assert "FieldA_Oil version 1" in html and "within tolerance" in html
@@ -176,4 +181,67 @@ def test_actual_summary_tune_captures_config_and_stage_source(cfg, truth, explic
     assert by_key["bo_fb"]["configured_tolerance"] == .025
     assert by_key["gor"]["comparison_result"] == ("pass" if result["checks"]["gor"]["passed"] else "fail")
     assert by_key["bo"]["reason"] == "dl_not_supplied"
+    pair_checks = {c["check"]: c for c in record["pair_coverage"]["checks"]}
+    assert pair_checks["gor"]["state"] == "complete_positive_targets"
+    assert pair_checks["bo_fb"]["state"] == "complete_positive_targets"
+    assert pair_checks["bo"]["state"] == "not_applicable"
     assert record["engineering_acceptance"] == "not_evaluated"
+
+
+def test_tune_retains_final_comparator_operands_without_extra_engine_calls(monkeypatch):
+    """Synthetic engine values, actual PVTService and engine.compare_dl logic."""
+    from arsnt.pvt import engine
+
+    calls = {"dl": 0, "mu": 0, "regress": 0, "viscosity_regress": 0}
+    spec = default_spec()
+    tuned = replace(spec, kij_c1_plus=0.01)
+    regressed = replace(tuned, kij_c1_plus=0.02)
+    final = replace(regressed, lbc_parameters=[1., 2., 3., 4., 5.])
+    report = {"before": 0., "after": .01, "psat_before": 110.,
+              "psat_after": 100., "psat_error_before": .1, "psat_error_after": 0.}
+    monkeypatch.setattr(engine, "tune_psat", lambda spec, psat: (tuned, report))
+    monkeypatch.setattr(engine, "saturation_pressure", lambda spec: 100.)
+
+    def dl_model(spec, pressures):
+        calls["dl"] += 1
+        # A missing lab pressure stays missing; above-Psat lab point uses
+        # saturation fallback. Initial miss is replaced with final checks.
+        return [{"pressure": 100., "bo_d": 1.5 if spec == tuned else 1.,
+                 "rs_d": 10., "oil_density": 800.}]
+
+    def regress(spec, *args, **kwargs):
+        calls["regress"] += 1
+        return regressed, {"max_error_before": {"bo": .5, "rs": 0.},
+                           "max_error_after": {"bo": 0., "rs": 0.}}
+
+    def mu_model(spec, pressures):
+        calls["mu"] += 1
+        return [{"pressure": p, "mu_o": 1. if spec != final else 2.}
+                for p in pressures]
+
+    def regress_mu(spec, lab):
+        calls["viscosity_regress"] += 1
+        return final, {"points": 5, "max_error_before": -.5, "max_error_after": 0.}
+
+    monkeypatch.setattr(engine, "simulate_dl", dl_model)
+    monkeypatch.setattr(engine, "regress_bo_rs", regress)
+    monkeypatch.setattr(engine, "simulate_viscosity", mu_model)
+    monkeypatch.setattr(engine, "tune_viscosity", regress_mu)
+    dl = [{"pressure": 101., "bo": 1., "rs": 10.},
+          {"pressure": 50., "bo": 1., "rs": 10.}]
+    viscosity = [{"pressure": p, "mu_o": 2.} for p in [100., 90., 80., 70., 60.]]
+    pvt = PVTService()
+    result = pvt.tune(pvt._store(spec), 100., lab_dl=dl, lab_viscosity=viscosity)
+    assert calls == {"dl": 2, "mu": 2, "regress": 1, "viscosity_regress": 1}
+    assert result["within_tolerance"]
+    assert {key: value["error"] for key, value in result["checks"].items()} == {
+        "psat": 0., "bo": 0., "rs": 0., "mu_o": 0.,
+    }
+    record = result["tuning_evidence"]
+    checks = {c["check"]: c for c in record["pair_coverage"]["checks"]}
+    assert checks["bo"]["state"] == "partial_positive_targets"
+    assert checks["bo"]["basis_counts"]["at_saturation_fallback"] == 1
+    assert checks["bo"]["legacy_aggregate"] == "consistent"
+    assert checks["mu_o"]["state"] == "complete_positive_targets"
+    assert record["comparison_capture"]["series"]["bo"][0]["model_value"] == 1.
+    assert record["comparison_capture"]["series"]["mu_o"][0]["model_value"] == 2.

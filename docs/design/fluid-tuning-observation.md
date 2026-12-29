@@ -87,3 +87,5 @@ stages, both tolerance-miss decision paths and notebook-payload persistence
 with the repository's notebook stand-in passed. No real executed notebook,
 Flow or field-model evidence is claimed. Pytest plugin deprecation and JVM
 shutdown signal-handler notices were observed.
+
+Successor: [D4 actual comparison pair coverage](fluid-tuning-pair-coverage.md) extends capture for new tuning runs; the original v1 limitations remain historical.
