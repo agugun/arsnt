@@ -153,7 +153,9 @@ def reservoir(cfg, con, study: str, deck_name: str | None, adopted: dict | None 
     out = _reservoir(cfg, con, study, deck_name)
     deck, run = (adopted or {}).get("deck"), (adopted or {}).get("run")
     out["adopted"] = ({"deck_id": deck.get("deck_id"), "run_id": (run or {}).get("run_id"),
-                       "current": bool(deck.get("current")) and bool((run or {}).get("current"))} if deck else None)
+                       # a baseline when the deck or the run built on it waits for a replacement; no run yet isn't one
+                       "current": bool(deck.get("current")) and (run is None or bool(run.get("current")))}
+                      if deck else None)
     if deck:
         out = _baseline(out, {"id": deck.get("deck_id")}, "deck", "id",
                         f"deck {deck.get('deck_id')}" + (f" and run {run['run_id']}" if run else "")

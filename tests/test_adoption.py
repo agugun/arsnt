@@ -157,4 +157,5 @@ def test_spe1_adopts_its_models_on_approval_and_its_deck_on_acceptance(cfg, spe1
         assert t["status"] == "done" and t["result"]["deck_id"] == spe1["deck_id"]
         assert studies._task(c, studies._study(c, "SPE1")["id"], "run")["status"] == "ready"
         res = readiness.study_readiness(cfg, c, "SPE1")["reservoir"]
-        assert res["status"] == "accepted" and res["adopted"]["deck_id"] == spe1["deck_id"]
+        assert res["status"] == "accepted"
+        assert res["adopted"] == {"deck_id": spe1["deck_id"], "run_id": None, "current": True}   # no run yet
