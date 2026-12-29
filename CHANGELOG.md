@@ -20,6 +20,8 @@
 
 - Add read-only registered fluid source integrity observations and black-oil renderer text verification without claiming full import provenance, solver validation or acceptance (#635)
 
+- Record bounded nested INCLUDE source observations around direct fluid import and support read-only comparison with the current registered root; no parser-equivalence, receipt-currentness or engineering acceptance claim (#643)
+
 - Bind exact fluid component specification and registered source dependency observations to current review receipts, retaining historical bundles and locked acceptance (#640)
 
 - Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
