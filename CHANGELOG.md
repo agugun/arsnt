@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add automated M0A bypass-audit regression tests and pinned Stage C fencing checklist verifying MCP profile isolation, legacy `approve`/`auto_approve` non-elevation, AST import isolation of Stage B/Step 2 modules, and immutable `acceptance_enabled=False` locks (#673)
+
 - Add Core-pinned approved fluid policy artifact (`fluid.direct_import_blackoil.approved` v1, 73 base rules, canonical SHA-256) and pure deterministic policy evaluator with regression and tampering fixtures after #650 P1–P4 owner approval, keeping `acceptance_enabled=False` and all draft blockers locked (#667)
 
 - Geological, rock and well submissions get automatic QC capture, as fluid has (#624): pending on submit, then captured (the QC report and, where the build's notebook writes one, its `qc_summary.json`, bound by digest) or failed with the reason; `arsnt <geo|res|well> auto-qc-status` and `retry-auto-qc`; readiness shows pending as In progress and failed as Needs attention; no new check and no change to approval; readiness's retry next action now quotes the submission time, so it can be copied and run (#669)
