@@ -56,7 +56,11 @@ def test_approval_adopts_a_first_version_and_completes_its_task(cfg, con, qc_fil
     assert case["deck"] is None and case["run"] is None
     # an agent completing it afterwards, as before #680, is a no-op, not an error
     out = studies.complete_task(con, STUDY, "fluid", {"version_id": vid})
-    assert out["already_done"] is True
+    assert out["already_done"] is True and out["unlocked"] == []        # the deck waits for geo, res and well too
+    _status(con, "geo", "done", {"version_id": 1})
+    for kind in ("res", "well"):                                         # an agent told what geo's adoption unlocked
+        _status(con, kind, "ready" if kind == "res" else "waiting")
+    assert studies.complete_task(con, STUDY, "geo", {"version_id": 1})["unlocked"] == ["res"]
     f = _fluid(cfg, con)
     assert f["status"] == "accepted" and f["adopted"]["version_id"] == vid and f["next_action"] is None
 

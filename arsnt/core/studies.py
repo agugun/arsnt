@@ -605,7 +605,11 @@ def complete_task(con, name: str, task: str, result: dict | None = None, actor: 
     if t["status"] == "done" and task in ADOPTED and (result or {}).get(key) is not None and \
             (t["result"] or {}).get(key) == (result or {}).get(key):
         out = status(con, name)        # already done with it: adopted on the person's decision (#680 D1)
-        out["unlocked"], out["already_done"] = [], True
+        # what its completion made ready, as completing it now would have said
+        out["unlocked"] = [nxt for nxt, deps in DEPENDS.items() if task in deps and
+                           _task(con, s["id"], nxt)["status"] == "ready" and
+                           all(_task(con, s["id"], d)["status"] == "done" for d in deps)]
+        out["already_done"] = True
         return out
     if t["status"] not in ("in_progress", "ready"):
         raise ToolError(INVALID_INPUT, f"{task} is {t['status']}; start it first")
