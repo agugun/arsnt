@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Core-pinned approved fluid policy artifact (`fluid.direct_import_blackoil.approved` v1, 73 base rules, canonical SHA-256) and pure deterministic policy evaluator with regression and tampering fixtures after #650 P1–P4 owner approval, keeping `acceptance_enabled=False` and all draft blockers locked (#667)
+
 - Geological, rock and well submissions get automatic QC capture, as fluid has (#624): pending on submit, then captured (the QC report and, where the build's notebook writes one, its `qc_summary.json`, bound by digest) or failed with the reason; `arsnt <geo|res|well> auto-qc-status` and `retry-auto-qc`; readiness shows pending as In progress and failed as Needs attention; no new check and no change to approval; readiness's retry next action now quotes the submission time, so it can be copied and run (#669)
 
 - `arsnt study readiness <study> --json`: each component and the Reservoir case (the study's latest deck) as not started, in progress, ready for review, accepted or needs attention, with why and the next action, read from the states Core already keeps; no acceptance rule or approval step changes (#660)
@@ -12,6 +14,7 @@
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
+- Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
 
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
 
@@ -26,6 +29,7 @@
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
 - Revalidate consolidated fluid selections and complete material-warning intents under one writer-serialized read-only transaction, preserving all draft blockers and legacy decisions (#663)
+- Bind the pinned approved fluid policy to the complete exact current review population, source route and material-warning intents under one serialized diagnostic transaction, without enabling engineering acceptance (#670)
 
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 

@@ -90,11 +90,15 @@ def _capture(cfg, con, version_id, review_id, expected_inventory_sha256):
 
 
 def _project(version_id, review_id, expected_inventory_sha256, intents, snapshot):
+    return _project_context(version_id, review_id, expected_inventory_sha256, intents, snapshot)[0]
+
+
+def _project_context(version_id, review_id, expected_inventory_sha256, intents, snapshot):
     registered, historical, captured, readiness = snapshot
     # Project once from the detached source; check all evidence association,
     # rule/profile/run identities and bytes rather than just table fingerprints.
-    current = review_inventory._project(qc_data._build_captured_data(version_id, captured),
-                                        version_id, review_id)
+    data = qc_data._build_captured_data(version_id, captured)
+    current = review_inventory._project(data, version_id, review_id)
     if current.inventory.sha256 != expected_inventory_sha256 or current != historical:
         raise qc.PolicyError("fluid review inventory changed; refresh review")
     batch = warning_intents.bind_warning_intents(current, expected_inventory_sha256, intents)
@@ -131,7 +135,7 @@ def _project(version_id, review_id, expected_inventory_sha256, intents, snapshot
                 blockers.append(DraftBlocker(assessment.blocker, scope.scope, finding.rule.rule_id,
                                              assessment.finding_sha256,
                                              assessment.finding_sha256 in proposed))
-    return FluidAcceptancePreflight(registered, current.inventory, batch, legacy, tuple(blockers))
+    return FluidAcceptancePreflight(registered, current.inventory, batch, legacy, tuple(blockers)), current, data
 
 
 @dataclass(frozen=True)
@@ -181,6 +185,13 @@ def _locked_decision_preflight(cfg, target: ReviewedDecisionTarget,
 
 def _revalidate_locked(cfg, con, target, intents):
     """Shared currentness checks; caller must own the Core writer lock."""
+    snapshot = _locked_target_snapshot(cfg, con, target)
+    result = _project(target.version_id, target.review_id, target.inventory_sha256, intents, snapshot)
+    _require_legacy_guard(result)
+    return result
+
+
+def _locked_target_snapshot(cfg, con, target):
     if not con.in_transaction:
         raise qc.PolicyError("fluid decision requires a locked transaction")
     snapshot = _capture(cfg, con, target.version_id, target.review_id, target.inventory_sha256)
@@ -193,10 +204,12 @@ def _revalidate_locked(cfg, con, target, intents):
             or report.get("sha256") != target.report_sha256
             or readiness["qc_ready_at"] != target.submitted_at):
         raise qc.PolicyError("fluid submission changed; refresh review")
-    result = _project(target.version_id, target.review_id, target.inventory_sha256, intents, snapshot)
+    return snapshot
+
+
+def _require_legacy_guard(result):
     if not result.legacy.guard_passed:
         raise qc.PolicyError("legacy fluid review guard refused: " + str(result.legacy.reason))
-    return result
 
 
 @dataclass(frozen=True)
@@ -239,6 +252,15 @@ def read_locked_acceptance_batch(cfg, selections: tuple[FluidDecisionSelection, 
     intact. This is not consolidated approval or a mixed-component contract.
     The writer lock does not make externally writable artifacts immutable.
     """
+    return _read_locked_batch(cfg, selections, bind_policy=False)
+
+
+def read_locked_policy_batch(cfg, selections: tuple[FluidDecisionSelection, ...]):
+    """Internal policy-bound diagnostic; same lock and no decision/writer API."""
+    return _read_locked_batch(cfg, selections, bind_policy=True)
+
+
+def _read_locked_batch(cfg, selections, *, bind_policy):
     qc._items(selections, FluidDecisionSelection, "fluid decision selections")
     if not 1 <= len(selections) <= 64:
         raise qc.PolicyError("fluid decision batch requires 1 to 64 selections")
@@ -259,7 +281,16 @@ def read_locked_acceptance_batch(cfg, selections: tuple[FluidDecisionSelection, 
             if row[0] in model_ids:
                 raise qc.PolicyError("only one revision per fluid model may be selected")
             model_ids.add(row[0])
-            result = _revalidate_locked(cfg, con, target, selection.intents)
-            _require_complete_warning_intents(result)
-            results.append(result)
+            if bind_policy:
+                from . import approved_policy_preflight
+                snapshot = _locked_target_snapshot(cfg, con, target)
+                result, current, data = _project_context(
+                    target.version_id, target.review_id, target.inventory_sha256, selection.intents, snapshot)
+                _require_legacy_guard(result)
+                _require_complete_warning_intents(result)
+                results.append(approved_policy_preflight._bind_current(target, result, current, data))
+            else:
+                result = _revalidate_locked(cfg, con, target, selection.intents)
+                _require_complete_warning_intents(result)
+                results.append(result)
         return tuple(results)
