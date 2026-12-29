@@ -441,6 +441,9 @@ def initial_state(folder: Path) -> dict:
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
               if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM", "PVTNUM", "ROCKNUM")}
+    init_names = [a[0] for a in init.arrays]
+    logihead = [bool(x) for x in init["LOGIHEAD"]] if "LOGIHEAD" in init_names else None     # #638 D4
+    endpoint_arrays = [k for k in ENDPOINT_ARRAYS if k in init_names]
     smry = ESmry(str(folder / f"{stem}.SMSPEC"))
     keys = set(smry.keys())
     in_place = {k: float(smry[k][0]) for k in FIELD_VECTORS if k in keys}
@@ -467,7 +470,7 @@ def initial_state(folder: Path) -> dict:
             except Exception:  # noqa: BLE001
                 pass
     return {"stem": stem, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions,
-            "split": split}
+            "split": split, "logihead": logihead, "endpoint_arrays": endpoint_arrays}
 
 
 # ---- #608: fluid in place from the initialized cells, beside Flow's
@@ -646,6 +649,126 @@ def region_references(s: dict, stored: dict) -> dict:
                        "values": values, "unused": unused})
     return {"status": "available", "pore_volume": pv_name, "rock_selector": stored.get("rock_selector"),
             "arrays": arrays}
+
+
+# ---- #638: do the stored PVT and saturation tables span the initial state?
+
+COVERAGE_TABLES = {      # per region array: (model, table, column, the cell quantity set beside its range)
+    "PVTNUM": [("fluid", "pvto", "pressure", "PRESSURE"), ("fluid", "pvto", "rs", "RS"),
+               ("fluid", "pvdo", "pressure", "PRESSURE"), ("fluid", "pvtg", "pressure", "PRESSURE"),
+               ("fluid", "pvtg", "rv", "RV"), ("fluid", "pvdg", "pressure", "PRESSURE")],
+    "SATNUM": [("res", "swof", "sw", "SWAT"), ("res", "swfn", "sw", "SWAT"), ("res", "sgof", "sg", "SGAS"),
+               ("res", "sgfn", "sg", "SGAS"), ("res", "sof3", "so", "SOIL")],
+}
+NO_RANGE = [("PVTNUM", "fluid", "pvtw", "one reference pressure and a compressibility: no pressure range to span")]
+# What OPM writes to the INIT for end-point scaling (opm-common WriteInit.cpp ScalingVectors), and LOGIHEAD's item for
+# ENDSCALE (VectorItems/logihead.hpp, EndScale = 16): the arrays are written whenever the deck defines them, the flag
+# says whether Flow uses them.
+ENDPOINT_ARRAYS = ("SWL", "SWCR", "SWU", "SGL", "SGCR", "SGU", "SOWCR", "SOGCR")
+LOGIHEAD_ENDSCALE = 16
+
+
+def stored_ranges(con, deck: dict) -> dict:
+    """Per region array, per table and column the deck's stored versions hold, each region number's [min, max]
+    (#638 D1-D2); and the tables with no range, with their region numbers."""
+    vids = {"fluid": deck.get("fluid_version_id"), "res": deck.get("res_version_id")}
+    out = {}
+    for array, specs in COVERAGE_TABLES.items():
+        col_of = {"PVTNUM": "pvtnum", "SATNUM": "satnum"}[array]
+        rows = []
+        for model, table, column, quantity in specs:
+            if not vids[model]:
+                continue
+            ranges = {int(r[0]): [float(r[1]), float(r[2])] for r in con.execute(
+                f"SELECT {col_of}, MIN({column}), MAX({column}) FROM {table} WHERE version_id = ? GROUP BY {col_of}",
+                (vids[model],))}
+            if ranges:
+                rows.append({"table": table, "column": column, "quantity": quantity, "ranges": ranges})
+        out[array] = rows
+    none = []
+    for array, model, table, why in NO_RANGE:
+        if vids[model]:
+            nums = sorted(int(r[0]) for r in con.execute(
+                f"SELECT DISTINCT {array.lower()} FROM {table} WHERE version_id = ?", (vids[model],)))
+            if nums:
+                none.append({"array": array, "table": table, "values": nums, "reason": why})
+    return {"tables": out, "not_applicable": none}
+
+
+def table_coverage(s: dict, stored: dict) -> dict:
+    """Each region value's initial cells beside its stored tables' ranges (#638): the table's min and max, the cells'
+    min and max, and the cells and pore volume below and above it. Reported, not judged (D5). Saturations aren't
+    evaluated while end-point scaling is on, or can't be told: Flow then rescales the tables per cell (D4)."""
+    st, sta = s["state"], s["static"]
+    porv = sta.get("PORV")
+    if porv is None:
+        return {"status": "not_available", "reason": "the INIT file has no PORV, so no active cells"}
+    active = porv > 0
+    n = int(active.sum())
+    if "RPORV" in st and st["RPORV"].size == n:
+        pv, pv_name = st["RPORV"], "RPORV"
+    else:
+        pv, pv_name = porv[active], "PORV"
+    q = {k: st[k] for k in ("PRESSURE", "RS", "RV", "SWAT", "SGAS") if k in st and st[k].size == n}
+    if "SWAT" in q or "SGAS" in q:
+        q["SOIL"] = 1.0 - q.get("SWAT", np.zeros(n)) - q.get("SGAS", np.zeros(n))     # as #608 reads it
+    lh = s.get("logihead")
+    scaling = None if lh is None or len(lh) <= LOGIHEAD_ENDSCALE else bool(lh[LOGIHEAD_ENDSCALE])
+    arrays = []
+    for array in COVERAGE_TABLES:
+        a = sta.get(array)
+        written = a is not None and a.size in (porv.size, n)
+        vals = (a[active] if a.size == porv.size else a).astype(int) if written else np.ones(n, dtype=int)
+        row = {"array": array, "written": written,
+               "note": None if written else "not in the INIT file: every active cell counts as region 1, as Flow "
+                                            "reads a deck without it"}
+        held = (stored.get("tables") or {}).get(array) or []
+        if not held:
+            arrays.append({**row, "status": "not_evaluated", "tables": [],
+                           "reason": "the deck's stored models hold no table selected by " + array})
+            continue
+        if array == "SATNUM" and scaling is not False:
+            why = ("end-point scaling is on (ENDSCALE): Flow rescales the saturation tables per cell, so their stored "
+                   "range isn't the one it uses" if scaling else
+                   "the INIT file has no LOGIHEAD item for end-point scaling, so whether Flow rescales the saturation "
+                   "tables can't be told")
+            arrays.append({**row, "status": "not_evaluated", "tables": [], "reason": why})
+            continue
+        used = sorted(int(v) for v in np.unique(vals))
+        tables = []
+        for t in held:
+            base = {"table": t["table"], "column": t["column"], "quantity": t["quantity"]}
+            if t["quantity"] not in q:
+                tables.append({**base, "status": "not_evaluated", "values": [],
+                               "reason": f"the restart file has no {t['quantity']} at report step 0"
+                               if t["quantity"] != "SOIL" else "the restart file has neither SWAT nor SGAS"})
+                continue
+            rows = []
+            for v in used:
+                m = vals == v
+                if v not in t["ranges"]:
+                    rows.append({"value": v, "cells": int(m.sum()), "status": "not_evaluated",
+                                 "reason": f"no {t['table']} for {array} {v} (see region_references)"})
+                    continue
+                lo, hi = t["ranges"][v]
+                x, w = q[t["quantity"]][m], pv[m]
+                ok = np.isfinite(x)
+                below, above = ok & (x < lo), ok & (x > hi)
+                rows.append({
+                    "value": v, "status": "evaluated", "table_min": lo, "table_max": hi,
+                    "cells": int(m.sum()), "pore_volume": float(w.sum()),
+                    "cell_min": float(x[ok].min()) if ok.any() else None,
+                    "cell_max": float(x[ok].max()) if ok.any() else None,
+                    "below_cells": int(below.sum()), "below_pore_volume": float(w[below].sum()),
+                    "above_cells": int(above.sum()), "above_pore_volume": float(w[above].sum()),
+                    "non_finite": int((~ok).sum()),
+                })
+            tables.append({**base, "status": "evaluated", "values": rows})
+        arrays.append({**row, "status": "evaluated", "tables": tables})
+    return {"status": "available", "pore_volume": pv_name, "judged": False,
+            "endpoint_scaling": {"on": scaling, "arrays": list(s.get("endpoint_arrays") or [])},
+            "units": {"pressure": (s.get("units") or {}).get("FPR")},
+            "arrays": arrays, "not_applicable": stored.get("not_applicable") or []}
 
 
 def _compare(core: float | None, flow: float | None) -> dict:
@@ -843,6 +966,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
                "depth_profiles": depth_profiles(s, contacts),
                "region_references": region_references(s, stored_tables(con, d)),
+               "table_coverage": table_coverage(s, stored_ranges(con, d)),
                "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
                              "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)

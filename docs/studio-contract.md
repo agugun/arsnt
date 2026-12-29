@@ -526,6 +526,32 @@ number.
 - **`scope_gaps`:** `region_references_not_evaluated` while not available (a view made before #618 says to make it
   again); `region_references_partial` when an array wasn't evaluated.
 
+## Do the stored tables span the initial state (#638)
+
+`arsnt deck qc-data <deck_id> --json` gives `table_coverage`: each PVTNUM and SATNUM value's active cells at report
+step 0, beside the range of each table the deck's stored fluid and res versions hold for it. Nothing is judged
+(`judged` false): Flow extrapolating isn't an error by itself.
+
+- **What is set beside what:**
+  - PVTNUM: initial `PRESSURE` beside the pressures of `pvto` (saturated and undersaturated rows), `pvdo`, `pvtg`
+    and `pvdg`; `RS` beside `pvto`'s Rs; `RV` beside `pvtg`'s Rv.
+  - SATNUM: `SWAT` beside `swof`'s or `swfn`'s Sw; `SGAS` beside `sgof`'s or `sgfn`'s Sg; SOIL (1 − SWAT − SGAS, as
+    in #608) beside `sof3`'s So.
+- **Each array:** `array`, `written` (false: every active cell counts as region 1, with a `note`, as in #618),
+  `status` (`evaluated`, or `not_evaluated` with a `reason`) and `tables`.
+- **Each table:** `table`, `column`, `quantity`, `status` (`not_evaluated` when the restart file doesn't write the
+  quantity) and `values`.
+- **Each value:** `value`, `status`, `table_min`, `table_max`, `cells`, `pore_volume`, `cell_min`, `cell_max`,
+  `below_cells`, `below_pore_volume`, `above_cells`, `above_pore_volume`, `non_finite` (left out of the rest). A value
+  with no such table is `not_evaluated` (`region_references` says so as a failure). `pore_volume` at the top names
+  RPORV or PORV.
+- **End-point scaling:** `endpoint_scaling` gives `on` (the INIT's LOGIHEAD ENDSCALE flag; null when it can't be
+  read) and the end-point `arrays` the INIT holds. While it is on, or can't be told, SATNUM is `not_evaluated`:
+  Flow rescales the tables per cell, so the stored range isn't the one it uses (maintainer's decision).
+- **`not_applicable`:** `pvtw`, with its region values: one reference pressure, no range to span.
+- **`scope_gaps`:** `table_coverage_not_evaluated` while not available (a view made before #638 says to make it
+  again); `table_coverage_partial` when an array, table or value wasn't evaluated.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)

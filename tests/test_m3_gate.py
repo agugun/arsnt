@@ -84,9 +84,22 @@ def test_a_supported_deck_from_its_view_to_the_dataset(cfg, which):
     checks = {c["check"]: c["status"] for c in ds["deck_checks"]["checks"] if c["area"] == "regions"}
     assert checks and set(checks.values()) == {"pass"}
 
+    cov = ds["table_coverage"]                                         # #638: no end-point scaling in either deck
+    assert cov["status"] == "available" and cov["endpoint_scaling"]["on"] is False, (which, cov)
+    for a in cov["arrays"]:
+        assert a["status"] == "evaluated" and a["tables"], (which, a)
+        for t in a["tables"]:
+            assert t["status"] == "evaluated" and t["values"], (which, t)
+            assert all(v["status"] == "evaluated" and v["cells"] > 0 for v in t["values"]), (which, t)
+    assert {(t["table"], t["column"]) for a in cov["arrays"] for t in a["tables"]} >= {
+        ("pvto", "pressure"), ("pvto", "rs"), ("pvdg", "pressure"), ("swof", "sw"), ("sgof", "sg")}
+
     assert set(ds["scope_gaps"]) == BY_DESIGN | NO_VAPOIL, (which, ds["scope_gaps"])
     # what Flow and Core give, for the issue's record; never judged
     print(which, {r["component"]: (r["core"], r["flow"], r["rel_delta"]) for r in fip["field"]})
+    print(which, {(a["array"], t["table"], t["column"], v["value"]): (v["table_min"], v["table_max"], v["cell_min"],
+                   v["cell_max"], v["below_cells"], v["above_cells"])
+                  for a in cov["arrays"] for t in a["tables"] for v in t["values"]})
 
 
 def _cells(con, deck_id: int) -> int:

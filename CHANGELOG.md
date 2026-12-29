@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `arsnt deck qc-data` gives `table_coverage`: each PVTNUM and SATNUM value's initial pressure, Rs, Rv and saturations beside the range of its stored PVT and saturation tables, with the cells and pore volume below and above it. Reported, not judged; saturations aren't evaluated while end-point scaling is on (#638)
+
 - Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence, preserving complete study-build JSON even for large observations, without changing the legacy build decision or production acceptance gates (#637)
 
 - Add five mandatory draft fluid header and declared-usage observations to stored policy v2, including explicit unresolved alternate-family and noncandidate states; preserve raw evidence, historical receipts and locked production approval (#633)
