@@ -116,57 +116,49 @@ class TestLinkedDecisionPersistenceRehearsal(unittest.TestCase):
                          separators=(",", ":"), ensure_ascii=True).encode("ascii")
         digest = hashlib.sha256(raw).hexdigest()
         con = self.con
-        try:
-            with db.transaction(con):
-                previous = con.execute(
-                    "SELECT request_sha256,request_bytes FROM rehearsal_batch WHERE request_id=?",
-                    (request_id,)).fetchone()
-                if previous is not None:
-                    if tuple(previous) != (digest, raw):
-                        raise RehearsalRefusal("same request ID with different targets or intents")
-                else:
-                    con.execute("INSERT INTO rehearsal_batch VALUES (?,?,?)", (request_id, digest, raw))
-                    for pos, s in enumerate(selections):
-                        prior = con.execute("SELECT coalesce(max(id),0) FROM approvals").fetchone()[0]
-                        models.decide(con, "fluid", s.version_id, "approved", "synthetic test reviewer",
-                                      s.report_file_id, qc_ready_at=s.submitted_at)
-                        now = con.execute(
-                            "SELECT id FROM approvals WHERE id>? AND model_kind='fluid' AND version_id=? "
-                            "AND decision='approved' AND qc_report_file_id=?",
-                            (prior, s.version_id, s.report_file_id)).fetchall()
-                        if len(now) != 1:
-                            raise RehearsalRefusal("legacy approval link not unique")
-                        con.execute("INSERT INTO rehearsal_target VALUES (?,?,?,?)",
-                                    (request_id, pos, now[0][0], s.version_id))
-                        con.execute("INSERT INTO rehearsal_warning VALUES (?,?,?,?)",
-                                    (request_id, pos, s.proposed_warning_sha256, s.proposed_justification))
-                    con.execute("INSERT INTO rehearsal_consumption VALUES (?,?)", (request_id, digest))
-                # Retry must read the exact complete linked rows, not just
-                # a consumed flag or existing request ID.
-                used = con.execute("SELECT request_sha256 FROM rehearsal_consumption WHERE request_id=?",
-                                   (request_id,)).fetchone()
-                rows = tuple(tuple(r) for r in con.execute(
-                    "SELECT t.position,t.approval_id,t.version_id,a.model_kind,a.version_id,"
-                    "a.qc_report_file_id,a.decision,w.finding_sha256,w.justification "
-                    "FROM rehearsal_target t JOIN approvals a ON a.id=t.approval_id "
-                    "JOIN rehearsal_warning w ON w.request_id=t.request_id AND w.position=t.position "
-                    "WHERE t.request_id=? ORDER BY t.position", (request_id,)))
-                if used is None or used[0] != digest or len(rows) != len(selections):
-                    raise RehearsalRefusal("incomplete linked receipt")
-                for pos, (row, selection) in enumerate(zip(rows, selections)):
-                    if (row[0] != pos or row[2:] != (
-                            selection.version_id, "fluid", selection.version_id,
-                            selection.report_file_id, "approved", selection.proposed_warning_sha256,
-                            selection.proposed_justification)):
-                        raise RehearsalRefusal("inconsistent linked receipt")
-                return rows
-        except BaseException:
-            # db.transaction currently rolls back body exceptions, but a
-            # failure raised by COMMIT can leave the connection in a
-            # transaction. The test harness must clean it up explicitly.
-            if con.in_transaction:
-                con.execute("ROLLBACK")
-            raise
+        with db.transaction(con):
+            previous = con.execute(
+                "SELECT request_sha256,request_bytes FROM rehearsal_batch WHERE request_id=?",
+                (request_id,)).fetchone()
+            if previous is not None:
+                if tuple(previous) != (digest, raw):
+                    raise RehearsalRefusal("same request ID with different targets or intents")
+            else:
+                con.execute("INSERT INTO rehearsal_batch VALUES (?,?,?)", (request_id, digest, raw))
+                for pos, s in enumerate(selections):
+                    prior = con.execute("SELECT coalesce(max(id),0) FROM approvals").fetchone()[0]
+                    models.decide(con, "fluid", s.version_id, "approved", "synthetic test reviewer",
+                                  s.report_file_id, qc_ready_at=s.submitted_at)
+                    now = con.execute(
+                        "SELECT id FROM approvals WHERE id>? AND model_kind='fluid' AND version_id=? "
+                        "AND decision='approved' AND qc_report_file_id=?",
+                        (prior, s.version_id, s.report_file_id)).fetchall()
+                    if len(now) != 1:
+                        raise RehearsalRefusal("legacy approval link not unique")
+                    con.execute("INSERT INTO rehearsal_target VALUES (?,?,?,?)",
+                                (request_id, pos, now[0][0], s.version_id))
+                    con.execute("INSERT INTO rehearsal_warning VALUES (?,?,?,?)",
+                                (request_id, pos, s.proposed_warning_sha256, s.proposed_justification))
+                con.execute("INSERT INTO rehearsal_consumption VALUES (?,?)", (request_id, digest))
+            # Retry must read the exact complete linked rows, not just
+            # a consumed flag or existing request ID.
+            used = con.execute("SELECT request_sha256 FROM rehearsal_consumption WHERE request_id=?",
+                               (request_id,)).fetchone()
+            rows = tuple(tuple(r) for r in con.execute(
+                "SELECT t.position,t.approval_id,t.version_id,a.model_kind,a.version_id,"
+                "a.qc_report_file_id,a.decision,w.finding_sha256,w.justification "
+                "FROM rehearsal_target t JOIN approvals a ON a.id=t.approval_id "
+                "JOIN rehearsal_warning w ON w.request_id=t.request_id AND w.position=t.position "
+                "WHERE t.request_id=? ORDER BY t.position", (request_id,)))
+            if used is None or used[0] != digest or len(rows) != len(selections):
+                raise RehearsalRefusal("incomplete linked receipt")
+            for pos, (row, selection) in enumerate(zip(rows, selections)):
+                if (row[0] != pos or row[2:] != (
+                        selection.version_id, "fluid", selection.version_id,
+                        selection.report_file_id, "approved", selection.proposed_warning_sha256,
+                        selection.proposed_justification)):
+                    raise RehearsalRefusal("inconsistent linked receipt")
+            return rows
 
     def _state(self):
         return tuple(tuple(r) for r in self.con.execute(

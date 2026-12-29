@@ -680,14 +680,28 @@ def init_db(path: str | Path) -> None:
 
 @contextmanager
 def transaction(con: sqlite3.Connection):
+    """Own one write transaction; never leave a failed commit pending.
+
+    BEGIN stays outside the handler: a failed BEGIN must not roll back a
+    transaction that belongs to the caller. On body or COMMIT failure, roll
+    back only if SQLite has not already done so. If cleanup itself fails,
+    close the connection rather than leave pending writes available to reuse.
+    """
     con.execute("BEGIN IMMEDIATE")
     try:
         yield con
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
-    else:
         con.execute("COMMIT")
+    except BaseException as error:
+        try:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+        except BaseException as rollback_error:
+            error.add_note(f"Transaction rollback failed: {rollback_error!r}; discarding connection")
+            try:
+                con.close()
+            except BaseException as close_error:
+                error.add_note(f"Connection close failed: {close_error!r}; do not reuse connection")
+        raise
 
 
 @contextmanager
