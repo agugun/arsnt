@@ -10,7 +10,10 @@ import hashlib
 import json
 import math
 
+from . import tuning_pairs
+
 SCHEMA = "arsnt.fluid_tuning_observation.v1"
+SCHEMA_V2 = "arsnt.fluid_tuning_observation.v2"
 _KEYS = ("psat", "bo", "rs", "gor", "bo_fb", "mu_o")
 _TOL = {"psat": "psat", "bo": "bo", "rs": "rs", "gor": "gor", "bo_fb": "bo", "mu_o": "mu_o"}
 
@@ -45,12 +48,13 @@ def _row_targets(rows, column):
 
 
 def capture(*, psat_lab, lab_dl, lab_viscosity, measured_gor, measured_bo,
-            summary_stages, stage_source, tolerances, checks, regress_dl, recombine):
+            summary_stages, stage_source, tolerances, checks, regress_dl, recombine, comparison_capture=None):
     """Capture actual arguments and reported check results, not invented pairs.
 
     A noncanonical record cannot be persisted as checked evidence. Return an
     explicit unavailable state rather than disrupting historical tuning behavior.
     """
+    schema = SCHEMA if comparison_capture is None else SCHEMA_V2
     try:
         # No defaults are applied here: the caller supplies the actual copied
         # effective configuration, including any custom GOR tolerance.
@@ -105,7 +109,7 @@ def capture(*, psat_lab, lab_dl, lab_viscosity, measured_gor, measured_bo,
                                  "tolerance_config_key": tol_key, "configured_tolerance": threshold,
                                  "reported_check": check, "comparison_result": result, "reason": reason})
         body = {
-            "schema": SCHEMA, "capture_state": "recorded", "inputs": inputs,
+            "schema": schema, "capture_state": "recorded", "inputs": inputs,
             "configured_tolerances": tolerances, "reported_checks": checks, "observations": observations,
             "unit_system": "METRIC", "pressure_unit": "bar absolute", "error_unit": "fraction",
             "basis": {"psat": "saturation pressure", "bo": "DL residual oil",
@@ -118,11 +122,14 @@ def capture(*, psat_lab, lab_dl, lab_viscosity, measured_gor, measured_bo,
                               "deck_table_equivalence", "engineering_acceptance"],
             "engineering_acceptance": "not_evaluated",
         }
+        if comparison_capture is not None:
+            body["comparison_capture"] = comparison_capture
+            body["pair_coverage"] = tuning_pairs.review(inputs, checks, observations, comparison_capture)
         # Detach the record from mutable caller data and bind a canonical digest.
         digest = _digest(body)
         return {**json.loads(json.dumps(body, allow_nan=False)), "sha256": digest}
     except (TypeError, ValueError, OverflowError, AttributeError):
-        return {"schema": SCHEMA, "capture_state": "unavailable",
+        return {"schema": schema, "capture_state": "unavailable",
                 "reason": "noncanonical_tuning_input_or_result", "engineering_acceptance": "not_evaluated"}
 
 
@@ -133,19 +140,55 @@ def read_stored(spec):
                 "engineering_acceptance": "not_evaluated"}
     record = spec["tuning_evidence"]
     try:
-        if isinstance(record, dict) and record.get("schema") == SCHEMA:
+        if isinstance(record, dict) and record.get("schema") in (SCHEMA, SCHEMA_V2):
+            schema = record["schema"]
             if record.get("capture_state") == "unavailable":
-                if record == {"schema": SCHEMA, "capture_state": "unavailable",
+                if record == {"schema": schema, "capture_state": "unavailable",
                               "reason": "noncanonical_tuning_input_or_result",
                               "engineering_acceptance": "not_evaluated"}:
                     return dict(record)
             elif record.get("capture_state") == "recorded":
                 body = {k: v for k, v in record.items() if k != "sha256"}
+                # Replay the source-defined applicability, tolerance and pair
+                # review from captured operands. A re-hashed false observation
+                # must not be treated as semantically consistent.
+                inputs = body["inputs"]
+                replay = capture(
+                    psat_lab=inputs["psat_lab"], lab_dl=inputs["dl"], lab_viscosity=inputs["viscosity"],
+                    measured_gor=inputs["measured_gor"], measured_bo=inputs["measured_bo"],
+                    summary_stages=inputs["summary_stages"], stage_source=inputs["summary_stage_source"],
+                    tolerances=body["configured_tolerances"], checks=body["reported_checks"],
+                    regress_dl=inputs["regress_dl"], recombine=inputs["recombine"],
+                    comparison_capture=body["comparison_capture"] if schema == SCHEMA_V2 else None,
+                )
                 if (record.get("sha256") == _digest(body)
-                        and body.get("engineering_acceptance") == "not_evaluated"
-                        and _digest(body.get("reported_checks")) == _digest(spec.get("checks"))):
+                        and _digest(record) == _digest(replay)
+                        and _digest(body["reported_checks"]) == _digest(spec.get("checks"))):
+                    # Cross-check the existing Psat report where stored, without
+                    # manufacturing it for standalone or historical captures.
+                    psat = spec.get("psat_tuning")
+                    if schema == SCHEMA_V2 and psat is not None and body["comparison_capture"]["state"] == "captured":
+                        if (psat.get("psat_after") != body["comparison_capture"]["scalar_models"].get("psat")
+                                or psat.get("psat_error_after") != body["reported_checks"].get("psat", {}).get("error")):
+                            raise ValueError("stored saturation report disagrees")
+                    if schema == SCHEMA_V2 and "separator_stages" in spec:
+                        saved_stages = spec["separator_stages"]
+                        stage_source = inputs["summary_stage_source"]
+                        if (stage_source == "explicit" and saved_stages != inputs["summary_stages"]
+                                or stage_source == "default" and saved_stages):
+                            raise ValueError("stored separator basis disagrees")
                     return json.loads(json.dumps(record, allow_nan=False))
-    except (TypeError, ValueError, OverflowError):
+    except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
         pass
     return {"schema": SCHEMA, "capture_state": "unavailable", "reason": "invalid_or_inconsistent_capture",
             "engineering_acceptance": "not_evaluated"}
+
+
+def read_pair_coverage(spec):
+    """Read verified semantic pair observations, without a historical backfill."""
+    record = read_stored(spec)
+    if record["capture_state"] != "recorded":
+        return {"state": "unavailable", "reason": record["reason"]}
+    if record["schema"] == SCHEMA:
+        return {"state": "unavailable", "reason": "historical_tune_time_pair_capture_missing"}
+    return record["pair_coverage"]
