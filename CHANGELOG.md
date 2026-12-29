@@ -4,6 +4,8 @@
 
 - Add Core-pinned approved fluid policy artifact (`fluid.direct_import_blackoil.approved` v1, 73 base rules, canonical SHA-256) and pure deterministic policy evaluator with regression and tampering fixtures after #650 P1–P4 owner approval, keeping `acceptance_enabled=False` and all draft blockers locked (#667)
 
+- `arsnt study readiness <study> --json`: each component and the Reservoir case (the study's latest deck) as not started, in progress, ready for review, accepted or needs attention, with why and the next action, read from the states Core already keeps; no acceptance rule or approval step changes (#660)
+
 - Add direct-import black-oil profile assessment and OPM Flow (`flow 2026.04`) renderer-vs-source initialization verification across METRIC/FIELD, optional WATER, RSVD/PBVD, multi-region NTPVT, and out-of-profile blockers while preserving locked acceptance (#658)
 
 - Capture immutable, read-only parser-consumed root and nested INCLUDE source snapshots before direct fluid import, bind closure digests and external drift detection to fluid component dependencies, and fail closed on missing/cyclic/escaping/corrupt sources while preserving historical receipts and locked acceptance (#657)
