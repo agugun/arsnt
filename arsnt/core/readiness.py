@@ -53,6 +53,33 @@ def _fluid_capture(con, v: dict) -> str | None:
         return "failed"
 
 
+def _model_capture(con, kind: str, v: dict) -> str | None:
+    """Geological, rock or well automatic QC for the exact submission (#669), as _fluid_capture reads fluid's."""
+    from . import auto_qc
+    try:
+        return auto_qc.latest(con, kind, v["version_id"], v["qc_report_file_id"], v["qc_ready_at"])
+    except ValueError:
+        return "failed"
+
+
+def _capture_status(con, kind, latest, label, detail) -> dict | None:
+    """In progress while the submission's automatic QC is pending, needs attention when it failed; None when it was
+    captured or never recorded (a submission from before #624 or #669): then the review guard decides."""
+    capture = _fluid_capture(con, latest) if kind == "fluid" else _model_capture(con, kind, latest)
+    detail["automatic_qc"] = capture
+    vid = latest["version_id"]
+    retry = (f"arsnt {kind} retry-auto-qc {vid} --report-id {latest['qc_report_file_id']} --submitted-at "
+             f"'{latest['qc_ready_at']}' --json")
+    if capture == "pending":
+        return _status("in_progress", f"{label}'s automatic QC is pending",
+                       f"check it (arsnt {kind} auto-qc-status {vid} --json); if it was interrupted, retry it: "
+                       f"{retry}", detail)
+    if capture == "failed":
+        return _status("needs_attention", f"{label}'s automatic QC failed to run",
+                       f"see why (arsnt {kind} auto-qc-status {vid} --json), then retry it: {retry}", detail)
+    return None
+
+
 def component(con, study: str, kind: str, name: str | None) -> dict:
     """One component's status (#660 D3-D4)."""
     from .models import review_readiness
@@ -75,20 +102,9 @@ def component(con, study: str, kind: str, name: str | None) -> dict:
                                   f"the {agent} builds a new version after the fix (arsnt review list shows the "
                                   "reviewer's comment)", detail)}
     # qc_ready: waiting for a decision, unless something blocks it
-    if kind == "fluid":
-        capture = _fluid_capture(con, latest)
-        detail["automatic_qc"] = capture
-        if capture == "pending":
-            return {**base, **_status(
-                "in_progress", f"{label}'s automatic QC is pending",
-                f"check it (arsnt fluid auto-qc-status {vid} --json); if it was interrupted, retry it: arsnt fluid "
-                f"retry-auto-qc {vid} --report-id {latest['qc_report_file_id']} --submitted-at "
-                f"{latest['qc_ready_at']} --json", detail)}
-        if capture == "failed":
-            return {**base, **_status(
-                "needs_attention", f"{label}'s automatic QC failed to run",
-                f"retry it: arsnt fluid retry-auto-qc {vid} --report-id {latest['qc_report_file_id']} "
-                f"--submitted-at {latest['qc_ready_at']} --json", detail)}
+    captured = _capture_status(con, kind, latest, label, detail)     # #624 fluid, #669 geo, res and well
+    if captured:
+        return {**base, **captured}
     r = review_readiness(con, kind, vid)
     guard = r["legacy_review"]
     detail.update(review_guard=guard["reason"], open_change_comments=r["open_change_comments"])

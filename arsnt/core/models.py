@@ -235,6 +235,10 @@ def submit_for_review(con, kind: str, version_id: int, qc_report_file_id: int, m
             # observable without modifying the frozen engineering header.
             from ..fluid.capture_lifecycle import record
             record(con, version_id, qc_report_file_id, submitted, "pending")
+        elif kind in ("geo", "res", "well"):
+            # #669: the same for geological, rock and well, under each kind's own tool name
+            from .auto_qc import record as record_qc
+            record_qc(con, kind, version_id, qc_report_file_id, submitted, "pending")
         _db(con.execute, f"UPDATE {k['versions']} SET qc_json = ?, qc_report_file_id = ? WHERE id = ?",
             (json.dumps(qc), qc_report_file_id, version_id))
         _db(con.execute, f"UPDATE {k['versions']} SET status = 'qc_ready', qc_ready_at = ? WHERE id = ?",

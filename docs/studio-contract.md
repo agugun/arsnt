@@ -615,6 +615,38 @@ built from the states Core already keeps, writes nothing, changes no acceptance 
     versions are always approved: the schema refuses a deck on any other.
 - `statuses` counts each status over the five; `spoken_summary` says it in a line.
 
+## Automatic QC of geological, rock and well submissions (#669)
+
+When a geo, res or well version is submitted, Core records an automatic QC observation for that exact submission
+(version, QC report, submitted at), as it does for fluid (#624, under fluid's own commands):
+- **pending:** recorded with the submission, in the same transaction;
+- **captured:** the QC the build produced is there and readable, bound by digest:
+  - the QC report: the registered one, on disk, with its registered bytes;
+  - `qc_summary.json`, when the build's QC notebook ran (the version's QC folder holds its `payload.json`). A build
+    with no payload, such as a deck rebuild or an import, has a static report and no summary: `"summary":
+    "not_produced"`, which is captured, not failed;
+- **failed:** with the reason, worded without local paths.
+
+Core adds no check, threshold or finding here. A pending or failed capture doesn't stop the version being approved
+(#669 D2): readiness shows it, as In progress or Needs attention, with the retry in its next action.
+
+- `arsnt <geo|res|well> auto-qc-status <version_id> --json`, read only:
+  - **schema:** `arsnt.model_auto_qc_status` v1;
+  - **fields:** `schema`, `kind`, `version_id`, `state`, `report_file_id`, `submitted_at`, `evidence`, `reason`,
+    `retry_allowed`, `engineering_acceptance` (always `not_evaluated`);
+  - **`state`:** `not_submitted` (a draft); `not_recorded` (submitted before #669, with no observation);
+    `pending`; `failed`; `captured`; or `stale` (captured, but the report or summary now differs from what was
+    captured);
+  - **`evidence`:** `report_file_id`, `report_sha256`, `summary` (`present` or `not_produced`), `summary_sha256`,
+    and `findings` (the number of findings in the summary, or null).
+- `arsnt <geo|res|well> retry-auto-qc <version_id> --report-id ID --submitted-at TIMESTAMP --json`:
+  - captures the exact current submission again, not a decision;
+  - **schema:** `arsnt.model_auto_qc_retry` v1;
+  - **fields:** `schema`, `kind`, `version_id`, `state` (`captured`), `report_file_id`, `submitted_at`,
+    `evidence`, `engineering_acceptance`;
+  - **exit 1:** with the reason on stderr, for a submission that isn't the current one (nothing is recorded), or
+    QC that still isn't there (recorded as failed).
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
