@@ -151,18 +151,31 @@ def _run_single_flow(flow_exe: str, deck_path: Path, run_dir: Path, timeout: int
 
 
 def _read_initial_metrics(run_dir: Path, stem: str) -> dict[str, float]:
-    from opm.io.ecl import ESmry
+    from opm.io.ecl import EclFile, ESmry
 
-    smspec = run_dir / f"{stem}.SMSPEC"
-    if not smspec.exists():
-        raise FileNotFoundError(f"missing summary file {smspec}")
-    smry = ESmry(str(smspec))
     metrics: dict[str, float] = {}
-    for key in ("FOIP", "FGIP", "FWIP", "FOIPL", "FGIPG", "FGIPL", "FPR"):
-        if key in smry:
-            vals = smry[key]
-            if len(vals) > 0:
-                metrics[key] = float(vals[0])
+    smspec = run_dir / f"{stem}.SMSPEC"
+    if smspec.exists():
+        smry = ESmry(str(smspec))
+        for key in ("FOIP", "FGIP", "FWIP", "FOIPL", "FGIPG", "FGIPL", "FPR"):
+            if key in smry:
+                vals = smry[key]
+                if len(vals) > 0:
+                    metrics[key] = float(vals[0])
+
+    unrst = run_dir / f"{stem}.UNRST"
+    if unrst.exists():
+        rst = EclFile(str(unrst))
+        for arr_key, metric_key in (
+            ("PRESSURE", "INIT_PRESSURE_MEAN"),
+            ("RS", "INIT_RS_MEAN"),
+            ("SWAT", "INIT_SWAT_MEAN"),
+            ("SGAS", "INIT_SGAS_MEAN"),
+        ):
+            if rst.count(arr_key) > 0:
+                vals = rst[arr_key, 0]
+                if len(vals) > 0:
+                    metrics[metric_key] = float(sum(vals) / len(vals))
     return metrics
 
 
@@ -194,8 +207,16 @@ def run_flow_init_comparison(
     src_dir.mkdir(parents=True, exist_ok=True)
     ren_dir.mkdir(parents=True, exist_ok=True)
 
+    src_path = Path(source_deck_path).resolve()
     src_deck = src_dir / "SOURCE.DATA"
-    shutil.copy2(Path(source_deck_path), src_deck)
+    shutil.copy2(src_path, src_deck)
+    for sib in src_path.parent.iterdir():
+        if sib != src_path and sib.is_file() and sib.suffix.upper() not in (
+            ".SMSPEC", ".UNSMRY", ".UNRST", ".INIT", ".EGRID", ".PRT", ".DBG", ".ESMRY", ".RFT"
+        ):
+            dst_sib = src_dir / sib.name
+            if not dst_sib.exists():
+                shutil.copy2(sib, dst_sib)
     ren_deck = ren_dir / "RENDERED.DATA"
     ren_deck.write_text(rendered_deck_text, encoding="utf-8")
 

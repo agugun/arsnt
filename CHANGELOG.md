@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add end-to-end SPE1 and SPE9 verification across immutable source/INCLUDE capture, locked approved-policy preflight, and OPM Flow (`flow 2026.04`) step-0 `.UNRST` state comparison (`max_rel_delta = 0.00e+00`), keeping `acceptance_enabled=False` and all draft blockers locked (#684)
+
 - Add automated M0A bypass-audit regression tests and pinned Stage C fencing checklist verifying MCP profile isolation, legacy `approve`/`auto_approve` non-elevation, AST import isolation of Stage B/Step 2 modules, and immutable `acceptance_enabled=False` locks (#673)
 - Document minimum Core operation boundaries and rehearse independent synthetic fluid compute, checked draft admission and actual writer failure behavior in disposable databases; no privileged invocation or approval changes (#685)
 
