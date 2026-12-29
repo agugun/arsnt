@@ -80,8 +80,28 @@ def _capture_status(con, kind, latest, label, detail) -> dict | None:
     return None
 
 
-def component(con, study: str, kind: str, name: str | None) -> dict:
-    """One component's status (#660 D3-D4)."""
+def _baseline(c: dict, adopted: dict | None, what: str, key: str, label: str) -> dict:
+    """Name the adopted case when it isn't the one this status is about (#680): the study keeps using it."""
+    if not adopted or adopted.get(key) is None or adopted[key] == (c.get(what) or {}).get(key):
+        return c
+    return {**c, "reason": f"{c['reason']}; the study still uses {label}"}
+
+
+def component(con, study: str, kind: str, name: str | None, adopted: dict | None = None) -> dict:
+    """One component's status (#660 D3-D4), with the version the study has adopted (#680)."""
+    out = _component(con, study, kind, name)
+    out["adopted"] = adopted
+    if not adopted:
+        return out
+    label = f"v{adopted.get('version')} (version {adopted['version_id']})"
+    if out["status"] == "accepted" and (out["latest"] or {}).get("version_id") != adopted["version_id"]:
+        vid = out["latest"]["version_id"]
+        return {**out, "reason": f"{out['reason']}, not yet adopted: the study still uses {label}",
+                "next_action": f"adopt it when you want the study to use it: arsnt study adopt {study} {kind} {vid}"}
+    return _baseline(out, adopted, "latest", "version_id", label)
+
+
+def _component(con, study: str, kind: str, name: str | None) -> dict:
     from .models import review_readiness
     latest, approved = _versions(con, kind, name)
     base = {"component": kind, "model": name, "latest": latest, "latest_approved": approved}
@@ -128,7 +148,20 @@ def _latest_deck(con, name: str | None) -> dict | None:
     return dict(r) if r else None
 
 
-def reservoir(cfg, con, study: str, deck_name: str | None) -> dict:
+def reservoir(cfg, con, study: str, deck_name: str | None, adopted: dict | None = None) -> dict:
+    """The Reservoir case (#660), with the deck and run the study has adopted (#680)."""
+    out = _reservoir(cfg, con, study, deck_name)
+    deck, run = (adopted or {}).get("deck"), (adopted or {}).get("run")
+    out["adopted"] = ({"deck_id": deck.get("deck_id"), "run_id": (run or {}).get("run_id"),
+                       "current": bool(deck.get("current")) and bool((run or {}).get("current"))} if deck else None)
+    if deck:
+        out = _baseline(out, {"id": deck.get("deck_id")}, "deck", "id",
+                        f"deck {deck.get('deck_id')}" + (f" and run {run['run_id']}" if run else "")
+                        + " until this one is adopted")
+    return out
+
+
+def _reservoir(cfg, con, study: str, deck_name: str | None) -> dict:
     """The Reservoir case: the study's latest deck and its initialization (#660 D2-D3, maintainer's decision). A deck's
     component versions are always approved: the schema refuses a deck on any other (decks_require_consistent_models),
     and an approved version can't change."""
@@ -188,8 +221,11 @@ def study_readiness(cfg, con, study: str) -> dict:
     s = _study(con, study)
     spec = s["spec"] or {}
     names = spec.get("models") or {}
-    comps = [{**component(con, study, kind, names.get(kind)), "name": label} for kind, label in COMPONENTS]
-    res = {**reservoir(cfg, con, study, spec.get("deck")), "name": "Reservoir"}
+    from .studies import adopted as adopted_case
+    case = adopted_case(con, study)
+    comps = [{**component(con, study, kind, names.get(kind), case.get(kind)), "name": label}
+             for kind, label in COMPONENTS]
+    res = {**reservoir(cfg, con, study, spec.get("deck"), case), "name": "Reservoir"}
     counts = {k: sum(c["status"] == k for c in [*comps, res]) for k in STATUSES}
     say = f"Study {study}: " + "; ".join(f"{c['name']} {c['label'].lower()}" for c in [*comps, res]) + "."
     return {"schema": {"name": SCHEMA, "version": VERSION}, "study": study,

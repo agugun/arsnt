@@ -403,6 +403,15 @@ def reopen_task(con, name: str, task: str, actor: str | None = None, why: str = 
     if t["status"] != "done":
         raise ToolError(INVALID_INPUT, f"{task} is {t['status']}, not done: nothing to reopen")
     _set(con, s["id"], task, "ready", note=why or "reopened", actor=actor, event="reopened")
+    after = _wait_again(con, s, task, actor)
+    out = status(con, name)
+    out["reopened"], out["waiting_again"] = task, after
+    return out
+
+
+def _wait_again(con, s: dict, task: str, actor: str | None) -> list[str]:
+    """The finished tasks after `task`, built on its old result, wait for it again; their results are kept, as the
+    study's adopted case until a replacement is adopted (#680)."""
     after, todo = [], [task]
     if task == "geo" and _task(con, s["id"], "well")["status"] == "done":    # its completions are in geo's grid
         _set(con, s["id"], "well", "ready", note="reopened: geo is rebuilt, and the well model is placed in its grid",
@@ -418,9 +427,121 @@ def reopen_task(con, name: str, task: str, actor: str | None = None, why: str = 
                      event="waiting")
                 after.append(nxt)
                 todo.append(nxt)
-    out = status(con, name)
-    out["reopened"], out["waiting_again"] = task, after
+    return after
+
+
+ADOPTED = ("fluid", "geo", "res", "well", "deck", "run")     # the tasks whose result is the study's case (#680)
+ADOPTION_SCHEMA = "arsnt.study_adoption"
+ADOPTION_FIELDS = ("schema", "study", "kind", "adopted", "waiting_again")
+
+
+def adopted(con, name: str) -> dict:
+    """The study's adopted case (#680), read only: each model's version, the deck and the run, from its task's
+    result. A reopened task keeps its result: that is the baseline still in use (current false) until a replacement
+    is adopted. None where nothing was adopted yet."""
+    s = _study(con, name)
+    out = {}
+    for task in ADOPTED:
+        try:
+            t = _task(con, s["id"], task)
+        except ToolError:
+            out[task] = None
+            continue
+        out[task] = ({**{k: t["result"][k] for k in ("version_id", "model", "version", "deck_id", "deck", "run_id")
+                         if k in t["result"]}, "current": t["status"] == "done", "task_status": t["status"]}
+                     if t["result"] else None)
     return out
+
+
+def adopt(con, name: str, kind: str, version_id: int, actor: str | None = None) -> dict:
+    """An engineer adopts an approved version as the study's case (#680 D3): the explicit step that replaces the
+    adopted one (approval adopts only a first version, D1). The deck and run built on the old one wait for it
+    again, as after a reopen; the old deck and run stay, readable and reproducible."""
+    from .db import atomic
+    if kind not in MODEL_TASKS:
+        raise ToolError(INVALID_INPUT, f"adopt a model version: kind must be one of {sorted(MODEL_TASKS)}")
+    with atomic(con):
+        s = _study(con, name)
+        t = _task(con, s["id"], kind)
+        if t["status"] in ("ready", "in_progress"):      # reopened, or nothing adopted yet: completing it adopts
+            out = complete_task(con, name, kind, {"version_id": version_id}, actor=actor)
+            out["adopted"], out["waiting_again"] = _task(con, s["id"], kind)["result"], []
+            return out
+        if t["status"] != "done":
+            why = {"waiting": f"it waits for {t['depends_on']}"}.get(t["status"], f"its task is {t['status']}")
+            raise ToolError(INVALID_INPUT, f"{kind} can't be adopted in study {name} now: {why}")
+        if (t["result"] or {}).get("version_id") == version_id:
+            raise ToolError(INVALID_INPUT, f"{kind} version {version_id} is already study {name}'s adopted one")
+        res = _check_result(con, name, kind, {"version_id": version_id}, False)
+        _set(con, s["id"], kind, "done", note="", result=res, actor=actor, event="adopted")
+        after = _wait_again(con, s, kind, actor)
+    out = status(con, name)
+    out["adopted"], out["waiting_again"] = res, after
+    return out
+
+
+def _first_adoption(con, name: str, task: str, result: dict, actor: str | None, cfg=None) -> dict | None:
+    """Complete `task` with `result` if the study has adopted nothing for it yet (#680 D1), else leave it; never
+    raises: an approval or acceptance stands whatever happens here. None when there was nothing to do."""
+    from .db import atomic
+    try:
+        s = _study(con, name)
+        t = _task(con, s["id"], task)
+    except ToolError:
+        return None
+    if t["result"]:
+        return None                    # a baseline to keep: replacing it is `arsnt study adopt` (D3)
+    if t["status"] not in ("ready", "in_progress"):
+        return {"study": name, "task": task, "adopted": False,
+                "reason": f"its {task} task is {t['status']}" + (f" (it waits for {t['depends_on']})"
+                                                                 if t["status"] == "waiting" else "")}
+    try:
+        with atomic(con):
+            complete_task(con, name, task, result, actor=actor, cfg=cfg)
+    except ToolError as e:
+        return {"study": name, "task": task, "adopted": False, "reason": str(e)}
+    return {"study": name, "task": task, "adopted": True}
+
+
+def adopt_on_approval(con, kind: str, version_id: int, actor: str | None = None) -> list[dict]:
+    """A person's approval adopts the version in each study that names its model and has adopted no version of that
+    kind yet (#680 D1)."""
+    if kind not in MODEL_TASKS:
+        return []
+    r = con.execute(f"SELECT m.name FROM {kind}_model_versions v JOIN {kind}_models m ON m.id = v.{kind}_model_id "
+                    f"WHERE v.id = ?", (version_id,)).fetchone()
+    if not r:
+        return []
+    out = []
+    for st in con.execute("SELECT name, spec_json FROM studies ORDER BY id").fetchall():
+        if (json.loads(st["spec_json"]).get("models") or {}).get(kind) == r["name"]:
+            a = _first_adoption(con, st["name"], kind, {"version_id": version_id}, actor)
+            if a:
+                out.append(a)
+    return out
+
+
+def adopt_on_acceptance(cfg, con, deck_id: int, actor: str | None = None) -> list[dict]:
+    """A person's acceptance of a deck's initial state adopts the deck in each study that names it and has adopted
+    no deck yet (#680 D1)."""
+    d = con.execute("SELECT name FROM decks WHERE id = ?", (deck_id,)).fetchone()
+    if not d:
+        return []
+    out = []
+    for st in con.execute("SELECT name, spec_json FROM studies ORDER BY id").fetchall():
+        if json.loads(st["spec_json"]).get("deck") == d["name"]:
+            a = _first_adoption(con, st["name"], "deck", {"deck_id": deck_id}, actor, cfg)
+            if a:
+                out.append(a)
+    return out
+
+
+def adoption_note(adoptions: list[dict]) -> str:
+    """What an approval or acceptance adopted, in a sentence for the person (#680)."""
+    done = [a["study"] for a in adoptions if a["adopted"]]
+    left = [f"{a['study']} ({a['reason']})" for a in adoptions if not a["adopted"]]
+    say = f" Adopted in study {', '.join(done)}: its task is completed." if done else ""
+    return say + (f" Not adopted in {'; '.join(left)}." if left else "")
 
 
 def _check_result(con, study: str, task: str, result: dict, auto_approve: bool, cfg=None) -> dict:
@@ -480,6 +601,12 @@ def complete_task(con, name: str, task: str, result: dict | None = None, actor: 
     """Mark a task done with its result; tasks whose dependencies are now all done become ready."""
     s = _study(con, name)
     t = _task(con, s["id"], task)
+    key = {"deck": "deck_id", "run": "run_id"}.get(task, "version_id")
+    if t["status"] == "done" and task in ADOPTED and (result or {}).get(key) is not None and \
+            (t["result"] or {}).get(key) == (result or {}).get(key):
+        out = status(con, name)        # already done with it: adopted on the person's decision (#680 D1)
+        out["unlocked"], out["already_done"] = [], True
+        return out
     if t["status"] not in ("in_progress", "ready"):
         raise ToolError(INVALID_INPUT, f"{task} is {t['status']}; start it first")
     opened = con.execute("SELECT COUNT(*) FROM study_requests WHERE study_id = ? AND to_task = ? AND status = 'open'",
