@@ -1157,6 +1157,23 @@ def cmd_study(args):
             for r in st["open_requests"]:
                 print(f"  request {r['id']}: {r['from_task']} -> {r['to_task']} ({r['kind']}): {r['message']}")
             return
+        if args.scmd == "readiness":                  # each component and the case in engineering terms (#660)
+            from .core import readiness
+            try:
+                r = readiness.study_readiness(cfg, con, args.name)
+            except ToolError as e:                    # the contract's exit 1, the reason on stderr
+                print(e.message, file=sys.stderr)
+                raise SystemExit(1) from None
+            if args.json:
+                print(readiness.dumps(r))
+                return
+            print(r["spoken_summary"])
+            for c in [*r["components"], r["reservoir"]]:
+                print(f"  {c['name']:<10} {c['label']:<16} {c['reason']}"[:220])
+                if c["next_action"]:
+                    print(f"  {'':<10} {'':<16} next: {c['next_action']}"[:220])
+            print(f"  ({r['engineering_acceptance']['message']})")
+            return
         if args.scmd == "compare":
             from .data.deck_source import compare_with_source
             r = compare_with_source(cfg, con, args.name, deck_only=args.deck_only)
@@ -2604,6 +2621,11 @@ def main(argv=None):
     x.add_argument("--all", action="store_true", help="clear the selection: every well in the data is the study's")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("status", help="tasks, open requests and what is next")
+    x.add_argument("name")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("readiness", help="each component and the reservoir case: not started, in progress, ready for "
+                                        "review, accepted or needs attention, with why and what to do (read only)")
     x.add_argument("name")
     x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_study)

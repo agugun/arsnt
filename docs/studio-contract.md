@@ -585,6 +585,36 @@ opm.io's `Schedule` (the parser Flow shares) in a subprocess, beside the initial
 - **`scope_gaps`:** `completion_checks_not_evaluated` while not available (a view made before #642 says to make it
   again).
 
+## A study's readiness in engineering terms (#660)
+
+`arsnt study readiness <study> --json` gives each component (Geological, Fluid, Rock, Well) and the Reservoir case
+as `not_started`, `in_progress`, `ready_for_review`, `accepted` or `needs_attention`, with a `label`, a plain
+`reason`, a `next_action` naming the existing command (null when none), and Core's `detail`. It reads only. It is
+built from the states Core already keeps, writes nothing, changes no acceptance rule and adds no approval step.
+`engineering_acceptance` stays `not_evaluated`: *accepted* means the decision recorded today, not acceptance under
+#439's versioned policy.
+
+- **Components:** each gives its `latest` version (what's being worked on) and its `latest_approved` one, side by
+  side. Neither is chosen as a baseline: explicit adoption is a separate decision.
+  - Not started: no version yet, or no model named in the study.
+  - In progress: the latest version is a draft, or fluid's automatic QC is `pending` (submitting records it so
+    until its capture runs; the next action says how to retry an interrupted one).
+  - Ready for review: `qc_ready` with its report, and `review readiness`'s guard passes.
+  - Accepted: the latest version is approved.
+  - Needs attention: rejected; `qc_ready` but the guard refuses it (open change comments, by the maintainer's
+    decision, or a changed report); or fluid's automatic QC `failed`, or its lifecycle can't be read.
+  - `detail`: `model_status`, and for `qc_ready` versions `review_guard` (the guard's reason),
+    `open_change_comments` and, for fluid, `automatic_qc`.
+- **Reservoir:** the study's latest deck (by the maintainer's decision), with `deck` {id, name, status}.
+  - Not started: no deck. In progress: the deck is a draft, or its initialization view isn't made.
+  - Ready for review: the view is current and no decision is recorded.
+  - Accepted: the initialization is accepted, and still the deck's.
+  - Needs attention: the deck failed validation; the view isn't current (`init_view.current`, #622); the
+    initialization was rejected, or accepted on what is no longer the deck's; or the deck can't be checked.
+  - `detail`: `deck_status`, `initialization` (accepted, rejected or waiting) and `view_current`. A deck's component
+    versions are always approved: the schema refuses a deck on any other.
+- `statuses` counts each status over the five; `spoken_summary` says it in a line.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
