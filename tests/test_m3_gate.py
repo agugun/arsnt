@@ -84,9 +84,36 @@ def test_a_supported_deck_from_its_view_to_the_dataset(cfg, which):
     checks = {c["check"]: c["status"] for c in ds["deck_checks"]["checks"] if c["area"] == "regions"}
     assert checks and set(checks.values()) == {"pass"}
 
+    cov = ds["table_coverage"]                                         # #638: no end-point scaling in either deck
+    assert cov["status"] == "available" and cov["endpoint_scaling"]["on"] is False, (which, cov)
+    for a in cov["arrays"]:
+        assert a["status"] == "evaluated" and a["tables"], (which, a)
+        for t in a["tables"]:
+            assert t["status"] == "evaluated" and t["values"], (which, t)
+            assert all(v["status"] == "evaluated" and v["cells"] > 0 for v in t["values"]), (which, t)
+    assert {(t["table"], t["column"]) for a in cov["arrays"] for t in a["tables"]} >= {
+        ("pvto", "pressure"), ("pvto", "rs"), ("pvdg", "pressure"), ("swof", "sw"), ("sgof", "sg")}
+
+    comp = ds["completions"]                                           # #642: every well connected, as built
+    assert comp["status"] == "available" and comp["wells"], (which, comp)
+    for w in comp["wells"]:
+        assert w["connections"] and w["connections_step"] is not None and not w["not_evaluated_records"], (which, w)
+        for c in w["connections"]:
+            assert c["in_schedule"] and c["active"] and c["cell_depth"] is not None and c["cf"] > 0, (which, c)
+    assert not set(comp["flags"]) & {"inactive_cell", "not_in_schedule", "connected_twice", "zero_factor",
+                                     "factor_not_given", "outside_grid"}, (which, comp["flags"])
+    flagged = {w["well"] for w in comp["wells"] for c in w["connections"] if c["flags"]}
+    assert flagged == (set() if which == "SPE1" else {"INJE1"}), (which, flagged)   # SPE9's water injector, K 11-15
+    assert comp["flags"] == ({} if which == "SPE1" else {"below_owc": 5}), (which, comp["flags"])
+
     assert set(ds["scope_gaps"]) == BY_DESIGN | NO_VAPOIL, (which, ds["scope_gaps"])
     # what Flow and Core give, for the issue's record; never judged
     print(which, {r["component"]: (r["core"], r["flow"], r["rel_delta"]) for r in fip["field"]})
+    print(which, {(a["array"], t["table"], t["column"], v["value"]): (v["table_min"], v["table_max"], v["cell_min"],
+                   v["cell_max"], v["below_cells"], v["above_cells"])
+                  for a in cov["arrays"] for t in a["tables"] for v in t["values"]})
+    print(which, comp["units"], comp["flags"], {w["well"]: (w["connections_step"], len(w["connections"]))
+                                                for w in comp["wells"]})
 
 
 def _cells(con, deck_id: int) -> int:

@@ -133,6 +133,8 @@ def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
         "depth_profiles": data.get("depth_profiles") if isinstance(data.get("depth_profiles"), dict) else None,
         "region_references": data.get("region_references") if isinstance(data.get("region_references"), dict)
         else None,
+        "table_coverage": data.get("table_coverage") if isinstance(data.get("table_coverage"), dict) else None,
+        "completions": data.get("completions") if isinstance(data.get("completions"), dict) else None,
     }
 
 
@@ -348,7 +350,42 @@ def depth_profiles_block(init_view: dict) -> dict:
     return block
 
 
-VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references")     # #608, #609, #618
+VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references", "table_coverage",     # #608, #609, #618, #638
+               "completions")                                                                   # #642
+
+
+def completions_block(init_view: dict) -> dict:
+    """The deck's well connections against the initialized grid (#642), as the init view recorded them; passed
+    through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("completions")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before the completion checks (#642); make it again"}
+    return block
+
+
+def table_coverage_partial(block: dict) -> bool:
+    """Whether any array, table or region value of an available #638 block wasn't evaluated."""
+    for a in block.get("arrays") or []:
+        if a.get("status") != "evaluated":
+            return True
+        for t in a.get("tables") or []:
+            if t.get("status") != "evaluated" or any(v.get("status") != "evaluated" for v in t.get("values") or []):
+                return True
+    return False
+
+
+def table_coverage_block(init_view: dict) -> dict:
+    """The init view's stored tables beside the initial state (#638), as it recorded them; passed through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("table_coverage")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before table coverage (#638); make it again"}
+    return block
 
 
 def region_references_block(init_view: dict) -> dict:
@@ -418,6 +455,14 @@ def build(
         scope_gaps.append("region_references_not_evaluated")
     elif any(a.get("status") == "not_evaluated" for a in refs.get("arrays") or []):
         scope_gaps.append("region_references_partial")
+    coverage = table_coverage_block(init_view)
+    if coverage["status"] != "available":
+        scope_gaps.append("table_coverage_not_evaluated")
+    elif table_coverage_partial(coverage):
+        scope_gaps.append("table_coverage_partial")
+    completions = completions_block(init_view)
+    if completions["status"] != "available":
+        scope_gaps.append("completion_checks_not_evaluated")
     profiles = depth_profiles_block(init_view)
     if profiles["status"] != "available":
         scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
@@ -442,6 +487,8 @@ def build(
         "independent_fip": ifip,
         "depth_profiles": profiles,
         "region_references": refs,
+        "table_coverage": coverage,
+        "completions": completions,
         "deck_checks": deck_checks,
         "init_review": {
             "state": review_state,

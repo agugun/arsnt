@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -441,6 +442,10 @@ def initial_state(folder: Path) -> dict:
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
               if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM", "PVTNUM", "ROCKNUM")}
+    init_names = [a[0] for a in init.arrays]
+    logihead = [bool(x) for x in init["LOGIHEAD"]] if "LOGIHEAD" in init_names else None     # #638 D4
+    endpoint_arrays = [k for k in ENDPOINT_ARRAYS if k in init_names]
+    dims = [int(x) for x in init["INTEHEAD"][8:11]] if "INTEHEAD" in init_names else None      # NX, NY, NZ (#642)
     smry = ESmry(str(folder / f"{stem}.SMSPEC"))
     keys = set(smry.keys())
     in_place = {k: float(smry[k][0]) for k in FIELD_VECTORS if k in keys}
@@ -467,7 +472,7 @@ def initial_state(folder: Path) -> dict:
             except Exception:  # noqa: BLE001
                 pass
     return {"stem": stem, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions,
-            "split": split}
+            "split": split, "logihead": logihead, "endpoint_arrays": endpoint_arrays, "dims": dims}
 
 
 # ---- #608: fluid in place from the initialized cells, beside Flow's
@@ -646,6 +651,326 @@ def region_references(s: dict, stored: dict) -> dict:
                        "values": values, "unused": unused})
     return {"status": "available", "pore_volume": pv_name, "rock_selector": stored.get("rock_selector"),
             "arrays": arrays}
+
+
+# ---- #638: do the stored PVT and saturation tables span the initial state?
+
+COVERAGE_TABLES = {      # per region array: (model, table, column, the cell quantity set beside its range)
+    "PVTNUM": [("fluid", "pvto", "pressure", "PRESSURE"), ("fluid", "pvto", "rs", "RS"),
+               ("fluid", "pvdo", "pressure", "PRESSURE"), ("fluid", "pvtg", "pressure", "PRESSURE"),
+               ("fluid", "pvtg", "rv", "RV"), ("fluid", "pvdg", "pressure", "PRESSURE")],
+    "SATNUM": [("res", "swof", "sw", "SWAT"), ("res", "swfn", "sw", "SWAT"), ("res", "sgof", "sg", "SGAS"),
+               ("res", "sgfn", "sg", "SGAS"), ("res", "sof3", "so", "SOIL")],
+}
+NO_RANGE = [("PVTNUM", "fluid", "pvtw", "one reference pressure and a compressibility: no pressure range to span")]
+# What OPM writes to the INIT for end-point scaling (opm-common WriteInit.cpp ScalingVectors), and LOGIHEAD's item for
+# ENDSCALE (VectorItems/logihead.hpp, EndScale = 16): the arrays are written whenever the deck defines them, the flag
+# says whether Flow uses them.
+ENDPOINT_ARRAYS = ("SWL", "SWCR", "SWU", "SGL", "SGCR", "SGU", "SOWCR", "SOGCR")
+LOGIHEAD_ENDSCALE = 16
+
+
+def stored_ranges(con, deck: dict) -> dict:
+    """Per region array, per table and column the deck's stored versions hold, each region number's [min, max]
+    (#638 D1-D2); and the tables with no range, with their region numbers."""
+    vids = {"fluid": deck.get("fluid_version_id"), "res": deck.get("res_version_id")}
+    out = {}
+    for array, specs in COVERAGE_TABLES.items():
+        col_of = {"PVTNUM": "pvtnum", "SATNUM": "satnum"}[array]
+        rows = []
+        for model, table, column, quantity in specs:
+            if not vids[model]:
+                continue
+            ranges = {int(r[0]): [float(r[1]), float(r[2])] for r in con.execute(
+                f"SELECT {col_of}, MIN({column}), MAX({column}) FROM {table} WHERE version_id = ? GROUP BY {col_of}",
+                (vids[model],))}
+            if ranges:
+                rows.append({"table": table, "column": column, "quantity": quantity, "ranges": ranges})
+        out[array] = rows
+    none = []
+    for array, model, table, why in NO_RANGE:
+        if vids[model]:
+            nums = sorted(int(r[0]) for r in con.execute(
+                f"SELECT DISTINCT {array.lower()} FROM {table} WHERE version_id = ?", (vids[model],)))
+            if nums:
+                none.append({"array": array, "table": table, "values": nums, "reason": why})
+    return {"tables": out, "not_applicable": none}
+
+
+def table_coverage(s: dict, stored: dict) -> dict:
+    """Each region value's initial cells beside its stored tables' ranges (#638): the table's min and max, the cells'
+    min and max, and the cells and pore volume below and above it. Reported, not judged (D5). Saturations aren't
+    evaluated while end-point scaling is on, or can't be told: Flow then rescales the tables per cell (D4)."""
+    st, sta = s["state"], s["static"]
+    porv = sta.get("PORV")
+    if porv is None:
+        return {"status": "not_available", "reason": "the INIT file has no PORV, so no active cells"}
+    active = porv > 0
+    n = int(active.sum())
+    if "RPORV" in st and st["RPORV"].size == n:
+        pv, pv_name = st["RPORV"], "RPORV"
+    else:
+        pv, pv_name = porv[active], "PORV"
+    q = {k: st[k] for k in ("PRESSURE", "RS", "RV", "SWAT", "SGAS") if k in st and st[k].size == n}
+    if "SWAT" in q or "SGAS" in q:
+        q["SOIL"] = 1.0 - q.get("SWAT", np.zeros(n)) - q.get("SGAS", np.zeros(n))     # as #608 reads it
+    lh = s.get("logihead")
+    scaling = None if lh is None or len(lh) <= LOGIHEAD_ENDSCALE else bool(lh[LOGIHEAD_ENDSCALE])
+    arrays = []
+    for array in COVERAGE_TABLES:
+        a = sta.get(array)
+        written = a is not None and a.size in (porv.size, n)
+        vals = (a[active] if a.size == porv.size else a).astype(int) if written else np.ones(n, dtype=int)
+        row = {"array": array, "written": written,
+               "note": None if written else "not in the INIT file: every active cell counts as region 1, as Flow "
+                                            "reads a deck without it"}
+        held = (stored.get("tables") or {}).get(array) or []
+        if not held:
+            arrays.append({**row, "status": "not_evaluated", "tables": [],
+                           "reason": "the deck's stored models hold no table selected by " + array})
+            continue
+        if array == "SATNUM" and scaling is not False:
+            why = ("end-point scaling is on (ENDSCALE): Flow rescales the saturation tables per cell, so their stored "
+                   "range isn't the one it uses" if scaling else
+                   "the INIT file has no LOGIHEAD item for end-point scaling, so whether Flow rescales the saturation "
+                   "tables can't be told")
+            arrays.append({**row, "status": "not_evaluated", "tables": [], "reason": why})
+            continue
+        used = sorted(int(v) for v in np.unique(vals))
+        tables = []
+        for t in held:
+            base = {"table": t["table"], "column": t["column"], "quantity": t["quantity"]}
+            if t["quantity"] not in q:
+                tables.append({**base, "status": "not_evaluated", "values": [],
+                               "reason": f"the restart file has no {t['quantity']} at report step 0"
+                               if t["quantity"] != "SOIL" else "the restart file has neither SWAT nor SGAS"})
+                continue
+            rows = []
+            for v in used:
+                m = vals == v
+                if v not in t["ranges"]:
+                    rows.append({"value": v, "cells": int(m.sum()), "status": "not_evaluated",
+                                 "reason": f"no {t['table']} for {array} {v} (see region_references)"})
+                    continue
+                lo, hi = t["ranges"][v]
+                x, w = q[t["quantity"]][m], pv[m]
+                ok = np.isfinite(x)
+                below, above = ok & (x < lo), ok & (x > hi)
+                rows.append({
+                    "value": v, "status": "evaluated", "table_min": lo, "table_max": hi,
+                    "cells": int(m.sum()), "pore_volume": float(w.sum()),
+                    "cell_min": float(x[ok].min()) if ok.any() else None,
+                    "cell_max": float(x[ok].max()) if ok.any() else None,
+                    "below_cells": int(below.sum()), "below_pore_volume": float(w[below].sum()),
+                    "above_cells": int(above.sum()), "above_pore_volume": float(w[above].sum()),
+                    "non_finite": int((~ok).sum()),
+                })
+            tables.append({**base, "status": "evaluated", "values": rows})
+        arrays.append({**row, "status": "evaluated", "tables": tables})
+    return {"status": "available", "pore_volume": pv_name, "judged": False,
+            "endpoint_scaling": {"on": scaling, "arrays": list(s.get("endpoint_arrays") or [])},
+            "units": {"pressure": (s.get("units") or {}).get("FPR")},
+            "arrays": arrays, "not_applicable": stored.get("not_applicable") or []}
+
+
+# ---- #642: the deck's well connections against the initialized grid
+
+# Run in a subprocess (opm.io can abort the process on a deck it can't read). Each well's connections at the first
+# report step where it has any, as OPM's Schedule (Flow's own) gives them, in SI; and the SCHEDULE's raw COMPDAT
+# records, because the Schedule merges a cell connected twice into one connection (the later record replacing the
+# earlier), so a repeat is seen only there. A typed factor of 0 and a defaulted one read alike there, and OPM computes
+# both, so the factor checked is the Schedule's.
+_CONNECTIONS = r"""
+import json, math, sys
+from opm.io.parser import Parser, ParseContext
+from opm.io.ecl_state import EclipseState
+from opm.io.schedule import Schedule
+deck = Parser().parse(sys.argv[1], ParseContext())
+sch = Schedule(deck, EclipseState(deck))
+dates = list(sch.reportsteps)
+names = list(sch.well_names("*"))
+wells = {}
+for step in range(len(dates)):
+    for w in sch.get_wells(step):
+        row = wells.setdefault(w.name, {"name": w.name, "defined_step": step, "connections_step": None,
+                                        "connections": []})
+        conns = list(w.connections())
+        if row["connections_step"] is None and conns:
+            row["connections_step"] = step
+            row["connections"] = [{"i": c.i + 1, "j": c.j + 1, "k": c.k + 1, "state": str(c.state),
+                                   "cf_si": c.cf if math.isfinite(c.cf) else None,
+                                   "depth_si": c.center_depth if math.isfinite(c.center_depth) else None}
+                                  for c in conns]
+    if len(wells) == len(names) and all(r["connections_step"] is not None for r in wells.values()):
+        break
+for r in wells.values():
+    for key in ("defined", "connections"):
+        s = r[key + "_step"]
+        r[key + "_date"] = dates[s].date().isoformat() if s is not None else None
+
+def first(item):
+    v = item.get_raw_data_list() if item.is_double() else item.get_data_list()
+    return v[0] if v else None
+
+kws = list(deck)
+at = next((n for n, k in enumerate(kws) if k.name == "SCHEDULE"), None)
+records, heads, step = [], {}, 0
+for k in (kws[at + 1:] if at is not None else []):
+    if k.name == "DATES":
+        step += len(k)
+    elif k.name == "TSTEP":
+        step += len(k[0][0].get_raw_data_list())
+    elif k.name == "WELSPECS":
+        for r in k:
+            heads[first(r[0])] = (first(r[2]), first(r[3]))
+    elif k.name == "COMPDAT":
+        for r in k:
+            well = first(r[0])
+            i, j = first(r[1]) or 0, first(r[2]) or 0
+            head = heads.get(well, (None, None))
+            records.append({"step": step, "well": well, "i": i if i > 0 else head[0], "j": j if j > 0 else head[1],
+                            "k1": first(r[3]), "k2": first(r[4]), "cf": first(r[7])})
+print("ARSNT_CONNECTIONS " + json.dumps({"unit_system": deck.active_unit_system().name, "report_steps": len(dates),
+                                         "wells": list(wells.values()), "compdat": records}))
+"""
+# a deck's units for the two quantities converted (OPM's UnitSystem names)
+CONNECTION_UNITS = {"Field": {"depth": "ft", "cf": "cP.rb/day/psi"}, "Metric": {"depth": "m", "cf": "cP.rm3/day/bar"}}
+
+
+def deck_connections(deck_path: Path, timeout: int = 300) -> dict:
+    """The deck's well connections and COMPDAT records as opm.io reads them (#642 D1), or why they couldn't be."""
+    try:
+        import opm.io  # noqa: F401
+    except ImportError:
+        return {"status": "not_available", "reason": "OPM's Python bindings (opm.io) aren't installed, so the deck's "
+                                                     "schedule can't be read"}
+    try:
+        r = subprocess.run([sys.executable, "-c", _CONNECTIONS, str(deck_path)], capture_output=True, text=True,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {"status": "not_available", "reason": f"reading the deck's schedule took more than {timeout} s"}
+    line = next((x for x in reversed(r.stdout.splitlines()) if x.startswith("ARSNT_CONNECTIONS ")), None)
+    if r.returncode != 0 or line is None:
+        tail = " | ".join((r.stdout + r.stderr).strip().splitlines()[-3:])
+        return {"status": "not_available", "reason": f"opm.io couldn't read the deck's schedule: {tail}"[:600]}
+    return {"status": "available", **json.loads(line.split(" ", 1)[1])}
+
+
+def _is_pattern(well: str | None) -> bool:
+    """A COMPDAT well name that names several wells: a template or a well list."""
+    return not well or "*" in well or "?" in well
+
+
+def deck_records(well: dict, records: list[dict]) -> tuple[int | None, dict, list[dict]]:
+    """A well's COMPDAT records at the step its connections were taken, or at its first COMPDAT if the Schedule never
+    gives it one (each cell inactive, say): the step, each cell they connect with the records connecting it (the
+    factor as typed, 0 meaning computed), and the records naming wells by a pattern, not expanded (#642 D3)."""
+    name = well["name"]
+    step = well.get("connections_step")
+    if step is None:
+        step = next((r["step"] for r in records if r["well"] == name), None)
+    mine = [r for r in records if r["step"] == step and r["well"] == name]
+    patterns = [r for r in records if r["step"] == step and _is_pattern(r["well"])] if step is not None else []
+    cells: dict[tuple, list] = {}
+    for n, r in enumerate(mine):
+        if None in (r["i"], r["j"], r["k1"], r["k2"]):
+            continue
+        for k in range(int(r["k1"]), int(r["k2"]) + 1):
+            cells.setdefault((int(r["i"]), int(r["j"]), k), []).append({"record": n + 1, "cf_typed": r["cf"]})
+    return step, cells, patterns
+
+
+def _connection(c: dict, nx: int, ny: int, nz: int, active, index, per: dict, by_region: dict, f_cf, f_depth):
+    """One connection beside its cell: what's read, and what's flagged (#642 D2-D3)."""
+    i, j, k = c["i"], c["j"], c["k"]
+    row = {"i": i, "j": j, "k": k, "state": c["state"], "in_schedule": not c["dropped"],
+           "cf": c["cf_si"] / f_cf if c["cf_si"] is not None and f_cf else None,
+           "connection_depth": c["depth_si"] / f_depth if c["depth_si"] is not None and f_depth else None,
+           "active": None, "cell_depth": None, "eqlnum": None}
+    flags = []
+    if not (1 <= i <= nx and 1 <= j <= ny and 1 <= k <= nz):
+        return row, ["outside_grid"]
+    g = (i - 1) + nx * (j - 1) + nx * ny * (k - 1)
+    row["active"] = bool(active[g])
+    if not active[g]:
+        flags.append("inactive_cell")
+    else:
+        a = int(index[g])
+        val = lambda name: float(per[name][a]) if per[name] is not None else None  # noqa: E731
+        r = int(val("EQLNUM")) if per["EQLNUM"] is not None else 1
+        contact = by_region.get(r) or {}
+        owc, goc, d = contact.get("owc_depth"), contact.get("goc_depth"), val("DEPTH")
+        row.update(cell_depth=d, eqlnum=r, owc_depth=owc, goc_depth=goc,
+                   below_owc_by=d - owc if d is not None and owc is not None else None,
+                   above_goc_by=goc - d if d is not None and goc is not None else None,
+                   swat=val("SWAT"), sgas=val("SGAS"))
+        if row["below_owc_by"] is not None and row["below_owc_by"] > 0:
+            flags.append("below_owc")
+        if row["above_goc_by"] is not None and row["above_goc_by"] > 0:
+            flags.append("above_goc")
+    if c["dropped"]:
+        flags.append("not_in_schedule")
+    elif c["cf_si"] is None:
+        flags.append("factor_not_given")
+    elif c["cf_si"] <= 0:
+        flags.append("zero_factor")
+    return row, flags
+
+
+def completion_checks(s: dict, conns: dict, contacts: list[dict]) -> dict:
+    """Each well's connections against the initialized grid (#642 D2-D3): the cell's activity, depth, EQLNUM, contacts
+    and initial saturations, and what's flagged: an inactive cell, a cell connected twice, a factor of zero or not
+    given, below the OWC or above the GOC. Reported, not judged."""
+    if conns.get("status") != "available":
+        return {"status": "not_available", "reason": conns.get("reason") or "the deck's connections weren't read"}
+    st, sta, dims = s["state"], s["static"], s.get("dims")
+    porv = sta.get("PORV")
+    if porv is None or not dims or porv.size != dims[0] * dims[1] * dims[2]:
+        return {"status": "not_available", "reason": "the INIT file has no PORV, or no grid dimensions matching it"}
+    nx, ny, nz = dims
+    active = porv > 0
+    n = int(active.sum())
+    index = np.cumsum(active) - 1                     # a cell's place among the active cells
+
+    def per_cell(name):
+        a = (st if name in st else sta).get(name)
+        if a is None:
+            return None
+        return a[active] if a.size == porv.size else a if a.size == n else None
+    per = {k: per_cell(k) for k in ("DEPTH", "EQLNUM", "SWAT", "SGAS")}
+    units = conns.get("unit_system")
+    from .importer import si_factor
+    f_depth, f_cf = (si_factor(units, "DEPTH"), si_factor(units, "TRANX")) if units else (None, None)
+    labels = CONNECTION_UNITS.get(units, {})
+    by_region = {int(c.get("eqlnum", 1)): c for c in contacts}
+    flags_seen: dict[str, int] = {}
+    wells = []
+    for w in conns.get("wells") or []:
+        step, typed, patterns = deck_records(w, conns.get("compdat") or [])
+        repeats = [{"i": i, "j": j, "k": k, "records": recs} for (i, j, k), recs in typed.items() if len(recs) > 1]
+        listed = [dict(c, dropped=False) for c in w["connections"]]
+        have = {(c["i"], c["j"], c["k"]) for c in listed}
+        listed += [{"i": i, "j": j, "k": k, "state": None, "cf_si": None, "depth_si": None, "dropped": True}
+                   for (i, j, k) in typed if (i, j, k) not in have]          # in COMPDAT, not in OPM's Schedule
+        rows = []
+        for c in listed:
+            row, flags = _connection(c, nx, ny, nz, active, index, per, by_region, f_cf, f_depth)
+            if (c["i"], c["j"], c["k"]) in {(r["i"], r["j"], r["k"]) for r in repeats}:
+                flags.append("connected_twice")
+            for f in flags:
+                flags_seen[f] = flags_seen.get(f, 0) + 1
+            rows.append({**row, "flags": flags})
+        wells.append({"well": w["name"], "defined_step": w["defined_step"], "defined_date": w.get("defined_date"),
+                      "connections_step": w["connections_step"], "connections_date": w.get("connections_date"),
+                      "compdat_step": step,
+                      "note": None if w["connections"] else "OPM's Schedule gives it no connection at any report step",
+                      "connections": rows, "repeated_cells": repeats,
+                      "not_evaluated_records": [{"well": p["well"], "step": p["step"],
+                                                 "reason": "names wells by a pattern or a well list: not expanded"}
+                                                for p in patterns]})
+    return {"status": "available", "judged": False, "unit_system": units,
+            "units": {"depth": labels.get("depth"), "cf": labels.get("cf")}, "report_steps": conns.get("report_steps"),
+            "wells": wells, "flags": flags_seen}
 
 
 def _compare(core: float | None, flow: float | None) -> dict:
@@ -843,6 +1168,8 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
                "depth_profiles": depth_profiles(s, contacts),
                "region_references": region_references(s, stored_tables(con, d)),
+               "table_coverage": table_coverage(s, stored_ranges(con, d)),
+               "completions": completion_checks(s, deck_connections(Path(d["path"])), contacts),
                "made_from": {"deck_file_id": d["run_file_id"], "deck_sha256": deck_sha, "inputs": read,
                              "flow_options": list(options), "case": case_files(out)}}
     text = json.dumps(summary, indent=1)
