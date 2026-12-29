@@ -16,18 +16,22 @@ from tests.test_fluid_warning_intents import findings, intent
 
 @pytest.fixture(params=["manual", "automatic"])
 def submitted(cfg, request):
+    return _submitted(cfg, "review", request.param)
+
+
+def _submitted(cfg, name, mode):
     with closing(db.connect(cfg.database)) as con:
-        vid = models.create_version(con, "fluid", "review",
+        vid = models.create_version(con, "fluid", name,
                                     {"unit_system": "METRIC", "phases": "OIL,WATER,GAS"},
                                     origin="imported")["version_id"]
         populate(con, vid)
         report, rid, lab, _ = _notebook(con, cfg, vid, raw_for(vid))
         ts = models.submit_for_review(con, "fluid", vid, rid, accept_validator_errors=True)["qc_ready_at"]
-    if request.param == "automatic":
+    if mode == "automatic":
         registered = registry.register_submission(cfg, vid, rid, ts)
         review_id = registered.receipt.review_id
     else:
-        review_id = "manual-review"
+        review_id = f"manual-{name}-{vid}"
         capture = read_workspace_fluid_review(cfg, vid, review_id)
         registered = registry.register_current(cfg, vid, review_id, capture.inventory.sha256)
     captured = registry.load_registered(cfg, vid, review_id)[1]
@@ -164,3 +168,82 @@ def test_invalid_target_fields(field, value):
                   report_sha256="c"*64, submitted_at="exact")
     with pytest.raises(qc.PolicyError):
         preflight.ReviewedDecisionTarget(**(target | {field:value}))
+
+
+def _selection(submitted):
+    target, captured, _, _ = submitted
+    choices = tuple(intent(s, f) for s, f in findings(captured, "material_warning"))
+    assert len(choices) >= 2
+    return preflight.FluidDecisionSelection(target, choices)
+
+
+def test_locked_batch_complete_and_single_equivalent(cfg, monkeypatch):
+    a = _selection(_submitted(cfg, "first", "manual"))
+    b = _selection(_submitted(cfg, "second", "automatic"))
+    before = cfg.database.read_bytes(), _files(cfg)
+    original = preflight._capture
+    connections = []
+
+    def observed(cfg, con, *args):
+        assert con.in_transaction
+        assert con.execute("PRAGMA query_only").fetchone()[0] == 1
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            con.execute("DELETE FROM approvals")
+        with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                competitor.execute("BEGIN IMMEDIATE")
+        connections.append(con)
+        return original(cfg, con, *args)
+
+    monkeypatch.setattr(preflight, "_capture", observed)
+    batch = preflight.read_locked_acceptance_batch(cfg, (b, a))
+    assert len(connections) == 2 and connections[0] is connections[1]
+    assert len(batch) == 2
+    assert tuple(r.inventory.version_id for r in batch) == (a.target.version_id, b.target.version_id)
+    for selection, result in zip((a, b), batch):
+        assert preflight.read_locked_acceptance_batch(cfg, (selection,)) == (result,)
+        assert not result.acceptance_enabled and result.engineering_acceptance == "not_evaluated"
+        assert {"approved_policy_unavailable", "complete_engineering_coverage_unverified",
+                "human_authorization_required", "mandatory_failed"} <= {x.code for x in result.blockers}
+        assert len(result.warning_intents.warnings) == len(selection.intents)
+        assert all(not f.assessment.acknowledged for s in result.inventory.scopes for f in s.findings)
+    _unchanged(cfg, before)
+
+
+@pytest.mark.parametrize("invalid", ["partial", "missing", "wrong_finding", "stale", "changed_report", "nonmaterial"])
+def test_batch_refuses_later_member_without_changes(cfg, invalid):
+    a = _selection(_submitted(cfg, "first", "manual"))
+    submitted = _submitted(cfg, "second", "automatic")
+    b = _selection(submitted)
+    if invalid == "partial":
+        b = replace(b, intents=b.intents[:-1])
+    elif invalid == "missing":
+        b = replace(b, intents=())
+    elif invalid == "wrong_finding":
+        b = replace(b, intents=(replace(b.intents[0], finding_sha256="f"*64),) + b.intents[1:])
+    elif invalid == "stale":
+        b = replace(b, target=replace(b.target, submitted_at="different"))
+    elif invalid == "changed_report":
+        report = submitted[3]
+        report.write_bytes(report.read_bytes() + b"changed")
+    else:
+        b = replace(b, intents=(intent(*findings(submitted[1], "fail")[0]),))
+    before = cfg.database.read_bytes(), _files(cfg)
+    with pytest.raises(qc.PolicyError):
+        preflight.read_locked_acceptance_batch(cfg, (a, b))
+    _unchanged(cfg, before)
+    with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
+        competitor.execute("BEGIN IMMEDIATE")
+        competitor.execute("ROLLBACK")
+
+
+def test_batch_rejects_duplicate_revisions_and_same_model(cfg):
+    a = _selection(_submitted(cfg, "shared", "manual"))
+    b = _selection(_submitted(cfg, "shared", "automatic"))
+    before = cfg.database.read_bytes(), _files(cfg)
+    with pytest.raises(qc.PolicyError, match="duplicate"):
+        replace(a, intents=a.intents + (a.intents[0],))
+    for selections in ((), (a, a), (a, b), (a,)*65):
+        with pytest.raises(qc.PolicyError):
+            preflight.read_locked_acceptance_batch(cfg, selections)
+        _unchanged(cfg, before)
