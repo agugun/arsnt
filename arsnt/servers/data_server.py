@@ -891,7 +891,11 @@ class DataService:
         or with an open change comment, is refused."""
         h = models.decide(self.con, kind, version_id, "approved", self._reviewer(), qc_report_file_id, comment,
                           qc_ready_at)
-        return {"ok": True, "header": h, "spoken_summary": f"Approved {kind} {h['model_name']} version {h['version']}."}
+        from ..core import studies
+        adoptions = studies.adopt_on_approval(self.con, kind, version_id, self._reviewer())   # first ones only (#680)
+        return {"ok": True, "header": h, "adoptions": adoptions,
+                "spoken_summary": f"Approved {kind} {h['model_name']} version {h['version']}."
+                                  + studies.adoption_note(adoptions)}
 
     def reject(self, kind: str, version_id: int, qc_report_file_id: int, comment: str,
                qc_ready_at: str | None = None) -> dict:

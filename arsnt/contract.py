@@ -36,6 +36,7 @@ from .fluid.auto_review_transport import (
 )
 
 from .core.readiness import FIELDS as READINESS_FIELDS
+from .core.studies import ADOPTION_FIELDS, ADOPTION_SCHEMA
 from .core import auto_qc as AUTO_QC
 
 CONTRACT = 1
@@ -83,6 +84,11 @@ COMMANDS = {
     "study run": {"args": "<study>", "json": None, "exit": _DONE},
     "study report": {"args": "<study>", "json": None, "exit": _DONE},
     "study task": {"args": "<study> <task> reopen", "json": None, "exit": _DONE},
+    "study adopt": {"args": "<study> <fluid|geo|res|well> <version_id> --json", "json": list(ADOPTION_FIELDS),
+                    "dataset_schema": {"name": ADOPTION_SCHEMA, "version": 1},
+                    "exit": {"0": "adopted: the study uses the version; its deck and run wait for it again",
+                             "1": "not adopted (not approved, already adopted, or its task can't take it now); the "
+                                  "reason on stderr, nothing changed"}},
     "review comment": {"args": "<kind> <version_id> <text> [--item ITEM] [--severity change|question|note]",
                        "json": None, "exit": _DONE},
     "review thread": {"args": "<feedback_id> --reply <text>", "json": None, "exit": _DONE},
