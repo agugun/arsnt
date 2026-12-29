@@ -16,7 +16,7 @@ from mcp.server.mcpserver import MCPServer
 
 from ..core import config as cfgmod
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
-from ..pvt import engine, tuning_evidence
+from ..pvt import engine, tuning_evidence, tuning_pairs
 from ..pvt.defaults import DEFAULT_STAGES, default_spec
 from ..pvt.scn import complete_scn, scn_number
 
@@ -138,16 +138,17 @@ class PVTService:
         tol = dict(self.cfg.tolerances) if self.cfg else {"psat": 0.02, "bo": 0.02, "rs": 0.03, "mu_o": 0.10}
         checks = {"psat": {"error": psat_report["psat_error_after"], "tolerance": tol["psat"]}}
         bo_rs_tuning = None
+        dl_rows = None
         if lab_dl:
-            def dl_checks(spec) -> dict:
+            def dl_checks(spec) -> tuple[dict, list[dict]]:
                 rows = engine.compare_dl(spec, lab_dl)
                 out = {}
                 for k in ("bo", "rs"):
                     errs = [r[k] for r in rows if r[k] is not None]
                     if errs:
                         out[k] = {"error": max(errs, key=abs), "tolerance": tol[k]}
-                return out
-            dl = dl_checks(tuned)
+                return out, rows
+            dl, dl_rows = dl_checks(tuned)
             if regress_dl and any(abs(c["error"]) > c["tolerance"] for c in dl.values()):
                 try:
                     regressed, bo_rs_tuning = engine.regress_bo_rs(tuned, float(psat_lab), lab_dl, tolerances=tol)
@@ -159,7 +160,7 @@ class PVTService:
                     checks["psat"]["error"] = (psat_after - float(psat_lab)) / float(psat_lab)
                     psat_report = {**psat_report, "psat_after": psat_after,
                                    "psat_error_after": checks["psat"]["error"], "after": tuned.kij_c1_plus}
-                    dl = dl_checks(tuned)
+                    dl, dl_rows = dl_checks(tuned)
             checks.update(dl)
         summary_tuning = None
         summary_stages = None
@@ -175,16 +176,17 @@ class PVTService:
             if measured_bo:
                 checks["bo_fb"] = {"error": e["bo_fb"], "tolerance": tol["bo"]}
         viscosity_tuning = None
+        viscosity_rows = None
         if lab_viscosity:
             def mu_error(spec):
                 model = engine.simulate_viscosity(spec, [v["pressure"] for v in lab_viscosity])
                 errs = [(m["mu_o"] - v["mu_o"]) / v["mu_o"] for m, v in zip(model, lab_viscosity)
                         if m["mu_o"] and v.get("mu_o")]
-                return max(errs, key=abs) if errs else None
-            err = mu_error(tuned)
+                return (max(errs, key=abs) if errs else None), model
+            err, viscosity_rows = mu_error(tuned)
             if err is not None and abs(err) > tol["mu_o"] and sum(1 for v in lab_viscosity if v.get("mu_o")) >= 5:
                 tuned, viscosity_tuning = engine.tune_viscosity(tuned, lab_viscosity)
-                err = mu_error(tuned)
+                err, viscosity_rows = mu_error(tuned)
             if err is not None:
                 checks["mu_o"] = {"error": err, "tolerance": tol["mu_o"]}
         for c in checks.values():
@@ -222,6 +224,11 @@ class PVTService:
                             for s in summary_stages] if summary_stages is not None else None,
             stage_source=("explicit" if stages else "default") if summary_stages is not None else "not_used",
             tolerances=tol, checks=checks, regress_dl=regress_dl, recombine=recombine,
+            comparison_capture=tuning_pairs.capture_pairs(
+                lab_dl=lab_dl, dl_rows=dl_rows, lab_viscosity=lab_viscosity, viscosity_rows=viscosity_rows,
+                psat_model=psat_report["psat_after"],
+                summary_model=summary_tuning["errors"]["model"] if summary_tuning else None, checks=checks,
+            ),
         )
         return {"ok": True, "fluid_handle": h, "spec": tuned.to_dict(), "psat_tuning": psat_report,
                 "tuning_evidence": evidence,
