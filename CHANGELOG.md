@@ -4,6 +4,7 @@
 
 - Add automated M0A bypass-audit regression tests and pinned Stage C fencing checklist verifying MCP profile isolation, legacy `approve`/`auto_approve` non-elevation, AST import isolation of Stage B/Step 2 modules, and immutable `acceptance_enabled=False` locks (#673)
 - Document minimum Core operation boundaries and rehearse independent synthetic fluid compute, checked draft admission and actual writer failure behavior in disposable databases; no privileged invocation or approval changes (#685)
+- Add internal Linux bounded byte artifact admission and content-addressed verified no-replace readback, without source, approval or production invocation changes (#691)
 
 - Add Core-pinned approved fluid policy artifact (`fluid.direct_import_blackoil.approved` v1, 73 base rules, canonical SHA-256) and pure deterministic policy evaluator with regression and tampering fixtures after #650 P1–P4 owner approval, keeping `acceptance_enabled=False` and all draft blockers locked (#667)
 
