@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Geological, rock and well submissions get automatic QC capture, as fluid has (#624): pending on submit, then captured (the QC report and, where the build's notebook writes one, its `qc_summary.json`, bound by digest) or failed with the reason; `arsnt <geo|res|well> auto-qc-status` and `retry-auto-qc`; readiness shows pending as In progress and failed as Needs attention; no new check and no change to approval; readiness's retry next action now quotes the submission time, so it can be copied and run (#669)
+
 - `arsnt study readiness <study> --json`: each component and the Reservoir case (the study's latest deck) as not started, in progress, ready for review, accepted or needs attention, with why and the next action, read from the states Core already keeps; no acceptance rule or approval step changes (#660)
 
 - Add direct-import black-oil profile assessment and OPM Flow (`flow 2026.04`) renderer-vs-source initialization verification across METRIC/FIELD, optional WATER, RSVD/PBVD, multi-region NTPVT, and out-of-profile blockers while preserving locked acceptance (#658)
