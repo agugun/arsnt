@@ -35,6 +35,8 @@ from .fluid.auto_review_transport import (
     RETRY_SCHEMA as AUTO_QC_RETRY_SCHEMA, RETRY_ARGS as AUTO_QC_RETRY_ARGS, RETRY_FIELDS as AUTO_QC_RETRY_FIELDS,
 )
 
+from .core.readiness import FIELDS as READINESS_FIELDS
+
 CONTRACT = 1
 
 # The tables and columns Studio's read-only board reads directly (each one is checked on a fresh database by
@@ -74,6 +76,8 @@ COMMANDS = {
     "data check": {"args": "<study> --json", "json": ["ready", "issues", "datasets", "all_ready", "loaded"],
                    "exit": {"0": "every modeler ready", "2": "not every modeler ready (still a valid result)"}},
     "data load": {"args": "<study> --complete", "json": None, "exit": _DONE},
+    # each component and the reservoir case in engineering terms, read only (#660; docs/studio-contract.md)
+    "study readiness": {"args": "<study> --json", "json": list(READINESS_FIELDS), "exit": _DONE},
     "study build": {"args": "<fluid|geo|res|well|deck> <study> --complete", "json": None, "exit": _DONE},
     "study run": {"args": "<study>", "json": None, "exit": _DONE},
     "study report": {"args": "<study>", "json": None, "exit": _DONE},
