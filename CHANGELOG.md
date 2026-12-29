@@ -4,6 +4,10 @@
 
 - `arsnt study readiness <study> --json`: each component and the Reservoir case (the study's latest deck) as not started, in progress, ready for review, accepted or needs attention, with why and the next action, read from the states Core already keeps; no acceptance rule or approval step changes (#660)
 
+- Add direct-import black-oil profile assessment and OPM Flow (`flow 2026.04`) renderer-vs-source initialization verification across METRIC/FIELD, optional WATER, RSVD/PBVD, multi-region NTPVT, and out-of-profile blockers while preserving locked acceptance (#658)
+
+- Capture immutable, read-only parser-consumed root and nested INCLUDE source snapshots before direct fluid import, bind closure digests and external drift detection to fluid component dependencies, and fail closed on missing/cyclic/escaping/corrupt sources while preserving historical receipts and locked acceptance (#657)
+
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
 
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
