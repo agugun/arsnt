@@ -46,6 +46,8 @@ SOURCE_PATHS = (
     "arsnt/validators/fluid_lab_match.py",
     "arsnt/validators/fluid_policy_preview.py",
     "arsnt/validators/fluid_header_policy.py",
+    "arsnt/validators/fluid_component_dependencies.py",
+    "arsnt/validators/fluid_source_integrity.py",
     "arsnt/validators/fluid_curve_policy_preview.py",
     "arsnt/validators/fluid_region_depth_policy_preview.py",
     "arsnt/validators/fluid_pvtg_policy_preview.py",

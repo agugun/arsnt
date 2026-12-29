@@ -97,7 +97,12 @@ def read_source_integrity(con, version_id: int) -> dict:
     writing, approval or automatic revalidation is done. Digests bind the
     observed file bytes, not the parse or derivation of any PVT property.
     """
-    header, rows = _capture(con, version_id)
+    return _project(_capture(con, version_id))
+
+
+def _project(captured):
+    """Verify detached registry rows; no further database access."""
+    header, rows = captured
     findings = []
     for fid, roles, row in rows:
         item = {"file_id": fid, "roles": roles, "kind": None, "registered_sha256": None,
@@ -105,8 +110,9 @@ def read_source_integrity(con, version_id: int) -> dict:
         if row is None:
             result, reason = "fail", "registry_record_missing"
         else:
-            item.update(kind=row["kind"], registered_sha256=row["sha256"],
-                        registered_size_bytes=row["size_bytes"])
+            item.update(kind=row["kind"] if isinstance(row["kind"], str) else None,
+                        registered_sha256=row["sha256"] if isinstance(row["sha256"], str) else None,
+                        registered_size_bytes=row["size_bytes"] if type(row["size_bytes"]) is int else None)
             valid_digest = isinstance(row["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
             valid_size = type(row["size_bytes"]) is int and row["size_bytes"] >= 0
             if row["kind"] not in KINDS or ("source_deck" in roles and row["kind"] != "deck"):
