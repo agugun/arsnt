@@ -198,3 +198,48 @@ def test_review_cli_refuses_decided_models_without_prompting(cfg, monkeypatch, c
     with pytest.raises(SystemExit) as e:
         cli.cmd_review(argparse.Namespace(config=None, rcmd="approve", kind="well", version_id=999, comment=None))
     assert "not found" in str(e.value)
+
+
+@pytest.mark.parametrize("mutate", [False, True])
+def test_import_source_observation_on_fluid_draft(cfg, tmp_path, monkeypatch, mutate):
+    """A real OPM import stores the bracket before automatic draft review."""
+    import json
+
+    from arsnt.deck import import_pipeline, import_source_observation as observation
+    from tests.spe1_template import DECK
+
+    root = tmp_path / "root.DATA"
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "first.inc").write_text("INCLUDE\n 'leaf.inc' /\n")
+    leaf = tmp_path / "leaf.inc"
+    leaf.write_text("-- comment-only nested input\n")
+    root.write_text(DECK.read_text().replace("RUNSPEC\n", "RUNSPEC\nINCLUDE\n 'sub/first.inc' /\n", 1))
+    real_import = import_pipeline.import_deck
+
+    def imported(path, folder):
+        result = real_import(path, folder)
+        if mutate:
+            leaf.write_text("-- changed during extraction bracket\n")
+        return result
+
+    monkeypatch.setattr(import_pipeline, "import_deck", imported)
+    result = import_pipeline.import_to_drafts(cfg, str(root), "SOURCE")
+    assert result["ok"], result
+    assert result["structured_qc"]["status"] == "captured"
+    con = DataService("reviewer", cfg).con
+    vid = result["versions"]["fluid"]
+    row = con.execute("SELECT spec_json, status FROM fluid_model_versions WHERE id=?", (vid,)).fetchone()
+    record = json.loads(row["spec_json"])[observation.SPEC_KEY]
+    assert row["status"] == "qc_ready"
+    assert record["sha256"] == result["import_source_observation"]["sha256"]
+    assert len(record["before"]["files"]) == 3
+    assert record["engineering_acceptance"] == "not_evaluated"
+    assert record["result"] == ("not_evaluated" if mutate else "observed_consistent"), record
+    report = Path(result["coverage_report"]).read_text()
+    assert "Source INCLUDE observation" in report
+    current = observation.read_fluid_import_observation(con, vid)
+    assert current["result"] == ("not_evaluated" if mutate else "matches_observation"), current
+    if not mutate:
+        leaf.write_text("-- changed subsequently\n")
+        assert observation.read_fluid_import_observation(con, vid)["result"] == "differs_from_observation"
