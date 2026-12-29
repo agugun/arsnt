@@ -164,6 +164,9 @@ class DataService:
                 detail.update(status="failed", message="Structured fluid QC capture failed; refresh review evidence.")
                 qc_notice = " " + detail["message"]
             structured = {"structured_qc": detail}
+        elif kind in ("geo", "res", "well") and h.get("qc_ready_at"):   # no identity, nothing to bind (#669)
+            structured, notice = self._capture_qc(kind, version_id, qc_report_file_id, h["qc_ready_at"])
+            qc_notice = notice
         auto = None
         if self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]:
             # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible.
@@ -181,6 +184,28 @@ class DataService:
                                       f"approved automatically (approval is disabled)." + qc_notice}
         return {"ok": True, "header": h, **structured,
                 "spoken_summary": f"{kind} {h['model_name']} version {h['version']} is waiting for your review." + qc_notice}
+
+    def _capture_qc(self, kind, version_id, report_id, submitted_at):
+        """#669: capture the submission's QC right away. The submission is already committed: a failure to capture is
+        recorded as failed (and pending stays if even that can't be written), never reported as a failed build, and
+        it doesn't stop the version being approved (D2)."""
+        from ..core import auto_qc
+        detail = {"trigger": "model_submission", "kind": kind, "version_id": version_id,
+                  "qc_report_file_id": report_id, "qc_ready_at": submitted_at,
+                  "engineering_acceptance": "not_evaluated"}
+        try:
+            detail.update(status="captured", evidence=auto_qc.capture(self.cfg, self.con, kind, version_id,
+                                                                      report_id, submitted_at))
+            return {"automatic_qc": detail}, ""
+        except auto_qc.CaptureFailed as e:
+            detail.update(status="failed", reason=str(e))
+        except Exception:
+            logging.getLogger(__name__).exception("Automatic %s QC capture failed (version %s)", kind, version_id)
+            detail.update(status="pending", reason="the capture didn't finish; retry it")
+        retry = (f"arsnt {kind} retry-auto-qc {version_id} --report-id {report_id} --submitted-at "
+                 f"'{submitted_at}' --json")
+        detail["retry"] = retry
+        return {"automatic_qc": detail}, f" Its automatic QC wasn't captured ({detail['reason']}): {retry}."
 
     def return_to_draft(self, kind: str, version_id: int) -> dict:
         """Move a qc_ready version back to draft for revision (a new QC report will be needed)."""

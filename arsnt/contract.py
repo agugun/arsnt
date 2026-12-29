@@ -36,6 +36,7 @@ from .fluid.auto_review_transport import (
 )
 
 from .core.readiness import FIELDS as READINESS_FIELDS
+from .core import auto_qc as AUTO_QC
 
 CONTRACT = 1
 
@@ -103,6 +104,30 @@ COMMANDS = {
                             "dataset_schema": {"name": AUTO_QC_RETRY_SCHEMA, "version": AUTO_REVIEW_VERSION},
                             "exit": {"0": "captured exact current submission, not acceptance",
                                      "1": "refused or failed, reason on stderr"}},
+    "geo auto-qc-status": {"args": AUTO_QC.STATUS_ARGS, "json": list(AUTO_QC.STATUS_FIELDS),
+                       "dataset_schema": {"name": AUTO_QC.STATUS_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                       "exit": {"0": "read-only automatic QC capture of the submission (#669), not acceptance",
+                                "1": "refused or failed, reason on stderr"}},
+    "geo retry-auto-qc": {"args": AUTO_QC.RETRY_ARGS, "json": list(AUTO_QC.RETRY_FIELDS),
+                      "dataset_schema": {"name": AUTO_QC.RETRY_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                      "exit": {"0": "captured the exact current submission's QC, not acceptance",
+                               "1": "refused, or not captured (recorded as failed), reason on stderr"}},
+    "res auto-qc-status": {"args": AUTO_QC.STATUS_ARGS, "json": list(AUTO_QC.STATUS_FIELDS),
+                       "dataset_schema": {"name": AUTO_QC.STATUS_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                       "exit": {"0": "read-only automatic QC capture of the submission (#669), not acceptance",
+                                "1": "refused or failed, reason on stderr"}},
+    "res retry-auto-qc": {"args": AUTO_QC.RETRY_ARGS, "json": list(AUTO_QC.RETRY_FIELDS),
+                      "dataset_schema": {"name": AUTO_QC.RETRY_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                      "exit": {"0": "captured the exact current submission's QC, not acceptance",
+                               "1": "refused, or not captured (recorded as failed), reason on stderr"}},
+    "well auto-qc-status": {"args": AUTO_QC.STATUS_ARGS, "json": list(AUTO_QC.STATUS_FIELDS),
+                       "dataset_schema": {"name": AUTO_QC.STATUS_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                       "exit": {"0": "read-only automatic QC capture of the submission (#669), not acceptance",
+                                "1": "refused or failed, reason on stderr"}},
+    "well retry-auto-qc": {"args": AUTO_QC.RETRY_ARGS, "json": list(AUTO_QC.RETRY_FIELDS),
+                      "dataset_schema": {"name": AUTO_QC.RETRY_SCHEMA, "version": AUTO_QC.SCHEMA_VERSION},
+                      "exit": {"0": "captured the exact current submission's QC, not acceptance",
+                               "1": "refused, or not captured (recorded as failed), reason on stderr"}},
     "fluid review-preflight": {"args": PREFLIGHT_ARGS, "json": list(PREFLIGHT_FIELDS),
                                "request_schema": {"name": PREFLIGHT_REQUEST, "version": PREFLIGHT_VERSION},
                                "dataset_schema": {"name": PREFLIGHT_RESPONSE, "version": PREFLIGHT_VERSION},
