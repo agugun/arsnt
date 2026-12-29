@@ -32,7 +32,7 @@ def read_workspace_fluid_review(cfg, version_id: int, review_id: str) -> FluidWo
     """
     qc._version(version_id, "fluid revision ID")
     qc._text(review_id, "review ID")
-    data = qc_data.read_workspace_fluid_qc_data(cfg, version_id)
+    data = qc_data.read_workspace_fluid_qc_data(cfg, version_id, include_component_dependencies=True)
     return _project(data, version_id, review_id)
 
 

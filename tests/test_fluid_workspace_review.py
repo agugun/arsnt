@@ -47,9 +47,9 @@ def test_actual_producers_one_capture_and_exact_parity(cfg, monkeypatch, lab_sta
     before_files = file_digests(cfg)
     capture = qc_data.read_workspace_fluid_qc_data
     calls = []
-    def observed(*args):
-        calls.append(args)
-        return capture(*args)
+    def observed(*args, **kwargs):
+        calls.append((args, kwargs))
+        return capture(*args, **kwargs)
     monkeypatch.setattr(qc_data, "read_workspace_fluid_qc_data", observed)
     monkeypatch.setattr(db, "connect", lambda *a, **k: pytest.fail("writable connection"))
     review = review_inventory.read_workspace_fluid_review(cfg, vid, review_id)

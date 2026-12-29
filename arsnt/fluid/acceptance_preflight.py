@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
+import json
 
 from ..core import db, models, qc_policy as qc
 from ..validators.fluid_review_inventory import ReviewInventory
@@ -106,6 +107,14 @@ def _project(version_id, review_id, expected_inventory_sha256, intents, snapshot
     blockers = [DraftBlocker("approved_policy_unavailable"),
                 DraftBlocker("complete_engineering_coverage_unverified"),
                 DraftBlocker("human_authorization_required")]
+    # This partial provenance diagnostic never waives complete coverage or
+    # creates a warning-acknowledgment route. The exact manifest is bound to
+    # the stored scope's run and receipt; full production authority remains locked.
+    manifest = json.loads(current.previews[0].evidence_bytes)["dependencies"]["component_dependencies"]
+    integrity = manifest["source_integrity"]["result"]
+    if integrity != "pass":
+        blockers.append(DraftBlocker("component_source_integrity_" + integrity,
+                                     current.previews[0].snapshot.run.identity.scope))
     if not legacy.guard_passed:
         blockers.append(DraftBlocker("legacy:" + legacy.reason))
     for scope in current.inventory.scopes:

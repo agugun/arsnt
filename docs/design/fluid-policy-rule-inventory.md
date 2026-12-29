@@ -131,8 +131,10 @@ the matrix when these sources change. No runtime uses this document.
 | `arsnt/validators/fluid_depth.py` | `7e1f5ade0c069da4aba8ec1c4913b5c0b1d1405343f32421b8bb123a507f8ee6` |
 | `arsnt/validators/fluid_plausibility.py` | `4a8d06c5aff73b34c86047b5b69a0cb94dfefab4fc57e425d3e3af746bbbd696` |
 | `arsnt/validators/fluid_lab_match.py` | `b8e740672085b302958050d745e13f4dc29faea5c3ed5d4dd3a6a24d46fb3948` |
-| `arsnt/validators/fluid_policy_preview.py` | `39778cd316ccf8a74660ad38380a48a2dd061f704dc09063e0ad895aeb858165` |
+| `arsnt/validators/fluid_policy_preview.py` | `1a25a7c89e694687a7cf7a2f4330ceb6a70b4c8038c1bbf195afb7149e52830e` |
 | `arsnt/validators/fluid_header_policy.py` | `c76cc28acbbb2571dbd09d591b4a16f6735e16e8ece9d90393aefcedd0aa8d55` |
+| `arsnt/validators/fluid_component_dependencies.py` | `5d45f83e260b69d72362f5744b22abda2a8bfe4051e738cef2cef1f92223ec47` |
+| `arsnt/validators/fluid_source_integrity.py` | `2e8c6f5019c33140da7240b30f63491e35c7296080ea84e7be8cfc3fe67da60d` |
 | `arsnt/validators/fluid_curve_policy_preview.py` | `945b6ce97dd79bf335717789e7bd782b16b3d4cebf1350a2bc2d76ee84c75634` |
 | `arsnt/validators/fluid_region_depth_policy_preview.py` | `211a77a718d4a9af714536c2e97cce168b27e408bea577503022ad6575c1e6fe` |
 | `arsnt/validators/fluid_pvtg_policy_preview.py` | `f7fe9fa052e2c69617385a49d648b30b454ac715c387ca45f1c5a001002efcec` |
@@ -140,5 +142,5 @@ the matrix when these sources change. No runtime uses this document.
 | `arsnt/validators/fluid_qc_dataset.py` | `344be65fa9ba851778df413ab3385894f71c8255c1a57a210059b167eab62f9e` |
 | `arsnt/validators/fluid_review_inventory.py` | `e2be5ec8e53ddcec7bb396887667383ad1bbb6d317644e753d88425467fb7867` |
 | `arsnt/fluid/lab_policy_preview.py` | `85f40130f2032c1dd7f0f60417df08718f46b5e158db66f0f5fa435ac698ee50` |
-| `arsnt/fluid/review_inventory.py` | `502b3342f6dad7079557795541108578b8b7b0942562ebdcb9aff80805428de7` |
+| `arsnt/fluid/review_inventory.py` | `b03350626bb480df179f8070439c70f72aeea0cf3360cd890ad0081e3cf9248e` |
 | `arsnt/deck/units.py` | `74e3f31b9e07b2bcd28b647c81e41b81afa32fd0df54d3ee950dab45364fc652` |
