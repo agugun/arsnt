@@ -5,6 +5,7 @@
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
 
 - `arsnt deck qc-data` gives `table_coverage`: each PVTNUM and SATNUM value's initial pressure, Rs, Rv and saturations beside the range of its stored PVT and saturation tables, with the cells and pore volume below and above it. Reported, not judged; saturations aren't evaluated while end-point scaling is on (#638)
+- Bind scoped nested INCLUDE currentness and semantic tuning evidence replay to draft fluid review receipts while retaining historical evidence and locked engineering acceptance (#647)
 
 - Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence, preserving complete study-build JSON even for large observations, without changing the legacy build decision or production acceptance gates (#637)
 
@@ -31,6 +32,8 @@
 - Automatically register six-scope draft fluid QC evidence on successful model submission, with exact submission identity, read-only current receipt discovery and capture diagnostics; no change to legacy approval gates (#613)
 
 - Document the source-derived draft fluid production acceptance rule inventory, explicit engineering decisions and coverage gaps; add reproducible review inventory and drift checks without activating acceptance (#629)
+
+- Specify conditional fluid production policy release criteria, bounded source profiles, owner decision matrix and evidence closure without enabling engineering acceptance (#650)
 
 - Add evidence-defined non-highest sparse PVTO interval applicability in draft curve policy v2, with exact region/branch proof and historical v1 receipt compatibility; raw source predicates and acceptance gates unchanged (#631)
 
@@ -207,6 +210,8 @@
 - Move the confidentiality reminder beside optional AI in the README and remove duplicate storage guidance. (#435)
 
 - Share phase-aware fluid PVT table-presence calculations with explicit rule outcomes and row-count evidence while preserving the legacy validator findings and gates. (#453)
+
+- Propose a trusted engineer authorization contract for exact component decisions, including same-account trust limits and atomic proof binding, without changing runtime gates or deployment (#651)
 
 ## 1.2.1 (2026-12-19)
 
