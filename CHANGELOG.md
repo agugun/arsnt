@@ -27,6 +27,7 @@
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
 - Revalidate consolidated fluid selections and complete material-warning intents under one writer-serialized read-only transaction, preserving all draft blockers and legacy decisions (#663)
+- Bind the pinned approved fluid policy to the complete exact current review population, source route and material-warning intents under one serialized diagnostic transaction, without enabling engineering acceptance (#670)
 
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 
