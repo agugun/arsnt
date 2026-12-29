@@ -155,6 +155,16 @@ def create_validated_fluid_draft(con, model_name: str, header: dict, tables: dic
     or trusted policy outcome. Expected latest identity is a stale-write
     guard, not an authorization credential or an idempotency receipt.
     """
+    with transaction(con):
+        return _create_validated_fluid_draft_locked(
+            con, model_name, header, tables, expected_latest_version_id=expected_latest_version_id)
+
+
+def _create_validated_fluid_draft_locked(con, model_name: str, header: dict, tables: dict[str, list[dict]], *,
+                                         expected_latest_version_id: int | None) -> dict:
+    """Shared draft creation body. Caller owns the writer transaction."""
+    if not con.in_transaction:
+        raise RuntimeError("validated draft requires an owned transaction")
     if type(model_name) is not str or not model_name.strip():
         raise ToolError(INVALID_INPUT, "model name must be nonblank")
     if expected_latest_version_id is not None and (
@@ -188,24 +198,23 @@ def create_validated_fluid_draft(con, model_name: str, header: dict, tables: dic
                 raise ToolError(INVALID_INPUT, "region identifiers must be positive integers")
             if "is_saturated" in row and (type(row["is_saturated"]) is not int or row["is_saturated"] not in (0, 1)):
                 raise ToolError(INVALID_INPUT, "saturation marker must be integer zero or one")
-    with transaction(con):
-        row = con.execute(
-            "SELECT v.id FROM fluid_model_versions v JOIN fluid_models m ON m.id=v.fluid_model_id "
-            "WHERE m.name=? ORDER BY v.version DESC LIMIT 1", (model_name,)).fetchone()
-        latest = row["id"] if row else None
-        if latest != expected_latest_version_id:
-            raise ToolError(INVALID_INPUT, "latest fluid revision changed; refresh before creating a draft",
-                            {"expected_latest_version_id": expected_latest_version_id,
-                             "current_latest_version_id": latest})
-        version = _create_version_locked(con, "fluid", model_name, header)
-        vid = version["version_id"]
-        for table in KINDS["fluid"]["tables"]:
-            if table in tables:
-                _write_tables_locked(con, "fluid", vid, table, tables[table])
-        result = run_validator(con, "fluid", vid)
-        if not result["passed"]:
-            raise ToolError(VALIDATION_FAILED, "complete fluid draft failed legacy validation", result)
-        return {**version, "validator": result}
+    row = con.execute(
+        "SELECT v.id FROM fluid_model_versions v JOIN fluid_models m ON m.id=v.fluid_model_id "
+        "WHERE m.name=? ORDER BY v.version DESC LIMIT 1", (model_name,)).fetchone()
+    latest = row["id"] if row else None
+    if latest != expected_latest_version_id:
+        raise ToolError(INVALID_INPUT, "latest fluid revision changed; refresh before creating a draft",
+                        {"expected_latest_version_id": expected_latest_version_id,
+                         "current_latest_version_id": latest})
+    version = _create_version_locked(con, "fluid", model_name, header)
+    vid = version["version_id"]
+    for table in KINDS["fluid"]["tables"]:
+        if table in tables:
+            _write_tables_locked(con, "fluid", vid, table, tables[table])
+    result = run_validator(con, "fluid", vid)
+    if not result["passed"]:
+        raise ToolError(VALIDATION_FAILED, "complete fluid draft failed legacy validation", result)
+    return {**version, "validator": result}
 
 def header(con, kind: str, version_id: int) -> dict:
     k = _k(kind)
