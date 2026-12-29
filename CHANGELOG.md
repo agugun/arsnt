@@ -4,6 +4,8 @@
 
 - `arsnt deck qc-data` gives `table_coverage`: each PVTNUM and SATNUM value's initial pressure, Rs, Rv and saturations beside the range of its stored PVT and saturation tables, with the cells and pore volume below and above it. Reported, not judged; saturations aren't evaluated while end-point scaling is on (#638)
 
+- Bind scoped nested INCLUDE currentness and semantic tuning evidence replay to draft fluid review receipts while retaining historical evidence and locked engineering acceptance (#647)
+
 - Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence, preserving complete study-build JSON even for large observations, without changing the legacy build decision or production acceptance gates (#637)
 
 - Capture final tuning comparator operands and explicit positive-target pairing coverage with semantic replay and historical v1 readback; legacy tuning decisions and approval gates unchanged (#644)

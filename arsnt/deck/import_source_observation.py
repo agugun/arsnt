@@ -352,13 +352,20 @@ def read_fluid_import_observation(con, version_id):
     if row is None:
         raise LookupError(f"fluid version {version_id} not found")
     origin, spec, path, kind, sha = row
-    if origin != "imported":
-        return _unavailable("not_direct_deck_import")
     try:
         spec = json.loads(spec) if spec else {}
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
+        spec = None
+    return compare_registered(origin, spec, path, kind, sha)
+
+
+def compare_registered(origin, spec, path, kind, sha):
+    """Project a detached registry/spec snapshot without another database read."""
+    if origin != "imported":
+        return _unavailable("not_direct_deck_import")
+    if not isinstance(spec, dict):
         return _unavailable("invalid_import_observation")
-    if not isinstance(spec, dict) or SPEC_KEY not in spec:
+    if SPEC_KEY not in spec:
         return _unavailable("import_observation_missing")
     if kind != "deck" or not isinstance(path, str) or not os.path.isabs(path) or \
             not isinstance(sha, str) or not _SHA.fullmatch(sha):
