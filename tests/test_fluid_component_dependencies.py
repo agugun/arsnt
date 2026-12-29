@@ -112,8 +112,21 @@ def test_single_database_snapshot_and_public_raw_transport_unchanged(cfg, tmp_pa
     assert qc_data.read_workspace_fluid_qc_data(cfg, vid) == public
 
 
-def test_automatic_receipt_and_locked_preflight_reject_changed_external_source(cfg, tmp_path):
+@pytest.mark.parametrize("nested", [False, True])
+def test_automatic_receipt_and_locked_preflight_reject_changed_external_source(cfg, tmp_path, nested):
     vid, root, lab, deck, linked = _model(cfg, tmp_path)
+    changed = root
+    if nested:
+        from arsnt.deck import import_source_observation as observation
+        changed = tmp_path / "nested.inc"
+        changed.write_text("PVTO\n 100 200 1.2 0.7 /\n /\n")
+        root.write_text("RUNSPEC\nINCLUDE\n 'nested.inc' /\nEND\n")
+        capture = observation.observe(root)
+        with closing(db.connect(cfg.database)) as con:
+            con.execute("UPDATE files SET sha256=?, size_bytes=? WHERE id=?",
+                        (files.sha256_of(root), root.stat().st_size, deck))
+            con.execute("UPDATE fluid_model_versions SET spec_json=? WHERE id=?",
+                        (json.dumps({observation.SPEC_KEY: observation.record_import(capture, capture)}), vid))
     report = tmp_path / "report.html"
     report.write_text("<html>synthetic QC</html>")
     with closing(db.connect(cfg.database)) as con:
@@ -126,7 +139,7 @@ def test_automatic_receipt_and_locked_preflight_reject_changed_external_source(c
         rid, files.sha256_of(report), ts)
     with acceptance_preflight._locked_decision_preflight(cfg, target) as (_, checked):
         assert not checked.acceptance_enabled
-    root.write_bytes(b"changed root")
+    changed.write_bytes(b"changed dependency")
     with pytest.raises(qc.PolicyError, match="inventory changed"):
         with acceptance_preflight._locked_decision_preflight(cfg, target):
             pytest.fail("stale review reached decision")
@@ -191,3 +204,73 @@ def test_pre_binding_v2_bundle_is_historical_and_needs_refresh(cfg):
         acceptance_preflight.read_preflight(cfg, vid, receipt.review_id, receipt.inventory_sha256)
     assert review_registry.load_registered(cfg, vid, receipt.review_id) == (registered, historical)
     assert path.read_bytes() == raw
+
+@pytest.mark.parametrize("drift", ["changed", "missing"])
+def test_nested_include_changes_stale_receipt_without_root_or_tables_change(cfg, tmp_path, drift):
+    from arsnt.deck import import_source_observation as observation
+
+    vid, root, _, deck, _ = _model(cfg, tmp_path)
+    child = tmp_path / "nested.inc"
+    child.write_text("PVTO\n 100 200 1.2 0.7 /\n /\n")
+    root.write_text("RUNSPEC\nINCLUDE\n 'nested.inc' /\nEND\n")
+    captured = observation.observe(root)
+    record = observation.record_import(captured, captured)
+    assert record["result"] == "observed_consistent"
+    with closing(db.connect(cfg.database)) as con:
+        con.execute("UPDATE files SET sha256=?, size_bytes=? WHERE id=?",
+                    (files.sha256_of(root), root.stat().st_size, deck))
+        con.execute("UPDATE fluid_model_versions SET spec_json=? WHERE id=?",
+                    (json.dumps({observation.SPEC_KEY: record}), vid))
+    old = read_workspace_fluid_review(cfg, vid, "nested-displayed")
+    manifest = _manifest(old)
+    assert manifest["import_source_observation"]["result"] == "matches_observation"
+    registration = review_registry.register_current(cfg, vid, "nested-displayed", old.inventory.sha256)
+    if drift == "missing":
+        child.unlink()
+    else:
+        child.write_text("PVTO\n 100 200 1.3 0.7 /\n /\n")
+    fresh = read_workspace_fluid_review(cfg, vid, "nested-displayed")
+    expected = "not_evaluated" if drift == "missing" else "differs_from_observation"
+    assert old.inventory.revision_sha256 == fresh.inventory.revision_sha256
+    assert _manifest(fresh)["source_integrity"] == manifest["source_integrity"]
+    assert _manifest(fresh)["import_source_observation"]["result"] == expected
+    assert fresh.inventory.sha256 != old.inventory.sha256
+    assert review_registry.load_registered(cfg, vid, "nested-displayed") == (registration, old)
+    with pytest.raises(qc.PolicyError, match="inventory changed"):
+        acceptance_preflight.read_preflight(cfg, vid, "nested-displayed", old.inventory.sha256)
+    refreshed = read_workspace_fluid_review(cfg, vid, "nested-fresh")
+    review_registry.register_current(cfg, vid, "nested-fresh", refreshed.inventory.sha256)
+    pf = acceptance_preflight.read_preflight(cfg, vid, "nested-fresh", refreshed.inventory.sha256)
+    assert any(b.code == "component_import_source_" + expected for b in pf.blockers)
+    assert not pf.acceptance_enabled
+    assert str(tmp_path) not in refreshed.previews[0].evidence_bytes.decode("ascii")
+
+
+def test_tuning_diagnostic_replay_and_historical_unavailability(cfg, tmp_path):
+    from arsnt.pvt import tuning_evidence as ev, tuning_pairs
+
+    vid, _, _, _, _ = _model(cfg, tmp_path, origin="built")
+    checks = {"psat": {"error": 0.0, "tolerance": 0.02, "passed": True}}
+    raw = tuning_pairs.capture_pairs(lab_dl=None, dl_rows=None, lab_viscosity=None, viscosity_rows=None,
+                                    psat_model=100., summary_model=None, checks=checks)
+    args = dict(psat_lab=100., lab_dl=None, lab_viscosity=None, measured_gor=None, measured_bo=None,
+                summary_stages=None, stage_source="not_used", tolerances={"psat": .02, "bo": .02,
+                "rs": .03, "mu_o": .10}, checks=checks, regress_dl=False, recombine=False)
+    with closing(db.connect(cfg.database)) as con:
+        for evidence, result in [(ev.capture(**args), "not_evaluated"),
+                                 (ev.capture(**args, comparison_capture=raw), "reconciled")]:
+            con.execute("UPDATE fluid_model_versions SET spec_json=? WHERE id=?",
+                        (json.dumps({"checks": checks, "tuning_evidence": evidence}), vid))
+            observed = _manifest(read_workspace_fluid_review(cfg, vid, "tune"))["tuning_observation"]
+            assert observed["result"] == result
+            assert observed["observation_sha256"] == evidence["sha256"]
+        con.execute("UPDATE fluid_model_versions SET spec_json=? WHERE id=?",
+                    (json.dumps({"checks": {}, "tuning_evidence": evidence}), vid))
+        changed = _manifest(read_workspace_fluid_review(cfg, vid, "tune"))["tuning_observation"]
+        assert changed["result"] == "not_evaluated"
+        assert changed["reason"] == "invalid_or_inconsistent_capture"
+        con.execute("UPDATE fluid_model_versions SET spec_json='not json' WHERE id=?", (vid,))
+        con.execute("BEGIN")
+        bad = components.project(components.capture(con, vid))
+        con.execute("ROLLBACK")
+        assert bad["tuning_observation"]["reason"] == "invalid_component_specification"

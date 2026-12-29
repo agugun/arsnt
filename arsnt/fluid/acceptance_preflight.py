@@ -115,6 +115,11 @@ def _project(version_id, review_id, expected_inventory_sha256, intents, snapshot
     if integrity != "pass":
         blockers.append(DraftBlocker("component_source_integrity_" + integrity,
                                      current.previews[0].snapshot.run.identity.scope))
+    imported = manifest["import_source_observation"]
+    if (manifest["source_integrity"]["revision"]["origin"] == "imported"
+            and imported["result"] != "matches_observation"):
+        blockers.append(DraftBlocker("component_import_source_" + imported["result"],
+                                     current.previews[0].snapshot.run.identity.scope))
     if not legacy.guard_passed:
         blockers.append(DraftBlocker("legacy:" + legacy.reason))
     for scope in current.inventory.scopes:
