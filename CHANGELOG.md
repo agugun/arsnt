@@ -21,6 +21,7 @@
 - Capture immutable, read-only parser-consumed root and nested INCLUDE source snapshots before direct fluid import, bind closure digests and external drift detection to fluid component dependencies, and fail closed on missing/cyclic/escaping/corrupt sources while preserving historical receipts and locked acceptance (#657)
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
+- Add internal exact-context draft generation artifact binding with deterministic digest and mismatch refusal; no protected persistence or approval integration (#693)
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
 - Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
 - Roll back owned SQLite transactions on body and COMMIT failure, preserve the original error, discard connections after failed cleanup, and regress linked approval persistence without fixture cleanup (#675)
