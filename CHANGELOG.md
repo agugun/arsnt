@@ -24,6 +24,7 @@
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
 - Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
 - Roll back owned SQLite transactions on body and COMMIT failure, preserve the original error, discard connections after failed cleanup, and regress linked approval persistence without fixture cleanup (#675)
+- Add internal atomic validated black-oil fluid draft creation with serialized expected-latest revision guard and rollback on row, validator or COMMIT failure; no submission, approval or adoption route (#689)
 - Document local Ubuntu engineer-authority candidate mechanisms and add disposable Linux same-UID negative-control and opt-in distinct-UID isolation probes; no provider activation or production authorization changes (#679)
 - Audit protected local Core invocation feasibility and rehearse bounded canonical decision-byte ingress in a test-only subprocess, without provider, privilege, API or decision changes (#682)
 

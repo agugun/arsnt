@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -71,6 +72,16 @@ def _jsonify(v):
 # ----------------------------------------------------------------- versions
 def create_version(con, kind: str, model_name: str, header: dict, *, origin: str = "built",
                    description: str | None = None, source_file_ids: list[int] | None = None) -> dict:
+    with transaction(con):
+        return _create_version_locked(con, kind, model_name, header, origin=origin,
+                                      description=description, source_file_ids=source_file_ids)
+
+
+def _create_version_locked(con, kind: str, model_name: str, header: dict, *, origin: str = "built",
+                           description: str | None = None, source_file_ids: list[int] | None = None) -> dict:
+    """Shared insert implementation; caller owns the transaction and must propagate failure."""
+    if not con.in_transaction:
+        raise RuntimeError("model creation requires an owned transaction")
     k = _k(kind)
     allowed = set(_columns(con, k["versions"])) - PROTECTED - {k["fk"]}
     bad = set(header) - allowed
@@ -78,19 +89,17 @@ def create_version(con, kind: str, model_name: str, header: dict, *, origin: str
         raise ToolError(INVALID_INPUT, f"unknown or protected header fields: {sorted(bad)}", {"allowed": sorted(allowed)})
     header = {kk: _jsonify(v) for kk, v in header.items()}
     header["origin"] = origin
-    with transaction(con):
-        row = con.execute(f"SELECT id FROM {k['models']} WHERE name = ?", (model_name,)).fetchone()
-        model_id = row["id"] if row else _db(con.execute, f"INSERT INTO {k['models']}(name, description) VALUES (?,?)",
-                                             (model_name, description)).lastrowid
-        cols = [k["fk"], "version", *header]
-        cur = _db(con.execute, f"INSERT INTO {k['versions']}({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                  (model_id, 0, *header.values()))
-        vid = cur.lastrowid
-        for fid in source_file_ids or []:
-            _db(con.execute, f"INSERT INTO {k['sources']}(version_id, file_id) VALUES (?,?)", (vid, fid))
+    row = con.execute(f"SELECT id FROM {k['models']} WHERE name = ?", (model_name,)).fetchone()
+    model_id = row["id"] if row else _db(con.execute, f"INSERT INTO {k['models']}(name, description) VALUES (?,?)",
+                                         (model_name, description)).lastrowid
+    cols = [k["fk"], "version", *header]
+    cur = _db(con.execute, f"INSERT INTO {k['versions']}({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+              (model_id, 0, *header.values()))
+    vid = cur.lastrowid
+    for fid in source_file_ids or []:
+        _db(con.execute, f"INSERT INTO {k['sources']}(version_id, file_id) VALUES (?,?)", (vid, fid))
     v = con.execute(f"SELECT version FROM {k['versions']} WHERE id=?", (vid,)).fetchone()["version"]
     return {"kind": kind, "model_name": model_name, "version_id": vid, "version": v, "status": "draft", "origin": origin}
-
 
 def update_draft(con, kind: str, version_id: int, fields: dict) -> dict:
     k = _k(kind)
@@ -107,6 +116,15 @@ def update_draft(con, kind: str, version_id: int, fields: dict) -> dict:
 
 
 def write_tables(con, kind: str, version_id: int, table: str, rows: list[dict], *, replace: bool = False) -> dict:
+    with transaction(con):
+        return _write_tables_locked(con, kind, version_id, table, rows, replace=replace)
+
+
+def _write_tables_locked(con, kind: str, version_id: int, table: str, rows: list[dict], *,
+                         replace: bool = False) -> dict:
+    """Shared row writer; caller owns the transaction and must propagate failure."""
+    if not con.in_transaction:
+        raise RuntimeError("table writes require an owned transaction")
     k = _k(kind)
     if table not in k["tables"]:
         raise ToolError(INVALID_INPUT, f"table '{table}' does not belong to a {kind} model", {"tables": k["tables"]})
@@ -116,19 +134,78 @@ def write_tables(con, kind: str, version_id: int, table: str, rows: list[dict], 
         bad = set(r) - set(cols)
         if bad:
             raise ToolError(INVALID_INPUT, f"row {i}: unknown columns {sorted(bad)}", {"columns": cols})
-    with transaction(con):
-        if replace:
-            _db(con.execute, f"DELETE FROM {table} WHERE version_id = ?", (version_id,))
-        for i, r in enumerate(rows):
-            names = ["version_id", *r]
-            try:
-                con.execute(f"INSERT INTO {table}({','.join(names)}) VALUES ({','.join('?' * len(names))})",
-                            (version_id, *r.values()))
-            except sqlite3.DatabaseError as e:
-                raise ToolError(DB_RULE, f"{table} row {i}: {e}", {"row": r}) from e
+    if replace:
+        _db(con.execute, f"DELETE FROM {table} WHERE version_id = ?", (version_id,))
+    for i, r in enumerate(rows):
+        names = ["version_id", *r]
+        try:
+            con.execute(f"INSERT INTO {table}({','.join(names)}) VALUES ({','.join('?' * len(names))})",
+                        (version_id, *r.values()))
+        except sqlite3.DatabaseError as e:
+            raise ToolError(DB_RULE, f"{table} row {i}: {e}", {"row": r}) from e
     n = con.execute(f"SELECT COUNT(*) AS n FROM {table} WHERE version_id=?", (version_id,)).fetchone()["n"]
     return {"table": table, "written": len(rows), "rows_now": n}
 
+
+def create_validated_fluid_draft(con, model_name: str, header: dict, tables: dict[str, list[dict]], *,
+                                 expected_latest_version_id: int | None) -> dict:
+    """Internal draft-only unit of work for already-admitted tabular data.
+
+    Owns a transaction; no submission, approval, source admission, adoption,
+    or trusted policy outcome. Expected latest identity is a stale-write
+    guard, not an authorization credential or an idempotency receipt.
+    """
+    if type(model_name) is not str or not model_name.strip():
+        raise ToolError(INVALID_INPUT, "model name must be nonblank")
+    if expected_latest_version_id is not None and (
+            type(expected_latest_version_id) is not int or expected_latest_version_id < 1):
+        raise ToolError(INVALID_INPUT, "expected latest version ID must be a positive integer or None")
+    if type(header) is not dict or type(tables) is not dict or not tables:
+        raise ToolError(INVALID_INPUT, "fluid header and nonempty table map are required")
+    # Initial slice: live-oil, dry-gas black oil rows only. The protected
+    # source, description, spec and tuning-evidence admission is separate.
+    if (set(header) != {"unit_system", "model_type", "phases", "has_disgas", "has_vapoil"}
+            or type(header["unit_system"]) is not str or header["unit_system"] not in ("METRIC", "FIELD")
+            or header["model_type"] != "black_oil" or header["phases"] != "OIL,WATER,GAS"
+            or type(header["has_disgas"]) is not int or header["has_disgas"] != 1
+            or type(header["has_vapoil"]) is not int or header["has_vapoil"] != 0):
+        raise ToolError(INVALID_INPUT, "complete draft requires the supported explicit black-oil header")
+    if any(type(key) is not str or key not in {"pvto", "pvdg", "pvtw", "density", "rsvd", "pbvd"} for key in tables):
+        raise ToolError(INVALID_INPUT, "unknown fluid table in complete draft")
+    if any(type(rows) is not list or any(type(row) is not dict for row in rows) for rows in tables.values()):
+        raise ToolError(INVALID_INPUT, "each fluid table requires a list of rows")
+    # The entry point only accepts already-admitted numerical row data.
+    # Reject nonfinite or nonnumeric values rather than relying on SQLite coercion.
+    for rows in tables.values():
+        for row in rows:
+            if any(type(key) is not str or type(value) not in (int, float)
+                   or (type(value) is float and not math.isfinite(value))
+                   or (type(value) is int and not -(1 << 63) <= value < (1 << 63))
+                   for key, value in row.items()):
+                raise ToolError(INVALID_INPUT, "fluid row must contain finite numeric fields")
+            if any(key in row and (type(row[key]) is not int or row[key] < 1)
+                   for key in ("pvtnum", "eqlnum")):
+                raise ToolError(INVALID_INPUT, "region identifiers must be positive integers")
+            if "is_saturated" in row and (type(row["is_saturated"]) is not int or row["is_saturated"] not in (0, 1)):
+                raise ToolError(INVALID_INPUT, "saturation marker must be integer zero or one")
+    with transaction(con):
+        row = con.execute(
+            "SELECT v.id FROM fluid_model_versions v JOIN fluid_models m ON m.id=v.fluid_model_id "
+            "WHERE m.name=? ORDER BY v.version DESC LIMIT 1", (model_name,)).fetchone()
+        latest = row["id"] if row else None
+        if latest != expected_latest_version_id:
+            raise ToolError(INVALID_INPUT, "latest fluid revision changed; refresh before creating a draft",
+                            {"expected_latest_version_id": expected_latest_version_id,
+                             "current_latest_version_id": latest})
+        version = _create_version_locked(con, "fluid", model_name, header)
+        vid = version["version_id"]
+        for table in KINDS["fluid"]["tables"]:
+            if table in tables:
+                _write_tables_locked(con, "fluid", vid, table, tables[table])
+        result = run_validator(con, "fluid", vid)
+        if not result["passed"]:
+            raise ToolError(VALIDATION_FAILED, "complete fluid draft failed legacy validation", result)
+        return {**version, "validator": result}
 
 def header(con, kind: str, version_id: int) -> dict:
     k = _k(kind)
