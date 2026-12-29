@@ -51,8 +51,10 @@ the enclosing versioned input-count observations. Complete *positive-target*
 coverage does not assert that every supplied row was valid or that a tolerance
 was met. A reported legacy pass can coexist with partial row coverage.
 
-The strict JSON digest covers all captured inputs, operands, configuration,
-observations and coverage. `read_stored` checks the digest, replays source-defined
+The v2 diagnostic evaluates detached strict-JSON inputs, operands and checks,
+so JSON-serializable engine numeric subclasses are reconciled on the same
+representation as persisted readback. The strict JSON digest covers all
+captured inputs, operands, configuration, observations and coverage. `read_stored` checks the digest, replays source-defined
 applicability, comparisons and pair coverage, and verifies association with
 stored legacy checks. If the stored Psat report or explicit/default separator
 selection is supplied, the v2 read also checks agreement. This detects

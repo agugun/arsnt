@@ -172,3 +172,22 @@ class TuningPairTests(unittest.TestCase):
         self.assertEqual(ev.read_stored({"checks": checks, "tuning_evidence": record,
                                         "psat_tuning": {"psat_after": 101., "psat_error_after": 0.}})["reason"],
                          "invalid_or_inconsistent_capture")
+
+    def test_json_numeric_subclasses_replay_with_detached_operands(self):
+        # Model values returned through Java bridges can be float subclasses;
+        # JSON storage restores plain floats. Reconcile the persisted values.
+        class EngineFloat(float):
+            pass
+
+        viscosity = [{"pressure": 80., "mu_o": 0.5202683469694519}]
+        model_value = EngineFloat(0.5204533816963974)
+        error = (model_value - viscosity[0]["mu_o"]) / viscosity[0]["mu_o"]
+        checks = {"psat": check(0.), "mu_o": check(error, .1)}
+        raw = pairs.capture_pairs(lab_dl=None, dl_rows=None, lab_viscosity=viscosity,
+                                  viscosity_rows=[{"pressure": 80., "mu_o": model_value}],
+                                  psat_model=100., summary_model=None, checks=checks)
+        self.assertIs(type(raw["series"]["mu_o"][0]["model_value"]), EngineFloat)
+        record = capture(viscosity=viscosity, checked=checks, raw=raw)
+        self.assertEqual(coverage(record)["mu_o"]["state"], "complete_positive_targets")
+        self.assertEqual(coverage(record)["mu_o"]["legacy_aggregate"], "consistent")
+        self.assertEqual(ev.read_stored({"checks": checks, "tuning_evidence": record}), record)

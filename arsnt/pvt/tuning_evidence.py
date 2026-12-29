@@ -63,6 +63,15 @@ def capture(*, psat_lab, lab_dl, lab_viscosity, measured_gor, measured_bo,
                   "measured_gor": measured_gor, "measured_bo": measured_bo,
                   "summary_stages": summary_stages, "summary_stage_source": stage_source,
                   "regress_dl": regress_dl, "recombine": recombine}
+        if schema == SCHEMA_V2:
+            # NeqSim/JPype can return JSON-serializable float subclasses.
+            # Evaluate exactly the detached JSON values that read_stored will
+            # replay, rather than mixing JVM/Python runtime numeric types.
+            inputs, tolerances, checks, comparison_capture = json.loads(json.dumps(
+                [inputs, tolerances, checks, comparison_capture], allow_nan=False))
+            dl, viscosity = inputs["dl"], inputs["viscosity"]
+            psat_lab = inputs["psat_lab"]
+            measured_gor, measured_bo = inputs["measured_gor"], inputs["measured_bo"]
         targets = {
             "psat": (True, _positive(psat_lab), "required_saturation_pressure", None),
             "bo": (bool(dl), False, "dl_not_supplied", _row_targets(dl, "bo")),
