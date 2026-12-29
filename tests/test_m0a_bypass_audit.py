@@ -18,6 +18,7 @@ from arsnt.core import db, files, models, readiness, studies
 from arsnt.fluid import (
     acceptance_preflight,
     approved_policy,
+    approved_policy_preflight,
     preflight_transport,
     review_inventory,
     review_receipt_transport,
@@ -136,11 +137,20 @@ def test_legacy_approve_and_auto_approve_never_elevate_trusted_acceptance(cfg, t
 
 
 def test_stage_b_and_step_2_modules_are_isolated_from_production_runtime():
-    isolated = {
-        "decision_request_prototype": REPO_ROOT / "arsnt" / "core" / "decision_request_prototype.py",
-        "approved_policy": REPO_ROOT / "arsnt" / "fluid" / "approved_policy.py",
+    proto_path = REPO_ROOT / "arsnt" / "core" / "decision_request_prototype.py"
+    policy_path = REPO_ROOT / "arsnt" / "fluid" / "approved_policy.py"
+    bound_preflight_path = REPO_ROOT / "arsnt" / "fluid" / "approved_policy_preflight.py"
+    preflight_path = REPO_ROOT / "arsnt" / "fluid" / "acceptance_preflight.py"
+
+    allowed_importers = {
+        "decision_request_prototype": {proto_path},
+        "approved_policy": {policy_path, bound_preflight_path},
+        "approved_policy_preflight": {bound_preflight_path, preflight_path},
     }
-    forbidden_everywhere = ("test_decision_persistence_prototype",)
+    forbidden_everywhere = (
+        "test_decision_persistence_prototype",
+        "test_linked_decision_persistence_rehearsal",
+    )
 
     for py_file in sorted((REPO_ROOT / "arsnt").rglob("*.py")):
         source = py_file.read_text(encoding="utf-8")
@@ -150,22 +160,22 @@ def test_stage_b_and_step_2_modules_are_isolated_from_production_runtime():
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    for mod_name, own_path in isolated.items():
-                        if py_file != own_path:
+                    for mod_name, allowed in allowed_importers.items():
+                        if py_file not in allowed:
                             assert mod_name not in alias.name.split("."), (
                                 f"production file {py_file.relative_to(REPO_ROOT)} must not import {mod_name}"
                             )
             elif isinstance(node, ast.ImportFrom):
                 mod_parts = (node.module or "").split(".")
                 imported_names = [alias.name for alias in node.names]
-                for mod_name, own_path in isolated.items():
-                    if py_file != own_path:
+                for mod_name, allowed in allowed_importers.items():
+                    if py_file not in allowed:
                         assert mod_name not in mod_parts and mod_name not in imported_names, (
                             f"production file {py_file.relative_to(REPO_ROOT)} must not import {mod_name}"
                         )
 
-    # Both isolated modules must be stdlib-only (zero DB/server/network imports)
-    for mod_name, path in isolated.items():
+    # Pure Stage B / Step 2 modules must remain stdlib-only (zero DB/server/network imports)
+    for mod_name, path in (("decision_request_prototype", proto_path), ("approved_policy", policy_path)):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -183,11 +193,16 @@ def test_acceptance_locks_cannot_be_overridden_and_draft_scopes_cannot_pose_as_a
         acceptance_preflight.FluidAcceptancePreflight(acceptance_enabled=True)  # type: ignore[call-arg]
     with pytest.raises(TypeError):
         approved_policy.PolicyEvaluationResult(acceptance_enabled=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        approved_policy_preflight.PolicyBoundPreflight(acceptance_enabled=True)  # type: ignore[call-arg]
 
-    assert acceptance_preflight.FluidAcceptancePreflight.__dataclass_fields__["acceptance_enabled"].default is False
-    assert acceptance_preflight.FluidAcceptancePreflight.__dataclass_fields__["engineering_acceptance"].default == "not_evaluated"
-    assert approved_policy.PolicyEvaluationResult.__dataclass_fields__["acceptance_enabled"].default is False
-    assert approved_policy.PolicyEvaluationResult.__dataclass_fields__["engineering_acceptance"].default == "not_evaluated"
+    for cls in (
+        acceptance_preflight.FluidAcceptancePreflight,
+        approved_policy.PolicyEvaluationResult,
+        approved_policy_preflight.PolicyBoundPreflight,
+    ):
+        assert cls.__dataclass_fields__["acceptance_enabled"].default is False
+        assert cls.__dataclass_fields__["engineering_acceptance"].default == "not_evaluated"
 
     # Every draft preview scope is rejected by get_approved_policy
     for scope_spec in SCOPES:

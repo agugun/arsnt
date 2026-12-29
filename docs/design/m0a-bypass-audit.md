@@ -9,9 +9,12 @@ Automated regression verification:
 
 ## 1. Current isolation status at `a85fb7c`
 
-- **Approved policy artifact & pure evaluator (`arsnt/fluid/approved_policy.py`):**
-  Stdlib-only, Core-pinned canonical SHA-256, zero production imports.
-  `PolicyEvaluationResult` pins `acceptance_enabled=False` and
+- **Approved policy artifact & locked preflight binding (`arsnt/fluid/approved_policy.py`, `arsnt/fluid/approved_policy_preflight.py`):**
+  `approved_policy.py` is stdlib-only with a Core-pinned canonical SHA-256 and
+  is imported only by `approved_policy_preflight.py` (`#670`), which is bound
+  only inside internal `acceptance_preflight.py` (zero CLI, MCP, workbench,
+  Study, Remaster, or transport callers). Both `PolicyEvaluationResult` and
+  `PolicyBoundPreflight` pin `acceptance_enabled=False` and
   `engineering_acceptance="not_evaluated"` (`init=False`). Draft preview scopes
   cannot pass `get_approved_policy`.
 - **Canonical decision request prototype (`arsnt/core/decision_request_prototype.py`):**
