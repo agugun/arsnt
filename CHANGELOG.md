@@ -14,6 +14,8 @@
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
+- Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
+- Roll back owned SQLite transactions on body and COMMIT failure, preserve the original error, discard connections after failed cleanup, and regress linked approval persistence without fixture cleanup (#675)
 
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
 
@@ -28,6 +30,7 @@
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
 - Revalidate consolidated fluid selections and complete material-warning intents under one writer-serialized read-only transaction, preserving all draft blockers and legacy decisions (#663)
+- Bind the pinned approved fluid policy to the complete exact current review population, source route and material-warning intents under one serialized diagnostic transaction, without enabling engineering acceptance (#670)
 
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 
