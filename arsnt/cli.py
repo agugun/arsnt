@@ -1223,7 +1223,9 @@ def cmd_study(args):
                 r["task"] = f"{args.what} task completed"
     except ToolError as e:
         r = e.to_dict()
-    print(json.dumps(r, indent=2, default=str)[:8000])
+    # Study build results are machine-readable JSON, including full tuning evidence.
+    # Slicing the serialized text can leave invalid JSON and discard evidence.
+    print(json.dumps(r, indent=2, default=str))
     raise SystemExit(0 if r.get("ok") else 2)
 
 

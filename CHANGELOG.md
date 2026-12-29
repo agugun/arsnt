@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence without changing the legacy build decision or production acceptance gates (#637)
+- Capture actual laboratory tuning inputs, effective tolerance configuration and reported comparison evidence, preserving complete study-build JSON even for large observations, without changing the legacy build decision or production acceptance gates (#637)
 
 - Add five mandatory draft fluid header and declared-usage observations to stored policy v2, including explicit unresolved alternate-family and noncandidate states; preserve raw evidence, historical receipts and locked production approval (#633)
 
