@@ -65,10 +65,10 @@ Next, from the terminal (or in Claude: "read the {deck} deck into {{name}}, then
 {first}  arsnt data from-deck {{name}} {deck} --complete   reads it into the study's data; the period is the deck's
   arsnt study build fluid {{name}} --complete       then geo, res and well the same way
   Each model waits for you: open its QC report (arsnt review list), approve it at your terminal
-  (arsnt review approve <kind> <id>), then arsnt study task {{name}} <kind> complete --result '{{{{"version_id": <id>}}}}'.
+  (arsnt review approve <kind> <id>): approving it adopts it as the study's model and completes its task.
   arsnt study build deck {{name}} --complete
       the deck rebuilt from the four models, initialised; look at its initial state, accept it
-      (arsnt review accept-init <deck id>), complete the deck task
+      (arsnt review accept-init <deck id>): accepting it adopts the deck and completes its task
   arsnt study run {{name}}                          OPM Flow runs it ({run})
 The User Guide's "Learn with sample data" walks through each step."""
 
@@ -125,10 +125,10 @@ Next, from the terminal (or in Claude: "read the Norne deck into {name}, then bu
                                                               data task; the period is the deck's
   arsnt study build fluid {name} --complete                   then geo, res and well the same way
   Each model waits for you: open its QC report (arsnt review list), approve it at your terminal
-  (arsnt review approve <kind> <id>), then arsnt study task {name} <kind> complete --result '{{"version_id": <id>}}'.
+  (arsnt review approve <kind> <id>): approving it adopts it as the study's model and completes its task.
   arsnt study build deck {name} --complete
       the deck rebuilt from the four models, initialised; look at its initial state, accept it
-      (arsnt review accept-init <deck id>), complete the deck task
+      (arsnt review accept-init <deck id>): accepting it adopts the deck and completes its task
   arsnt study run {name}                     OPM Flow runs 1997-2006 (about 6 min); arsnt results open shows it
   arsnt hm misfit <run id> --study {name}    how far the run is from Norne's measured history, well by well
 The User Guide's "Learn with sample data" walks through each step, then a history-match sensitivity and a

@@ -647,6 +647,36 @@ Core adds no check, threshold or finding here. A pending or failed capture doesn
   - **exit 1:** with the reason on stderr, for a submission that isn't the current one (nothing is recorded), or
     QC that still isn't there (recorded as failed).
 
+## A study's adopted case (#680)
+
+The study uses the model versions, deck and run recorded as its tasks' results: its **adopted case**. M0A's rule:
+an accepted case is kept until the engineer explicitly updates it, and every older deck and run stays reproducible.
+- **First adoption (D1):** when a study has adopted nothing of a kind yet, a person's decision adopts it:
+  - approving the version of the study's model (the one its spec names) completes that model's task;
+  - accepting the initial state of the study's deck completes the deck task.
+
+  The decision's result lists it under `adoptions` (`study`, `task`, `adopted`, and `reason` when it couldn't, such
+  as a task still waiting). The approval or acceptance stands either way. `[study] auto_approve` decisions are
+  unchanged: `study build --complete` completes the task.
+- **Replacing an adopted version (D3)** is never automatic. A newer approved version reads Accepted in readiness
+  with "not yet adopted" and the command to adopt it.
+
+  `arsnt study adopt <study> <fluid|geo|res|well> <version_id> --json`:
+  - **schema:** `arsnt.study_adoption` v1;
+  - **fields:** `schema`, `study`, `kind`, `adopted` (`version_id`, `model`, `version`), `waiting_again` (the tasks
+    built on the old one, which wait for it again: the deck and run);
+  - **exit 1:** with the reason on stderr and nothing changed, for a version that isn't approved, one already
+    adopted, or a task that can't take it (still waiting for another).
+- **The baseline:** a task that was reopened, or waits again after an adoption, keeps its result. That is the case
+  the study still uses until the new one is adopted.
+- **Readiness** (`study readiness --json`) adds `adopted` to:
+  - each component: `version_id`, `model`, `version`, `current` (false while it's the baseline of a reopened
+    task), `task_status`;
+  - the Reservoir case: `deck_id`, `run_id`, `current`.
+
+  When the status is about another version or deck than the adopted one, its reason ends with what the study still
+  uses. The five statuses are unchanged.
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
