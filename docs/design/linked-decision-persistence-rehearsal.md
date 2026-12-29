@@ -19,7 +19,9 @@ Run `python -m unittest -v tests.test_linked_decision_persistence_rehearsal test
 
 ## Finding for the production writer
 
-The real `db.transaction` rolls back exceptions from the body; an exception raised by COMMIT can leave an active transaction. The fixture explicitly rolls back if the connection remains in a transaction on failure. A future production writer needs a defined rollback/connection-discard contract and regression coverage; this PR intentionally does not modify the shared transaction helper. No successful receipt may escape a failed commit.
+The original #672 rehearsal identified that `db.transaction` rolled back ordinary body exceptions but a COMMIT failure could leave an active transaction. #675 addresses this in the shared helper: failed body/COMMIT paths, including cancellation, roll back if the transaction is still active; automatic SQLite rollback does not mask the original exception. A cleanup failure attempts to close the connection and adds diagnostic notes to the original exception. A connection whose cleanup failed must not be reused (reopen the workspace); if closing itself fails, the original exception also carries a note. The rehearsal now relies on the shared helper directly. Failed BEGIN does not roll back a pre-existing caller transaction; `db.atomic` continues to join the caller without a savepoint. No successful receipt may escape a failed commit. This is transaction cleanup, not proof of authenticated approval, crash recovery or distributed atomicity.
+
+Additional tests: `python -m unittest -v tests.test_transaction_cleanup` (deferred constraint, reader-lock COMMIT, ordinary body exception, automatic rollback, interruption, cleanup failure/discard, failed nested BEGIN, caller-owned and new `atomic` scopes).
 
 ## Remaining gates
 
