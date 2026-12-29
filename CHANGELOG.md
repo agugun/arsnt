@@ -32,6 +32,8 @@
 
 - Document the source-derived draft fluid production acceptance rule inventory, explicit engineering decisions and coverage gaps; add reproducible review inventory and drift checks without activating acceptance (#629)
 
+- Specify conditional fluid production policy release criteria, bounded source profiles, owner decision matrix and evidence closure without enabling engineering acceptance (#650)
+
 - Add evidence-defined non-highest sparse PVTO interval applicability in draft curve policy v2, with exact region/branch proof and historical v1 receipt compatibility; raw source predicates and acceptance gates unchanged (#631)
 
 - Add pure-stdlib M4 operational controls comparison (`evaluate_operational_controls`) and observed-vs-simulated history alignment (`evaluate_history_alignment`) diagnostics module (`arsnt/validators/sim_m4_diagnostics.py`) (#612)
