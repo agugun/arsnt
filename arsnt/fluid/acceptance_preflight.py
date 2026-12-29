@@ -176,17 +176,90 @@ def _locked_decision_preflight(cfg, target: ReviewedDecisionTarget,
     _check_request(target.version_id, target.review_id, target.inventory_sha256, intents)
     cfg = review_registry._pinned(cfg)
     with closing(review_registry._open(cfg, writable=True)) as con, db.transaction(con):
-        snapshot = _capture(cfg, con, target.version_id, target.review_id, target.inventory_sha256)
-        registered, _, _, readiness = snapshot
-        report = readiness["qc_report"] or {}
-        if (registered.file_id != target.receipt_file_id
-                or registered.receipt.file_sha256 != target.receipt_file_sha256):
-            raise qc.PolicyError("fluid review receipt changed; refresh review")
-        if (readiness["status"] != "qc_ready" or report.get("id") != target.report_file_id
-                or report.get("sha256") != target.report_sha256
-                or readiness["qc_ready_at"] != target.submitted_at):
-            raise qc.PolicyError("fluid submission changed; refresh review")
-        result = _project(target.version_id, target.review_id, target.inventory_sha256, intents, snapshot)
-        if not result.legacy.guard_passed:
-            raise qc.PolicyError("legacy fluid review guard refused: " + str(result.legacy.reason))
-        yield con, result
+        yield con, _revalidate_locked(cfg, con, target, intents)
+
+
+def _revalidate_locked(cfg, con, target, intents):
+    """Shared currentness checks; caller must own the Core writer lock."""
+    if not con.in_transaction:
+        raise qc.PolicyError("fluid decision requires a locked transaction")
+    snapshot = _capture(cfg, con, target.version_id, target.review_id, target.inventory_sha256)
+    registered, _, _, readiness = snapshot
+    report = readiness["qc_report"] or {}
+    if (registered.file_id != target.receipt_file_id
+            or registered.receipt.file_sha256 != target.receipt_file_sha256):
+        raise qc.PolicyError("fluid review receipt changed; refresh review")
+    if (readiness["status"] != "qc_ready" or report.get("id") != target.report_file_id
+            or report.get("sha256") != target.report_sha256
+            or readiness["qc_ready_at"] != target.submitted_at):
+        raise qc.PolicyError("fluid submission changed; refresh review")
+    result = _project(target.version_id, target.review_id, target.inventory_sha256, intents, snapshot)
+    if not result.legacy.guard_passed:
+        raise qc.PolicyError("legacy fluid review guard refused: " + str(result.legacy.reason))
+    return result
+
+
+@dataclass(frozen=True)
+class FluidDecisionSelection:
+    """One exact revision and its proposed material-warning intents."""
+
+    target: ReviewedDecisionTarget
+    intents: tuple[warning_intents.WarningIntent, ...] = ()
+
+    def __post_init__(self):
+        if not isinstance(self.target, ReviewedDecisionTarget):
+            raise qc.PolicyError("exact reviewed fluid decision target required")
+        _check_request(self.target.version_id, self.target.review_id,
+                       self.target.inventory_sha256, self.intents)
+
+
+def _require_complete_warning_intents(result: FluidAcceptancePreflight) -> None:
+    """Accept-intent completeness, not policy eligibility or human approval."""
+    expected = {
+        (scope.scope, f.assessment.finding_sha256)
+        for scope in result.inventory.scopes
+        for f in scope.findings
+        if f.assessment.blocker == "material_warning_unacknowledged"
+    }
+    supplied = {
+        (w.intent.scope, w.intent.finding_sha256)
+        for w in result.warning_intents.warnings
+    }
+    if expected != supplied:
+        raise qc.PolicyError("complete material warning intents required for each selected fluid revision")
+
+
+def read_locked_acceptance_batch(cfg, selections: tuple[FluidDecisionSelection, ...]
+                                 ) -> tuple[FluidAcceptancePreflight, ...]:
+    """Revalidate all fluid accept intents in one writer-serialized snapshot.
+
+    No write callback or connection escapes this diagnostic. Every member
+    must bind the complete current warning set; one refusal means no result.
+    The result remains draft, with mandatory, coverage and authority blockers
+    intact. This is not consolidated approval or a mixed-component contract.
+    The writer lock does not make externally writable artifacts immutable.
+    """
+    qc._items(selections, FluidDecisionSelection, "fluid decision selections")
+    if not 1 <= len(selections) <= 64:
+        raise qc.PolicyError("fluid decision batch requires 1 to 64 selections")
+    qc._unique([s.target.version_id for s in selections], "fluid decision revision")
+    cfg = review_registry._pinned(cfg)
+    with closing(review_registry._open(cfg, writable=True)) as con, db.transaction(con):
+        # Take the writer lock first, then make this transaction read-only.
+        # Competing writers cannot change selected revisions between checks.
+        con.execute("PRAGMA query_only=ON")
+        model_ids = set()
+        results = []
+        for selection in sorted(selections, key=lambda s: s.target.version_id):
+            target = selection.target
+            row = con.execute("SELECT fluid_model_id FROM fluid_model_versions WHERE id=?",
+                              (target.version_id,)).fetchone()
+            if row is None:
+                raise qc.PolicyError("fluid decision revision not found")
+            if row[0] in model_ids:
+                raise qc.PolicyError("only one revision per fluid model may be selected")
+            model_ids.add(row[0])
+            result = _revalidate_locked(cfg, con, target, selection.intents)
+            _require_complete_warning_intents(result)
+            results.append(result)
+        return tuple(results)

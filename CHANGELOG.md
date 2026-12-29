@@ -22,6 +22,7 @@
 - Add five mandatory draft fluid header and declared-usage observations to stored policy v2, including explicit unresolved alternate-family and noncandidate states; preserve raw evidence, historical receipts and locked production approval (#633)
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
+- Revalidate consolidated fluid selections and complete material-warning intents under one writer-serialized read-only transaction, preserving all draft blockers and legacy decisions (#663)
 
 - Record automatic fluid QC capture lifecycle in append-only submission-keyed audit observations; declare read-only status and exact-submission retry while preserving frozen model headers, immutable receipts and existing approval gates (#624)
 
