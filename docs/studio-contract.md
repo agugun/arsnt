@@ -552,6 +552,39 @@ step 0, beside the range of each table the deck's stored fluid and res versions 
 - **`scope_gaps`:** `table_coverage_not_evaluated` while not available (a view made before #638 says to make it
   again); `table_coverage_partial` when an array, table or value wasn't evaluated.
 
+## The deck's well connections against the initialized grid (#642)
+
+`arsnt deck qc-data <deck_id> --json` gives `completions`: each well's connections, read from the deck file by
+opm.io's `Schedule` (the parser Flow shares) in a subprocess, beside the initialized cells. Nothing is judged
+(`judged` false). Contact proximity is context, not a failure.
+
+- **Which connections:** each well's connections at the first report step where OPM's Schedule gives it any.
+  - `defined_step` and `defined_date` say when the well was defined, and `connections_step` and
+    `connections_date` when its connections were taken (null, with a `note`, if it never has any).
+  - The deck's raw COMPDAT records at that step (`compdat_step`; the well's first COMPDAT if the Schedule gives it
+    none) are read too. OPM merges a cell connected twice into one connection, and drops a connection in an
+    inactive cell, so these are seen only there. I and J default to the well's WELSPECS head, and K ranges are
+    expanded.
+  - A record naming wells by a pattern or a well list isn't expanded: it's listed under `not_evaluated_records`.
+  - Out of scope: connection changes after that step, multi-segment wells and well controls.
+- **Each connection:** `i`, `j`, `k` (1-based); `state`; `in_schedule` (false: only in COMPDAT, which OPM dropped);
+  `cf` and `connection_depth` as OPM gives them, in the deck's units (`units`, by OPM's own factors); `active` (INIT
+  `PORV` > 0); `cell_depth` (INIT `DEPTH`); `eqlnum`; the region's stored `owc_depth` and `goc_depth`;
+  `below_owc_by` and `above_goc_by` (positive when below the OWC or above the GOC); the cell's initial `swat` and
+  `sgas`; and `flags`.
+- **`flags`:** each connection lists what applies to it, and `flags` at the top counts them:
+  - `inactive_cell`: Flow drops it;
+  - `not_in_schedule`: in COMPDAT but not in OPM's Schedule;
+  - `connected_twice`: two COMPDAT records connect the cell, and the well's `repeated_cells` gives each record's
+    typed factor (0 meaning computed). The Schedule's connection, what Flow uses, is the later record's;
+  - `zero_factor`, `factor_not_given`: the factor OPM uses is 0 or less, or not finite. A typed 0 and a defaulted
+    factor read alike, and OPM computes both, so the factor checked is OPM's;
+  - `below_owc`, `above_goc`, with the saturations as context;
+  - `outside_grid`.
+- **Not available:** without opm.io, when it can't read the deck, or after a timeout, with the `reason`.
+- **`scope_gaps`:** `completion_checks_not_evaluated` while not available (a view made before #642 says to make it
+  again).
+
 ## Looking a view up without building it
 
 `results open --dry-run` starts nothing and builds nothing (#332). For a deck's initial state (`--deck ID --init`)
