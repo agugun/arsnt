@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
+
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
 
 - `arsnt deck qc-data` gives `table_coverage`: each PVTNUM and SATNUM value's initial pressure, Rs, Rv and saturations beside the range of its stored PVT and saturation tables, with the cells and pore volume below and above it. Reported, not judged; saturations aren't evaluated while end-point scaling is on (#638)
