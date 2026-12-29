@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add automated M0A bypass-audit regression tests and pinned Stage C fencing checklist verifying MCP profile isolation, legacy `approve`/`auto_approve` non-elevation, AST import isolation of Stage B/Step 2 modules, and immutable `acceptance_enabled=False` locks (#673)
+- Document minimum Core operation boundaries and rehearse independent synthetic fluid compute, checked draft admission and actual writer failure behavior in disposable databases; no privileged invocation or approval changes (#685)
 
 - A study's adopted case: approving a study's first version of a model, or accepting its first deck's initial state, adopts it and completes the task, with no `study task … complete` to type; a newer approved version is adopted only by `arsnt study adopt <study> <kind> <version_id>`, and the deck and run built on the old one wait for it again; a reopened task keeps its result as the baseline the study still uses; `study readiness` shows the adopted version, deck and run (#680)
 
