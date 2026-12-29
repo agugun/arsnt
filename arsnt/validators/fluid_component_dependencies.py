@@ -10,12 +10,12 @@ import hashlib
 import json
 from dataclasses import asdict
 
-from ..deck import import_source_observation as imported
+from ..deck import immutable_source_capture as immutable_closure, import_source_observation as imported
 from ..pvt import tuning_evidence
 from . import fluid_source_integrity
 from .fluid_numeric import stored_value
 
-SCHEMA = "arsnt.fluid_component_dependencies.v2"
+SCHEMA = "arsnt.fluid_component_dependencies.v3"
 SPEC_FIELDS = ("spec_json", "assumptions_json", "user_description")
 REGISTRY_FIELDS = ("path", "kind", "sha256", "size_bytes")
 
@@ -63,6 +63,12 @@ def _import_observation(spec, source):
             "observation_sha256": _digest(projected)}
 
 
+def _immutable_closure(spec, source):
+    header, rows = source
+    root = next((row for _, roles, row in rows if "source_deck" in roles), None) or {}
+    return immutable_closure.project_for_dependency_manifest(header["origin"], spec, root.get("path"))
+
+
 def _tuning_observation(spec):
     if spec is None:
         return {"result": "not_evaluated", "reason": "invalid_component_specification"}
@@ -104,9 +110,9 @@ def project(captured):
         "registry_identities": registry,
         "source_integrity": fluid_source_integrity._project(source),
         "import_source_observation": _import_observation(decoded, source),
+        "immutable_source_closure": _immutable_closure(decoded, source),
         "tuning_observation": _tuning_observation(decoded),
         "not_evaluated": ["specification_semantics", "workbook_sample_and_tuning_provenance",
-                          "parse_time_include_closure", "filesystem_snapshot",
                           "case_dependencies", "engineering_acceptance"],
         "engineering_acceptance": "not_evaluated",
     }

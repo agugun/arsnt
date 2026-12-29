@@ -12,7 +12,7 @@ from ..core.errors import INVALID_INPUT, ToolError
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
 from ..sim.runner import run_deck
-from . import import_source_observation, roundtrip
+from . import immutable_source_capture, import_source_observation, roundtrip
 from .build import build_deck
 from .importer import ImportError_, import_deck
 
@@ -62,18 +62,30 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", name):
         raise ToolError(INVALID_INPUT, "name must be letters, digits, _ or -")
     out = _new_import_dir(cfg.file_store / "imports" / name)   # never reuse: earlier versions keep their files
+    snapshot_dir = out / "source_snapshot"
     try:
         before = import_source_observation.observe(deck_path)
-        imp = import_deck(deck_path, out)
+        closure, snapshot_root = immutable_source_capture.capture_immutable_closure(deck_path, snapshot_dir)
+        parse_target = snapshot_root if closure["result"] == "captured" and snapshot_root is not None else deck_path
+        imp = import_deck(parse_target, out)
+        imp["spec"]["source_deck"] = str(Path(deck_path).resolve())
+        if closure["result"] == "captured":
+            verified = immutable_source_capture.verify_immutable_closure(snapshot_dir, closure)
+            if verified["result"] != "verified":
+                raise ToolError("IMPORT_SOURCE_CORRUPT",
+                                f"immutable source snapshot verification failed: {verified['reason']}")
         after = import_source_observation.observe(deck_path)
         observation = import_source_observation.capture_import(before, after)
         imp["import_source_observation"] = observation
+        imp["immutable_source_closure"] = closure
         # Persist before the fluid is submitted and automatic draft QC captures
         # its exact specification. No provenance state changes import/approval.
         header = imp["fluid"]["header"]
         header["spec_json"] = {**(header.get("spec_json") or {}),
-                               import_source_observation.SPEC_KEY: observation}
+                               import_source_observation.SPEC_KEY: observation,
+                               immutable_source_capture.SPEC_KEY: closure}
     except Exception as e:
+        immutable_source_capture.cleanup_snapshot_dir(snapshot_dir)
         shutil.rmtree(out, ignore_errors=True)   # nothing registered yet: leave no empty import behind
         if isinstance(e, ImportError_):
             raise ToolError("IMPORT_UNSUPPORTED", str(e)) from e
@@ -86,7 +98,10 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
     result = {"name": name, "coverage": imp["coverage"]["counts"], "schedule_mode": imp["coverage"]["schedule_mode"],
               "versions": {}, "validator": {},
               "import_source_observation": {"result": observation["result"], "reason": observation["reason"],
-                                            "sha256": observation["sha256"]}}
+                                            "sha256": observation["sha256"]},
+              "immutable_source_closure": {"result": closure["result"], "reason": closure["reason"],
+                                           "sha256": closure["sha256"],
+                                           "snapshot_dir": str(snapshot_dir) if closure["result"] == "captured" else None}}
 
     def make(kind, header, tables, extra_header=None):
         h = {**header, **(extra_header or {}), "source_deck_file_id": src,
