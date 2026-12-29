@@ -12,7 +12,7 @@ from ..core.errors import INVALID_INPUT, ToolError
 from ..servers.data_server import DataService
 from ..servers.data_server import wrap as dwrap
 from ..sim.runner import run_deck
-from . import roundtrip
+from . import import_source_observation, roundtrip
 from .build import build_deck
 from .importer import ImportError_, import_deck
 
@@ -30,6 +30,13 @@ def coverage_report(path: Path, name: str, imp: dict) -> Path:
     counts = ", ".join(f"{v} {k}" for k, v in cov["counts"].items())
     reasons = "".join(f"<li>{html.escape(r)}</li>" for r in cov["schedule_reasons"]) or "<li>None</li>"
     g = imp["grid"]
+    provenance = imp.get("import_source_observation")
+    source_observation = ""
+    if provenance:
+        source_observation = (f"<h2>Source INCLUDE observation</h2><p>{html.escape(provenance['result'])}: "
+                              f"{html.escape(provenance['reason'])}. Root and supported literal INCLUDEs observed "
+                              "before and after import extraction; not proof of parser-consumed bytes, complete "
+                              "dependency coverage or engineering acceptance.</p>")
     dropped = "".join(f"<li><b>{html.escape(' '.join([d['keyword'], ', '.join(d['items'])]).strip())}</b>"
                       f"{' (' + html.escape(Path(d['file']).name) + ' line ' + str(d['line']) + ')' if d.get('file') else ''}"
                       f": {html.escape(d['handling'])}</li>" for d in cov.get("dropped") or [])
@@ -40,7 +47,7 @@ td,th{{border-bottom:1px solid #eee;padding:4px 8px;text-align:left}}</style></h
 <h1>Deck import: {html.escape(name)}</h1>
 <p>Source: {html.escape(imp['spec']['source_deck'])}<br>Grid {g['nx']} x {g['ny']} x {g['nz']}, {g['nactive']} active cells.
 Generated {datetime.now():%Y-%m-%d %H:%M}.</p>
-<h2>Coverage</h2><p>{counts}. Schedule mode: <b>{cov['schedule_mode']}</b>.</p>
+{source_observation}<h2>Coverage</h2><p>{counts}. Schedule mode: <b>{cov['schedule_mode']}</b>.</p>
 <p><i>mapped</i>: stored in the fluid, geo, res or well model. <i>applied</i>: edit operators already applied by OPM to the
 stored arrays. <i>regenerated</i>: written by the deck builder. <i>passthrough</i>: carried verbatim. <i>dropped</i>: left
 out, as OPM Flow refuses it.</p>{dropped}
@@ -56,7 +63,16 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
         raise ToolError(INVALID_INPUT, "name must be letters, digits, _ or -")
     out = _new_import_dir(cfg.file_store / "imports" / name)   # never reuse: earlier versions keep their files
     try:
+        before = import_source_observation.observe(deck_path)
         imp = import_deck(deck_path, out)
+        after = import_source_observation.observe(deck_path)
+        observation = import_source_observation.capture_import(before, after)
+        imp["import_source_observation"] = observation
+        # Persist before the fluid is submitted and automatic draft QC captures
+        # its exact specification. No provenance state changes import/approval.
+        header = imp["fluid"]["header"]
+        header["spec_json"] = {**(header.get("spec_json") or {}),
+                               import_source_observation.SPEC_KEY: observation}
     except Exception as e:
         shutil.rmtree(out, ignore_errors=True)   # nothing registered yet: leave no empty import behind
         if isinstance(e, ImportError_):
@@ -68,7 +84,9 @@ def import_to_drafts(cfg, deck_path: str, name: str) -> dict:
     rep = coverage_report(out / "coverage.html", name, imp)
     rid = D("register_file", path=str(rep), kind="qc_report")["file_id"]
     result = {"name": name, "coverage": imp["coverage"]["counts"], "schedule_mode": imp["coverage"]["schedule_mode"],
-              "versions": {}, "validator": {}}
+              "versions": {}, "validator": {},
+              "import_source_observation": {"result": observation["result"], "reason": observation["reason"],
+                                            "sha256": observation["sha256"]}}
 
     def make(kind, header, tables, extra_header=None):
         h = {**header, **(extra_header or {}), "source_deck_file_id": src,
