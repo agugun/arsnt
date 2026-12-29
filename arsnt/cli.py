@@ -1227,6 +1227,23 @@ def cmd_study(args):
                 print(f"  run  {lv.get('level', '?'):<9} {'same' if lv['passed'] else 'DIFFERENT'}")
             print(f"  report: {r.get('report')}")
             raise SystemExit(0 if r["ok"] else 2)
+        if args.scmd == "adopt":                      # the engineer's explicit step to a new revision (#680 D3)
+            try:
+                st = studies.adopt(con, args.name, args.kind, args.version_id, actor=getpass.getuser())
+            except ToolError as e:                    # exit 1, the reason on stderr; nothing changed
+                print(e.message, file=sys.stderr)
+                raise SystemExit(1) from None
+            out = {"schema": {"name": studies.ADOPTION_SCHEMA, "version": 1}, "study": args.name, "kind": args.kind,
+                   "adopted": st["adopted"], "waiting_again": st["waiting_again"]}
+            if args.json:
+                print(json.dumps(out, default=str))
+                return
+            a = st["adopted"]
+            print(f"Study {args.name} now uses {args.kind} {a.get('model')} v{a.get('version')} (version "
+                  f"{a.get('version_id')})" + (f"; waiting for it again: {', '.join(st['waiting_again'])}: build the "
+                                                f"deck again (arsnt study build deck {args.name} --complete)"
+                                                if st["waiting_again"] else "") + ".")
+            return
         if args.scmd == "task":
             res = json.loads(args.result) if args.result else {}
             if args.action == "reopen":
@@ -1266,16 +1283,23 @@ def cmd_study(args):
         if args.complete and r.get("ok"):
             key = "deck_id" if args.what == "deck" else "version_id"
             from .deck.init_review import state as init_state
+            # a study with nothing adopted for the task adopts on the person's decision (#680 D1); one with an adopted
+            # baseline keeps it until the engineer adopts the new one
+            kept = (studies.adopted(con, args.name).get(args.what) or {}).get("version_id" if args.what != "deck"
+                                                                               else "deck_id")
             if args.what == "deck" and init_state(con, r["deck_id"]) != "accepted":
+                then = (f", then `arsnt study task {args.name} deck complete --result "
+                        f"'{{\"deck_id\": {r['deck_id']}}}'` (deck {kept} stays the study's until then)" if kept else
+                        ": accepting it adopts it as the study's deck and completes the task")
                 r["task"] = (f"not completed: deck {r['deck_id']}'s initial state waits for you. Look at it "
                              f"(`arsnt results open --deck {r['deck_id']} --init`), accept it "
-                             f"(`arsnt review accept-init {r['deck_id']}`), then `arsnt study task {args.name} "
-                             f"deck complete --result '{{\"deck_id\": {r['deck_id']}}}'`")
+                             f"(`arsnt review accept-init {r['deck_id']}`){then}")
             elif args.what != "deck" and r.get("status") != "approved":
+                then = (f", then adopt it: `arsnt study adopt {args.name} {args.what} {r['version_id']}` (version "
+                        f"{kept} stays the study's until then)" if kept else
+                        ": approving it adopts it as the study's first and completes the task")
                 r["task"] = (f"not completed: version {r['version_id']} is {r.get('status')}; approve it "
-                             f"(`arsnt review approve {args.what} {r['version_id']}`), then "
-                             f"`arsnt study task {args.name} {args.what} complete --result "
-                             f"'{{\"version_id\": {r['version_id']}}}'`")
+                             f"(`arsnt review approve {args.what} {r['version_id']}`){then}")
             else:
                 studies.complete_task(con, args.name, args.what, {key: r[key]}, actor=getpass.getuser(),
                                       auto_approve=cfg.auto_approve, cfg=cfg)
@@ -2687,6 +2711,13 @@ def main(argv=None):
     x.add_argument("action", choices=["start", "complete", "reopen"],
                    help="reopen: a done task ready again, to rebuild its model; the tasks after it wait for it again")
     x.add_argument("--result", help='the task result as JSON, e.g. \'{"version_id": 12}\'')
+    x.set_defaults(fn=cmd_study)
+    x = sd.add_parser("adopt", help="use an approved model version in the study in place of the adopted one; the deck "
+                                    "and run built on the old one wait for it again (their history is kept)")
+    x.add_argument("name")
+    x.add_argument("kind", choices=["fluid", "geo", "res", "well"])
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("run", help="run the study's deck in Flow, store the results, complete the run task")
     x.add_argument("name")

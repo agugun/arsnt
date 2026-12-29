@@ -455,7 +455,10 @@ def accept(cfg, con, deck_id: int, reviewer: str, comment: str | None = None,
     view, sha = _view(cfg, con, deck_id)
     _shown(deck_id, sha, view_sha256)
     r = _record(cfg, con, deck_id, "accepted", reviewer, comment, view, sha)
-    return {"ok": True, "review": r, "spoken_summary": f"Initial state of deck {deck_id} accepted: it can run."}
+    from ..core import studies
+    adoptions = studies.adopt_on_acceptance(cfg, con, deck_id, reviewer)     # a study's first deck (#680 D1)
+    return {"ok": True, "review": r, "adoptions": adoptions,
+            "spoken_summary": f"Initial state of deck {deck_id} accepted: it can run." + studies.adoption_note(adoptions)}
 
 
 def reject(cfg, con, deck_id: int, reviewer: str, comment: str, to: str = "res",

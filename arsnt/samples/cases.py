@@ -218,11 +218,11 @@ DECK_STEPS = """arsnt data from-deck {name} {deck} --complete
     the deck read into the study's data; the data task done
 arsnt study build fluid {name} --complete
     then geo, res and well the same way; each waits for your review: open its QC report (arsnt review list),
-    approve it (arsnt review approve <kind> <id>), then
-    arsnt study task {name} <kind> complete --result '{{"version_id": <id>}}'
+    approve it (arsnt review approve <kind> <id>): approving it adopts it as the study's model and completes
+    its task (a later version is adopted only when you say: arsnt study adopt {name} <kind> <id>)
 arsnt study build deck {name} --complete
     the deck rebuilt from the four models and initialised: look at its initial state, accept it
-    (arsnt review accept-init <deck id>), complete the deck task
+    (arsnt review accept-init <deck id>): accepting it adopts the deck and completes its task
 arsnt study run {name}"""
 RAW_STEPS = """arsnt data load {name} --complete
     every file read, filed in the study's data/ and checked; what is missing said per modeler"""
