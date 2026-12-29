@@ -52,3 +52,18 @@ def test_the_user_s_decisions_reach_the_study_build(cfg, tmp_path, capsys, study
 def test_fluid_options_on_another_build_are_refused(cfg, tmp_path, capsys, study):
     code, r = study_build(cfg, tmp_path, capsys, "geo", "P1", "--accept-tolerance-miss")
     assert code == 2 and "only apply to a fluid build" in r["message"]
+
+
+@pytest.mark.parametrize("ok,status", [(True, "qc_ready"), (False, "needs_decision")])
+def test_study_build_returns_complete_large_json(cfg, tmp_path, capsys, monkeypatch, ok, status):
+    from arsnt import cli
+
+    payload = {"ok": ok, "status": status, "tuning_evidence": {
+        "inputs": {"dl": [{"pressure": i, "bo": 1.25, "rs": 100.0} for i in range(200)]},
+        "sha256": "a" * 64,
+    }, "spoken_summary": "complete result"}
+    assert len(json.dumps(payload, indent=2)) > 8000
+    monkeypatch.setattr(cli, "_study_build", lambda *args, **kwargs: payload)
+    code, result = study_build(cfg, tmp_path, capsys, "fluid", "P1")
+    assert code == (0 if ok else 2)
+    assert result == payload

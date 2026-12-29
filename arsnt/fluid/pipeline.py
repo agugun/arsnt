@@ -111,6 +111,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
                            f"gas viscosity: NeqSim's default")
     if not tuned["within_tolerance"] and not accept_tolerance_miss:
         return {"ok": False, "status": "needs_decision", "checks": tuned["checks"], "psat_tuning": tuned["psat_tuning"],
+                **({"tuning_evidence": tuned["tuning_evidence"]} if "tuning_evidence" in tuned else {}),
                 "spoken_summary": tuned["spoken_summary"] + " I stopped before writing the model; tell me to accept "
                 "the miss, change EOS options, or check the lab data."}
     if not tuned["within_tolerance"]:
@@ -144,6 +145,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
         "unit_system": "METRIC", "phases": "OIL,WATER,GAS", "model_type": "black_oil", "has_disgas": 1, "has_vapoil": 0,
         "user_description": user_description,
         "spec_json": {"fluid_spec": tuned["spec"], "psat_tuning": tuned["psat_tuning"], "checks": tuned["checks"],
+                      **({"tuning_evidence": tuned["tuning_evidence"]} if "tuning_evidence" in tuned else {}),
                       "separator_stages": stages, "p_range": [p_min, p_max], "sample": fi.get("sample_name")},
         "assumptions_json": assumptions})
     vid = v["version_id"]
@@ -171,6 +173,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
         runner.write_payload(folder, {
             "model_name": model_name, "version": v["version"], "version_id": vid, "sample": fi.get("sample_name"),
             "db_path": str(data.cfg.database), "spec": tuned["spec"], "metrics": metrics, "checks": tuned["checks"],
+            **({"tuning_evidence": tuned["tuning_evidence"]} if "tuning_evidence" in tuned else {}),
             "assumptions": assumptions, "validator_warnings": val["warnings"], "p_range": [p_min, p_max],
             "lab": {**lab, "composition": fi["composition"], "plus_fraction": fi["plus_fraction"],
                     "scn_fractions": fi.get("scn_fractions") or [],
@@ -207,6 +210,7 @@ def build_fluid_model(fi: dict, model_name: str, *, data: DataService, pvt: PVTS
     return {"ok": True, "status": sub["header"]["status"], "version_id": vid, "version": v["version"],
             "qc_report": str(report), **({"structured_qc": sub["structured_qc"]} if "structured_qc" in sub else {}), **qc_extra, "metrics": metrics, "checks": tuned["checks"],
             "assumptions": assumptions,
+            **({"tuning_evidence": tuned["tuning_evidence"]} if "tuning_evidence" in tuned else {}),
             "spoken_summary": (f"Fluid {model_name} version {v['version']} {review_state(sub)}. Bubble point "
                                f"{psat:.0f} bar, Rs {metrics['rs_at_pb']:.0f}, Bo {metrics['bo_at_pb']:.3f}; "
                                f"all checks within tolerance." if tuned["within_tolerance"] else

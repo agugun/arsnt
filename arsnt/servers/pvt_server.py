@@ -16,7 +16,7 @@ from mcp.server.mcpserver import MCPServer
 
 from ..core import config as cfgmod
 from ..core.errors import INVALID_INPUT, NOT_FOUND, ToolError
-from ..pvt import engine
+from ..pvt import engine, tuning_evidence
 from ..pvt.defaults import DEFAULT_STAGES, default_spec
 from ..pvt.scn import complete_scn, scn_number
 
@@ -135,7 +135,7 @@ class PVTService:
             tuned, psat_report = engine.tune_psat(spec, float(psat_lab))
         except ValueError as e:
             raise ToolError(INVALID_INPUT, str(e)) from e
-        tol = self.cfg.tolerances if self.cfg else {"psat": 0.02, "bo": 0.02, "rs": 0.03, "mu_o": 0.10}
+        tol = dict(self.cfg.tolerances) if self.cfg else {"psat": 0.02, "bo": 0.02, "rs": 0.03, "mu_o": 0.10}
         checks = {"psat": {"error": psat_report["psat_error_after"], "tolerance": tol["psat"]}}
         bo_rs_tuning = None
         if lab_dl:
@@ -162,9 +162,11 @@ class PVTService:
                     dl = dl_checks(tuned)
             checks.update(dl)
         summary_tuning = None
+        summary_stages = None
         if not lab_dl and (measured_gor or measured_bo):
+            summary_stages = self._stages(stages)
             tuned, psat_report, summary_tuning = self._tune_summary(
-                tuned, psat_report, float(psat_lab), measured_gor, measured_bo, self._stages(stages), tol,
+                tuned, psat_report, float(psat_lab), measured_gor, measured_bo, summary_stages, tol,
                 recombine=recombine, regress=regress_dl)
             e = summary_tuning["errors"]
             checks["psat"]["error"] = e["psat"]
@@ -213,7 +215,16 @@ class PVTService:
         kij_say = (f" The C1-C7+ interaction coefficient is {k:+.3f}, outside the usual plus or minus "
                    f"{engine.KIJ_USUAL:.2f}: the composition may not fit this fluid." if k is not None
                    and abs(k) > engine.KIJ_USUAL else "")
+        evidence = tuning_evidence.capture(
+            psat_lab=float(psat_lab), lab_dl=lab_dl, lab_viscosity=lab_viscosity,
+            measured_gor=measured_gor, measured_bo=measured_bo,
+            summary_stages=[{"pressure": s.pressure, "temperature": s.temperature}
+                            for s in summary_stages] if summary_stages is not None else None,
+            stage_source=("explicit" if stages else "default") if summary_stages is not None else "not_used",
+            tolerances=tol, checks=checks, regress_dl=regress_dl, recombine=recombine,
+        )
         return {"ok": True, "fluid_handle": h, "spec": tuned.to_dict(), "psat_tuning": psat_report,
+                "tuning_evidence": evidence,
                 "bo_rs_tuning": bo_rs_tuning, "summary_tuning": summary_tuning,
                 "viscosity_tuning": viscosity_tuning, "checks": checks,
                 "within_tolerance": not failed,
