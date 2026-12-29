@@ -134,6 +134,7 @@ def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
         "region_references": data.get("region_references") if isinstance(data.get("region_references"), dict)
         else None,
         "table_coverage": data.get("table_coverage") if isinstance(data.get("table_coverage"), dict) else None,
+        "completions": data.get("completions") if isinstance(data.get("completions"), dict) else None,
     }
 
 
@@ -349,7 +350,20 @@ def depth_profiles_block(init_view: dict) -> dict:
     return block
 
 
-VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references", "table_coverage")   # #608, #609, #618, #638
+VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references", "table_coverage",     # #608, #609, #618, #638
+               "completions")                                                                   # #642
+
+
+def completions_block(init_view: dict) -> dict:
+    """The deck's well connections against the initialized grid (#642), as the init view recorded them; passed
+    through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("completions")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before the completion checks (#642); make it again"}
+    return block
 
 
 def table_coverage_partial(block: dict) -> bool:
@@ -446,6 +460,9 @@ def build(
         scope_gaps.append("table_coverage_not_evaluated")
     elif table_coverage_partial(coverage):
         scope_gaps.append("table_coverage_partial")
+    completions = completions_block(init_view)
+    if completions["status"] != "available":
+        scope_gaps.append("completion_checks_not_evaluated")
     profiles = depth_profiles_block(init_view)
     if profiles["status"] != "available":
         scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
@@ -471,6 +488,7 @@ def build(
         "depth_profiles": profiles,
         "region_references": refs,
         "table_coverage": coverage,
+        "completions": completions,
         "deck_checks": deck_checks,
         "init_review": {
             "state": review_state,
