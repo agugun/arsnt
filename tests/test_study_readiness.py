@@ -142,7 +142,7 @@ def test_fluid_automatic_qc(con, cfg, qc_file, state, status):
     f = _fluid(cfg, con)
     assert f["status"] == status and f["detail"]["automatic_qc"] == state
     if state != "captured":
-        assert f"arsnt fluid retry-auto-qc {vid} --report-id {fid} --submitted-at {at}" in f["next_action"]
+        assert f"arsnt fluid retry-auto-qc {vid} --report-id {fid} --submitted-at '{at}'" in f["next_action"]
 
 
 def test_a_lifecycle_that_cannot_be_read_is_never_passed(con, cfg, qc_file, monkeypatch):

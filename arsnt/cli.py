@@ -256,6 +256,48 @@ def cmd_fluid_auto_qc_lifecycle(args):
     print(rendered)
 
 
+def cmd_model_auto_qc(args):
+    """#669: a geological, rock or well submission's automatic QC, read, or captured again for the exact current
+    submission. Never a decision."""
+    import json
+    import sqlite3
+    from .core import auto_qc
+    from .core.errors import ToolError
+
+    try:
+        cfg = cfgmod.load(args.config)
+        if args.retry:
+            result = auto_qc.retry(cfg, args.kind, args.version_id, args.report_id, args.submitted_at)
+        else:
+            result = auto_qc.status(cfg, args.kind, args.version_id)
+        rendered = json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    except ToolError as e:
+        print(e.message, file=sys.stderr)
+        raise SystemExit(1) from None
+    except auto_qc.CaptureFailed as e:
+        print(f"automatic {args.kind} QC not captured: {e} (recorded as failed)", file=sys.stderr)
+        raise SystemExit(1) from None
+    except (sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError):
+        print(f"Automatic {args.kind} QC operation refused; inspect Core diagnostics.", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
+def _auto_qc_parsers(sub, kind: str) -> None:
+    """auto-qc-status and retry-auto-qc for a geo, res or well version (#669), as fluid has them (#624)."""
+    x = sub.add_parser("auto-qc-status", help="read the automatic QC capture of a version's submission (no writes)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_model_auto_qc, kind=kind, retry=False)
+    x = sub.add_parser("retry-auto-qc", help="capture the automatic QC of the exact current submission again "
+                                             "(not approval)")
+    x.add_argument("version_id", type=int)
+    x.add_argument("--report-id", type=int, required=True)
+    x.add_argument("--submitted-at", required=True)
+    x.add_argument("--json", action="store_true", required=True)
+    x.set_defaults(fn=cmd_model_auto_qc, kind=kind, retry=True)
+
+
 def cmd_fluid_review_receipt(args):
     """Explicit receipt registration or read-only historical lookup; never a decision."""
     import json
@@ -2545,6 +2587,7 @@ def main(argv=None):
     x.add_argument("--once", action="store_true", help="print the current progress once and exit")
     x.set_defaults(fn=cmd_runs)
     wl = sub.add_parser("well", help="well modeler").add_subparsers(dest="wcmd", required=True)
+    _auto_qc_parsers(wl, "well")
     x = wl.add_parser("review", help="review workbench: a local web app to look at a well version and pin comments")
     x.add_argument("version_id", type=int)
     x.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free one)")
@@ -2748,6 +2791,7 @@ def main(argv=None):
     x.add_argument("--json", action="store_true", required=True, help="emit the JSON answer")
     x.set_defaults(fn=cmd_results_state)
     gm = sub.add_parser("geo", help="geo modeler").add_subparsers(dest="gcmd", required=True)
+    _auto_qc_parsers(gm, "geo")
     x = gm.add_parser("build", help="build a corner-point geo model from tops, logs and a spec")
     x.add_argument("--tops")
     x.add_argument("--logs", nargs="*", help="LAS or CSV log files")
@@ -2799,6 +2843,7 @@ def main(argv=None):
     x.set_defaults(fn=cmd_model_notebook, nb_kind="geo")
     rs = sub.add_parser("res", help="res modeler (SCAL, rock, contacts, regions on a geo grid)").add_subparsers(
         dest="rscmd", required=True)
+    _auto_qc_parsers(rs, "res")
     x = rs.add_parser("review", help="review workbench: a local web app to look at a res version, pin comments, "
                                      "preview and propose changes")
     x.add_argument("version_id", type=int)
