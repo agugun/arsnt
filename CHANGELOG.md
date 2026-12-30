@@ -4,6 +4,8 @@
 
 - `arsnt deck init-state <deck_id> --json`: a deck's initial state from its initialization view, as `results state` gives a run's: the cell keywords Flow wrote, or one as a layer, row or column slice, within a region if asked, with the view's hash and whether it still describes the deck. Read-only (#747)
 
+- Add an uninstalled fixed measured one-shot Core subprocess transport for owner-authorized retained run and recovery, with distinct Core UID, bounded exact pipe responses and no permission or engineering acceptance activation (#745)
+
 - `arsnt deck qc-data` gives Rs and Rv against depth, over the cells that have oil or free gas, in `depth_profiles` (`ratio_quantities`), and `saturation_distributions`: histograms of the initial SWAT, SGAS and SOIL per EQLNUM region, by cells and pore volume. Reported, not judged; an initialization view made before this says to make it again (#743)
 
 - Bind the retained fluid supervisor candidate to an independently pinned exact owner run or reconciliation record, measured enrollment and private retention directory without installing a broker or enabling engineering acceptance (#741)

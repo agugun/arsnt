@@ -17,6 +17,7 @@ from .deployment_layout import (
 from .enrolled_core import EnrolledCoreSettings
 from .enrolled_worker_sequence import run_retained_enrolled_fluid_job, _submit_enrolled_output
 from .launcher_job import decode_launcher_job
+from .fixed_core_channel import FixedEnrolledCoreChannel
 from .supervisor_retention import SupervisorRetention
 
 MAX_AUTHORIZATION_BYTES = 4096
@@ -85,6 +86,7 @@ def dispatch_owner_authorized_fluid_job(
     *, settings: EnrolledCoreSettings, authorization_path: str,
     expected_authorization_sha256: str, core, trusted_job: bytes | None = None,
     held_worker=None, limits=None, timeout_seconds=None,
+    _fixed_core_timeout=None,
 ) -> dict:
     """Dispatch only the pinned action. Reconcile takes no compute inputs.
 
@@ -123,6 +125,13 @@ def dispatch_owner_authorized_fluid_job(
             or measured["acceptance_enabled"] is not False):
         raise OwnerDispatchError("authorization differs from measured enrollment")
 
+    if _fixed_core_timeout is not None:
+        if core is not None:
+            raise OwnerDispatchError("fixed Core transport cannot be overridden")
+        core = FixedEnrolledCoreChannel(settings, auth["job_sha256"], _fixed_core_timeout)
+    elif core is None:
+        raise OwnerDispatchError("missing trusted Core channel")
+
     # Descriptor retained through dispatch, with root-owned safe ancestors
     # and exact private mode. No path from input or modeler output.
     with _root_directory(retention, core_identity=(0, 0)) as fd:
@@ -134,3 +143,18 @@ def dispatch_owner_authorized_fluid_job(
             job, output = journal.load_ready(auth["generation_id"])
             _check_job(job, auth)
             return _submit_enrolled_output(core, job, output)
+
+
+def dispatch_fixed_owner_fluid_job(
+    *, settings: EnrolledCoreSettings, authorization_path: str,
+    expected_authorization_sha256: str, core_timeout_seconds: float,
+    trusted_job: bytes | None = None, held_worker=None, limits=None, timeout_seconds=None,
+) -> dict:
+    """Owner-only candidate using a fixed channel, not an injected Core callback."""
+    if core_timeout_seconds is None:
+        raise OwnerDispatchError("missing owner Core transport deadline")
+    return dispatch_owner_authorized_fluid_job(
+        settings=settings, authorization_path=authorization_path,
+        expected_authorization_sha256=expected_authorization_sha256,
+        core=None, trusted_job=trusted_job, held_worker=held_worker, limits=limits,
+        timeout_seconds=timeout_seconds, _fixed_core_timeout=core_timeout_seconds)

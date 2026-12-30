@@ -31,7 +31,9 @@ from arsnt.core.enrolled_worker_sequence import (
 from arsnt.core.supervisor_retention import SupervisorRetentionError
 from arsnt.core.deployment_layout import DeploymentLayoutError
 from arsnt.core.enrolled_core import EnrolledCoreSettings
-from arsnt.core.owner_fluid_dispatch import OwnerDispatchError, dispatch_owner_authorized_fluid_job
+from arsnt.core.owner_fluid_dispatch import (
+    OwnerDispatchError, dispatch_owner_authorized_fluid_job, dispatch_fixed_owner_fluid_job,
+)
 from tests.test_native_enrolled_fixture import NativeEnrolledFixture, CORE_UID, MODELER_UID, _identity, _ENV
 from tests.test_atomic_fluid_draft import _tables, _HEADER
 from tests.native_blackoil_bootstrap import ENGINE_PRESSURE_REFUSAL
@@ -516,6 +518,63 @@ raise SystemExit(4)
             self.assertEqual(fixture.outputs[0], fixture.outputs[1])
             self.assertEqual(fixture.counts(), [1, 1, 1, 0])
             print("Owner-pinned run/reconcile: one compute, one draft, zero approvals, nonowners refused",
+                  flush=True)
+
+    def test_fixed_core_transport_real_neqsim_and_recovery(self):
+        with self.enrolled_fixture(engineering=True, retained=True) as fixture:
+            path = fixture.bundle.parent / "fixed-authorization.json"
+            record = {
+                "schema": "arsnt.owner-fluid-dispatch.v1", "operation": "run",
+                "manifest_sha256": fixture.settings["expected_manifest_sha256"],
+                "workspace_sha256": fixture.workspace_sha256,
+                "retention_path": str(fixture.journal_path),
+                "generation_id": "b"*32, "job_sha256": hashlib.sha256(fixture.job).hexdigest(),
+            }
+
+            def publish():
+                raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("ascii")
+                if path.exists():
+                    path.chmod(0o600)
+                path.write_bytes(raw)
+                path.chmod(0o400)
+                return hashlib.sha256(raw).hexdigest()
+
+            def dispatch(pin, *, run=True):
+                compute = {"trusted_job": fixture.job,
+                           "held_worker": lambda: self.enrolled_worker(fixture, "engineering"),
+                           "limits": _JVM_LIMITS, "timeout_seconds": _JVM_TIMEOUT} if run else {}
+                return dispatch_fixed_owner_fluid_job(
+                    settings=EnrolledCoreSettings(**fixture.settings), authorization_path=str(path),
+                    expected_authorization_sha256=pin, core_timeout_seconds=15, **compute)
+
+            # Direct execution by the modeler or fixture root does not gain
+            # Core privileges. Both must fail before a prepare can commit.
+            cmd = [str(fixture.interpreter), "-I", "-S", "-B",
+                   str(fixture.bundle / "arsnt/core/fixed_core_entry.py"),
+                   json.dumps(fixture.settings, sort_keys=True, separators=(",", ":")),
+                   "prepare", fixture.job.decode("ascii")]
+            for uid in (MODELER_UID, 0):
+                result = subprocess.run(cmd, input=b"P", cwd="/", env=_ENV,
+                                        close_fds=True, capture_output=True,
+                                        timeout=10, **_identity(uid))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, b"")
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            receipt = dispatch(publish())
+            self.assertEqual(receipt["result"], "recorded_draft")
+            self.assertFalse(receipt["replayed"])
+            self.assertFalse(receipt["acceptance_enabled"])
+            with fixture.journal() as journal:
+                job, output = journal.load_ready("b"*32)
+            self.assertEqual(job, fixture.job)
+            self.assert_real_artifact(fixture, output)
+            self.assert_journal_protected(fixture)
+            record["operation"] = "reconcile"
+            replay = dispatch(publish(), run=False)
+            self.assertEqual(replay, {**receipt, "replayed": True})
+            self.assertEqual(fixture.worker_starts, 1)
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            print("Fixed Core transport: real NeqSim draft, exact recovery, one compute, zero approvals",
                   flush=True)
 
     def test_joined_enrollment_wrong_pin_refuses_before_spawn(self):
