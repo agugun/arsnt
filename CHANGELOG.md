@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an uninstalled fixed measured one-shot Core subprocess transport for owner-authorized retained run and recovery, with distinct Core UID, bounded exact pipe responses and no permission or engineering acceptance activation (#745)
+
 - Bind the retained fluid supervisor candidate to an independently pinned exact owner run or reconciliation record, measured enrollment and private retention directory without installing a broker or enabling engineering acceptance (#741)
 
 - Extend the manual disposable Ubuntu lab to qualify retained real NeqSim generation with fresh-interpreter exact recovery before and after simulated response loss, protected journal access and unresolved engine failure, without enabling engineering acceptance (#739)
