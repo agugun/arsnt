@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join independently retained enrolled fluid preparation, verified resource-limited held-worker completion and exact draft submission in an uninstalled supervisor candidate; refuse incomplete computation or ambiguous cleanup without production activation (#729)
+
 - Join exact finite resource readback and held-worker placement in one descriptor-bound supervisor candidate, and extend the manual disposable Ubuntu qualification to measure task, memory and CPU enforcement without production activation (#727)
 
 - Centralize trusted held-child cgroup placement, sole-membership verification and pipe-barrier release in the uninstalled supervisor candidate; reuse in the manual native lab without activating permissions (#723)
