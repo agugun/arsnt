@@ -30,6 +30,8 @@
 
 - Add uninstalled descriptor-bound cgroup v2 scope candidate with pinned identity, strict control reads, one-shot placement claim and explicit scoped termination without provisioning or permission changes (#719)
 
+- Join cgroup v2 candidate and worker completion gate in regression tests and add an owner-dispatched disposable native Ubuntu qualification lab without production activation (#721)
+
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
 
 - Require successful bounded worker exchange and independently claimed empty descendant scope for eligible output, with bounded cleanup/refusal mechanics and no installed containment activation (#717)
