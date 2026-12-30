@@ -3,11 +3,13 @@
 Never run this on a workstation, shared/self-hosted runner, or production.
 Root is fixture owner only; no installed launcher or permissions are created.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
+from tempfile import TemporaryDirectory
 import subprocess
 import sys
 import time
@@ -21,6 +23,9 @@ from arsnt.core.cgroup_resources import WorkerResourceLimits
 from arsnt.core.native_worker_start import start_resource_limited_held_worker
 from arsnt.core.worker_scope import WorkerScopeError, collect_scoped_worker_output
 from arsnt.core.worker_io import WorkerIOError
+from arsnt.core.enrolled_worker_sequence import HeldWorker, run_enrolled_fluid_job
+from tests.test_native_enrolled_fixture import NativeEnrolledFixture, MODELER_UID, _identity, _ENV
+from tests.test_atomic_fluid_draft import _tables
 
 _OPT_IN = os.environ.get("ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB") == "1"
 _HOSTED = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -280,3 +285,100 @@ class NativeCgroupLabTests(unittest.TestCase):
         self.assertGreater(counters["nr_throttled"], 0)
         self.assertGreater(counters["throttled_usec"], 0)
         print("Native CPU throttling counters:", counters, flush=True)
+
+    @contextmanager
+    def enrolled_fixture(self):
+        # Root-owned safe ancestors are required by actual enrolled audit.
+        # Only invoked after the existing hosted/disposable Ubuntu setUp.
+        with TemporaryDirectory(prefix="arsnt-native-enrolled-", dir="/") as tmp:
+            root = Path(tmp)
+            root.chmod(0o755)
+            yield NativeEnrolledFixture(root)
+
+    @contextmanager
+    def enrolled_worker(self, fixture, mode):
+        # Preparation has committed before the owner creates this child.
+        self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+        with self.new_scope() as (fd, expected, _):
+            r, w = os.pipe()
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    [str(fixture.interpreter), "-I", "-S", "-B", str(fixture.bundle / "worker.py"),
+                     str(r), mode], pass_fds=(r,), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL, close_fds=True, cwd="/", env=_ENV, **_identity(MODELER_UID))
+                os.close(r)
+                r = None
+                yield HeldWorker(proc, w, fd, expected)
+            finally:
+                for pipe in (r, w):
+                    if pipe is not None:
+                        os.close(pipe)
+                if proc is not None:
+                    if proc.poll() is None:
+                        proc.kill()
+                    proc.wait(timeout=3)
+                    proc.stdin.close()
+                    proc.stdout.close()
+                    # Verify actual recursive emptiness before the fixture's
+                    # independent new_scope fallback cleanup can hide a failure.
+                    controls = _ControlFiles(fd, expected, _deadline())
+                    try:
+                        self.assertFalse(parse_cgroup_population(
+                            controls.read("cgroup.events", _deadline())))
+                    finally:
+                        controls.close()
+                    self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+
+    def test_joined_enrollment_native_draft_and_exact_replay(self):
+        with self.enrolled_fixture() as fixture:
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            self.assertEqual(fixture.probe(), {key: "denied" for key in (
+                "database_read", "database_write", "store", "bundle_write", "manifest_write")})
+            for operation in ("prepare", "submit"):
+                result = fixture.core_call(operation, fixture.job, uid=MODELER_UID)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(b"wrong Core identity", result.stderr)
+            result = run_enrolled_fluid_job(
+                fixture.job, core=fixture, held_worker=lambda: self.enrolled_worker(fixture, "normal"),
+                limits=_LIMITS, timeout_seconds=10)
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(len(fixture.outputs), 1)
+            self.assertEqual(result["result"], "recorded_draft")
+            self.assertFalse(result["acceptance_enabled"])
+            self.assertFalse(result["replayed"])
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            with closing(sqlite3.connect(fixture.path.as_uri() + "?mode=ro", uri=True)) as con:
+                self.assertEqual(con.execute("SELECT status FROM fluid_model_versions").fetchone()[0], "draft")
+                self.assertAlmostEqual(con.execute(
+                    "SELECT mu_o FROM pvto ORDER BY rs,pressure LIMIT 1").fetchone()[0],
+                    _tables()["pvto"][0]["mu_o"] * 1.01)
+            # Explicit reconciliation only; no new worker or prepare.
+            replay = fixture.submit(fixture.job, fixture.outputs[0])
+            self.assertEqual(replay, {**result, "replayed": True})
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            print("Native joined Core/modeler: one draft, zero approvals, exact replay, protected opens denied",
+                  flush=True)
+
+    def test_joined_enrollment_wrong_pin_refuses_before_spawn(self):
+        with self.enrolled_fixture() as fixture:
+            fixture.settings["expected_manifest_sha256"] = "0"*64
+            def never_spawn():
+                self.fail("invalid enrollment must not spawn a worker")
+            with self.assertRaisesRegex(AssertionError, "manifest differs from owner pin"):
+                run_enrolled_fluid_job(fixture.job, core=fixture, held_worker=never_spawn,
+                                       limits=_LIMITS, timeout_seconds=10)
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(fixture.outputs, [])
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+
+    def test_joined_enrollment_descendant_refuses_before_submission(self):
+        with self.enrolled_fixture() as fixture:
+            with self.assertRaisesRegex(WorkerScopeError, "descendants remain"):
+                run_enrolled_fluid_job(
+                    fixture.job, core=fixture, held_worker=lambda: self.enrolled_worker(fixture, "descendant"),
+                    limits=_LIMITS, timeout_seconds=10)
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(fixture.outputs, [])
+            self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+            print("Native joined descendant refusal: one preparation, zero drafts or approvals", flush=True)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend the owner-dispatched disposable native Ubuntu lab to qualify the joined enrolled Core and resource-limited held-modeler fluid draft sequence under separate identities, including exact replay and refusal paths without production activation (#731)
+
 - Join independently retained enrolled fluid preparation, verified resource-limited held-worker completion and exact draft submission in an uninstalled supervisor candidate; refuse incomplete computation or ambiguous cleanup without production activation (#729)
 
 - Join exact finite resource readback and held-worker placement in one descriptor-bound supervisor candidate, and extend the manual disposable Ubuntu qualification to measure task, memory and CPU enforcement without production activation (#727)
