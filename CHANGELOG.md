@@ -35,6 +35,8 @@
 - Extend disposable Ubuntu distinct-UID fixture to live SQLite WAL/SHM, protected backup and restored exact replay, with a dedicated no-network CI lab; no production activation (#699)
 - Retain Core-prepared fluid generation context before computation and seal one verified artifact binding with durable retry/reload; append internal migration without activation (#701)
 - Rehearse bounded prepared-generation output intake and full prepare/compute/seal/persist/replay under disposable separate-UID Ubuntu CI, without deployment or approval changes (#703)
+
+- Rehearse verified input admission, immutable launcher job, bounded modeler exchange and exact restore/replay of input plus output under the existing disposable distinct-UID fixture (#713)
 - Add internal owner-controlled launcher layout and bundle identity preflight with disposable Ubuntu UID tests, without installation or permission changes (#705)
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
 - Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
