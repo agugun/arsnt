@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `arsnt deck qc-data` gives phase densities, bubble and dew point against depth, and per equilibration region a hydrostatic profile from the stored datum and contacts beside Flow's pressure, all from Flow's own densities; nothing is judged. A view made before says to make it again, which makes its acceptance stale (#751)
+
 - `arsnt deck init-state <deck_id> --json`: a deck's initial state from its initialization view, as `results state` gives a run's: the cell keywords Flow wrote, or one as a layer, row or column slice, within a region if asked, with the view's hash and whether it still describes the deck. Read-only (#747)
 
 - Add an uninstalled fixed measured one-shot Core subprocess transport for owner-authorized retained run and recovery, with distinct Core UID, bounded exact pipe responses and no permission or engineering acceptance activation (#745)

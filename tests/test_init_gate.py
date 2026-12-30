@@ -1637,5 +1637,5 @@ def test_the_view_deck_asks_for_restarts_in_solution():
     from tests.spe1_template import DECK
     lines = init_deck_text(DECK.read_text()).splitlines()
     sol, sch = lines.index("SOLUTION"), lines.index("SCHEDULE")
-    assert RESTART_ASK == " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' /"            # #608: Flow's FVFs and pore volume too
+    assert RESTART_ASK == " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' 'DEN' 'PBPD' /"   # #608, #751
     assert lines[sol + 1:sol + 3] == ["RPTRST", RESTART_ASK] and lines[sch + 1:sch + 3] == ["RPTRST", RESTART_ASK]

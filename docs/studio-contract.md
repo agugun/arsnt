@@ -513,9 +513,8 @@ region (one region when there is no EQLNUM), summarized by depth. Nothing is jud
 - **`pore_volume`** names the weights: `RPORV` (Flow's, at pressure, #608) where written, else INIT's `PORV`.
 - **Each region:** `eqlnum`, `cells`, `bin_thickness`, `bins`, and `contacts`: the res model's datum depth and
   pressure, OWC and GOC as stored, or null with `contacts_reason`.
-- **Not computed:** a hydrostatic profile, which needs phase densities; `scope_gaps` gives
-  `hydrostatic_profile_not_computed` in place of `pressure_saturation_depth_profiles_not_extracted` once profiles are
-  there. A view made before #609 says to make it again.
+- **`scope_gaps`** gives `pressure_saturation_depth_profiles_not_extracted` while there are no profiles. A view made
+  before #609 says to make it again. The hydrostatic profile is below (#751).
 
 ### Rs and Rv against depth (#743)
 
@@ -528,6 +527,30 @@ because they are neither a pressure nor a saturation.
 - **`units`** gives `RS` and `RV` in the run's unit system (INIT's INTEHEAD): sm3/sm3, or Mscf/stb and stb/Mscf.
 - **`saturation_tolerance`** (1e-6): a saturation this close to 0 counts as 0, since the restart is single precision.
 - **`ratios_not_available`** gives the reason for each one left out. A view made before #743 says to make it again.
+
+### Phase densities, saturation pressures and the hydrostatic profile (#751)
+
+The view asks Flow for its densities and its bubble and dew point (`DEN`, `PBPD`). Core evaluates no PVT.
+
+- **`density_quantities`:** `OIL_DEN`, `GAS_DEN` and `WAT_DEN`, in `units.density`. **`saturation_pressures`:** `PBUB`
+  (where RS is written) and `PDEW` (where RV is), in `units.pressure`. In each bin, as `RS` and `RV` are: over the
+  cells that have the phase, with `phase_absent` and `phase_unknown`. `densities_not_available` and
+  `saturation_pressures_not_available` give the reason for each one left out.
+- **Each region's `hydrostatic`:** `status`, `reason` and `columns`. The profile starts at the stored datum depth and
+  pressure and integrates Flow's density: gas above the GOC, oil between the contacts, water below the OWC, with the
+  stored capillary pressures at the contacts. A contact not stored bounds no column.
+- **Each column:** `phase`, `top` and `bottom`, `density_cells` (the region's cells with that phase), `density_top` and
+  `density_bottom` (their depths), and `extrapolated`: whether the nearest density was used beyond them.
+- **In each bin of an `available` region:** `HYDROSTATIC` and `PRESSURE_DIFFERENCE` (Flow's PRESSURE minus the
+  profile), each with `min`, `max`, `pv_mean` and `non_finite`. Otherwise the bins don't have them.
+- **`not_available`, with a `reason`:** no stored contacts or datum, a GOC below the OWC, or a column between the datum
+  and the cells whose phase no cell of the region has.
+- **`hydrostatic_basis`** says what was used. PRESSURE is the oil phase's, so in the water and gas columns the
+  difference includes the cell's capillary pressure, which isn't corrected for. The profile checks the datum, the
+  contacts and the pressure trend, not the densities. `judged` is false.
+- **`scope_gaps`:** `hydrostatic_profile_not_computed` when no region has one, `hydrostatic_profile_partial` when some
+  do. A view made before #751 says to make it again.
+- **Acceptance:** the view's deck asks Flow for more, so a view made again makes an earlier acceptance stale.
 
 ## How the initial saturations are distributed (#743)
 
