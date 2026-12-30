@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join exact finite resource readback and held-worker placement in one descriptor-bound supervisor candidate, and extend the manual disposable Ubuntu qualification to measure task, memory and CPU enforcement without production activation (#727)
+
 - Centralize trusted held-child cgroup placement, sole-membership verification and pipe-barrier release in the uninstalled supervisor candidate; reuse in the manual native lab without activating permissions (#723)
 
 - Add end-to-end SPE1 and SPE9 verification across immutable source/INCLUDE capture, locked approved-policy preflight, and OPM Flow (`flow 2026.04`) step-0 `.UNRST` state comparison (`max_rel_delta = 0.00e+00`), keeping `acceptance_enabled=False` and all draft blockers locked (#684)
