@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend the manual disposable Ubuntu lab to qualify retained real NeqSim generation with fresh-interpreter exact recovery before and after simulated response loss, protected journal access and unresolved engine failure, without enabling engineering acceptance (#739)
+
 - Add a private descriptor-bound supervisor retention candidate with one-shot durable job reservation, completed artifact readback before Core submission and explicit exact recovery without recomputation or acceptance (#737)
 
 - Extend the owner-dispatched disposable native Ubuntu lab with a real held NeqSim JVM, artifact-only output, separate runtime, resource telemetry and successful draft/replay plus explicit engine refusal cases without enabling acceptance (#735)

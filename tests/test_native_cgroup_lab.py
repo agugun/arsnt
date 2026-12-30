@@ -4,6 +4,7 @@ Never run this on a workstation, shared/self-hosted runner, or production.
 Root is fixture owner only; no installed launcher or permissions are created.
 """
 from contextlib import contextmanager, closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,10 +25,14 @@ from arsnt.core.cgroup_resources import WorkerResourceLimits
 from arsnt.core.native_worker_start import start_resource_limited_held_worker
 from arsnt.core.worker_scope import WorkerScopeError, collect_scoped_worker_output
 from arsnt.core.worker_io import WorkerIOError
-from arsnt.core.enrolled_worker_sequence import HeldWorker, run_enrolled_fluid_job
-from tests.test_native_enrolled_fixture import NativeEnrolledFixture, MODELER_UID, _identity, _ENV
+from arsnt.core.enrolled_worker_sequence import (
+    HeldWorker, EnrolledSubmitUnconfirmed, run_enrolled_fluid_job, run_retained_enrolled_fluid_job,
+)
+from arsnt.core.supervisor_retention import SupervisorRetentionError
+from tests.test_native_enrolled_fixture import NativeEnrolledFixture, CORE_UID, MODELER_UID, _identity, _ENV
 from tests.test_atomic_fluid_draft import _tables, _HEADER
 from tests.native_blackoil_bootstrap import ENGINE_PRESSURE_REFUSAL
+from tests.native_retained_recovery import REFUSED
 
 _OPT_IN = os.environ.get("ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB") == "1"
 _HOSTED = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -337,18 +342,19 @@ class NativeCgroupLabTests(unittest.TestCase):
         print("Native CPU throttling counters:", counters, flush=True)
 
     @contextmanager
-    def enrolled_fixture(self, *, engineering=False, engine_refusal=False):
+    def enrolled_fixture(self, *, engineering=False, engine_refusal=False, retained=False):
         # Root-owned safe ancestors are required by actual enrolled audit.
         # Only invoked after the existing hosted/disposable Ubuntu setUp.
         with TemporaryDirectory(prefix="arsnt-native-enrolled-", dir="/") as tmp:
             root = Path(tmp)
             root.chmod(0o755)
-            yield NativeEnrolledFixture(root, engineering=engineering, engine_refusal=engine_refusal)
+            yield NativeEnrolledFixture(root, engineering=engineering, engine_refusal=engine_refusal, retained=retained)
 
     @contextmanager
     def enrolled_worker(self, fixture, mode):
         # Preparation has committed before the owner creates this child.
         self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+        fixture.worker_starts += 1
         with self.new_scope() as (fd, expected, _):
             r, w = os.pipe()
             proc = None
@@ -445,6 +451,31 @@ class NativeCgroupLabTests(unittest.TestCase):
             print("Native joined descendant refusal: one preparation, zero drafts or approvals", flush=True)
 
 
+    def assert_real_artifact(self, fixture, output):
+        artifact = json.loads(output)
+        self.assertEqual(artifact["schema"], "arsnt.fluid-draft.v1")
+        self.assertEqual(artifact["header"], _HEADER)
+        self.assertEqual(set(artifact["tables"]), {"pvto", "pvdg", "pvtw", "density"})
+        cols = {"pvto": ("rs", "pressure", "bo", "mu_o", "is_saturated"),
+                "pvdg": ("pressure", "bg", "mu_g"),
+                "pvtw": ("p_ref", "bw", "cw", "mu_w", "viscosibility"),
+                "density": ("oil", "water", "gas")}
+        with closing(sqlite3.connect(fixture.path.as_uri() + "?mode=ro", uri=True)) as con:
+            self.assertEqual(con.execute("SELECT status FROM fluid_model_versions").fetchone()[0], "draft")
+            for table, columns in cols.items():
+                rows = artifact["tables"][table]
+                self.assertTrue(rows)
+                actual = con.execute("SELECT " + ",".join(columns) + " FROM " + table).fetchall()
+                self.assertEqual(sorted(actual), sorted(tuple(row[c] for c in columns) for row in rows))
+        sat = [row["pressure"] for row in artifact["tables"]["pvto"] if row["is_saturated"]]
+        # Existing demo plausibility range, not a new engineering tolerance.
+        self.assertTrue(80 < max(sat) < 250)
+        self.assertEqual(fixture.worker_returncode, 0)
+        self.assertEqual(fixture.telemetry["memory.events"]["oom_kill"], 0)
+        self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
+        self.assertGreater(fixture.telemetry["cpu.stat"]["usage_usec"], 0)
+        self.assertGreater(fixture.telemetry["memory.peak"], 0)
+
     def test_joined_real_neqsim_draft_and_exact_replay(self):
         with self.enrolled_fixture(engineering=True) as fixture:
             self.assertEqual(fixture.counts(), [0, 0, 0, 0])
@@ -459,29 +490,7 @@ class NativeCgroupLabTests(unittest.TestCase):
             self.assertFalse(result["acceptance_enabled"])
             self.assertFalse(result["replayed"])
             self.assertEqual(fixture.counts(), [1, 1, 1, 0])
-            artifact = json.loads(fixture.outputs[0])
-            self.assertEqual(artifact["schema"], "arsnt.fluid-draft.v1")
-            self.assertEqual(artifact["header"], _HEADER)
-            self.assertEqual(set(artifact["tables"]), {"pvto", "pvdg", "pvtw", "density"})
-            cols = {"pvto": ("rs", "pressure", "bo", "mu_o", "is_saturated"),
-                    "pvdg": ("pressure", "bg", "mu_g"),
-                    "pvtw": ("p_ref", "bw", "cw", "mu_w", "viscosibility"),
-                    "density": ("oil", "water", "gas")}
-            with closing(sqlite3.connect(fixture.path.as_uri() + "?mode=ro", uri=True)) as con:
-                self.assertEqual(con.execute("SELECT status FROM fluid_model_versions").fetchone()[0], "draft")
-                for table, columns in cols.items():
-                    rows = artifact["tables"][table]
-                    self.assertTrue(rows)
-                    actual = con.execute("SELECT " + ",".join(columns) + " FROM " + table).fetchall()
-                    self.assertEqual(sorted(actual), sorted(tuple(row[c] for c in columns) for row in rows))
-            sat = [row["pressure"] for row in artifact["tables"]["pvto"] if row["is_saturated"]]
-            # Existing demo plausibility range, not a new engineering tolerance.
-            self.assertTrue(80 < max(sat) < 250)
-            self.assertEqual(fixture.worker_returncode, 0)
-            self.assertEqual(fixture.telemetry["memory.events"]["oom_kill"], 0)
-            self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
-            self.assertGreater(fixture.telemetry["cpu.stat"]["usage_usec"], 0)
-            self.assertGreater(fixture.telemetry["memory.peak"], 0)
+            self.assert_real_artifact(fixture, fixture.outputs[0])
             replay = fixture.submit(fixture.job, fixture.outputs[0])
             self.assertEqual(replay, {**result, "replayed": True})
             self.assertEqual(fixture.counts(), [1, 1, 1, 0])
@@ -502,3 +511,110 @@ class NativeCgroupLabTests(unittest.TestCase):
             self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
             print("Native real NeqSim refusal: no submit, draft or approval; counters:",
                   fixture.telemetry, flush=True)
+
+
+    def assert_journal_protected(self, fixture):
+        names = sorted(p.name for p in fixture.journal_path.iterdir())
+        self.assertTrue(names)
+        expected = {"directory": "denied"}
+        for name in names:
+            expected[name + ":read"] = expected[name + ":write"] = "denied"
+        for uid in (CORE_UID, MODELER_UID):
+            self.assertEqual(fixture.probe_journal(uid), expected)
+
+    def retained_roundtrip(self, *, after_commit):
+        with self.enrolled_fixture(engineering=True, retained=True) as fixture:
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            submit = fixture.submit
+            observed = []
+            committed = []
+
+            def lost_response(job, output):
+                # First submission boundary must have a verifiably durable
+                # ready record and completed scope; no second compute starts.
+                with fixture.journal() as reopened:
+                    self.assertEqual(reopened.load_ready("b"*32), (job, output))
+                observed.append({"job_sha256": hashlib.sha256(job).hexdigest(),
+                                 "artifact_sha256": hashlib.sha256(output).hexdigest(),
+                                 "size_bytes": len(output)})
+                if after_commit:
+                    committed.append(submit(job, output))
+                raise OSError("fixture lost response at submit boundary")
+
+            fixture.submit = lost_response
+            with fixture.journal() as journal:
+                with self.assertRaises(EnrolledSubmitUnconfirmed):
+                    run_retained_enrolled_fluid_job(
+                        fixture.job, journal=journal, core=fixture,
+                        held_worker=lambda: self.enrolled_worker(fixture, "engineering"),
+                        limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            self.assertEqual(len(observed), 1)
+            self.assertEqual(fixture.counts(), [1, int(after_commit), int(after_commit), 0])
+            self.assertEqual((fixture.prepares, fixture.worker_starts), (1, 1))
+            self.assert_journal_protected(fixture)
+            with fixture.journal() as journal:
+                job, output = journal.load_ready("b"*32)
+                self.assertEqual(job, fixture.job)
+                self.assertEqual(hashlib.sha256(output).hexdigest(), observed[0]["artifact_sha256"])
+                # An already reserved generation cannot run a new computation.
+                with self.assertRaisesRegex(SupervisorRetentionError, "already retained"):
+                    run_retained_enrolled_fluid_job(
+                        fixture.job, journal=journal, core=fixture,
+                        held_worker=lambda: self.fail("duplicate computation"),
+                        limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            # Fresh interpreter with independently reopened owner journal FD.
+            # It has no original bytes, worker factory or prepare operation.
+            first = json.loads(fixture.checked(fixture.fresh_recovery()))
+            self.assertEqual(first["submissions"], observed)
+            receipt = first["receipt"]
+            self.assertEqual(receipt["result"], "recorded_draft")
+            self.assertFalse(receipt["acceptance_enabled"])
+            self.assertEqual(receipt["replayed"], after_commit)
+            if after_commit:
+                self.assertEqual(receipt, {**committed[0], "replayed": True})
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            self.assert_real_artifact(fixture, output)
+            again = json.loads(fixture.checked(fixture.fresh_recovery()))
+            self.assertEqual(again["submissions"], observed)
+            self.assertEqual(again["receipt"], {**receipt, "replayed": True})
+            self.assertEqual((fixture.prepares, fixture.worker_starts), (1, 1))
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            print("Native retained NeqSim, lost response " + ("after" if after_commit else "before") +
+                  " commit: fresh-process exact recovery and replay, one computation/draft, "
+                  "zero approvals, journal DAC denied; counters:", fixture.telemetry, flush=True)
+
+    def test_retained_real_neqsim_recovery_before_commit(self):
+        self.retained_roundtrip(after_commit=False)
+
+    def test_retained_real_neqsim_recovery_after_commit(self):
+        self.retained_roundtrip(after_commit=True)
+
+    def test_retained_real_neqsim_refusal_no_recovery_or_recompute(self):
+        with self.enrolled_fixture(engineering=True, engine_refusal=True, retained=True) as fixture:
+            with fixture.journal() as journal:
+                with self.assertRaisesRegex(WorkerIOError, "worker failed"):
+                    run_retained_enrolled_fluid_job(
+                        fixture.job, journal=journal, core=fixture,
+                        held_worker=lambda: self.enrolled_worker(fixture, "engineering"),
+                        limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            self.assertEqual(fixture.worker_returncode, ENGINE_PRESSURE_REFUSAL)
+            self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+            self.assertEqual(fixture.outputs, [])
+            self.assertEqual(len(list(fixture.journal_path.iterdir())), 1)
+            self.assertTrue(next(fixture.journal_path.iterdir()).name.startswith("job-"))
+            self.assert_journal_protected(fixture)
+            with fixture.journal() as journal:
+                with self.assertRaisesRegex(SupervisorRetentionError, "already retained"):
+                    run_retained_enrolled_fluid_job(
+                        fixture.job, journal=journal, core=fixture,
+                        held_worker=lambda: self.fail("duplicate computation"),
+                        limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            recovery = fixture.fresh_recovery()
+            self.assertEqual(recovery.returncode, REFUSED, recovery.stderr)
+            self.assertEqual(json.loads(recovery.stdout), {"submissions": []})
+            self.assertEqual((fixture.prepares, fixture.worker_starts), (1, 1))
+            self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+            self.assertEqual(fixture.telemetry["memory.events"]["oom_kill"], 0)
+            self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
+            print("Native retained NeqSim refusal: unresolved reservation, fresh recovery and "
+                  "duplicate computation refused, zero drafts/approvals; counters:", fixture.telemetry, flush=True)
