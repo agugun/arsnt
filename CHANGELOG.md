@@ -29,6 +29,8 @@
 - Integrate internal verified fluid artifact consumption, exact latest snapshot checks and atomic durable generation outcomes with safe replay; append generation outcome migration without public invocation or approval changes (#695)
 
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
+
+- Require successful bounded worker exchange and independently claimed empty descendant scope for eligible output, with bounded cleanup/refusal mechanics and no installed containment activation (#717)
 - Add fixed-operation bounded internal fluid draft ingress and disposable process/opt-in Ubuntu distinct-UID rehearsal without public invocation or authority activation (#697)
 - Extend disposable Ubuntu distinct-UID fixture to live SQLite WAL/SHM, protected backup and restored exact replay, with a dedicated no-network CI lab; no production activation (#699)
 - Retain Core-prepared fluid generation context before computation and seal one verified artifact binding with durable retry/reload; append internal migration without activation (#701)
