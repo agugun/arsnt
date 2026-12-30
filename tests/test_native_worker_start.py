@@ -56,6 +56,7 @@ class ResourceLimitedStartTests(unittest.TestCase):
         self.controls = controls
         order = self.order = []
         pin = self.pin = []
+        closed_pins = self.closed_pins = []
         deadline = time.monotonic() + 2
 
         def make_scope(fd, **kwargs):
@@ -90,19 +91,36 @@ class ResourceLimitedStartTests(unittest.TestCase):
             order.append("place")
             original(pid, ends_at)
 
-        with patch("arsnt.core.native_worker_start.CgroupV2WorkerScope", side_effect=make_scope), \
+        def close_pin(fd):
+            # Observe a successful real close while this module still owns
+            # the duplicate, rather than inspecting a potentially reused fd
+            # number after the function returns.
+            self.assertEqual(fd, pin[0])
+            self.assertNotEqual(fd, self.fd)
+            st = os.fstat(fd)
+            self.assertEqual((st.st_dev, st.st_ino), self.identity)
+            os.close(fd)
+            closed_pins.append(fd)
+
+        # Patch only the startup module's os reference, not the shared os
+        # module used by other threads, subprocess helpers or the test.
+        with patch("arsnt.core.native_worker_start.os", wraps=os) as native_os, \
+                patch("arsnt.core.native_worker_start.CgroupV2WorkerScope", side_effect=make_scope), \
                 patch("arsnt.core.native_worker_start.configure_empty_scope_limits",
                       side_effect=phase("configure")), \
                 patch("arsnt.core.native_worker_start.verify_empty_scope_limits",
                       side_effect=phase("verify")), \
                 patch.object(controls, "place", side_effect=place):
+            self.native_os = native_os
+            native_os.close.side_effect = close_pin
             return start_resource_limited_held_worker(
                 self.fd, expected_identity=self.identity, limits=self.limits,
                 proc=proc, barrier_fd=barrier, deadline=deadline)
 
     def assert_pin_closed(self):
-        with self.assertRaises(OSError):
-            os.fstat(self.pin[0])
+        self.native_os.dup.assert_called_once_with(self.fd)
+        self.native_os.close.assert_called_once_with(self.pin[0])
+        self.assertEqual(self.closed_pins, self.pin)
         # Only the duplicate was closed; fixture's original remains owned.
         st = os.fstat(self.fd)
         self.assertEqual((st.st_dev, st.st_ino), self.identity)

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Qualify resource-limited scope on disposable native Ubuntu VM (skip is failure)
+      - name: Qualify resource-limited scope and enrolled draft flow on disposable native Ubuntu VM (skip is failure)
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sudo env ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" /usr/bin/python3 -I -S -B -c '
@@ -25,6 +25,6 @@ jobs:
           from tests.test_native_cgroup_lab import NativeCgroupLabTests
           suite = unittest.defaultTestLoader.loadTestsFromTestCase(NativeCgroupLabTests)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.skipped or result.testsRun != 8:
+          if not result.wasSuccessful() or result.skipped or result.testsRun != 11:
               raise SystemExit(1)
           ' "$GITHUB_WORKSPACE"
