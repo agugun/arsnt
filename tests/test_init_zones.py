@@ -176,13 +176,14 @@ def test_a_view_made_again_meanwhile_is_refused(cfg, deck, monkeypatch):  # noqa
 # ---- real OPM Flow (CI)
 
 @needs_flow
-@pytest.mark.parametrize("which", ["spe1", "spe9"])
+@pytest.mark.parametrize("which", ["SPE1", "SPE9"])
 def test_a_real_view_s_layers_add_up_to_flow_s_field(cfg, which):
     from arsnt.deck.qc_data import read_workspace_init_qc_data
     d = _deck(cfg, which)
     out = IZ.read_workspace_init_zones(cfg, d["deck_id"])
     ds = read_workspace_init_qc_data(cfg, d["deck_id"])
     assert out["view_current"] is True and out["view_sha256"] == ds["init_view"]["view_sha256"]
+    assert out["deck"]["name"] == which
     assert out["zones"]["status"] == "not_available"                      # imported grids
     assert len(out["layers"]["rows"]) == out["grid"]["dims"][2]
     seen = 0
