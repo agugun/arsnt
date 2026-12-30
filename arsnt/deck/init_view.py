@@ -1177,14 +1177,13 @@ def _compare(core: float | None, flow: float | None) -> dict:
             "flow_zero": flow == 0}
 
 
-def independent_fip(s: dict) -> dict:
-    """Fluid in place summed from the initialized cells with Flow's FVFs and pore volume, beside Flow's own (#608)."""
-    st, sta, split = s["state"], s["static"], s.get("split") or {}
+def fip_cells(st: dict) -> tuple[dict, dict, set] | None:
+    """Each FIP_COMPONENTS value per active cell (None where an array it needs isn't written), the FVF arrays used and
+    the arrays there are; None without RPORV (#608, shared with #757)."""
     n = st["PRESSURE"].size if "PRESSURE" in st else 0
     have = {k for k, v in st.items() if v.size == n and n}
     if "RPORV" not in have:
-        return {"status": "not_available", "basis": FIP_BASIS,
-                "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+        return None
     inv, used = {}, {}                  # 1/B per phase: Flow's 1OVERB<x> where written, else 1/B<x>
     for b in ("BO", "BG", "BW"):
         if f"1OVER{b}" in have:
@@ -1214,18 +1213,36 @@ def independent_fip(s: dict) -> dict:
         cell["gas_total"] = cell["gas_free"] + (cell["gas_dissolved"] if cell["gas_dissolved"] is not None else 0)
     else:
         cell["gas_total"] = None
+    return cell, used, have
+
+
+def fip_missing(needs, values, have: set) -> tuple[list[str], str | None]:
+    """The arrays a component lacks, and why it isn't evaluated, or None."""
+    missing = [k for k in needs if k not in have]
+    if values is not None and np.isfinite(values).all():
+        return missing, None
+    return missing, f"not written: {', '.join(missing)}" if missing else "a cell's value isn't finite (a zero FVF)"
+
+
+def independent_fip(s: dict) -> dict:
+    """Fluid in place summed from the initialized cells with Flow's FVFs and pore volume, beside Flow's own (#608)."""
+    st, sta, split = s["state"], s["static"], s.get("split") or {}
+    found = fip_cells(st)
+    if found is None:
+        return {"status": "not_available", "basis": FIP_BASIS,
+                "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+    cell, used, have = found
+    n = st["PRESSURE"].size
     fip = sta.get("FIPNUM")
     fipnum = fip.astype(int) if fip is not None and fip.size == n else np.ones(n, dtype=int)
     region_ids = sorted(int(r) for r in np.unique(fipnum))
     units = split.get("units") or {}
     field, regions = [], {r: [] for r in region_ids}
     for name, fv, rv, needs, sums in FIP_COMPONENTS:
-        missing = [k for k in needs if k not in have]
         values = cell[name]
-        finite = values is not None and bool(np.isfinite(values).all())
+        missing, why = fip_missing(needs, values, have)
         row = {"component": name, "sums": sums, "flow_vector": fv, "unit": units.get(fv), "missing": missing}
-        if values is None or not finite:
-            why = (f"not written: {', '.join(missing)}" if missing else "a cell's value isn't finite (a zero FVF)")
+        if why:
             field.append({**row, "status": "not_evaluated", "reason": why,
                           **_compare(None, (split.get("field") or {}).get(fv))})
             for r in region_ids:

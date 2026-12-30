@@ -219,6 +219,15 @@ COMMANDS = {
                                  "1": "refused or failed (no initialization view, its files missing, keyword not "
                                       "written, slice outside the grid, region not in its INIT file, view made again "
                                       "meanwhile), the reason on stderr"}},
+    # #757: #608's fluids in place and #618's region numbers over the view's cells, per stored zone and per K layer
+    "deck init-zones": {"args": "<deck_id> --json",
+                        "json": ["deck", "view_sha256", "view_current", "view_not_current_reason", "grid",
+                                 "unit_system", "geo_version_id", "basis", "components", "region_arrays", "zones",
+                                 "layers"],
+                        "exit": {"0": "the rows by layer, and by zone or why there are none (also of a view no longer "
+                                      "the deck's, which it says)",
+                                 "1": "refused or failed (no initialization view, one without Flow's pore volume, its "
+                                      "files missing, view made again meanwhile), the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
                                   "qc_report", "open_change_comments", "recorded_decision", "legacy_review",
