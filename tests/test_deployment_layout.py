@@ -15,6 +15,7 @@ from arsnt.core.deployment_layout import (
     parse_bundle_manifest, parse_workspace_enrollment,
 )
 from tests.test_fixed_fluid_invocation import _ubuntu_lab
+from tests.test_atomic_fluid_draft import _HEADER, _tables
 
 
 def _entry(raw):
@@ -127,6 +128,45 @@ print(json.dumps(result))
 """
 
 
+# Fixed test operations only. Arguments are selected by the disposable
+# fixture owner; none of this script is an installed public launcher.
+_RUN_CORE = r"""
+import hashlib, json, os, sys
+sys.path.insert(0, sys.argv[1])
+from arsnt.core.enrolled_core import EnrolledCoreSettings, prepare_enrolled_job, submit_enrolled_job
+from arsnt.core.deployment_layout import audit_enrolled_workspace
+from arsnt.core.artifact_admission import admit_artifact_bytes, MAX_ARTIFACT_BYTES
+from arsnt.core.launcher_job import create_launcher_job
+try:
+    config = json.loads(sys.argv[2])
+    settings = EnrolledCoreSettings(**config)
+    operation = sys.argv[3]
+    if operation == "provision":
+        # Fixture-only owner-selected input. Not a new production operation.
+        workspace = audit_enrolled_workspace(**config)["workspace_sha256"]
+        data = sys.stdin.buffer.read(MAX_ARTIFACT_BYTES+1)
+        fd = os.open(settings.workspace_path + "/store", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            receipt = admit_artifact_bytes(fd, data, claimed_sha256=hashlib.sha256(data).hexdigest())
+            answer = create_launcher_job(fd, receipt, workspace_sha256=workspace,
+                                         generation_id="b"*32, model_name="enrolled fixture")
+        finally:
+            os.close(fd)
+    elif operation == "prepare":
+        if sys.stdin.buffer.read(1):
+            raise ValueError("unexpected request")
+        answer = prepare_enrolled_job(settings, sys.argv[4].encode("ascii"))
+    elif operation == "submit":
+        answer = json.dumps(submit_enrolled_job(settings, sys.argv[4].encode("ascii"),
+                                                sys.stdin.buffer)).encode()
+    else:
+        raise ValueError("unknown test operation")
+    sys.stdout.buffer.write(answer)
+except Exception:
+    print('{"result":"refused"}')
+    sys.exit(2)
+"""
+
 @unittest.skipUnless(_ubuntu_lab(), "explicit disposable root Ubuntu UID lab only")
 class UbuntuDeploymentLayoutTests(unittest.TestCase):
     CORE, MODELER = 65532, 65534
@@ -230,6 +270,58 @@ class UbuntuDeploymentLayoutTests(unittest.TestCase):
             with self.subTest(raw=raw[:80]):
                 pin = self.write_enrollment(raw)
                 self.refused(expected_manifest_sha256=pin)
+
+    def run_core(self, operation, pin, job=b"", data=b"", uid=None):
+        uid = self.CORE if uid is None else uid
+        kwargs = {**self.kwargs, "expected_manifest_sha256": pin}
+        return subprocess.run([sys.executable, "-I", "-S", "-B", "-c", _RUN_CORE,
+                               str(Path(__file__).resolve().parents[1]), json.dumps(kwargs),
+                               operation, job.decode("ascii")], input=data, cwd="/",
+                              env={"PATH": "/usr/bin:/bin"}, capture_output=True, close_fds=True,
+                              timeout=15, user=uid, group=uid, extra_groups=[], umask=0o077)
+
+    def test_enrolled_fixed_core_prepare_submit_and_refusal(self):
+        config = _encode(_enrollment(str(self.workspace), self.CORE, self.MODELER))
+        pin = self.write_enrollment(config)
+        fixture_input = b"owner selected synthetic input"
+        provision = self.run_core("provision", pin, data=fixture_input)
+        self.assertEqual(provision.returncode, 0, provision.stderr)
+        job = provision.stdout
+        bad = self.run_core("prepare", "0"*64, job)
+        self.assertEqual(bad.returncode, 2, bad.stderr)
+        self.assertEqual(self.run_core("prepare", pin, job, uid=self.MODELER).returncode, 2)
+        self.assertEqual(self.run_core("submit", pin, job, b"not prepared").returncode, 2)
+        prepared = self.run_core("prepare", pin, job)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        self.assertEqual(prepared.stdout, fixture_input)
+
+        output = json.dumps({"schema":"arsnt.fluid-draft.v1", "header":_HEADER,
+                             "tables":_tables()}).encode()
+        self.assertEqual(self.run_core("submit", pin, job, output, uid=self.MODELER).returncode, 2)
+        first = self.run_core("submit", pin, job, output)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        receipt = json.loads(first.stdout)
+        self.assertEqual(receipt["result"], "recorded_draft")
+        self.assertFalse(receipt["acceptance_enabled"])
+        self.assertFalse(receipt["replayed"])
+        replay = self.run_core("submit", pin, job, output)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertEqual(json.loads(replay.stdout), {**receipt, "replayed": True})
+
+        # Changing the owner configuration and pin does not silently rebind
+        # an existing job to the new workspace identity.
+        changed = json.loads(config)
+        changed["enrollment_id"] = "d"*64
+        new_pin = self.write_enrollment(_encode(changed))
+        self.assertEqual(self.run_core("submit", new_pin, job, output).returncode, 2)
+        import sqlite3
+        con = sqlite3.connect(self.workspace / "model.db")
+        try:
+            self.assertEqual([con.execute("SELECT count(*) FROM " + name).fetchone()[0]
+                              for name in ("fluid_generation_preparations", "fluid_generation_outcomes",
+                                           "fluid_model_versions", "approvals")], [1, 1, 1, 0])
+        finally:
+            con.close()
 
     def test_owner_controlled_layout_and_actual_identity(self):
         r = self.run_audit()
