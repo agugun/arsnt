@@ -5,7 +5,7 @@ Privileged use is gated by NativeCgroupLabTests in the manual workflow.
 """
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
@@ -20,8 +20,10 @@ from unittest.mock import patch
 from arsnt.core import db
 from arsnt.core.deployment_layout import parse_bundle_manifest, parse_workspace_enrollment
 from arsnt.core.launcher_job import decode_launcher_job
+from arsnt.core.supervisor_retention import SupervisorRetention
 from tests.test_atomic_fluid_draft import _HEADER, _tables
 from tests.test_blackoil_worker import request as blackoil_request
+from tests.native_retained_recovery import RecoveryChannel
 
 CORE_UID = 65532
 MODELER_UID = 65534
@@ -124,7 +126,7 @@ def _entry(raw):
     return {"sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
 
 
-def assemble_bundle(bundle, workspace, interpreter, *, engineering=False):
+def assemble_bundle(bundle, workspace, interpreter, *, engineering=False, retained=False):
     """Copy fixture source, include actual scripts and exact files in manifest."""
     bundle.mkdir(mode=0o755)
     files = {
@@ -147,6 +149,8 @@ def assemble_bundle(bundle, workspace, interpreter, *, engineering=False):
         files["worker.py"] = Path(__file__).with_name("native_blackoil_bootstrap.py").read_bytes()
         for name in ("__init__.py", "blackoil_worker.py", "engine.py"):
             files["arsnt/pvt/" + name] = (_SOURCE / "pvt" / name).read_bytes()
+    if retained:
+        files["recovery.py"] = Path(__file__).with_name("native_retained_recovery.py").read_bytes()
     for name, raw in files.items():
         path = bundle / name
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
@@ -169,7 +173,7 @@ def _identity(uid):
 
 class NativeEnrolledFixture:
     """Construct only inside the explicit native lab's fresh owner directory."""
-    def __init__(self, root, *, engineering=False, engine_refusal=False):
+    def __init__(self, root, *, engineering=False, engine_refusal=False, retained=False):
         # This fixture never creates accounts or changes existing paths.
         if (os.geteuid() != 0 or os.environ.get("ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB") != "1"
                 or os.environ.get("GITHUB_ACTIONS") != "true"
@@ -197,7 +201,20 @@ class NativeEnrolledFixture:
             self.scratch = root / "scratch"
             self.scratch.mkdir(mode=0o700)
             os.chown(self.scratch, MODELER_UID, MODELER_UID)
-        pin = assemble_bundle(self.bundle, self.workspace, self.interpreter, engineering=engineering)
+        if retained:
+            # Owner-only sibling, never a member of Core's private workspace
+            # or the modeler's scratch. Sync the new directory's parent.
+            self.journal_path = root / "retention"
+            self.journal_path.mkdir(mode=0o700)
+            st = self.journal_path.stat()
+            self.journal_identity = (st.st_dev, st.st_ino)
+            root_fd = os.open(root, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                os.fsync(root_fd)
+            finally:
+                os.close(root_fd)
+        pin = assemble_bundle(self.bundle, self.workspace, self.interpreter,
+                              engineering=engineering, retained=retained)
         self.settings = {
             "bundle_path": str(self.bundle), "interpreter_path": str(self.interpreter),
             "workspace_path": str(self.workspace), "core_uid": CORE_UID, "core_gid": CORE_UID,
@@ -215,12 +232,14 @@ class NativeEnrolledFixture:
             self.input = _canonical({"header": _HEADER, "tables": _tables(), "scale": 1.01})
         self.job = self.checked(self.core_call("provision", data=self.input))
         job = decode_launcher_job(self.job)
+        self.workspace_sha256 = hashlib.sha256((self.bundle / "workspace.json").read_bytes()).hexdigest()
         if (job.input_sha256 != hashlib.sha256(self.input).hexdigest()
                 or job.input_size_bytes != len(self.input)
-                or job.workspace_sha256 != hashlib.sha256((self.bundle / "workspace.json").read_bytes()).hexdigest()):
+                or job.workspace_sha256 != self.workspace_sha256):
             raise AssertionError("wrong independently retained fixture job")
         self.outputs = []
         self.prepares = 0
+        self.worker_starts = 0
 
     @staticmethod
     def checked(result):
@@ -252,6 +271,61 @@ class NativeEnrolledFixture:
                                  str(self.workspace), str(self.bundle)], cwd="/", env=_ENV,
                                 capture_output=True, close_fds=True, timeout=10,
                                 **_identity(MODELER_UID))
+        return json.loads(self.checked(result))
+
+    @contextmanager
+    def journal_fd(self):
+        fd = os.open(self.journal_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            st = os.fstat(fd)
+            if (st.st_dev, st.st_ino) != self.journal_identity:
+                raise AssertionError("journal identity changed")
+            yield fd
+        finally:
+            os.close(fd)
+
+    @contextmanager
+    def journal(self):
+        with self.journal_fd() as fd, SupervisorRetention(fd, workspace_sha256=self.workspace_sha256) as journal:
+            yield journal
+
+    def fresh_recovery(self):
+        # No original job or artifact arguments and no inherited worker FD.
+        # The fresh interpreter reads retained material through the pinned
+        # owner directory descriptor and exposes only the Core submit channel.
+        with self.journal_fd() as fd:
+            return subprocess.run(
+                [str(self.interpreter), "-I", "-S", "-B", str(self.bundle / "recovery.py"),
+                 str(fd), self.workspace_sha256, "b"*32, json.dumps(self.settings)],
+                pass_fds=(fd,), close_fds=True, cwd="/",
+                env={**_ENV, "ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB": "1", "GITHUB_ACTIONS": "true",
+                     "RUNNER_ENVIRONMENT": "github-hosted"}, capture_output=True, timeout=20)
+
+    def probe_journal(self, uid):
+        # A separate DAC probe receives only fixture-selected filenames.
+        # Neither the actual worker nor Core receives the journal path/FD.
+        names = sorted(p.name for p in self.journal_path.iterdir())
+        code = """
+import json, os, sys
+root = sys.argv[1]
+observed = {}
+paths = [("directory", root, os.O_RDONLY | os.O_DIRECTORY)]
+for name in sys.argv[2:]:
+    paths.extend(((name + ":read", root + "/" + name, os.O_RDONLY),
+                  (name + ":write", root + "/" + name, os.O_WRONLY)))
+for key, path, flags in paths:
+    try:
+        fd = os.open(path, flags | os.O_NOFOLLOW)
+    except PermissionError:
+        observed[key] = "denied"
+    else:
+        os.close(fd)
+        observed[key] = "unexpected_access"
+print(json.dumps(observed))
+"""
+        result = subprocess.run([str(self.interpreter), "-I", "-S", "-B", "-c", code,
+                                 str(self.journal_path), *names], cwd="/", env=_ENV, capture_output=True,
+                                close_fds=True, timeout=10, **_identity(uid))
         return json.loads(self.checked(result))
 
     def counts(self):
@@ -313,3 +387,47 @@ class NativeEnrollmentAssemblyTests(unittest.TestCase):
                 self.assertEqual(manifest["files"][name], _entry((bundle / name).read_bytes()))
             self.assertEqual((bundle / "worker.py").read_bytes(),
                              Path(__file__).with_name("native_blackoil_bootstrap.py").read_bytes())
+
+
+    def test_retained_recovery_bundle_pins_helper_and_refuses_without_hosted_gate(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            interpreter = Path(sys.executable).resolve()
+            pin = assemble_bundle(bundle, root / "private", interpreter, engineering=True, retained=True)
+            raw = (bundle / "manifest.json").read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), pin)
+            manifest = parse_bundle_manifest(raw)
+            for name in ("recovery.py", "arsnt/core/supervisor_retention.py",
+                         "arsnt/core/enrolled_worker_sequence.py"):
+                self.assertEqual(manifest["files"][name], _entry((bundle / name).read_bytes()))
+            self.assertEqual((bundle / "recovery.py").read_bytes(),
+                             Path(__file__).with_name("native_retained_recovery.py").read_bytes())
+            result = subprocess.run([str(interpreter), "-I", "-S", "-B", str(bundle / "recovery.py")],
+                                    capture_output=True, cwd="/", env=_ENV, timeout=10)
+            self.assertEqual(result.returncode, 3, result.stderr)
+            self.assertEqual(result.stdout, b"")
+
+
+    def test_recovery_channel_only_forwards_exact_bytes_to_fixed_core_submit(self):
+        job, output = b"canonical-job", b"exact-output"
+        settings = {"workspace_path": "/fixture-private"}
+        receipt = {"result": "recorded_draft", "version_id": 1,
+                   "replayed": True, "acceptance_enabled": False}
+        channel = RecoveryChannel(Path("/fixture-bundle"), settings)
+        with patch("tests.native_retained_recovery.subprocess.run",
+                   return_value=subprocess.CompletedProcess([], 0, json.dumps(receipt).encode(), b"")) as run:
+            self.assertEqual(channel.submit(job, output), receipt)
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], [sys.executable, "-I", "-S", "-B", "/fixture-bundle/supervisor.py",
+                                   json.dumps(settings), "submit", job.decode("ascii")])
+        self.assertEqual(kwargs["input"], output)
+        self.assertEqual((kwargs["user"], kwargs["group"]), (CORE_UID, CORE_UID))
+        self.assertEqual(kwargs["extra_groups"], [])
+        self.assertTrue(kwargs["close_fds"])
+        self.assertNotIn("pass_fds", kwargs)
+        self.assertFalse(hasattr(channel, "prepare"))
+        self.assertEqual(channel.submissions, [{
+            "job_sha256": hashlib.sha256(job).hexdigest(),
+            "artifact_sha256": hashlib.sha256(output).hexdigest(),
+            "size_bytes": len(output)}])
