@@ -29,8 +29,7 @@ from arsnt.deck.qc_data import read_workspace_init_qc_data
 
 needs_flow = pytest.mark.skipif(not shutil.which("flow"), reason="the initialisation view needs the OPM Flow binary")
 
-BY_DESIGN = {"fip_pvt_evaluation_not_independent",      # Flow's FVFs are used (#608 D2)
-             "hydrostatic_profile_not_computed"}        # no phase densities (#609 D4)
+BY_DESIGN = {"fip_pvt_evaluation_not_independent"}      # Flow's FVFs are used (#608 D2)
 NO_VAPOIL = {"independent_fip_partial"}                 # neither deck has vaporized oil, so no RV to sum
 
 

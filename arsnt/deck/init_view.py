@@ -22,7 +22,7 @@ the sums beside Flow's: differences reported, never judged. Flow's PVT evaluatio
 
 Pressure and saturations against depth (#609): per EQLNUM region, the active cells binned by depth, one bin the
 region's median cell thickness, with each bin's minimum, maximum and pore-volume-weighted mean, beside the region's
-datum and contacts as stored. No hydrostatic profile is computed.
+datum and contacts as stored; phase densities, saturation pressures and a hydrostatic profile beside them (#751).
 
 Region and table references (#618): each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the active cells hold, beside the
 tables the deck's stored fluid and res versions hold for that number. A value with cells but a missing table fails; a
@@ -48,7 +48,8 @@ FIELD_VECTORS = ["FOIP", "FGIP", "FWIP", "FPR"]
 REGION_VECTORS = ["ROIP", "RGIP", "RWIP", "RPR"]
 SPLIT_FIELD = ["FOIPL", "FOIPG", "FGIPG", "FGIPL"]      # Flow's liquid / vaporized oil, free / dissolved gas (#608)
 SPLIT_REGION = ["ROIPL", "ROIPG", "RGIPG", "RGIPL"]
-RESTART_ASK = " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' /"   # the initial state, Flow's FVFs and its pore volume (#608)
+# the initial state, Flow's FVFs and its pore volume (#608), its phase densities and saturation pressures (#751)
+RESTART_ASK = " 'BASIC=2' 'BO' 'BG' 'BW' 'RPORV' 'DEN' 'PBPD' /"
 # What Flow writes for 'BO' etc.: 1OVERBO (OPM 2026.10 and before), and BO as well from later versions (#608)
 FVF_ARRAYS = ("BO", "BG", "BW", "1OVERBO", "1OVERBG", "1OVERBW")
 STEP_DAYS = 1e-4
@@ -437,7 +438,8 @@ def initial_state(folder: Path) -> dict:
     step = 0
     names = [a[0] for a in rst.arrays(step)]
     state = {k: np.asarray(rst[k, step], dtype=float)
-             for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV", "RPORV", *FVF_ARRAYS) if k in names}
+             for k in ("PRESSURE", "SWAT", "SGAS", "RS", "RV", "RPORV", *FVF_ARRAYS, *DENSITY_PHASES,
+                       *SATURATION_PRESSURES) if k in names}
     init = EclFile(str(folder / f"{stem}.INIT"))
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
@@ -505,6 +507,24 @@ UNIT_SYSTEMS = {1: "METRIC", 2: "FIELD", 3: "LAB"}                              
 RATIO_UNITS = {"METRIC": {"RS": "sm3/sm3", "RV": "sm3/sm3"}, "FIELD": {"RS": "Mscf/stb", "RV": "stb/Mscf"},
                "LAB": {"RS": "scc/scc", "RV": "scc/scc"}}
 RATIO_PHASES = {"RS": ("SOIL", "oil"), "RV": ("SGAS", "free gas")}              # the phase a ratio belongs to (#743)
+# #751: Flow's density of each phase, and its bubble and dew point, with the phase each belongs to
+DENSITY_PHASES = {"OIL_DEN": ("SOIL", "oil"), "GAS_DEN": ("SGAS", "free gas"), "WAT_DEN": ("SWAT", "water")}
+SATURATION_PRESSURES = {"PBUB": ("SOIL", "oil"), "PDEW": ("SGAS", "free gas")}
+SATURATION_PRESSURE_NEEDS = {"PBUB": "RS", "PDEW": "RV"}  # without it, what Flow writes is no saturation pressure
+DENSITY_UNITS = {"METRIC": "kg/m3", "FIELD": "lb/ft3", "LAB": "g/cc"}
+# standard gravity: bar per m per kg/m3; psi per ft per lb/ft3; atm per cm per g/cc
+GRAVITY = {"METRIC": 9.80665e-5, "FIELD": 1.0 / 144.0, "LAB": 980.665 / 1013250.0}
+HYDROSTATIC_BASIS = {
+    "starts_at": "the datum depth and pressure the res model stores",
+    "density": "Flow's own, over the region's cells that have the phase, interpolated by depth; beyond the last of "
+               "them the nearest is used (a column's extrapolated says so)",
+    "columns": "gas above the GOC, oil between the contacts, water below the OWC, with the stored capillary "
+               "pressures at the contacts",
+    "difference": "Flow's PRESSURE minus the profile. PRESSURE is the oil phase's, so in the water and gas columns it "
+                  "includes the cell's capillary pressure, which isn't corrected for",
+    "checks": "the datum, the contacts and the pressure trend; not the densities, which are Flow's",
+    "judged": False,
+}
 SATURATION_TOL = 1e-6    # the restart is single precision: a saturation this close to 0 or 1 is 0 or 1 (#743)
 SATURATION_BINS = 20
 
@@ -514,11 +534,15 @@ def _snap(x: np.ndarray) -> np.ndarray:
     return np.where(np.abs(x) <= SATURATION_TOL, 0.0, np.where(np.abs(x - 1.0) <= SATURATION_TOL, 1.0, x))
 
 
-def _ratios(st: dict, q: dict, n: int) -> tuple[dict, dict]:
-    """RS and RV with the saturation of the phase each belongs to, and why one isn't given (#743)."""
+def _of_phase(phases: dict, st: dict, q: dict, n: int, needs: dict | None = None) -> tuple[dict, dict]:
+    """The arrays of `phases` (RS and RV, #743) with the saturation of the phase each belongs to, and why one isn't
+    given: `needs` names another array without which one means nothing (#751)."""
     have, missing = {}, {}
-    for name, (sat, phase) in RATIO_PHASES.items():
-        if name not in st:
+    for name, (sat, phase) in phases.items():
+        need = (needs or {}).get(name)
+        if need and need not in st:
+            missing[name] = f"Flow wrote no {need} in the initial state"
+        elif name not in st:
             missing[name] = f"Flow wrote no {name} in the initial state"
         elif st[name].size != n:
             missing[name] = f"{name} doesn't cover the same active cells as PRESSURE"
@@ -548,9 +572,72 @@ def _stats(x: np.ndarray, pv: np.ndarray) -> dict:
     return out
 
 
+def _no_profile(reason: str) -> dict:
+    return {"status": "not_available", "reason": reason, "columns": []}
+
+
+def _hydrostatic(depth: np.ndarray, contact: dict | None, dens: dict, missing: dict, system: str | None
+                 ) -> tuple[dict, np.ndarray | None]:
+    """One region's hydrostatic pressure at its cells' depths (#751 D3), from the datum through the contacts, or why
+    there is none. `dens`: per DENSITY_PHASES name, (density, saturation) of the region's cells."""
+    if not contact:
+        return _no_profile("the res model stores no contacts for this region"), None
+    if system not in GRAVITY:
+        return _no_profile("the run's unit system isn't known"), None
+    datum, start = contact.get("datum_depth"), contact.get("datum_pressure")
+    if datum is None or start is None:
+        return _no_profile("the res model stores no datum depth or pressure for this region"), None
+    goc = -np.inf if contact.get("goc_depth") is None else float(contact["goc_depth"])
+    owc = np.inf if contact.get("owc_depth") is None else float(contact["owc_depth"])
+    if goc > owc:
+        return _no_profile(f"the stored GOC ({goc:g}) is below the OWC ({owc:g})"), None
+    if not np.isfinite(depth).all():
+        return _no_profile("a cell's depth isn't finite"), None
+    datum, lo, hi = float(datum), min(float(depth.min()), float(datum)), max(float(depth.max()), float(datum))
+    wanted = np.append(depth, datum)                         # nodes too: between nodes the pressure isn't linear
+    nodes, steps, columns = [], [], []                       # depths, and the pressure gained from each to the next
+    for name, top, bottom in (("GAS_DEN", lo, min(goc, hi)), ("OIL_DEN", max(goc, lo), min(owc, hi)),
+                              ("WAT_DEN", max(owc, lo), hi)):
+        if bottom <= top:
+            continue
+        phase = DENSITY_PHASES[name][1].removeprefix("free ")
+        where = f"the {phase} column from {top:g} to {bottom:g}"
+        if name not in dens:
+            return _no_profile(f"no density for {where}: {missing[name]}"), None
+        rho, sat = dens[name]
+        there = np.isfinite(sat) & (sat > 0) & np.isfinite(rho)
+        if not there.any():
+            return _no_profile(f"no density for {where}: no cell of the region has {phase}"), None
+        at, inv, count = np.unique(depth[there], return_inverse=True, return_counts=True)
+        mean = np.bincount(inv, weights=rho[there]) / count
+        inner = np.concatenate([at, wanted])
+        z = np.unique(np.concatenate([[top], inner[(inner > top) & (inner < bottom)], [bottom]]))
+        r = np.interp(z, at, mean)
+        gained = 0.5 * (r[1:] + r[:-1]) * np.diff(z)
+        z = z[1:] if nodes else z                            # the contact is the last column's node already
+        nodes.append(z)
+        steps.append(gained)
+        columns.append({"phase": phase, "top": top, "bottom": bottom, "density_cells": int(there.sum()),
+                        "density_top": float(at[0]), "density_bottom": float(at[-1]),
+                        "extrapolated": bool(top < at[0] or bottom > at[-1])})
+    if not nodes:                                            # every cell at the datum
+        return {"status": "available", "reason": None, "columns": []}, np.full(depth.size, float(start))
+    z = np.concatenate(nodes)
+    p = np.concatenate([[0.0], np.cumsum(np.concatenate(steps))]) * GRAVITY[system]
+
+    def level(d):
+        """The capillary pressures passed: Pg = Po + Pcog above the GOC, Pw = Po - Pcow below the OWC."""
+        return np.where(d < goc, contact.get("pcog_at_goc") or 0.0,
+                        np.where(d > owc, -(contact.get("pcow_at_owc") or 0.0), 0.0))
+    out = np.interp(depth, z, p) + level(depth)
+    return ({"status": "available", "reason": None, "columns": columns},
+            out + float(start) - float(np.interp(datum, z, p)) - float(level(np.asarray(datum))))
+
+
 def depth_profiles(s: dict, contacts: list[dict]) -> dict:
     """Report step 0 per EQLNUM region, binned by cell-centre depth (#609 D1-D4). A bin is the region's median active
-    cell thickness (INIT's DZ); the first starts at its shallowest cell centre. Bins without a cell are left out."""
+    cell thickness (INIT's DZ); the first starts at its shallowest cell centre. Bins without a cell are left out.
+    With Flow's phase densities, a hydrostatic profile from the stored datum and contacts beside its pressure (#751)."""
     st, sta = s["state"], s["static"]
     porv = sta.get("PORV")
     if porv is None or "DEPTH" not in sta or "PRESSURE" not in st:
@@ -577,8 +664,12 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
          "SOIL": 1.0 - (sw if sw is not None else zero) - (sg if sg is not None else zero)
          if sw is not None or sg is not None else None}
     q = {k: v for k, v in q.items() if v is not None}
-    ratios, ratios_missing = _ratios(st, q, n)
-    ratio_units = RATIO_UNITS.get(s.get("unit_system")) or {}
+    ratios, ratios_missing = _of_phase(RATIO_PHASES, st, q, n)
+    dens, dens_missing = _of_phase(DENSITY_PHASES, st, q, n)
+    psat, psat_missing = _of_phase(SATURATION_PRESSURES, st, q, n, SATURATION_PRESSURE_NEEDS)
+    by_phase = {**ratios, **dens, **psat}
+    system = s.get("unit_system")
+    ratio_units = RATIO_UNITS.get(system) or {}
     eql = eqln.astype(int) if eqln is not None else np.ones(n, dtype=int)
     by_region = {int(c.get("eqlnum", 1)): c for c in contacts}
     regions = []
@@ -589,6 +680,8 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
                 "owc_depth": c.get("owc_depth"), "goc_depth": c.get("goc_depth")} if c else None)
         row = {"eqlnum": r, "cells": int(sel.sum()), "contacts": ref,
                "contacts_reason": None if c else "the res model stores no contacts for this region"}
+        row["hydrostatic"], ph = _hydrostatic(depth[sel], c, {k: (v[sel], sat[sel]) for k, (v, sat) in dens.items()},
+                                              dens_missing, system)
         thick = dz[sel] if dz is not None else None
         step = float(np.median(thick)) if thick is not None and thick.size else None
         if step is None or not np.isfinite(step) or step <= 0:
@@ -605,14 +698,21 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
             bins.append({"top": top + b * step, "bottom": top + (b + 1) * step, "cells": int(m.sum()),
                          "pore_volume": float(w.sum()),
                          **{k: _stats(v[sel][m], w) for k, v in q.items()},
-                         **{k: _ratio_stats(v[sel][m], sat[sel][m], w) for k, (v, sat) in ratios.items()}})
+                         **{k: _ratio_stats(v[sel][m], sat[sel][m], w) for k, (v, sat) in by_phase.items()},
+                         **({"HYDROSTATIC": _stats(ph[m], w),
+                             "PRESSURE_DIFFERENCE": _stats(q["PRESSURE"][sel][m] - ph[m], w)}
+                            if ph is not None else {})})
         regions.append({**row, "status": "available", "bin_thickness": step, "bins": bins})
     return {"status": "available", "pore_volume": pv_name, "quantities": list(q),
             "ratio_quantities": list(ratios), "ratios_not_available": ratios_missing,
+            "density_quantities": list(dens), "densities_not_available": dens_missing,
+            "saturation_pressures": list(psat), "saturation_pressures_not_available": psat_missing,
             "saturation_tolerance": SATURATION_TOL,
-            "units": {"pressure": (s.get("units") or {}).get("FPR"), **{k: ratio_units.get(k) for k in ratios}},
+            "units": {"pressure": (s.get("units") or {}).get("FPR"), **{k: ratio_units.get(k) for k in ratios},
+                      **({"density": DENSITY_UNITS.get(system)} if dens else {})},
             "soil": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
-            "hydrostatic_profile": "not computed: it needs phase densities (#609 D4)",
+            "hydrostatic_profile": "per region, under hydrostatic: computed, or not and why (#751)",
+            "hydrostatic_basis": dict(HYDROSTATIC_BASIS),
             "judged": False, "regions": regions}
 
 
