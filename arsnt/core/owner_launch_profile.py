@@ -28,6 +28,7 @@ from .owner_fluid_dispatch import (
     MAX_AUTHORIZATION_BYTES, _GEN, _SHA, _hex, _overlap, dispatch_fixed_owner_fluid_job,
     parse_owner_authorization,
 )
+from .owner_runtime import RUNTIME_INTERPRETER, audit_owner_managed_runtime
 from .supervisor_retention import SupervisorRetention
 from .worker_io import MAX_WORKER_SECONDS
 
@@ -65,10 +66,12 @@ def parse_launch_profile(raw: bytes) -> dict:
         raise OwnerLaunchProfileError("invalid launch profile JSON") from exc
     if (type(value) is not dict or set(value) != {
             "schema", "profile_id", "settings", "workspace_sha256", "retention_path",
+            "runtime_path", "runtime_manifest_sha256",
             "operations", "limits", "worker_timeout_seconds", "core_timeout_seconds"}
-            or raw != canonical or value["schema"] != "arsnt.owner-launch-profile.v1"
+            or raw != canonical or value["schema"] != "arsnt.owner-launch-profile.v2"
             or not _hex(value["profile_id"], _SHA)
             or not _hex(value["workspace_sha256"], _SHA)
+            or not _hex(value["runtime_manifest_sha256"], _SHA)
             or value["operations"] not in (["run"], ["reconcile"], ["reconcile", "run"])
             or any(type(value[k]) is not int or not 1 <= value[k] <= MAX_WORKER_SECONDS
                    for k in ("worker_timeout_seconds", "core_timeout_seconds"))):
@@ -82,8 +85,10 @@ def parse_launch_profile(raw: bytes) -> dict:
             or settings["core_uid"] == settings["modeler_uid"]):
         raise OwnerLaunchProfileError("invalid launch profile settings or limits")
     for path in (settings["bundle_path"], settings["interpreter_path"],
-                 settings["workspace_path"], value["retention_path"]):
+                 settings["workspace_path"], value["retention_path"], value["runtime_path"]):
         _parts(path, absolute=True)
+    if settings["interpreter_path"] != value["runtime_path"] + "/" + RUNTIME_INTERPRETER:
+        raise OwnerLaunchProfileError("profile interpreter differs from fixed managed runtime")
     # Use existing finite/aligned resource validator, not a new sizing policy.
     _values(WorkerResourceLimits(**limits))
     return value
@@ -121,8 +126,12 @@ def _profile(directory, pin, *, permit_revoked=False):
             # Profile and journal are separate owner trees, not executable/Core trees.
             settings = policy["settings"]
             retention = _parts(policy["retention_path"], absolute=True)
+            runtime = _parts(policy["runtime_path"], absolute=True)
             protected = [_parts(settings[k], absolute=True)
-                         for k in ("bundle_path", "interpreter_path", "workspace_path")]
+                         for k in ("bundle_path", "workspace_path")]
+            if any(_overlap(runtime, path) for path in protected):
+                raise OwnerLaunchProfileError("runtime overlaps protected code/workspace")
+            protected.append(runtime)
             if _overlap(parts, retention) or any(
                     _overlap(path, protected_path) for path in (parts, retention)
                     for protected_path in protected):
@@ -196,6 +205,13 @@ def _publish_record(fd, name, raw, *, limit, require_new=False):
 
 def _audit_policy(policy):
     settings = EnrolledCoreSettings(**policy["settings"])
+    runtime = audit_owner_managed_runtime(runtime_path=policy["runtime_path"],
+                expected_manifest_sha256=policy["runtime_manifest_sha256"],
+                interpreter_path=settings.interpreter_path)
+    if (runtime["manifest_sha256"] != policy["runtime_manifest_sha256"]
+            or runtime["interpreter_path"] != settings.interpreter_path
+            or runtime["acceptance_enabled"] is not False):
+        raise OwnerLaunchProfileError("profile differs from measured runtime")
     measured = audit_owner_enrolled_workspace(**asdict(settings))
     if (measured["workspace_sha256"] != policy["workspace_sha256"]
             or measured["manifest_sha256"] != settings.expected_manifest_sha256

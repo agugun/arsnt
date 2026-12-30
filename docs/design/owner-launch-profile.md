@@ -15,12 +15,15 @@ root-owned safe ancestors and an independently provisioned SHA-256 of its
 fixed `profile.json`. The profile is canonical bounded ASCII JSON
 (16 KiB maximum), with exact fields:
 
-- `schema`: `arsnt.owner-launch-profile.v1`
+- `schema`: `arsnt.owner-launch-profile.v2` (#755; v1 refused)
 - `profile_id`: independently owner-generated 64 lowercase hex
 - `settings`: exact enrolled Core settings (bundle/interpreter/workspace,
   manifest pin, Core UID/GID and distinct modeler UID)
 - `workspace_sha256`: exact enrolled workspace digest
 - `retention_path`: canonical absolute private independent journal path
+- `runtime_path`: independent owner-managed absolute runtime tree path
+- `runtime_manifest_sha256`: exact owner-pinned managed runtime manifest
+  digest; settings' interpreter must be `<runtime_path>/bin/python3`
 - `operations`: exactly `["run"]`, `["reconcile"]` or
   `["reconcile","run"]` (draft routes only)
 - `limits`: exact existing finite `WorkerResourceLimits` fields,
@@ -28,8 +31,8 @@ fixed `profile.json`. The profile is canonical bounded ASCII JSON
 - `worker_timeout_seconds`, `core_timeout_seconds`: owner-selected
   integer 1–120 seconds, not sizing defaults.
 
-The profile and journal must be independent of each other, interpreter,
-bundle and Core workspace. The owner provisions one profile directory
+The profile, journal, managed runtime, bundle, and Core workspace must
+be independent of each other. The owner provisions one profile directory
 per enrolled workspace and retains its pin outside untrusted request
 channels. The root supervisor remeasures each invocation and holds a
 nonblocking exclusive lock on the open profile directory descriptor
@@ -116,6 +119,46 @@ operator authority, installer or OS permission grant. The input receipt
 channel, bootstrap selection and independently retained pins remain
 trusted prerequisites; this change alone cannot authenticate them.
 
+## Developer Guide — fixed managed runtime selection (#755)
+
+The v2 profile pins both the existing complete Core bundle and a separate
+managed runtime manifest. There is no caller-selected interpreter: its
+canonical path is fixed to `<runtime_path>/bin/python3`. The owner must
+provision an immutable, root-controlled tree independently and hold the
+manifest digest within the pinned profile. `<runtime_path>/manifest.json`
+uses canonical ASCII JSON schema `arsnt.owner-managed-runtime.v1`, with
+exact `files` entries mapping relative paths to SHA-256 and byte size.
+`bin/python3` is mandatory, nonempty, executable and readable by the
+other enrolled identities. Limits: 1 MiB manifest, 4,096 files, 256 MiB
+per file, 512 MiB total, existing path depth and segment constraints.
+No automatic manifest generation, updates, symlinks, hardlinks, unlisted
+files/dirs, group/other-writable paths or alternate executable are allowed.
+These are protective candidate limits, not production sizing guidance.
+
+Every admission, run and reconciliation checks the pinned exact tree
+through root-controlled descriptor paths before enrollment/authorization
+or Core/worker work. The existing fixed Core transport independently
+remeasures the bundle and actual interpreter bytes before each child.
+Revocation remains possible when the runtime is damaged: it does not
+require executing or validating that runtime. No fallback to an ambient
+interpreter or legacy v1 profile. The previous experimental v1 format is
+refused; owner must explicitly provision/pin a separate v2 profile after
+review. Preserve the original journal and exact retained recovery material;
+do not re-admit old generations merely to get past a refusal. Previously
+admitted record pins are profile-specific and cannot be reused across a
+new profile pin. No production profiles are migrated by this change.
+
+This measures **only the managed tree** and fixes the selected interpreter
+identity. It is not full process/runtime provenance: the already running
+owner bootstrap, host loader, system libraries, host Python stdlib and
+external JVM/dependency/import resolution remain trusted prerequisites.
+It does not install a launcher, choose an operator, impose arbitrary
+worker factory behavior, attest the host, or give engineering acceptance.
+The owner must not replace/rollback the runtime tree during use; hostile
+root and filesystem/mount changes are out of scope. A real installed
+bootstrap must independently qualify its actual runtime/import closure,
+fixed worker selection and OS-level invocation.
+
 ## Test Cases and Troubleshooting
 
 Default tests use actual private temporary records and Linux advisory
@@ -130,19 +173,27 @@ with profile-selected ceilings, exact reconciliation, in-flight busy
 revocation refusal, durable tombstone and subsequent run/reconcile
 refusal, one computation/draft and zero approvals. Reviewed-main #750
 run 52811949926 passed 19/19 with zero skips (NeqSim 3.32.0). The #753
-suite now requires 20 tests, zero skips: extends the existing lifecycle
+suite required 20 tests, zero skips: extends the existing lifecycle
 case to admit a new generation, reject repeat execution and admission
 after revocation; adds an actual private record access and input/record
-substitution refusal case. Native #753 qualification is pending. Earlier
-real NeqSim fixed-channel cases remain in the same suite.
+substitution refusal case. Reviewed-main #754 run 52821173474 passed
+20/20 with zero skips. #755 adds local actual-tree measurement tests
+(owner identity and ancestors mocked) and changes the existing native
+profile fixtures to use a byte-exact copied system Python executable in
+the managed runtime tree for the fixed Core/worker child. A new native
+case checks actual distinct-UID write denial, unlisted/nonexecutable/changed
+runtime refusal before compute, and revocation despite runtime damage.
+The reviewed-main manual lab now requires 21 tests / zero skips; native
+#755 qualification is pending. Earlier real NeqSim fixed-channel cases
+remain in the same suite and are not a full runtime provenance proof.
 
 ## Remaining deployment work
 
 This profile is not an installed privilege broker, CLI, permission
 grant, or public input selection endpoint. Protected owner admission and
 generation provisioning still require a trusted receipt/selection channel.
-Concrete fixed worker/cgroup provisioning,
-installed interpreter and dependency integrity, actual owner profile
+Concrete fixed worker/cgroup provisioning, installed bootstrap and
+host/dependency/import integrity, actual owner profile
 provisioning and independent pin retention, operator scope and OS
 invocation mechanism require further qualification. No sudo/polkit
 configuration, accounts, services or production installation changes.
