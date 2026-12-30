@@ -472,7 +472,8 @@ def initial_state(folder: Path) -> dict:
                 split["units"][k] = smry.units(k)
             except Exception:  # noqa: BLE001
                 pass
-    return {"stem": stem, "unit_system": system, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions,
+    return {"stem": stem, "unit_system": system, "state": state, "static": static, "in_place": in_place,
+            "units": units, "regions": regions,
             "split": split, "logihead": logihead, "endpoint_arrays": endpoint_arrays, "dims": dims}
 
 
