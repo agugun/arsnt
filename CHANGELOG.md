@@ -4,6 +4,8 @@
 
 - `arsnt deck qc-data` gives Rs and Rv against depth, over the cells that have oil or free gas, in `depth_profiles` (`ratio_quantities`), and `saturation_distributions`: histograms of the initial SWAT, SGAS and SOIL per EQLNUM region, by cells and pore volume. Reported, not judged; an initialization view made before this says to make it again (#743)
 
+- Bind the retained fluid supervisor candidate to an independently pinned exact owner run or reconciliation record, measured enrollment and private retention directory without installing a broker or enabling engineering acceptance (#741)
+
 - Extend the manual disposable Ubuntu lab to qualify retained real NeqSim generation with fresh-interpreter exact recovery before and after simulated response loss, protected journal access and unresolved engine failure, without enabling engineering acceptance (#739)
 
 - Add a private descriptor-bound supervisor retention candidate with one-shot durable job reservation, completed artifact readback before Core submission and explicit exact recovery without recomputation or acceptance (#737)
