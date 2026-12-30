@@ -2,7 +2,9 @@
 
 Only an owner-reviewed bootstrap may select and provision a fresh exclusive
 scope, prevent migration/escape, and place the stopped worker. This module
-does not create cgroups, move processes, spawn, grant access or install.
+does not create cgroups, spawn, grant access or install. The internal
+held-child handoff moves only the supervisor-owned unreaped child into the
+independently provisioned scope before release.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import math
 import os
 import re
 import stat
+import subprocess
 import sys
 import time
 
@@ -167,9 +170,21 @@ class _ControlFiles:
 
     def check_termination_control(self, deadline):
         # Opening is not a signal. Refuse missing/unwritable control before
-        # the caller places a worker. Never open cgroup.procs for writing.
+        # the caller places a worker.
         fd = self._open("cgroup.kill", os.O_WRONLY, deadline)
         os.close(fd)
+
+    def place(self, pid, deadline):
+        # Only the trusted held-child handoff invokes this fixed control.
+        fd = self._open("cgroup.procs", os.O_WRONLY, deadline)
+        try:
+            _deadline(deadline)
+            raw = str(pid).encode("ascii")
+            if os.write(fd, raw) != len(raw):
+                raise CgroupScopeError("scope placement write unconfirmed")
+            _deadline(deadline)
+        finally:
+            os.close(fd)
 
     def kill(self, deadline):
         fd = self._open("cgroup.kill", os.O_WRONLY, deadline)
@@ -238,6 +253,54 @@ class CgroupV2WorkerScope:
                 or not self._read_population(deadline)):
             raise CgroupScopeError("sole worker placement unconfirmed")
         self._pid = pid
+
+    def place_held_worker_and_release(self, proc: subprocess.Popen, barrier_fd: int, *,
+                                      deadline: float):
+        """Internal trusted supervisor handoff, not a public spawn/dispatch API.
+
+        The supervisor must exclusively own this fresh unreaped child, with
+        a trusted fixed bootstrap already blocked on this fresh pipe's read
+        end before any untrusted execution. No other waiter, descriptor user,
+        or writer may race the handoff. The owner must independently ensure
+        exclusive scope provisioning and nondelegation. The caller retains
+        responsibility for closing the barrier FD and bounded child/scope
+        recovery on any refusal; do not reuse the scope after an attempt.
+        """
+        self._check(deadline)
+        if self._placement_attempted or self._claim_attempted:
+            raise CgroupScopeError("scope handoff already attempted")
+        # Poison the one-shot binding even on a failed placement or release.
+        self._placement_attempted = True
+        try:
+            import fcntl
+
+            if (type(proc) is not subprocess.Popen or type(proc.pid) is not int
+                    or not 0 < proc.pid < 2**31 or proc.pid == os.getpid()
+                    or proc.poll() is not None):
+                raise CgroupScopeError("expected live supervisor-owned child")
+            if (type(barrier_fd) is not int or barrier_fd < 3
+                    or not stat.S_ISFIFO(os.fstat(barrier_fd).st_mode)
+                    or fcntl.fcntl(barrier_fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_WRONLY):
+                raise CgroupScopeError("expected supervisor-owned write pipe barrier")
+            os.set_blocking(barrier_fd, False)
+            if (self._control.read("cgroup.type", deadline) != b"domain\n"
+                    or self._read_population(deadline)
+                    or _members(self._control.read("cgroup.procs", deadline))):
+                raise CgroupScopeError("scope no longer empty before placement")
+            # Do not reap between checking child liveness and the migration:
+            # even if it exits, its PID cannot be reused while unreaped.
+            self._control.place(proc.pid, deadline)
+            if (self._control.read("cgroup.type", deadline) != b"domain\n"
+                    or _members(self._control.read("cgroup.procs", deadline)) != [proc.pid]
+                    or not self._read_population(deadline)):
+                raise CgroupScopeError("sole worker placement unconfirmed")
+            _deadline(deadline)
+            if os.write(barrier_fd, b"1") != 1:
+                raise CgroupScopeError("worker release unconfirmed")
+            _deadline(deadline)
+            self._pid = proc.pid
+        except OSError as exc:
+            raise CgroupScopeError("worker placement or release unconfirmed") from exc
 
     def claim_bound_worker(self, pid: int, *, deadline: float) -> bool:
         self._check(deadline)
