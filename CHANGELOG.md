@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend the owner-dispatched disposable native Ubuntu lab with a real held NeqSim JVM, artifact-only output, separate runtime, resource telemetry and successful draft/replay plus explicit engine refusal cases without enabling acceptance (#735)
+
 - Add an internal bounded computation-only NeqSim black-oil adapter that emits the existing METRIC draft artifact without database access or engineering acceptance (#733)
 
 - Extend the owner-dispatched disposable native Ubuntu lab to qualify the joined enrolled Core and resource-limited held-modeler fluid draft sequence under separate identities, including exact replay and refusal paths without production activation (#731)

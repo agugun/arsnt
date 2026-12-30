@@ -21,6 +21,7 @@ from arsnt.core import db
 from arsnt.core.deployment_layout import parse_bundle_manifest, parse_workspace_enrollment
 from arsnt.core.launcher_job import decode_launcher_job
 from tests.test_atomic_fluid_draft import _HEADER, _tables
+from tests.test_blackoil_worker import request as blackoil_request
 
 CORE_UID = 65532
 MODELER_UID = 65534
@@ -123,7 +124,7 @@ def _entry(raw):
     return {"sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
 
 
-def assemble_bundle(bundle, workspace, interpreter):
+def assemble_bundle(bundle, workspace, interpreter, *, engineering=False):
     """Copy fixture source, include actual scripts and exact files in manifest."""
     bundle.mkdir(mode=0o755)
     files = {
@@ -142,6 +143,10 @@ def assemble_bundle(bundle, workspace, interpreter):
         for path in sorted((_SOURCE / package).iterdir()):
             if path.suffix in (".py", ".sql") and path.is_file() and not path.is_symlink():
                 files["arsnt/" + package + "/" + path.name] = path.read_bytes()
+    if engineering:
+        files["worker.py"] = Path(__file__).with_name("native_blackoil_bootstrap.py").read_bytes()
+        for name in ("__init__.py", "blackoil_worker.py", "engine.py"):
+            files["arsnt/pvt/" + name] = (_SOURCE / "pvt" / name).read_bytes()
     for name, raw in files.items():
         path = bundle / name
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
@@ -164,7 +169,7 @@ def _identity(uid):
 
 class NativeEnrolledFixture:
     """Construct only inside the explicit native lab's fresh owner directory."""
-    def __init__(self, root):
+    def __init__(self, root, *, engineering=False, engine_refusal=False):
         # This fixture never creates accounts or changes existing paths.
         if (os.geteuid() != 0 or os.environ.get("ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB") != "1"
                 or os.environ.get("GITHUB_ACTIONS") != "true"
@@ -184,13 +189,30 @@ class NativeEnrolledFixture:
         self.path.chmod(0o600)
         for path in (self.workspace, store, self.path):
             os.chown(path, CORE_UID, CORE_UID)
-        pin = assemble_bundle(self.bundle, self.workspace, self.interpreter)
+        self.engineering = engineering
+        self.telemetry = {}
+        if engineering:
+            # Disposable modeler-owned scratch only; neither Core nor bundle
+            # is writable by the JVM. Do not use a shared home directory.
+            self.scratch = root / "scratch"
+            self.scratch.mkdir(mode=0o700)
+            os.chown(self.scratch, MODELER_UID, MODELER_UID)
+        pin = assemble_bundle(self.bundle, self.workspace, self.interpreter, engineering=engineering)
         self.settings = {
             "bundle_path": str(self.bundle), "interpreter_path": str(self.interpreter),
             "workspace_path": str(self.workspace), "core_uid": CORE_UID, "core_gid": CORE_UID,
             "modeler_uid": MODELER_UID, "expected_manifest_sha256": pin,
         }
-        self.input = _canonical({"header": _HEADER, "tables": _tables(), "scale": 1.01})
+        if engineering:
+            # Preserve the existing default-fluid composition insertion order.
+            request = blackoil_request()
+            if engine_refusal:
+                # A structurally valid request above the known demo bubble
+                # point invokes the real engine, which must refuse it.
+                request["p_min"] = 399
+            self.input = json.dumps(request, separators=(",", ":"), allow_nan=False).encode("ascii")
+        else:
+            self.input = _canonical({"header": _HEADER, "tables": _tables(), "scale": 1.01})
         self.job = self.checked(self.core_call("provision", data=self.input))
         job = decode_launcher_job(self.job)
         if (job.input_sha256 != hashlib.sha256(self.input).hexdigest()
@@ -275,3 +297,19 @@ class NativeEnrollmentAssemblyTests(unittest.TestCase):
                                     capture_output=True, cwd="/", env=_ENV, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), b"arsnt.core.enrolled_core")
+
+
+    def test_engineering_bundle_pins_actual_adapter_and_engine(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            pin = assemble_bundle(bundle, root / "private", Path(sys.executable).resolve(),
+                                  engineering=True)
+            manifest_raw = (bundle / "manifest.json").read_bytes()
+            self.assertEqual(pin, hashlib.sha256(manifest_raw).hexdigest())
+            manifest = parse_bundle_manifest(manifest_raw)
+            for name in ("arsnt/pvt/__init__.py", "arsnt/pvt/blackoil_worker.py",
+                         "arsnt/pvt/engine.py", "worker.py"):
+                self.assertEqual(manifest["files"][name], _entry((bundle / name).read_bytes()))
+            self.assertEqual((bundle / "worker.py").read_bytes(),
+                             Path(__file__).with_name("native_blackoil_bootstrap.py").read_bytes())

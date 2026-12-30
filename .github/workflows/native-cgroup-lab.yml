@@ -11,20 +11,44 @@ jobs:
   disposable-native-ubuntu:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Qualify resource-limited scope and enrolled draft flow on disposable native Ubuntu VM (skip is failure)
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install NeqSim runtime as unprivileged runner
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          sudo env ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" /usr/bin/python3 -I -S -B -c '
+          mkdir "$RUNNER_TEMP/arsnt-jvm-deps"
+          python -m pip install --target "$RUNNER_TEMP/arsnt-jvm-deps" "neqsim>=3.29"
+          python -m pip list --path "$RUNNER_TEMP/arsnt-jvm-deps"
+          java -version
+          /usr/bin/python3 --version
+      - name: Qualify resource-limited scope and real enrolled NeqSim draft on disposable native Ubuntu VM (skip is failure)
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          staging="$RUNNER_TEMP/arsnt-jvm-deps"
+          # Only this fresh disposable root-owned dependency directory is
+          # provisioned; no pip, third-party import, or JVM is run as root.
+          test -z "$(find "$staging" ! -type d ! -type f -print -quit)"
+          runtime="$(sudo mktemp -d /arsnt-native-jvm-deps-XXXXXXXX)"
+          trap 'sudo rm -rf -- "$runtime"' EXIT
+          sudo cp -R --no-preserve=ownership "$staging/." "$runtime/"
+          sudo chmod -R a+rX,go-w "$runtime"
+          sudo chmod 755 "$runtime"
+          sudo env ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" ARSNT_NATIVE_JVM_DEPS="$runtime" ARSNT_NATIVE_JAVA_HOME="$JAVA_HOME" /usr/bin/python3 -I -S -B -c '
           import sys, unittest
           sys.path.insert(0, sys.argv[1])
           from tests.test_native_cgroup_lab import NativeCgroupLabTests
           suite = unittest.defaultTestLoader.loadTestsFromTestCase(NativeCgroupLabTests)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.skipped or result.testsRun != 11:
+          if not result.wasSuccessful() or result.skipped or result.testsRun != 13:
               raise SystemExit(1)
           ' "$GITHUB_WORKSPACE"
