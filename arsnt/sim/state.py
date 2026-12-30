@@ -54,6 +54,9 @@ UNITS = {
     "SWAT": FRACTION, "SGAS": FRACTION, "SOIL": FRACTION,
     "RS": {"METRIC": "sm3/sm3", "FIELD": "Mscf/stb"},
     "RV": {"METRIC": "sm3/sm3", "FIELD": "stb/Mscf"},
+    # Flow's phase densities and saturation pressures (#751)
+    **{k: {"METRIC": "kg/m3", "FIELD": "lb/ft3"} for k in ("OIL_DEN", "GAS_DEN", "WAT_DEN")},
+    **{k: {"METRIC": "barsa", "FIELD": "psia"} for k in ("PBUB", "PDEW")},
 }
 NUMERIC = ("INTE", "REAL", "DOUB")
 # Well arrays (#558), by opm-common's own definitions (opm/output/eclipse/VectorItems/intehead.hpp, well.hpp and

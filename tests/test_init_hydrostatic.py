@@ -141,6 +141,12 @@ def test_each_is_over_the_cells_that_have_the_phase():
     assert oil["OIL_DEN"]["pv_mean"] == OIL and oil["PBUB"]["max"] == 90.0 and oil["GAS_DEN"]["phase_absent"] == 1
 
 
+def test_a_slice_of_them_has_its_unit():
+    from arsnt.sim.state import unit
+    assert unit("OIL_DEN", "FIELD")["unit"] == "lb/ft3" and unit("WAT_DEN", "METRIC")["unit"] == "kg/m3"
+    assert unit("PBUB", "FIELD")["unit"] == "psia"
+
+
 # ---- the dataset
 
 def test_scope_gaps_follow_the_regions(cfg):
