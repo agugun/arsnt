@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
+
 - Require a v2 owner launch profile with an independently pinned managed runtime tree and fixed interpreter path before protected admission, dispatch or recovery, without installing privileges or enabling engineering acceptance (#755)
 
 - Admit exact owner-selected fluid input against its retained receipt, mint a protected generation, and require an independently pinned admission record for the launch profile without installing permissions or enabling engineering acceptance (#753)
