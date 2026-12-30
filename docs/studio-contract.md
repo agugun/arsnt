@@ -478,6 +478,27 @@ the view's files as they are, so a view needn't be remade and its acceptance sta
 - **Refused (exit 1, the reason on stderr):** what `deck init-state` refuses, and a view without RPORV (made before
   #608).
 
+## Mobile water above the OWC (#766)
+
+`arsnt deck init-mobile-water <deck_id> --json` counts, per EQLNUM region, the active cells whose centre is above the
+stored OWC and whose SWAT is above the critical water saturation. It reads the initialization view's files as they are.
+
+- **`deck`, `view_sha256`, `view_current` and `view_not_current_reason`** as `deck init-state` gives them (#747);
+  `grid`, `unit_system`, `units.depth`, and `pore_volume`, the array summed (`RPORV`, else `PORV`).
+- **`swcr_source`:** `tables`, the res version's saturation tables as OPM derives SWCR from them (#477), by SATNUM; or
+  `init`, Flow's own SWCR per cell, where `endpoint_scaling` is true. Null where neither can be used.
+- **`saturation_tolerance`** (1e-6): SWAT counts as above SWCR beyond it, since the restart is single precision.
+- **Each region:** `eqlnum`, `status`, `reason`, `owc_depth`, `cells`, and where `status` is `available`:
+  - `above` (every cell above the OWC) and `mobile` (those with mobile water), each with `cells` and `pore_volume`;
+  - `unknown_cells`: above the OWC, with a SWAT or SWCR that isn't finite, so in `above` only;
+  - `shallowest_depth` and `height_above_owc` of the shallowest such cell, `max_excess` (the largest SWAT − SWCR), null
+    without one; `swcr`, the `min` and `max` over the cells above the OWC;
+  - `bin_thickness` and `bins`: #609's depth bins that have a cell above the OWC, each with `top`, `bottom`, `above`
+    and `mobile`; without DZ there are none, and `bins_reason` says so.
+- **`not_evaluated`, with a `reason`:** no stored OWC, no SWAT, a SATNUM without a water table, end-point scaling on
+  without SWCR in the INIT file, or no way to tell whether it is on.
+- **`judged`** is false: no pass, fail or warning. `note` says a capillary transition zone can explain mobile water.
+
 ## Whether the initialization view still describes the deck (#622)
 
 `arsnt deck qc-data <deck_id> --json` says whether its initialization view still describes the deck as it is now. It
