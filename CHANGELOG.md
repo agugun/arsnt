@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a private descriptor-bound supervisor retention candidate with one-shot durable job reservation, completed artifact readback before Core submission and explicit exact recovery without recomputation or acceptance (#737)
+
 - Extend the owner-dispatched disposable native Ubuntu lab with a real held NeqSim JVM, artifact-only output, separate runtime, resource telemetry and successful draft/replay plus explicit engine refusal cases without enabling acceptance (#735)
 
 - Add an internal bounded computation-only NeqSim black-oil adapter that emits the existing METRIC draft artifact without database access or engineering acceptance (#733)
