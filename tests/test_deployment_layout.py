@@ -11,7 +11,8 @@ import unittest
 from arsnt.core import db
 from arsnt.core.deployment_layout import (
     DeploymentLayoutError, MAX_BUNDLE_BYTES, MAX_MANIFEST,
-    audit_deployment_layout, parse_bundle_manifest,
+    MAX_WORKSPACE_CONFIG, audit_deployment_layout, audit_enrolled_workspace,
+    parse_bundle_manifest, parse_workspace_enrollment,
 )
 from tests.test_fixed_fluid_invocation import _ubuntu_lab
 
@@ -30,7 +31,38 @@ def _manifest():
                       "arsnt/__init__.py": _entry(b"")}}
 
 
+def _enrollment(path="/lab/private", core=65532, modeler=65534):
+    return {"schema": "arsnt.launcher-workspace.v1", "enrollment_id": "a"*64,
+            "workspace_path": path, "core_uid": core, "core_gid": core, "modeler_uid": modeler}
+
+
 class ManifestTests(unittest.TestCase):
+    def test_workspace_config_canonical_and_exact_fields(self):
+        config = _enrollment()
+        raw = _encode(config)
+        self.assertEqual(parse_workspace_enrollment(raw), config)
+        for invalid in (raw + b" ", b"{}", b"\xff", b"x"*(MAX_WORKSPACE_CONFIG+1),
+                        raw.replace(b'"schema":', b'"schema":"duplicate","schema":'),
+                        _encode({**config, "path": "/other"})):
+            with self.subTest(raw=invalid[:40]), self.assertRaises(DeploymentLayoutError):
+                parse_workspace_enrollment(invalid)
+
+    def test_workspace_config_rejects_bad_path_identity_and_enrollment(self):
+        config = _enrollment()
+        for changed in ({"workspace_path": "/lab/../private"}, {"workspace_path": "relative"},
+                        {"core_uid": True}, {"core_uid": 0}, {"core_gid": -1},
+                        {"modeler_uid": config["core_uid"]}, {"modeler_uid": 2**32-1},
+                        {"enrollment_id": "A"*64}, {"enrollment_id": None}, {"schema": "other"}):
+            with self.subTest(changed=changed), self.assertRaises(DeploymentLayoutError):
+                parse_workspace_enrollment(_encode({**config, **changed}))
+
+    def test_enrolled_audit_refuses_missing_or_invalid_pin(self):
+        for pin in (None, "", True, "A"*64):
+            with self.subTest(pin=pin), self.assertRaisesRegex(DeploymentLayoutError, "manifest pin"):
+                audit_enrolled_workspace(expected_manifest_sha256=pin, bundle_path="/absent",
+                                         interpreter_path="/absent", workspace_path="/absent",
+                                         core_uid=65532, core_gid=65532, modeler_uid=65534)
+
     def test_canonical_manifest(self):
         data = _manifest()
         self.assertEqual(parse_bundle_manifest(_encode(data)), data)
@@ -83,9 +115,11 @@ class ManifestTests(unittest.TestCase):
 _RUN = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
-from arsnt.core.deployment_layout import audit_deployment_layout, DeploymentLayoutError
+from arsnt.core.deployment_layout import audit_deployment_layout, audit_enrolled_workspace, DeploymentLayoutError
 try:
-    result = audit_deployment_layout(**json.loads(sys.argv[2]))
+    kwargs = json.loads(sys.argv[2])
+    audit = audit_enrolled_workspace if "expected_manifest_sha256" in kwargs else audit_deployment_layout
+    result = audit(**kwargs)
 except DeploymentLayoutError:
     print('{"result":"refused"}')
     sys.exit(2)
@@ -145,6 +179,57 @@ class UbuntuDeploymentLayoutTests(unittest.TestCase):
         result = self.run_audit(**changes)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"result": "refused"})
+
+    def write_enrollment(self, raw):
+        # Disposable fixture owner updates config and manifest together.
+        config = self.bundle / "workspace.json"
+        config.chmod(0o644)
+        config.write_bytes(raw)
+        config.chmod(0o444)
+        info = json.loads(self.manifest.read_bytes())
+        info["files"]["workspace.json"] = _entry(raw)
+        self.manifest.chmod(0o644)
+        self.manifest.write_bytes(_encode(info))
+        self.manifest.chmod(0o444)
+        return hashlib.sha256(self.manifest.read_bytes()).hexdigest()
+
+    def test_enrolled_identity_from_exact_measured_config(self):
+        raw = _encode(_enrollment(str(self.workspace), self.CORE, self.MODELER))
+        pin = self.write_enrollment(raw)
+        result = self.run_audit(expected_manifest_sha256=pin)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "result": "layout_checked", "manifest_sha256": pin,
+            "workspace_sha256": hashlib.sha256(raw).hexdigest(), "acceptance_enabled": False,
+        })
+        self.refused(expected_manifest_sha256=pin, uid=self.MODELER)
+        self.refused(expected_manifest_sha256="0"*64)
+        # A new owner-enrolled manifest for unchanged workspace config
+        # preserves the workspace identity across a code-only update.
+        supervisor = self.bundle / "supervisor.py"
+        supervisor.chmod(0o644)
+        supervisor.write_bytes(b"updated fixture\n")
+        supervisor.chmod(0o444)
+        info = json.loads(self.manifest.read_bytes())
+        info["files"]["supervisor.py"] = _entry(supervisor.read_bytes())
+        self.manifest.chmod(0o644)
+        self.manifest.write_bytes(_encode(info))
+        self.manifest.chmod(0o444)
+        new_pin = hashlib.sha256(self.manifest.read_bytes()).hexdigest()
+        self.refused(expected_manifest_sha256=pin)
+        updated = self.run_audit(expected_manifest_sha256=new_pin)
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+        self.assertEqual(json.loads(updated.stdout)["workspace_sha256"], hashlib.sha256(raw).hexdigest())
+
+    def test_enrolled_workspace_mismatch_and_bad_config_refuse(self):
+        config = _enrollment(str(self.workspace), self.CORE, self.MODELER)
+        for raw in (_encode({**config, "workspace_path": str(self.workspace) + "/store"}),
+                    _encode({**config, "core_gid": self.CORE + 1}),
+                    _encode({**config, "modeler_uid": self.MODELER - 1}),
+                    _encode(config) + b" ", b"x"*(MAX_WORKSPACE_CONFIG+1)):
+            with self.subTest(raw=raw[:80]):
+                pin = self.write_enrollment(raw)
+                self.refused(expected_manifest_sha256=pin)
 
     def test_owner_controlled_layout_and_actual_identity(self):
         r = self.run_audit()

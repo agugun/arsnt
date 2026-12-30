@@ -24,6 +24,8 @@
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
 - Add internal exact-context draft generation artifact binding with deterministic digest and mismatch refusal; no protected persistence or approval integration (#693)
+
+- Bind owner-pinned launcher manifest and exact verified canonical workspace enrollment to an independent job workspace identity, without deployment or approval changes (#711)
 - Integrate internal verified fluid artifact consumption, exact latest snapshot checks and atomic durable generation outcomes with safe replay; append generation outcome migration without public invocation or approval changes (#695)
 
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)

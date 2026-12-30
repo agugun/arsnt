@@ -15,6 +15,7 @@ import stat
 import sys
 
 MAX_MANIFEST = 256 * 1024
+MAX_WORKSPACE_CONFIG = 4096
 MAX_FILES = 1024
 MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 MAX_DEPTH = 16
@@ -85,6 +86,28 @@ def parse_bundle_manifest(raw: bytes) -> dict:
         raise DeploymentLayoutError("bundle byte bound")
     if any(not files[name]["size_bytes"] for name in _REQUIRED):
         raise DeploymentLayoutError("empty fixed launcher/config")
+    return data
+
+
+def parse_workspace_enrollment(raw: bytes) -> dict:
+    """Canonical owner-enrolled workspace metadata, not authorization."""
+    if type(raw) is not bytes or not 1 <= len(raw) <= MAX_WORKSPACE_CONFIG:
+        raise DeploymentLayoutError("workspace config byte bound")
+    try:
+        data = json.loads(raw.decode("ascii"), object_pairs_hook=_unique)
+        canonical = json.dumps(data, sort_keys=True, separators=(",", ":"),
+                               ensure_ascii=True, allow_nan=False).encode("ascii")
+    except (ValueError, RecursionError) as exc:
+        raise DeploymentLayoutError("invalid workspace config JSON") from exc
+    if (raw != canonical or type(data) is not dict or set(data) != {
+            "schema", "enrollment_id", "workspace_path", "core_uid", "core_gid", "modeler_uid"}
+            or data["schema"] != "arsnt.launcher-workspace.v1"
+            or type(data["enrollment_id"]) is not str or not _SHA.fullmatch(data["enrollment_id"])
+            or any(type(data[k]) is not int or not 1 <= data[k] < 2**32-1
+                   for k in ("core_uid", "core_gid", "modeler_uid"))
+            or data["core_uid"] == data["modeler_uid"]):
+        raise DeploymentLayoutError("invalid workspace enrollment")
+    _parts(data["workspace_path"], absolute=True)
     return data
 
 
@@ -179,13 +202,15 @@ def _measure(parent, name, limit, *, collect=False):
         os.close(fd)
 
 
-def _verify_bundle(fd, files):
+def _verify_bundle(fd, files, *, collect_workspace=False):
     # Compare exact manifest path set, including implied directories. No
     # extra modules, cache directories, links or special filesystem objects.
     expected_dirs = {"/".join(_parts(p)[:i]) for p in files for i in range(1, len(_parts(p)))}
     seen = set()
+    workspace_raw = None
 
     def walk(parent, prefix=""):
+        nonlocal workspace_raw
         with os.scandir(parent) as entries:
             for entry in entries:
                 name = entry.name
@@ -196,7 +221,13 @@ def _verify_bundle(fd, files):
                     with _open_dir_at(parent, name, 0) as child:
                         walk(child, path + "/")
                 elif path in files:
-                    actual, _ = _measure(parent, name, files[path]["size_bytes"])
+                    collect = collect_workspace and path == "workspace.json"
+                    limit = files[path]["size_bytes"]
+                    if collect and limit > MAX_WORKSPACE_CONFIG:
+                        raise DeploymentLayoutError("workspace config byte bound")
+                    actual, raw = _measure(parent, name, limit, collect=collect)
+                    if collect:
+                        workspace_raw = raw
                     if actual != files[path]:
                         raise DeploymentLayoutError("installed file digest mismatch")
                     seen.add(path)
@@ -206,6 +237,7 @@ def _verify_bundle(fd, files):
     walk(fd)
     if seen != files.keys():
         raise DeploymentLayoutError("manifest file missing")
+    return workspace_raw
 
 
 def _verify_workspace(fd, uid, gid):
@@ -240,14 +272,10 @@ def _verify_workspace(fd, uid, gid):
         raise DeploymentLayoutError("required workspace objects missing")
 
 
-def audit_deployment_layout(*, bundle_path: str, interpreter_path: str, workspace_path: str,
-                            core_uid: int, core_gid: int, modeler_uid: int) -> dict:
-    """Candidate preflight; trusted bootstrap must independently pin arguments.
-
-    Requires actual non-root Core UID/GID and no supplementary groups. No
-    process launch, SQLite open, chmod/chown, install, or privilege changes.
-    A successful point-in-time audit is not an attestation or a launch permit.
-    """
+def _audit_layout(*, bundle_path: str, interpreter_path: str, workspace_path: str,
+                  core_uid: int, core_gid: int, modeler_uid: int,
+                  expected_manifest_sha256: str | None = None) -> dict:
+    """Shared point-in-time layout measurement; optional pinned enrollment."""
     if not sys.platform.startswith("linux"):
         raise DeploymentLayoutError("Linux candidate only")
     if (any(type(v) is not int or not 1 <= v < 2**32-1 for v in (core_uid, core_gid, modeler_uid))
@@ -260,8 +288,17 @@ def audit_deployment_layout(*, bundle_path: str, interpreter_path: str, workspac
     try:
         with _root_directory(bundle) as fd:
             manifest_id, raw = _measure(fd, _MANIFEST, MAX_MANIFEST, collect=True)
+            if (expected_manifest_sha256 is not None
+                    and manifest_id["sha256"] != expected_manifest_sha256):
+                raise DeploymentLayoutError("installed manifest differs from owner pin")
             manifest = parse_bundle_manifest(raw)
-            _verify_bundle(fd, manifest["files"])
+            config_raw = _verify_bundle(fd, manifest["files"],
+                                        collect_workspace=expected_manifest_sha256 is not None)
+            if config_raw is not None:
+                enrollment = parse_workspace_enrollment(config_raw)
+                if (enrollment["workspace_path"], enrollment["core_uid"], enrollment["core_gid"],
+                        enrollment["modeler_uid"]) != (workspace_path, core_uid, core_gid, modeler_uid):
+                    raise DeploymentLayoutError("workspace enrollment differs from bootstrap")
         with _root_directory(interpreter[:-1]) as fd:
             actual, _ = _measure(fd, interpreter[-1], manifest["interpreter"]["size_bytes"])
             if actual != manifest["interpreter"]:
@@ -272,5 +309,36 @@ def audit_deployment_layout(*, bundle_path: str, interpreter_path: str, workspac
             _verify_workspace(fd, core_uid, core_gid)
     except OSError as exc:
         raise DeploymentLayoutError("deployment path unavailable or unsafe") from exc
-    return {"result": "layout_checked", "manifest_sha256": manifest_id["sha256"],
-            "acceptance_enabled": False}
+    result = {"result": "layout_checked", "manifest_sha256": manifest_id["sha256"],
+              "acceptance_enabled": False}
+    if config_raw is not None:
+        result["workspace_sha256"] = hashlib.sha256(config_raw).hexdigest()
+    return result
+
+
+def audit_deployment_layout(*, bundle_path: str, interpreter_path: str, workspace_path: str,
+                            core_uid: int, core_gid: int, modeler_uid: int) -> dict:
+    """Legacy internal layout-only measurement; never a launch permit."""
+    return _audit_layout(bundle_path=bundle_path, interpreter_path=interpreter_path,
+                         workspace_path=workspace_path, core_uid=core_uid,
+                         core_gid=core_gid, modeler_uid=modeler_uid)
+
+
+def audit_enrolled_workspace(*, expected_manifest_sha256: str, bundle_path: str,
+                             interpreter_path: str, workspace_path: str, core_uid: int,
+                             core_gid: int, modeler_uid: int) -> dict:
+    """Measure layout and derive job workspace identity from verified config.
+
+    The expected manifest pin and all bootstrap settings must come from
+    independently owner-controlled state, never worker request data. No
+    SQLite open, privilege transition, deployment or execution authorization.
+    """
+    if type(expected_manifest_sha256) is not str or not _SHA.fullmatch(expected_manifest_sha256):
+        raise DeploymentLayoutError("invalid owner manifest pin")
+    result = _audit_layout(bundle_path=bundle_path, interpreter_path=interpreter_path,
+                           workspace_path=workspace_path, core_uid=core_uid,
+                           core_gid=core_gid, modeler_uid=modeler_uid,
+                           expected_manifest_sha256=expected_manifest_sha256)
+    if "workspace_sha256" not in result:
+        raise DeploymentLayoutError("workspace enrollment missing")
+    return result
