@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an uninstalled owner-pinned launch profile with fixed workspace/resource scope, durable per-job authorization issuance, serialized draft dispatch/recovery and owner revocation without installing permissions or engineering acceptance (#749)
+
 - Add an uninstalled fixed measured one-shot Core subprocess transport for owner-authorized retained run and recovery, with distinct Core UID, bounded exact pipe responses and no permission or engineering acceptance activation (#745)
 
 - `arsnt deck qc-data` gives Rs and Rv against depth, over the cells that have oil or free gas, in `depth_profiles` (`ratio_quantities`), and `saturation_distributions`: histograms of the initial SWAT, SGAS and SOIL per EQLNUM region, by cells and pore volume. Reported, not judged; an initialization view made before this says to make it again (#743)
