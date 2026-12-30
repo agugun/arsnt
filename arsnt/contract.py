@@ -211,6 +211,14 @@ COMMANDS = {
                      "dataset_schema": {"name": INIT_QC_SCHEMA, "version": INIT_QC_VERSION},
                      "exit": {"0": "read-only initialization/FIP dataset (including missing init_view or stale acceptance)",
                               "1": "refused or failed, the reason on stderr"}},
+    # #747: results state's reader on the initialization view's files, report step 0 only: the listing adds steps (one),
+    # regions, geo, view_current and view_not_current_reason; a slice adds step, keyword, unit, slice, values, stats
+    "deck init-state": {"args": "<deck_id> --json [--kw NAME (--layer K | --row J | --column I) [--region NAME=N]]",
+                        "json": ["deck", "view_sha256", "files", "grid", "unit_system"],
+                        "exit": {"0": "the listing (also of a view no longer the deck's, which it says), or the slice",
+                                 "1": "refused or failed (no initialization view, its files missing, keyword not "
+                                      "written, slice outside the grid, region not in its INIT file, view made again "
+                                      "meanwhile), the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
                                   "qc_report", "open_change_comments", "recorded_decision", "legacy_review",

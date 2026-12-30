@@ -386,6 +386,27 @@ def cmd_results_state(args):
     print(rendered)
 
 
+def cmd_deck_init_state(args):
+    """A deck's initial state from its initialization view: the cell keywords, or one as a layer, row or column slice
+    (#747). Read-only; inactive cells are null."""
+    import json
+    import sqlite3
+
+    from .core.errors import ToolError
+    from .deck.init_state import read_workspace_init_state
+
+    axis = next(((a, getattr(args, a)) for a in ("layer", "row", "column") if getattr(args, a) is not None),
+                (None, None))
+    try:
+        cfg = cfgmod.load(args.config)
+        result = read_workspace_init_state(cfg, args.deck_id, args.kw, *axis, region=args.region)
+        rendered = json.dumps(result, indent=2, allow_nan=False)
+    except (ToolError, sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_deck_qc_data(args):
     """Declared read-only initialization & FIP QA/QC dataset transport for Studio (#522 / #441)."""
     import json
@@ -2592,6 +2613,18 @@ def main(argv=None):
     x.add_argument("deck_id", type=int)
     x.add_argument("--json", action="store_true", required=True, help="emit the versioned JSON dataset")
     x.set_defaults(fn=cmd_deck_qc_data)
+    x = dk.add_parser("init-state", help="a deck's initial state from its initialization view: the cell keywords, or "
+                                         "one as a layer, row or column slice (read-only; inactive cells null)")
+    x.add_argument("deck_id", type=int)
+    x.add_argument("--kw", help="a cell keyword Flow wrote (PRESSURE, SWAT, SGAS, RS, ...)")
+    sl = x.add_mutually_exclusive_group()
+    sl.add_argument("--layer", type=int, help="layer K (1-based)")
+    sl.add_argument("--row", type=int, help="row J (1-based): a section along I")
+    sl.add_argument("--column", type=int, help="column I (1-based): a section along J")
+    x.add_argument("--region", metavar="NAME=N", help="within one region of the view's INIT file, e.g. EQLNUM=2: the "
+                                                      "cells outside it null, the stats over it only")
+    x.add_argument("--json", action="store_true", required=True, help="emit the JSON answer")
+    x.set_defaults(fn=cmd_deck_init_state)
     x = dk.add_parser("compare", help="are two decks the same simulation deck? (parsed: grid, tables, arrays, schedule)")
     x.add_argument("original")
     x.add_argument("generated")
