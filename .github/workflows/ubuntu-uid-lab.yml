@@ -44,7 +44,11 @@ jobs:
           import sys, unittest
           sys.path.insert(0, "/src")
           from tests.test_fixed_fluid_invocation import UbuntuDistinctUIDInvocationTests
-          suite = unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuDistinctUIDInvocationTests)
+          from tests.test_prepared_supervisor_lab import UbuntuPreparedSupervisorTests
+          suite = unittest.TestSuite([
+              unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuDistinctUIDInvocationTests),
+              unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuPreparedSupervisorTests),
+          ])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful() or result.skipped or not result.testsRun:
               raise SystemExit(1)
