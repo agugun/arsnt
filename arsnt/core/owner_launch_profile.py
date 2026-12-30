@@ -1,26 +1,29 @@
 """Uninstalled owner-managed one-shot launch profile and authorization lifecycle.
 
 Only an already trusted root bootstrap selects the profile directory/pin,
-admitted job, held worker implementation or recovery generation. No public
-broker, installation or new OS permission.
+exact independently admitted input, admitted record identity, held worker
+implementation or recovery generation. No public broker, installation or
+new OS permission.
 """
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, fields
 import fcntl
 import hashlib
 import json
 import os
 import secrets
+import stat
 
+from .artifact_admission import ArtifactReceipt, MAX_ARTIFACT_BYTES
 from .cgroup_resources import WorkerResourceLimits, _values
 from .deployment_layout import (
     _measure, _parts, _require_owner_supervisor, _root_directory, _unique,
     audit_owner_enrolled_workspace,
 )
 from .enrolled_core import EnrolledCoreSettings
-from .launcher_job import decode_launcher_job
+from .launcher_job import LauncherJobContext, decode_launcher_job, encode_launcher_job
 from .owner_fluid_dispatch import (
     MAX_AUTHORIZATION_BYTES, _GEN, _SHA, _hex, _overlap, dispatch_fixed_owner_fluid_job,
     parse_owner_authorization,
@@ -29,12 +32,21 @@ from .supervisor_retention import SupervisorRetention
 from .worker_io import MAX_WORKER_SECONDS
 
 MAX_PROFILE_BYTES = 16384
+MAX_ADMISSION_BYTES = 8192
 _PROFILE = "profile.json"
 _REVOKED = "revoked"
 
 
 class OwnerLaunchProfileError(ValueError):
     """The launch profile is unavailable, refused, busy or revoked."""
+
+
+@dataclass(frozen=True, slots=True)
+class AdmittedProfileJob:
+    """Independently retained exact record identity, not a bearer credential."""
+
+    generation_id: str
+    record_sha256: str
 
 
 def _canonical(value):
@@ -143,15 +155,21 @@ def revoke_launch_profile(*, profile_directory: str, expected_profile_sha256: st
             raise OwnerLaunchProfileError("revocation unconfirmed; do not dispatch") from exc
 
 
-def _publish_authorization(fd, name, raw):
+def _publish_record(fd, name, raw, *, limit, require_new=False):
     """No-replace exact record, readback and sync before dispatch.
 
     A leftover staging file or extra link is not automatically repaired.
-    An existing identical complete record may be reused; durable journal
-    reservation remains the authoritative new-computation gate.
+    Exact authorizations may be reused, but newly minted admissions must
+    never reuse an existing generation record. The durable journal remains
+    the authoritative new-computation gate.
     """
-    if not _exists(fd, name):
-        temporary = ".authorization-" + secrets.token_hex(16)
+    if type(raw) is not bytes or not 1 <= len(raw) <= limit:
+        raise OwnerLaunchProfileError("launch record byte bound")
+    exists = _exists(fd, name)
+    if exists and require_new:
+        raise OwnerLaunchProfileError("generation already admitted; do not retry with a new ID")
+    if not exists:
+        temporary = ".launch-record-" + secrets.token_hex(16)
         staged = False
         try:
             child = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
@@ -169,23 +187,97 @@ def _publish_authorization(fd, name, raw):
         finally:
             if staged:
                 os.unlink(temporary, dir_fd=fd)
-    identity, actual = _measure(fd, name, MAX_AUTHORIZATION_BYTES, collect=True)
+    identity, actual = _measure(fd, name, limit, collect=True)
     if actual != raw:
-        raise OwnerLaunchProfileError("existing authorization differs from exact job")
+        raise OwnerLaunchProfileError("existing launch record differs from exact job")
     os.fsync(fd)
     return identity["sha256"]
 
 
-def _dispatch(profile_directory, pin, *, operation, raw_job=None, held_worker=None, generation_id=None):
+def _audit_policy(policy):
+    settings = EnrolledCoreSettings(**policy["settings"])
+    measured = audit_owner_enrolled_workspace(**asdict(settings))
+    if (measured["workspace_sha256"] != policy["workspace_sha256"]
+            or measured["manifest_sha256"] != settings.expected_manifest_sha256
+            or measured["acceptance_enabled"] is not False):
+        raise OwnerLaunchProfileError("profile differs from measured enrollment")
+    return settings
+
+
+def admit_profile_fluid_job(*, profile_directory: str, expected_profile_sha256: str,
+                            model_name: str, input_receipt: ArtifactReceipt,
+                            input_bytes: bytes) -> AdmittedProfileJob:
+    """Mint a new owner generation for exact independently selected input.
+
+    The bootstrap must already have selected the intended model and retained
+    an independently obtained Core artifact receipt plus exact bounded bytes.
+    Neither a receipt nor a hash establishes caller authorization. This path
+    never opens the Core store or DB; Core rechecks the stored object at prepare.
+    A fresh admission is a distinct owner action, not a retry mechanism.
+    """
+    with _profile(profile_directory, expected_profile_sha256) as (fd, policy):
+        if "run" not in policy["operations"]:
+            raise OwnerLaunchProfileError("run not enabled by owner profile")
+        if (type(input_receipt) is not ArtifactReceipt
+                or not _hex(input_receipt.sha256, _SHA)
+                or type(input_receipt.size_bytes) is not int
+                or type(input_bytes) is not bytes
+                or not 1 <= len(input_bytes) <= MAX_ARTIFACT_BYTES
+                or len(input_bytes) != input_receipt.size_bytes
+                or hashlib.sha256(input_bytes).hexdigest() != input_receipt.sha256):
+            raise OwnerLaunchProfileError("exact input differs from trusted receipt")
+        _audit_policy(policy)
+        generation_id = secrets.token_hex(16)
+        job = encode_launcher_job(LauncherJobContext(
+            policy["workspace_sha256"], generation_id, model_name,
+            input_receipt.sha256, input_receipt.size_bytes))
+        raw = _canonical({"schema": "arsnt.owner-profile-admission.v1",
+                          "profile_sha256": expected_profile_sha256,
+                          "job": json.loads(job)})
+        try:
+            record_pin = _publish_record(fd, "admission-" + generation_id, raw,
+                                         limit=MAX_ADMISSION_BYTES, require_new=True)
+        except OSError as exc:
+            raise OwnerLaunchProfileError("admission publication unconfirmed; do not retry") from exc
+        return AdmittedProfileJob(generation_id, record_pin)
+
+
+def _load_admission(fd, pin, policy, admission):
+    if (type(admission) is not AdmittedProfileJob
+            or not _hex(admission.generation_id, _GEN)
+            or not _hex(admission.record_sha256, _SHA)):
+        raise OwnerLaunchProfileError("invalid independent admitted job identity")
+    try:
+        name = "admission-" + admission.generation_id
+        if stat.S_IMODE(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode) != 0o400:
+            raise OwnerLaunchProfileError("admission record must be read-only")
+        identity, raw = _measure(fd, name, MAX_ADMISSION_BYTES, collect=True)
+    except OSError as exc:
+        raise OwnerLaunchProfileError("admitted job unavailable") from exc
+    if identity["sha256"] != admission.record_sha256:
+        raise OwnerLaunchProfileError("admitted job differs from independent record pin")
+    try:
+        record = json.loads(raw.decode("ascii"), object_pairs_hook=_unique)
+        canonical = _canonical(record)
+    except (ValueError, RecursionError) as exc:
+        raise OwnerLaunchProfileError("invalid admission record") from exc
+    if (type(record) is not dict or set(record) != {"schema", "profile_sha256", "job"}
+            or raw != canonical or record["schema"] != "arsnt.owner-profile-admission.v1"
+            or record["profile_sha256"] != pin):
+        raise OwnerLaunchProfileError("admission differs from selected profile")
+    raw_job = _canonical(record["job"])
+    job = decode_launcher_job(raw_job)
+    if (job.generation_id != admission.generation_id
+            or job.workspace_sha256 != policy["workspace_sha256"]):
+        raise OwnerLaunchProfileError("admission differs from selected generation/workspace")
+    return raw_job
+
+
+def _dispatch(profile_directory, pin, *, operation, admission=None, held_worker=None, generation_id=None):
     with _profile(profile_directory, pin) as (fd, policy):
         if operation not in policy["operations"]:
             raise OwnerLaunchProfileError("operation not enabled by owner profile")
-        settings = EnrolledCoreSettings(**policy["settings"])
-        measured = audit_owner_enrolled_workspace(**asdict(settings))
-        if (measured["workspace_sha256"] != policy["workspace_sha256"]
-                or measured["manifest_sha256"] != settings.expected_manifest_sha256
-                or measured["acceptance_enabled"] is not False):
-            raise OwnerLaunchProfileError("profile differs from measured enrollment")
+        settings = _audit_policy(policy)
         if operation == "reconcile":
             if not _hex(generation_id, _GEN):
                 raise OwnerLaunchProfileError("invalid owner recovery generation")
@@ -194,8 +286,10 @@ def _dispatch(profile_directory, pin, *, operation, raw_job=None, held_worker=No
                                  core_identity=(0, 0)) as journal_fd:
                 with SupervisorRetention(journal_fd, workspace_sha256=policy["workspace_sha256"]) as journal:
                     raw_job, _ = journal.load_ready(generation_id)
-        elif not callable(held_worker):
-            raise OwnerLaunchProfileError("missing trusted held worker")
+        else:
+            if not callable(held_worker):
+                raise OwnerLaunchProfileError("missing trusted held worker")
+            raw_job = _load_admission(fd, pin, policy, admission)
         job = decode_launcher_job(raw_job)
         if job.workspace_sha256 != policy["workspace_sha256"]:
             raise OwnerLaunchProfileError("job differs from launch profile workspace")
@@ -206,7 +300,7 @@ def _dispatch(profile_directory, pin, *, operation, raw_job=None, held_worker=No
                           "job_sha256": digest, "retention_path": policy["retention_path"]})
         parse_owner_authorization(raw)
         name = operation + "-" + job.generation_id + "-" + digest
-        authorization_pin = _publish_authorization(fd, name, raw)
+        authorization_pin = _publish_record(fd, name, raw, limit=MAX_AUTHORIZATION_BYTES)
         compute = ({"trusted_job": raw_job, "held_worker": held_worker,
                     "limits": WorkerResourceLimits(**policy["limits"]),
                     "timeout_seconds": policy["worker_timeout_seconds"]} if operation == "run" else {})
@@ -217,10 +311,10 @@ def _dispatch(profile_directory, pin, *, operation, raw_job=None, held_worker=No
 
 
 def run_profile_fluid_job(*, profile_directory: str, expected_profile_sha256: str,
-                          trusted_job: bytes, held_worker) -> dict:
-    """Trusted one-shot run; profile selects exact enrolled settings and ceilings."""
+                          admitted_job: AdmittedProfileJob, held_worker) -> dict:
+    """Trusted one-shot run; select only an independently retained admission."""
     return _dispatch(profile_directory, expected_profile_sha256, operation="run",
-                     raw_job=trusted_job, held_worker=held_worker)
+                     admission=admitted_job, held_worker=held_worker)
 
 
 def reconcile_profile_fluid_job(*, profile_directory: str, expected_profile_sha256: str,

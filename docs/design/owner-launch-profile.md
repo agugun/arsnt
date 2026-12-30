@@ -38,9 +38,9 @@ means refuse, not queue, retry or fall back. This is a cooperating
 owner-process lock, not host/admin protection or a global all-profile
 lock. No runtime grants or profile path/pin from worker or caller data.
 
-For a run, the trusted bootstrap selects an already admitted exact
-canonical job and fixed held-worker implementation. Workspace identity
-must match the independently verified profile/enrollment. The profile
+For a run, the trusted bootstrap selects an exact admission record
+and fixed held-worker implementation (see protected job admission below).
+Workspace identity must match the independently verified profile/enrollment. The profile
 selects all resource limits, Core settings and deadlines. The supervisor
 creates the existing exact authorization record, publishes under the
 profile directory using no-replace staging/link, file sync, exact
@@ -73,6 +73,49 @@ not swap directories, remove tombstones, restore older copies or grant
 access to profile or journal. Root compromise, rollback, filesystem/mount
 changes and noncooperating root processes remain outside this candidate.
 
+## Developer Guide — protected job admission (#753)
+
+The uninstalled trusted bootstrap calls `admit_profile_fluid_job` with
+the independently pinned profile, already selected model name, exact
+bounded input bytes and an independently retained Core artifact receipt.
+The profile lock covers admission; the run route must be enabled and
+enrollment is remeasured. The owner compares the input length and SHA-256
+to the receipt, generates one random 128-bit generation ID internally and
+constructs the canonical launcher job. This is input identity, not caller
+authentication, proof of origin, or engineering validity. The admission
+does not open the Core database or store; Core prepare independently
+verifies the actual stored input object before work.
+
+The fixed `admission-<generation_id>` record in the private profile
+directory contains a versioned canonical JSON envelope, the exact profile
+SHA-256 and canonical job object. It is published without replacement,
+read back, file/directory synced and retained at mode 0400. Existing
+generation records refuse rather than retry with a new ID. The result is
+the exact generation and record digest for independent bootstrap retention,
+not a bearer token. The bootstrap must retain that identity independently
+from request channels. The record contains identity metadata, not input bytes.
+
+`run_profile_fluid_job` now requires this `AdmittedProfileJob` reference;
+the old raw job argument is removed. Under the same profile lock it
+reopens only the fixed record name, verifies its read-only mode, exact
+digest, canonical form, embedded profile pin, generation and workspace,
+then issues the existing exact authorization and dispatches. Missing,
+changed, cross-profile or revoked records refuse without preparation or
+compute. Direct low-level owner/test routes are not installed entry points.
+The durable supervisor reservation still refuses repeat execution of an
+already reserved generation, including after response loss. Reconciliation
+continues to use only retained ready material and never recomputes.
+
+Each new admission is a distinct intentional bootstrap action, even if
+input bytes are identical. This does not deduplicate semantic requests or
+allow re-admission as retry. If durable publication is unconfirmed, stop
+and investigate the owner directory; never rotate the generation or
+recreate the journal to bypass a refusal. The single independently managed
+journal per workspace remains required. There is no new public intake,
+operator authority, installer or OS permission grant. The input receipt
+channel, bootstrap selection and independently retained pins remain
+trusted prerequisites; this change alone cannot authenticate them.
+
 ## Test Cases and Troubleshooting
 
 Default tests use actual private temporary records and Linux advisory
@@ -85,14 +128,20 @@ required tests, zero skips): Core/modeler cannot read/create profile
 state, wrong pin refuses before work, actual fixed Core synthetic draft
 with profile-selected ceilings, exact reconciliation, in-flight busy
 revocation refusal, durable tombstone and subsequent run/reconcile
-refusal, one computation/draft and zero approvals. Native case pending.
-Earlier real NeqSim fixed-channel case remains in the same suite.
+refusal, one computation/draft and zero approvals. Reviewed-main #750
+run 52811949926 passed 19/19 with zero skips (NeqSim 3.32.0). The #753
+suite now requires 20 tests, zero skips: extends the existing lifecycle
+case to admit a new generation, reject repeat execution and admission
+after revocation; adds an actual private record access and input/record
+substitution refusal case. Native #753 qualification is pending. Earlier
+real NeqSim fixed-channel cases remain in the same suite.
 
 ## Remaining deployment work
 
 This profile is not an installed privilege broker, CLI, permission
-grant, or public input selection endpoint. The trusted job admission,
-unique generation provisioning, concrete fixed worker/cgroup provisioning,
+grant, or public input selection endpoint. Protected owner admission and
+generation provisioning still require a trusted receipt/selection channel.
+Concrete fixed worker/cgroup provisioning,
 installed interpreter and dependency integrity, actual owner profile
 provisioning and independent pin retention, operator scope and OS
 invocation mechanism require further qualification. No sudo/polkit
