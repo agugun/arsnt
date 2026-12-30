@@ -2,7 +2,7 @@
 
 A synthetic initial state of six active cells (one inactive) in two EQLNUM regions with known depths, thicknesses and
 pore volumes; bins worked out by hand. Then the dataset passes the block through and `scope_gaps` names the
-hydrostatic profile it doesn't compute.
+hydrostatic profile this state has no densities for (tests/test_init_hydrostatic.py has them).
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def test_each_region_is_binned_by_its_median_thickness():
     out = IV.depth_profiles(_state(), CONTACTS)
     assert out["status"] == "available" and out["pore_volume"] == "PORV" and out["judged"] is False
     assert out["quantities"] == ["PRESSURE", "SWAT", "SGAS", "SOIL"] and out["units"]["pressure"] == "BARSA"
-    assert "not computed" in out["hydrostatic_profile"]
+    assert [r["hydrostatic"]["status"] for r in out["regions"]] == ["not_available"] * 2
     r1, r2 = out["regions"]
     # region 1: active cells at 1000, 1004, 1012 (DZ 4, 4, 6, median 4); bins from 1000: [1000,1004) [1004,1008)
     # [1012,1016); the empty [1008,1012) is left out

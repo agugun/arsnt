@@ -352,6 +352,13 @@ def depth_profiles_block(init_view: dict) -> dict:
     if block.get("status") == "available" and "ratio_quantities" not in block:
         why = "the initialization view was made before Rs and Rv by depth (#743); make it again"
         block = {**block, "ratio_quantities": [], "ratios_not_available": {"RS": why, "RV": why}}
+    if block.get("status") == "available" and "density_quantities" not in block:
+        why = "the initialization view was made before densities and the hydrostatic profile (#751); make it again"
+        none = {"status": "not_available", "reason": why, "columns": []}
+        block = {**block, "density_quantities": [], "saturation_pressures": [],
+                 "densities_not_available": {k: why for k in ("OIL_DEN", "GAS_DEN", "WAT_DEN")},
+                 "saturation_pressures_not_available": {k: why for k in ("PBUB", "PDEW")},
+                 "regions": [{**r, "hydrostatic": none} for r in block.get("regions") or []]}
     return block
 
 
@@ -483,7 +490,11 @@ def build(
     if profiles["status"] != "available":
         scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
     else:
-        scope_gaps.append("hydrostatic_profile_not_computed")           # #609 D4: no densities used
+        computed = [(r.get("hydrostatic") or {}).get("status") == "available" for r in profiles.get("regions") or []]
+        if not any(computed):                                           # #751 D7
+            scope_gaps.append("hydrostatic_profile_not_computed")
+        elif not all(computed):
+            scope_gaps.append("hydrostatic_profile_partial")
     distributions = saturation_distributions_block(init_view)
     if distributions["status"] != "available":
         scope_gaps.append("saturation_distributions_not_extracted")
