@@ -134,18 +134,9 @@ class NativeCgroupLabTests(unittest.TestCase):
                                         extra_groups=[], umask=0o077)
                 os.close(r)
                 r = None
-                # Only move our still-held actual child into our fresh scope.
-                # The candidate itself never opens cgroup.procs for write.
-                self.assertIsNone(proc.poll())
-                placement = os.open("cgroup.procs", os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
-                                    dir_fd=fd)
-                try:
-                    raw = str(proc.pid).encode()
-                    self.assertEqual(os.write(placement, raw), len(raw))
-                finally:
-                    os.close(placement)
-                scope.record_placed_worker(proc.pid, deadline=_deadline())
-                self.assertEqual(os.write(w, b"1"), 1)
+                # Shared candidate handoff; still fixture-owned scope and
+                # fixed trusted synthetic bootstrap, never a production route.
+                scope.place_held_worker_and_release(proc, w, deadline=_deadline())
                 os.close(w)
                 w = None
                 if expected_error:
