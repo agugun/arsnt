@@ -28,6 +28,8 @@
 - Bind owner-pinned launcher manifest and exact verified canonical workspace enrollment to an independent job workspace identity, without deployment or approval changes (#711)
 - Integrate internal verified fluid artifact consumption, exact latest snapshot checks and atomic durable generation outcomes with safe replay; append generation outcome migration without public invocation or approval changes (#695)
 
+- Add uninstalled descriptor-bound cgroup v2 scope candidate with pinned identity, strict control reads, one-shot placement claim and explicit scoped termination without provisioning or permission changes (#719)
+
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
 - Add fixed-operation bounded internal fluid draft ingress and disposable process/opt-in Ubuntu distinct-UID rehearsal without public invocation or authority activation (#697)
 
