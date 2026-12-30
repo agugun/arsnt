@@ -12,6 +12,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import subprocess
 import sys
+import stat
 import time
 import unittest
 
@@ -25,7 +26,8 @@ from arsnt.core.worker_scope import WorkerScopeError, collect_scoped_worker_outp
 from arsnt.core.worker_io import WorkerIOError
 from arsnt.core.enrolled_worker_sequence import HeldWorker, run_enrolled_fluid_job
 from tests.test_native_enrolled_fixture import NativeEnrolledFixture, MODELER_UID, _identity, _ENV
-from tests.test_atomic_fluid_draft import _tables
+from tests.test_atomic_fluid_draft import _tables, _HEADER
+from tests.native_blackoil_bootstrap import ENGINE_PRESSURE_REFUSAL
 
 _OPT_IN = os.environ.get("ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB") == "1"
 _HOSTED = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -36,6 +38,38 @@ _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW",
 # Never modify the parent to enable controllers: absence fails qualification.
 _LIMITS = WorkerResourceLimits(memory_bytes=64 * 1024 * 1024, swap_bytes=0,
                                max_tasks=8, cpu_quota_us=25000, cpu_period_us=100000)
+
+# Fixture-only JVM ceilings, independent of the synthetic 64 MiB profile.
+# A successful demo is not a production resource-sizing recommendation.
+_JVM_LIMITS = WorkerResourceLimits(memory_bytes=2 * 1024**3, swap_bytes=0,
+                                   max_tasks=128, cpu_quota_us=200000, cpu_period_us=100000)
+_JVM_TIMEOUT = 90
+
+
+def _jvm_runtime(scratch):
+    """Only the reviewed workflow's owner-selected lab runtime, not modeler input."""
+    deps = Path(os.environ["ARSNT_NATIVE_JVM_DEPS"])
+    java = Path(os.environ["ARSNT_NATIVE_JAVA_HOME"])
+    if (deps.parent != Path("/") or not deps.name.startswith("arsnt-native-jvm-deps-")
+            or deps.is_symlink() or not deps.is_dir() or not java.is_absolute()
+            or not (java / "bin" / "java").is_file()):
+        raise RuntimeError("missing or invalid disposable JVM runtime")
+    # Dependencies are installed by the unprivileged runner, then copied by
+    # the fixture owner into this separate root-owned read-only lab tree.
+    # This is a DAC check, not cryptographic dependency attestation.
+    for path in (deps, *deps.rglob("*")):
+        st = path.lstat()
+        if (st.st_uid != 0 or st.st_mode & 0o7022 or
+                not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode))):
+            raise RuntimeError("unsafe disposable dependency runtime")
+    env = {**_ENV, "JAVA_HOME": str(java), "HOME": str(scratch), "TMPDIR": str(scratch),
+           "JAVA_TOOL_OPTIONS": ("-Xms64m -Xmx512m -XX:ActiveProcessorCount=2 "
+                                 "-XX:-UsePerfData -Djava.io.tmpdir=" + str(scratch) +
+                                 " -Duser.home=" + str(scratch)),
+           "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+           "MKL_NUM_THREADS": "1"}
+    return deps, env
+
 
 # Trusted fixture program starts behind a one-byte pipe barrier. Only fixed
 # synthetic operations execute after placement. No request-controlled code.
@@ -202,6 +236,22 @@ class NativeCgroupLabTests(unittest.TestCase):
             result[key] = int(value)
         return result
 
+    def read_memory_peak(self, fd, expected):
+        deadline = _deadline()
+        controls = _ControlFiles(fd, expected, deadline)
+        try:
+            metric = controls._open("memory.peak", os.O_RDONLY, deadline)
+            try:
+                raw = os.read(metric, 128)
+                check_deadline(deadline)
+                self.assertEqual(os.read(metric, 1), b"")
+            finally:
+                os.close(metric)
+        finally:
+            controls.close()
+        self.assertTrue(raw.strip().isdigit())
+        return int(raw.strip())
+
     def exchange(self, mode, expected_error=None, timeout=10, counter=None):
         with self.new_scope() as (fd, expected, path):
             r, w = os.pipe()
@@ -287,13 +337,13 @@ class NativeCgroupLabTests(unittest.TestCase):
         print("Native CPU throttling counters:", counters, flush=True)
 
     @contextmanager
-    def enrolled_fixture(self):
+    def enrolled_fixture(self, *, engineering=False, engine_refusal=False):
         # Root-owned safe ancestors are required by actual enrolled audit.
         # Only invoked after the existing hosted/disposable Ubuntu setUp.
         with TemporaryDirectory(prefix="arsnt-native-enrolled-", dir="/") as tmp:
             root = Path(tmp)
             root.chmod(0o755)
-            yield NativeEnrolledFixture(root)
+            yield NativeEnrolledFixture(root, engineering=engineering, engine_refusal=engine_refusal)
 
     @contextmanager
     def enrolled_worker(self, fixture, mode):
@@ -303,10 +353,16 @@ class NativeCgroupLabTests(unittest.TestCase):
             r, w = os.pipe()
             proc = None
             try:
+                if fixture.engineering:
+                    self.assertEqual(mode, "engineering")
+                    deps, env = _jvm_runtime(fixture.scratch)
+                    arg = str(deps)
+                else:
+                    env, arg = _ENV, mode
                 proc = subprocess.Popen(
                     [str(fixture.interpreter), "-I", "-S", "-B", str(fixture.bundle / "worker.py"),
-                     str(r), mode], pass_fds=(r,), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL, close_fds=True, cwd="/", env=_ENV, **_identity(MODELER_UID))
+                     str(r), arg], pass_fds=(r,), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL, close_fds=True, cwd="/", env=env, **_identity(MODELER_UID))
                 os.close(r)
                 r = None
                 yield HeldWorker(proc, w, fd, expected)
@@ -328,6 +384,11 @@ class NativeCgroupLabTests(unittest.TestCase):
                             controls.read("cgroup.events", _deadline())))
                     finally:
                         controls.close()
+                    if fixture.engineering:
+                        fixture.worker_returncode = proc.returncode
+                        fixture.telemetry = {name: self.read_counters(fd, expected, name)
+                                             for name in ("pids.events", "memory.events", "cpu.stat")}
+                        fixture.telemetry["memory.peak"] = self.read_memory_peak(fd, expected)
                     self.assertEqual(fixture.counts(), [1, 0, 0, 0])
 
     def test_joined_enrollment_native_draft_and_exact_replay(self):
@@ -382,3 +443,62 @@ class NativeCgroupLabTests(unittest.TestCase):
             self.assertEqual(fixture.outputs, [])
             self.assertEqual(fixture.counts(), [1, 0, 0, 0])
             print("Native joined descendant refusal: one preparation, zero drafts or approvals", flush=True)
+
+
+    def test_joined_real_neqsim_draft_and_exact_replay(self):
+        with self.enrolled_fixture(engineering=True) as fixture:
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            self.assertEqual(fixture.probe(), {key: "denied" for key in (
+                "database_read", "database_write", "store", "bundle_write", "manifest_write")})
+            result = run_enrolled_fluid_job(
+                fixture.job, core=fixture, held_worker=lambda: self.enrolled_worker(fixture, "engineering"),
+                limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(len(fixture.outputs), 1)
+            self.assertEqual(result["result"], "recorded_draft")
+            self.assertFalse(result["acceptance_enabled"])
+            self.assertFalse(result["replayed"])
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            artifact = json.loads(fixture.outputs[0])
+            self.assertEqual(artifact["schema"], "arsnt.fluid-draft.v1")
+            self.assertEqual(artifact["header"], _HEADER)
+            self.assertEqual(set(artifact["tables"]), {"pvto", "pvdg", "pvtw", "density"})
+            cols = {"pvto": ("rs", "pressure", "bo", "mu_o", "is_saturated"),
+                    "pvdg": ("pressure", "bg", "mu_g"),
+                    "pvtw": ("p_ref", "bw", "cw", "mu_w", "viscosibility"),
+                    "density": ("oil", "water", "gas")}
+            with closing(sqlite3.connect(fixture.path.as_uri() + "?mode=ro", uri=True)) as con:
+                self.assertEqual(con.execute("SELECT status FROM fluid_model_versions").fetchone()[0], "draft")
+                for table, columns in cols.items():
+                    rows = artifact["tables"][table]
+                    self.assertTrue(rows)
+                    actual = con.execute("SELECT " + ",".join(columns) + " FROM " + table).fetchall()
+                    self.assertEqual(sorted(actual), sorted(tuple(row[c] for c in columns) for row in rows))
+            sat = [row["pressure"] for row in artifact["tables"]["pvto"] if row["is_saturated"]]
+            # Existing demo plausibility range, not a new engineering tolerance.
+            self.assertTrue(80 < max(sat) < 250)
+            self.assertEqual(fixture.worker_returncode, 0)
+            self.assertEqual(fixture.telemetry["memory.events"]["oom_kill"], 0)
+            self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
+            self.assertGreater(fixture.telemetry["cpu.stat"]["usage_usec"], 0)
+            self.assertGreater(fixture.telemetry["memory.peak"], 0)
+            replay = fixture.submit(fixture.job, fixture.outputs[0])
+            self.assertEqual(replay, {**result, "replayed": True})
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            print("Native real NeqSim: one draft, exact stored rows and replay, zero approvals, counters:",
+                  fixture.telemetry, flush=True)
+
+    def test_joined_real_neqsim_engine_refusal_never_submits(self):
+        with self.enrolled_fixture(engineering=True, engine_refusal=True) as fixture:
+            with self.assertRaisesRegex(WorkerIOError, "worker failed"):
+                run_enrolled_fluid_job(
+                    fixture.job, core=fixture, held_worker=lambda: self.enrolled_worker(fixture, "engineering"),
+                    limits=_JVM_LIMITS, timeout_seconds=_JVM_TIMEOUT)
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(fixture.outputs, [])
+            self.assertEqual(fixture.counts(), [1, 0, 0, 0])
+            self.assertEqual(fixture.worker_returncode, ENGINE_PRESSURE_REFUSAL)
+            self.assertEqual(fixture.telemetry["memory.events"]["oom_kill"], 0)
+            self.assertEqual(fixture.telemetry["pids.events"]["max"], 0)
+            print("Native real NeqSim refusal: no submit, draft or approval; counters:",
+                  fixture.telemetry, flush=True)
