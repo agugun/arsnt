@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an internal bounded computation-only NeqSim black-oil adapter that emits the existing METRIC draft artifact without database access or engineering acceptance (#733)
+
 - Extend the owner-dispatched disposable native Ubuntu lab to qualify the joined enrolled Core and resource-limited held-modeler fluid draft sequence under separate identities, including exact replay and refusal paths without production activation (#731)
 
 - Join independently retained enrolled fluid preparation, verified resource-limited held-worker completion and exact draft submission in an uninstalled supervisor candidate; refuse incomplete computation or ambiguous cleanup without production activation (#729)
