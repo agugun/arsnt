@@ -34,6 +34,8 @@
 
 - Join cgroup v2 candidate and worker completion gate in regression tests and add an owner-dispatched disposable native Ubuntu qualification lab without production activation (#721)
 
+- Add uninstalled owner-selected finite cgroup v2 task, memory, swap and CPU-rate ceilings with disabled burst and exact empty-scope readback; no resource sizing defaults, launcher activation or permission changes (#725)
+
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
 
 - Require successful bounded worker exchange and independently claimed empty descendant scope for eligible output, with bounded cleanup/refusal mechanics and no installed containment activation (#717)
