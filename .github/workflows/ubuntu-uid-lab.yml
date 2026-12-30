@@ -38,6 +38,7 @@ jobs:
             --security-opt no-new-privileges \
             --pids-limit 64 --memory 512m --cpus 2 \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            --tmpfs /lab:rw,nosuid,nodev,mode=0755 \
             -v "$GITHUB_WORKSPACE:/src:ro" -w /src \
             -e ARSNT_DISPOSABLE_UID_LAB=1 \
             arsnt-uid-lab:local python3 -I -S -B -c '
@@ -45,9 +46,11 @@ jobs:
           sys.path.insert(0, "/src")
           from tests.test_fixed_fluid_invocation import UbuntuDistinctUIDInvocationTests
           from tests.test_prepared_supervisor_lab import UbuntuPreparedSupervisorTests
+          from tests.test_deployment_layout import UbuntuDeploymentLayoutTests
           suite = unittest.TestSuite([
               unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuDistinctUIDInvocationTests),
               unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuPreparedSupervisorTests),
+              unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuDeploymentLayoutTests),
           ])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful() or result.skipped or not result.testsRun:
