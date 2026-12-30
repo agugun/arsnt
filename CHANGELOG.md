@@ -31,6 +31,8 @@
 - Add uninstalled descriptor-bound cgroup v2 scope candidate with pinned identity, strict control reads, one-shot placement claim and explicit scoped termination without provisioning or permission changes (#719)
 
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
+
+- Require successful bounded worker exchange and independently claimed empty descendant scope for eligible output, with bounded cleanup/refusal mechanics and no installed containment activation (#717)
 - Add fixed-operation bounded internal fluid draft ingress and disposable process/opt-in Ubuntu distinct-UID rehearsal without public invocation or authority activation (#697)
 
 - Connect pinned enrolled workspace preflight to fixed internal Core prepare/submit using existing current-schema database and private store only, without installing or activating an authority (#715)

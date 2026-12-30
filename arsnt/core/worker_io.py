@@ -112,13 +112,18 @@ def collect_worker_output(proc: subprocess.Popen, raw_input: bytes, *,
     except OSError as exc:
         raise WorkerIOError("worker pipe I/O failed") from exc
     finally:
-        try:
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait(timeout=_CLEANUP_SECONDS)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise WorkerIOError("worker cleanup unconfirmed") from exc
-        finally:
-            for stream in (proc.stdin, proc.stdout, proc.stderr):
-                if stream is not None:
-                    stream.close()
+        _reap_worker(proc)
+
+
+def _reap_worker(proc):
+    """Close pipes and reap the exclusively supervisor-owned direct child."""
+    try:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=_CLEANUP_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise WorkerIOError("worker cleanup unconfirmed") from exc
+    finally:
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
