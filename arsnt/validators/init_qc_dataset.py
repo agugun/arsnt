@@ -131,6 +131,8 @@ def inspect_init_view(file_store: Path, deck_name: str, deck_id: int) -> dict:
         "made_from": data.get("made_from") if isinstance(data.get("made_from"), dict) else None,
         "independent_fip": data.get("independent_fip") if isinstance(data.get("independent_fip"), dict) else None,
         "depth_profiles": data.get("depth_profiles") if isinstance(data.get("depth_profiles"), dict) else None,
+        "saturation_distributions": data.get("saturation_distributions")
+        if isinstance(data.get("saturation_distributions"), dict) else None,
         "region_references": data.get("region_references") if isinstance(data.get("region_references"), dict)
         else None,
         "table_coverage": data.get("table_coverage") if isinstance(data.get("table_coverage"), dict) else None,
@@ -347,11 +349,25 @@ def depth_profiles_block(init_view: dict) -> dict:
     if not isinstance(block, dict):
         return {"status": "not_available",
                 "reason": "the initialization view was made before depth profiles (#609); make it again"}
+    if block.get("status") == "available" and "ratio_quantities" not in block:
+        why = "the initialization view was made before Rs and Rv by depth (#743); make it again"
+        block = {**block, "ratio_quantities": [], "ratios_not_available": {"RS": why, "RV": why}}
+    return block
+
+
+def saturation_distributions_block(init_view: dict) -> dict:
+    """The init view's saturation histograms (#743), as it recorded them; passed through."""
+    if init_view.get("status") != "available":
+        return {"status": "not_available", "reason": "no initialization view"}
+    block = init_view.get("saturation_distributions")
+    if not isinstance(block, dict):
+        return {"status": "not_available",
+                "reason": "the initialization view was made before saturation histograms (#743); make it again"}
     return block
 
 
 VIEW_BLOCKS = ("independent_fip", "depth_profiles", "region_references", "table_coverage",     # #608, #609, #618, #638
-               "completions")                                                                   # #642
+               "completions", "saturation_distributions")                                       # #642, #743
 
 
 def completions_block(init_view: dict) -> dict:
@@ -468,6 +484,9 @@ def build(
         scope_gaps.append("pressure_saturation_depth_profiles_not_extracted")
     else:
         scope_gaps.append("hydrostatic_profile_not_computed")           # #609 D4: no densities used
+    distributions = saturation_distributions_block(init_view)
+    if distributions["status"] != "available":
+        scope_gaps.append("saturation_distributions_not_extracted")
 
     return {
         "schema": {"name": SCHEMA_NAME, "version": SCHEMA_VERSION},
@@ -486,6 +505,7 @@ def build(
         "fip_reconciliation": fip_rec,
         "independent_fip": ifip,
         "depth_profiles": profiles,
+        "saturation_distributions": distributions,
         "region_references": refs,
         "table_coverage": coverage,
         "completions": completions,

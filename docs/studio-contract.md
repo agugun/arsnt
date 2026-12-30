@@ -499,6 +499,33 @@ region (one region when there is no EQLNUM), summarized by depth. Nothing is jud
   `hydrostatic_profile_not_computed` in place of `pressure_saturation_depth_profiles_not_extracted` once profiles are
   there. A view made before #609 says to make it again.
 
+### Rs and Rv against depth (#743)
+
+The same bins also give `RS` and `RV`, where Flow wrote them. `ratio_quantities` lists them, apart from `quantities`,
+because they are neither a pressure nor a saturation.
+
+- **Each bin:** `min`, `max`, `pv_mean` and `non_finite` as above, over the cells that have the phase: oil for `RS`,
+  free gas for `RV`. `phase_absent` counts the cells left out for having none, `phase_unknown` those whose saturation
+  isn't finite. A bin with no such cell has null values.
+- **`units`** gives `RS` and `RV` in the run's unit system (INIT's INTEHEAD): sm3/sm3, or Mscf/stb and stb/Mscf.
+- **`saturation_tolerance`** (1e-6): a saturation this close to 0 counts as 0, since the restart is single precision.
+- **`ratios_not_available`** gives the reason for each one left out. A view made before #743 says to make it again.
+
+## How the initial saturations are distributed (#743)
+
+`arsnt deck qc-data <deck_id> --json` gives `saturation_distributions`: SWAT, SGAS and SOIL at report step 0, per
+EQLNUM region (one region when there is no EQLNUM). Nothing is judged.
+
+- **`edges`:** 20 equal bins from 0 to 1. A bin holds its lower edge; the last one also holds 1.
+- **Each region:** `eqlnum`, `cells`, `pore_volume`, and under `saturations`, per quantity, `cells` and `pore_volume`
+  as lists with one value per bin.
+- **Counted apart:** `below_0`, `above_1` and `non_finite`, each with its cells and pore volume. With the bins they add
+  up to the region. These values are never moved into a bin.
+- **`saturation_tolerance`** (1e-6): a value this close to 0 or 1 counts as 0 or 1. An inner edge has no tolerance.
+- **`pore_volume`** names the weights, `RPORV` or `PORV`, as for the depth profiles.
+- **`not_available`** gives the reason for a phase Flow didn't write. Without a block, `scope_gaps` has
+  `saturation_distributions_not_extracted`; a view made before #743 says to make it again.
+
 ## Each region number names a table the deck has (#618)
 
 `arsnt deck qc-data <deck_id> --json` gives `region_references`: each SATNUM, PVTNUM, EQLNUM and ROCKNUM value the
