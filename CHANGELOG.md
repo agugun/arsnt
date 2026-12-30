@@ -30,6 +30,8 @@
 
 - Add internal deadline-bound full-duplex worker pipe collection with bounded bytes, successful-exit requirement and direct-child cleanup; use in disposable prepared-generation rehearsal without deployment changes (#709)
 - Add fixed-operation bounded internal fluid draft ingress and disposable process/opt-in Ubuntu distinct-UID rehearsal without public invocation or authority activation (#697)
+
+- Connect pinned enrolled workspace preflight to fixed internal Core prepare/submit using existing current-schema database and private store only, without installing or activating an authority (#715)
 - Extend disposable Ubuntu distinct-UID fixture to live SQLite WAL/SHM, protected backup and restored exact replay, with a dedicated no-network CI lab; no production activation (#699)
 - Retain Core-prepared fluid generation context before computation and seal one verified artifact binding with durable retry/reload; append internal migration without activation (#701)
 - Rehearse bounded prepared-generation output intake and full prepare/compute/seal/persist/replay under disposable separate-UID Ubuntu CI, without deployment or approval changes (#703)
