@@ -435,6 +435,24 @@ output folder.
 Nothing is judged: no thresholds, no classes. Map coordinates, time series per cell and derived quantities are not
 part of it, nor region averages or in-place volumes. `tools/bench_results_state.py` measures it.
 
+## A deck's initial state as slices (#747)
+
+`arsnt deck init-state <deck_id> --json` reads the initialization view's own restart, EGRID and INIT files with
+`results state`'s reader: the same `files`, `grid`, `unit_system`, `steps`, `regions` and `geo`, and with `--kw NAME`
+and one of `--layer K`, `--row J` or `--column I` (and `--region NAME=N`) the same slice. What differs:
+
+- **`deck`** (`id`, `name`, `status`) takes the place of `run`.
+- **Report step 0 only.** `steps` holds that one; there is no `--step`. The view's other step is the 0.0001 day Flow
+  needs to write the initial state. A view whose restart file begins later is refused.
+- **`view_sha256`**, in the listing and in every slice: the view read, the value `deck qc-data` gives in `init_view`.
+  Two answers with different values describe different views. A view made again during the read is refused.
+- **`view_current` and `view_not_current_reason`**, in the listing: #622's check below. A view that is no longer the
+  deck's is still given. A slice doesn't repeat the check, which hashes the case files.
+- **No `connections`:** the view opens no well. `completions` in `deck qc-data` has the deck's connections.
+- **Nothing is derived:** SOIL isn't given, since Flow doesn't write it.
+- **Refused (exit 1, the reason on stderr):** no initialization view, or one that can't be read; a keyword without a
+  slice, or the reverse; and what `results state` refuses.
+
 ## Whether the initialization view still describes the deck (#622)
 
 `arsnt deck qc-data <deck_id> --json` says whether its initialization view still describes the deck as it is now. It
