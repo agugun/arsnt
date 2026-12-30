@@ -18,6 +18,8 @@ import unittest
 
 from arsnt.core import db
 from arsnt.core.artifact_admission import MAX_ARTIFACT_BYTES
+from arsnt.core.launcher_job import decode_launcher_job, encode_launcher_job
+from dataclasses import replace
 from arsnt.core.worker_io import collect_worker_output
 from tests.test_atomic_fluid_draft import _HEADER, _tables
 from tests.test_fixed_fluid_invocation import (
@@ -25,7 +27,8 @@ from tests.test_fixed_fluid_invocation import (
     _assert_private_sidecars, _restore_fixture_permissions, _ubuntu_lab,
 )
 
-# Trusted fixture config contains only the input digest, never an output hash.
+# Fixture supervisor independently selects input and context. Worker stdout
+# never supplies these values. These scripts are disposable test programs.
 _CORE_PREFIX = r"""
 import json, os, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -39,38 +42,45 @@ def main():
             or sorted(os.getgroups()) != cfg["groups"]):
         raise ValueError("wrong execution identity")
     from arsnt.core import db
-    from arsnt.core.prepared_fluid_generation import prepare_fluid_generation, submit_prepared_fluid_once
+    from arsnt.core.artifact_admission import admit_artifact_bytes, MAX_ARTIFACT_BYTES
+    from arsnt.core.launcher_job import create_launcher_job, prepare_launcher_job, submit_launcher_job
     con = db.connect(root / "protected" / "model.db", upgrade=False)
     try:
         if db.pending(con) or con.execute("PRAGMA user_version").fetchone()[0] != db.schema_version():
             raise ValueError("fixture needs current schema")
+        fd = os.open(root / "protected" / "store", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
 """
-_PREPARE = _CORE_PREFIX + r"""
-        if sys.stdin.buffer.read(1):
-            raise ValueError("preparation takes no request")
-        prepare_fluid_generation(con, workspace_sha256=cfg["workspace"],
-                                 generation_id=cfg["generation"], model_name=cfg["model_name"],
-                                 input_sha256=cfg["input_sha256"])
-        result = {"result":"prepared","acceptance_enabled":False}
-""" + r"""
+_CORE_SUFFIX = r"""
+        finally:
+            os.close(fd)
     finally:
         con.close()
-    print(json.dumps(result, separators=(",", ":")))
+    sys.stdout.buffer.write(out)
 try:
     main()
 except Exception:
     print('{"result":"unconfirmed","acceptance_enabled":false}')
     sys.exit(2)
 """
+_ADMIT = _CORE_PREFIX + r"""
+            raw = sys.stdin.buffer.read(MAX_ARTIFACT_BYTES + 1)
+            receipt = admit_artifact_bytes(fd, raw, claimed_sha256=cfg["input_sha256"])
+            out = create_launcher_job(fd, receipt, workspace_sha256=cfg["workspace"],
+                                      generation_id=cfg["generation"], model_name=cfg["model_name"])
+""" + _CORE_SUFFIX
+_PREPARE = _CORE_PREFIX + r"""
+            if sys.stdin.buffer.read(1):
+                raise ValueError("preparation takes no request")
+            job = (root / "code" / "job.json").read_bytes()
+            out = prepare_launcher_job(con, fd, job, installed_workspace_sha256=cfg["workspace"])
+""" + _CORE_SUFFIX
 _SUBMIT = _CORE_PREFIX + r"""
-        fd = os.open(root / "protected" / "store", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            result = submit_prepared_fluid_once(con, fd, sys.stdin.buffer,
-                                               workspace_sha256=cfg["workspace"],
-                                               generation_id=cfg["generation"])
-        finally:
-            os.close(fd)
-""" + _PREPARE[_PREPARE.index("\n    finally:\n        con.close()"):]
+            job = (root / "code" / "job.json").read_bytes()
+            result = submit_launcher_job(con, fd, job, sys.stdin.buffer,
+                                         installed_workspace_sha256=cfg["workspace"])
+            out = json.dumps(result, separators=(",", ":")).encode()
+""" + _CORE_SUFFIX
 # Synthetic compute only, no actual solver/engineering claim. Input bytes are
 # sent to the modeler after Core has committed the preparation.
 _COMPUTE = r"""
@@ -92,7 +102,7 @@ def _input(scale=1.01):
                       separators=(",", ":")).encode()
 
 
-def _fixture(root, core_uid):
+def _fixture(root, core_uid, *, admit_input=True):
     code = root / "code"
     package = code / "arsnt"
     package.mkdir(parents=True)
@@ -113,7 +123,7 @@ def _fixture(root, core_uid):
               "workspace": _WORKSPACE, "generation": "b"*32, "model_name": "prepared fixture",
               "input_sha256": hashlib.sha256(raw_input).hexdigest()}
     (code / "prepared.json").write_text(json.dumps(config))
-    for filename, script in (("prepare.py", _PREPARE), ("submit.py", _SUBMIT),
+    for filename, script in (("admit.py", _ADMIT), ("prepare.py", _PREPARE), ("submit.py", _SUBMIT),
                              ("compute.py", _COMPUTE), ("backup_holder.py", _BACKUP_HOLDER)):
         (code / filename).write_text(script)
     for entry in code.rglob("*"):
@@ -123,7 +133,32 @@ def _fixture(root, core_uid):
         for entry in (protected, store, path):
             os.chown(entry, core_uid, core_uid)
         root.chmod(0o711)
+    if admit_input:
+        identity = ({"user": core_uid, "group": core_uid, "extra_groups": [], "umask": 0o077}
+                    if os.geteuid() == 0 else {})
+        receipt = _run(root, "admit.py", raw_input, **identity)
+        if receipt.returncode != 0:
+            raise AssertionError(receipt.stderr)
+        job = decode_launcher_job(receipt.stdout)
+        if job.input_sha256 != config["input_sha256"] or job.input_size_bytes != len(raw_input):
+            raise AssertionError("independent verified input identity mismatch")
+        _write_job(root, receipt.stdout)
     return raw_input
+
+
+def _write_job(root, raw):
+    # Fixture-owner-only provisioning or negative-test mutation, never a
+    # worker-controlled file or a production enrollment mechanism.
+    code = root / "code"
+    path = code / "job.json"
+    code.chmod(0o755)
+    if path.exists():
+        path.chmod(0o644)
+    try:
+        path.write_bytes(raw)
+        path.chmod(0o444)
+    finally:
+        code.chmod(0o555)
 
 
 def _command(root, filename):
@@ -131,7 +166,8 @@ def _command(root, filename):
     return [sys.executable, "-I", "-S", "-B", str(root / "code" / filename)]
 
 
-_PREPARED_PROBE = _PROBE.replace('retained.json', 'prepared.json').replace('worker.py', 'submit.py')
+_PREPARED_PROBE = (_PROBE.replace('retained.json', 'prepared.json').replace('worker.py', 'submit.py')
+                   .replace('    "rename":', '    "job": attempt(lambda: (root / "code" / "job.json").write_text("{}")),\n    "rename":'))
 
 _ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
@@ -164,14 +200,18 @@ def _restore(case, source, backup, raw, initial, uid, **identity):
     with TemporaryDirectory(prefix="arsnt-prepared-restore-", dir="/tmp") as td:
         root = Path(td)
         try:
-            _fixture(root, uid)
+            _fixture(root, uid, admit_input=False)
             shutil.copyfile(backup, root / "protected" / "model.db")
-            name = "sha256-" + hashlib.sha256(raw).hexdigest()
-            dest = root / "protected" / "store" / name
-            shutil.copyfile(source / "protected" / "store" / name, dest)
-            dest.chmod(0o400)
-            if os.geteuid() == 0:
-                os.chown(dest, uid, uid)
+            job_raw = (source / "code" / "job.json").read_bytes()
+            _write_job(root, job_raw)
+            job = decode_launcher_job(job_raw)
+            for digest in (job.input_sha256, hashlib.sha256(raw).hexdigest()):
+                name = "sha256-" + digest
+                dest = root / "protected" / "store" / name
+                shutil.copyfile(source / "protected" / "store" / name, dest)
+                dest.chmod(0o400)
+                if os.geteuid() == 0:
+                    os.chown(dest, uid, uid)
             case.assertEqual(_state(root), [1, 1, 1, 1, 0])
             replay = _run(root, "submit.py", raw, **identity)
             case.assertEqual(replay.returncode, 0, replay.stderr)
@@ -188,21 +228,44 @@ class _Checks:
 
     def flow(self, root, raw_input, core_identity, modeler_identity, uid):
         self.assertEqual(_state(root), [0, 0, 0, 0, 0])
+        job_raw = (root / "code" / "job.json").read_bytes()
+        job = decode_launcher_job(job_raw)
+        input_object = root / "protected" / "store" / ("sha256-" + job.input_sha256)
+        self.assertEqual(input_object.read_bytes(), raw_input)
         self.refused(_run(root, "submit.py", b"not prepared", **core_identity))
+        self.refused(_run(root, "prepare.py", b"unexpected request", **core_identity))
+        _write_job(root, encode_launcher_job(replace(job, workspace_sha256="e"*64)))
+        self.refused(_run(root, "prepare.py", **core_identity))
+        _write_job(root, job_raw)
+        self.assertEqual(_state(root), [0, 0, 0, 0, 0])
         prepared = _run(root, "prepare.py", **core_identity)
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        self.assertEqual(prepared.stdout, raw_input)
         self.assertEqual(_state(root), [1, 0, 0, 0, 0])
-        self.assertEqual(list((root / "protected" / "store").iterdir()), [])
+        self.assertEqual(list((root / "protected" / "store").iterdir()), [input_object])
+        _write_job(root, encode_launcher_job(replace(job, model_name="wrong model")))
+        self.refused(_run(root, "submit.py", b"untrusted output", **core_identity))
+        _write_job(root, job_raw)
         for malformed in (b"", b'{"operation":"approve"}', b"x"*(MAX_ARTIFACT_BYTES+1)):
             self.refused(_run(root, "submit.py", malformed, **core_identity))
         self.assertEqual(_state(root), [1, 0, 0, 0, 0])
-        self.assertEqual(list((root / "protected" / "store").iterdir()), [])
+        self.assertEqual(list((root / "protected" / "store").iterdir()), [input_object])
         # A failed compute is never forwarded to the Core submit operation.
         with self.assertRaises(ValueError):
             _compute_output(root, b"not JSON", **modeler_identity)
         self.assertEqual(_state(root), [1, 0, 0, 0, 0])
-        raw = _compute_output(root, raw_input, **modeler_identity)
+        raw = _compute_output(root, prepared.stdout, **modeler_identity)
         self.assertEqual(_state(root), [1, 0, 0, 0, 0])
+        # Input object must be independently reverified before submit.
+        input_object.chmod(0o600)
+        input_object.write_bytes(b"x" * len(raw_input))
+        input_object.chmod(0o400)
+        self.refused(_run(root, "submit.py", raw, **core_identity))
+        self.assertEqual(_state(root), [1, 0, 0, 0, 0])
+        self.assertEqual(list((root / "protected" / "store").iterdir()), [input_object])
+        input_object.chmod(0o600)
+        input_object.write_bytes(raw_input)
+        input_object.chmod(0o400)
         first = _run(root, "submit.py", raw, **core_identity)
         self.assertEqual(first.returncode, 0, first.stderr)
         initial = json.loads(first.stdout)
@@ -218,10 +281,17 @@ class _Checks:
         replay = _run(root, "submit.py", raw, **core_identity)
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(json.loads(replay.stdout), {**initial, "replayed": True})
+        # Loss of input denies even exact replay; recovery uses the exact
+        # retained input object, not regeneration or a caller-supplied hash.
+        parked = root / "protected" / "parked-input"
+        input_object.rename(parked)
+        self.refused(_run(root, "submit.py", raw, **core_identity))
+        self.assertEqual(_state(root), [1, 1, 1, 1, 0])
+        parked.rename(input_object)
         other = _compute_output(root, _input(1.02), **modeler_identity)
         self.refused(_run(root, "submit.py", other, **core_identity))
         self.assertEqual(_state(root), [1, 1, 1, 1, 0])
-        self.assertEqual(len(list((root / "protected" / "store").iterdir())), 1)
+        self.assertEqual(len(list((root / "protected" / "store").iterdir())), 2)
         return raw, initial
 
 
@@ -249,6 +319,7 @@ class UbuntuPreparedSupervisorTests(unittest.TestCase, _Checks):
         with TemporaryDirectory(prefix="arsnt-prepared-uid-lab-", dir="/tmp") as td:
             root = Path(td)
             data = _fixture(root, core)
+            self.refused(_run(root, "admit.py", data, **mi))
             self.refused(_run(root, "prepare.py", **mi))
             self.refused(_run(root, "submit.py", b"fake", **mi))
             raw, initial = self.flow(root, data, ci, mi, core)
@@ -259,7 +330,7 @@ class UbuntuPreparedSupervisorTests(unittest.TestCase, _Checks):
                 observed = json.loads(probe.stdout)
                 self.assertEqual(observed["uid"], modeler)
                 self.assertEqual(observed["groups"], [])
-                for field in ("read_db", "read_store", "config", "worker", "rename", "read_model.db-wal", "write_model.db-wal",
+                for field in ("read_db", "read_store", "config", "job", "worker", "rename", "read_model.db-wal", "write_model.db-wal",
                               "read_model.db-shm", "write_model.db-shm", "read_backup.db", "write_backup.db"):
                     self.assertEqual(observed[field], "PermissionError", observed)
                 self.assertEqual(observed["write_db"], "OperationalError", observed)
