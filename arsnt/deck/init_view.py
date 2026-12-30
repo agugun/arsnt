@@ -446,6 +446,7 @@ def initial_state(folder: Path) -> dict:
     logihead = [bool(x) for x in init["LOGIHEAD"]] if "LOGIHEAD" in init_names else None     # #638 D4
     endpoint_arrays = [k for k in ENDPOINT_ARRAYS if k in init_names]
     dims = [int(x) for x in init["INTEHEAD"][8:11]] if "INTEHEAD" in init_names else None      # NX, NY, NZ (#642)
+    system = UNIT_SYSTEMS.get(int(init["INTEHEAD"][2])) if "INTEHEAD" in init_names else None       # #743
     smry = ESmry(str(folder / f"{stem}.SMSPEC"))
     keys = set(smry.keys())
     in_place = {k: float(smry[k][0]) for k in FIELD_VECTORS if k in keys}
@@ -471,7 +472,8 @@ def initial_state(folder: Path) -> dict:
                 split["units"][k] = smry.units(k)
             except Exception:  # noqa: BLE001
                 pass
-    return {"stem": stem, "state": state, "static": static, "in_place": in_place, "units": units, "regions": regions,
+    return {"stem": stem, "unit_system": system, "state": state, "static": static, "in_place": in_place,
+            "units": units, "regions": regions,
             "split": split, "logihead": logihead, "endpoint_arrays": endpoint_arrays, "dims": dims}
 
 
@@ -499,6 +501,40 @@ FIP_BASIS = {
 # ---- #609: pressure and saturations against depth, per equilibration region
 
 PROFILE_QUANTITIES = ("PRESSURE", "SWAT", "SGAS", "SOIL")
+UNIT_SYSTEMS = {1: "METRIC", 2: "FIELD", 3: "LAB"}                              # INTEHEAD's third item
+RATIO_UNITS = {"METRIC": {"RS": "sm3/sm3", "RV": "sm3/sm3"}, "FIELD": {"RS": "Mscf/stb", "RV": "stb/Mscf"},
+               "LAB": {"RS": "scc/scc", "RV": "scc/scc"}}
+RATIO_PHASES = {"RS": ("SOIL", "oil"), "RV": ("SGAS", "free gas")}              # the phase a ratio belongs to (#743)
+SATURATION_TOL = 1e-6    # the restart is single precision: a saturation this close to 0 or 1 is 0 or 1 (#743)
+SATURATION_BINS = 20
+
+
+def _snap(x: np.ndarray) -> np.ndarray:
+    """Saturations with those within SATURATION_TOL of 0 or 1 set to it; any other value is left as it is."""
+    return np.where(np.abs(x) <= SATURATION_TOL, 0.0, np.where(np.abs(x - 1.0) <= SATURATION_TOL, 1.0, x))
+
+
+def _ratios(st: dict, q: dict, n: int) -> tuple[dict, dict]:
+    """RS and RV with the saturation of the phase each belongs to, and why one isn't given (#743)."""
+    have, missing = {}, {}
+    for name, (sat, phase) in RATIO_PHASES.items():
+        if name not in st:
+            missing[name] = f"Flow wrote no {name} in the initial state"
+        elif st[name].size != n:
+            missing[name] = f"{name} doesn't cover the same active cells as PRESSURE"
+        elif sat not in q:
+            missing[name] = f"no {sat} in the initial state, so the cells with {phase} aren't known"
+        else:
+            have[name] = (st[name], _snap(q[sat]))
+    return have, missing
+
+
+def _ratio_stats(x: np.ndarray, sat: np.ndarray, pv: np.ndarray) -> dict:
+    """_stats over the cells that have the phase; those without it, or whose saturation isn't finite, are counted."""
+    known = np.isfinite(sat)
+    there = known & (sat > 0)
+    return {**_stats(x[there], pv[there]), "phase_absent": int((known & ~there).sum()),
+            "phase_unknown": int((~known).sum())}
 
 
 def _stats(x: np.ndarray, pv: np.ndarray) -> dict:
@@ -541,6 +577,8 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
          "SOIL": 1.0 - (sw if sw is not None else zero) - (sg if sg is not None else zero)
          if sw is not None or sg is not None else None}
     q = {k: v for k, v in q.items() if v is not None}
+    ratios, ratios_missing = _ratios(st, q, n)
+    ratio_units = RATIO_UNITS.get(s.get("unit_system")) or {}
     eql = eqln.astype(int) if eqln is not None else np.ones(n, dtype=int)
     by_region = {int(c.get("eqlnum", 1)): c for c in contacts}
     regions = []
@@ -566,12 +604,69 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
             w = pv[sel][m]
             bins.append({"top": top + b * step, "bottom": top + (b + 1) * step, "cells": int(m.sum()),
                          "pore_volume": float(w.sum()),
-                         **{k: _stats(v[sel][m], w) for k, v in q.items()}})
+                         **{k: _stats(v[sel][m], w) for k, v in q.items()},
+                         **{k: _ratio_stats(v[sel][m], sat[sel][m], w) for k, (v, sat) in ratios.items()}})
         regions.append({**row, "status": "available", "bin_thickness": step, "bins": bins})
     return {"status": "available", "pore_volume": pv_name, "quantities": list(q),
-            "units": {"pressure": (s.get("units") or {}).get("FPR")},
+            "ratio_quantities": list(ratios), "ratios_not_available": ratios_missing,
+            "saturation_tolerance": SATURATION_TOL,
+            "units": {"pressure": (s.get("units") or {}).get("FPR"), **{k: ratio_units.get(k) for k in ratios}},
             "soil": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
             "hydrostatic_profile": "not computed: it needs phase densities (#609 D4)",
+            "judged": False, "regions": regions}
+
+
+# ---- #743: how the initial saturations are distributed, per equilibration region
+
+def saturation_distributions(s: dict) -> dict:
+    """Report step 0's SWAT, SGAS and SOIL per EQLNUM region in equal bins from 0 to 1 (the last includes 1), by cells
+    and pore volume. A value outside 0 to 1, or not finite, is counted apart and never moved into a bin."""
+    st, sta = s["state"], s["static"]
+    porv = sta.get("PORV")
+    if porv is None:
+        return {"status": "not_available", "reason": "the initial state has no PORV"}
+    active = porv > 0
+    n = int(active.sum())
+    sats, missing = {}, {}
+    for k in ("SWAT", "SGAS"):
+        if k not in st:
+            missing[k] = f"Flow wrote no {k} in the initial state"
+        elif st[k].size != n:
+            missing[k] = f"{k} doesn't cover the same active cells as PORV"
+        else:
+            sats[k] = st[k]
+    if not sats:
+        return {"status": "not_available", "reason": "; ".join(missing.values())}
+    sats["SOIL"] = 1.0 - sum(sats.values())
+    if "RPORV" in st and st["RPORV"].size == n:
+        pv, pv_name = st["RPORV"], "RPORV"
+    else:
+        pv, pv_name = porv[active], "PORV"
+    eqln = sta.get("EQLNUM")
+    if eqln is not None:
+        eqln = eqln[active] if eqln.size == porv.size else eqln if eqln.size == n else None
+    eql = eqln.astype(int) if eqln is not None else np.ones(n, dtype=int)
+
+    def tally(mask, w):
+        return {"cells": int(mask.sum()), "pore_volume": float(w[mask].sum())}
+    regions = []
+    for r in sorted(int(x) for x in np.unique(eql)):
+        sel = eql == r
+        w = pv[sel]
+        row = {}
+        for k, a in sats.items():
+            x = _snap(a[sel])
+            ok = np.isfinite(x)
+            low, high = ok & (x < 0), ok & (x > 1)
+            inside = ok & ~low & ~high
+            i = np.minimum((x[inside] * SATURATION_BINS).astype(int), SATURATION_BINS - 1)
+            row[k] = {"cells": np.bincount(i, minlength=SATURATION_BINS).tolist(),
+                      "pore_volume": np.bincount(i, weights=w[inside], minlength=SATURATION_BINS).tolist(),
+                      "below_0": tally(low, w), "above_1": tally(high, w), "non_finite": tally(~ok, w)}
+        regions.append({"eqlnum": r, "cells": int(sel.sum()), "pore_volume": float(w.sum()), "saturations": row})
+    return {"status": "available", "pore_volume": pv_name, "quantities": list(sats), "not_available": missing,
+            "edges": [b / SATURATION_BINS for b in range(SATURATION_BINS + 1)], "saturation_tolerance": SATURATION_TOL,
+            "soil": "1 - SWAT - SGAS (a phase not written counts 0), as Flow reads a restart",
             "judged": False, "regions": regions}
 
 
@@ -1167,6 +1262,7 @@ def build_init_view(cfg, con, deck_id: int, *, timeout: int = 1800) -> dict:
                "pressure": [float(st["PRESSURE"].min()), float(st["PRESSURE"].max())] if "PRESSURE" in st else None,
                "hydrocarbon_pv_fraction": hc, "checks": found, "independent_fip": independent_fip(s),
                "depth_profiles": depth_profiles(s, contacts),
+               "saturation_distributions": saturation_distributions(s),
                "region_references": region_references(s, stored_tables(con, d)),
                "table_coverage": table_coverage(s, stored_ranges(con, d)),
                "completions": completion_checks(s, deck_connections(Path(d["path"])), contacts),
