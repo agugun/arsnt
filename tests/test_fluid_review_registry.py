@@ -49,7 +49,7 @@ def test_exact_registered_receipt_and_historical_reload(cfg, capture):
         assert con.execute("SELECT count(*) FROM files").fetchone()[0] == count + 1
         assert con.execute("SELECT * FROM approvals").fetchall() == approvals
         assert con.execute("SELECT * FROM fluid_model_versions").fetchall() == before
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 27
+        assert con.execute("PRAGMA user_version").fetchone()[0] == db.schema_version()
     before_db = cfg.database.read_bytes()
     before_store = {p: p.read_bytes() for p in cfg.file_store.rglob("*") if p.is_file()}
     assert _load(cfg, capture) == (record, review)

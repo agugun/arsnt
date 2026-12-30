@@ -81,7 +81,7 @@ def test_declared_subprocess_roundtrip_and_unchanged_engineering_state(cfg, tmp_
         assert con.execute("SELECT COUNT(*) FROM files").fetchone()[0] == count + 1
         row = files.get_file(con, record["file_id"])
         assert row["kind"] == "other_input" and row["sha256"] == record["file_sha256"]
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 27
+        assert con.execute("PRAGMA user_version").fetchone()[0] == db.schema_version()
         from arsnt.core.errors import ToolError
         with pytest.raises(ToolError, match="not a QC report"):
             models.check_qc_report(con, record["file_id"])

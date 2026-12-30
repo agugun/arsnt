@@ -1,4 +1,4 @@
-"""Core-side M5 cross-repository contract, schema-27, and read-only release gates (#582 / #445).
+"""Core-side M5 cross-repository contract, current-schema, and read-only release gates (#582 / #445).
 
 Runs with pure Python stdlib (no numpy/pandas/opm required) to lock in the
 Core–Studio v1.3.0 contract surface before release.
@@ -14,10 +14,11 @@ from arsnt import contract
 from arsnt.core import db
 
 
-def test_m5_contract_identity_schema_27_and_review_api():
+def test_m5_contract_identity_current_schema_and_review_api():
     desc = contract.describe()
     assert desc["contract"] == 1
-    assert desc["schema"] == 27
+    assert desc["schema"] == db.schema_version()
+    assert desc["schema"] >= 27  # M5 baseline, later additive migrations are supported
     assert desc["workspace"] is None
 
     expected_api = {
@@ -84,14 +85,14 @@ def test_m5_restart_state_readiness_remaster_and_resinsight_handoff_declared():
         assert isinstance(cmds[name]["json"], list)
 
 
-def test_m5_fresh_schema_27_database_state_is_current_and_readonly(tmp_path):
+def test_m5_fresh_current_schema_database_state_is_current_and_readonly(tmp_path):
     db_path = tmp_path / "opm.db"
     db.init_db(db_path)
     before_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
 
     state = contract.database_state(db_path)
     assert state["state"] == "current"
-    assert state["schema"] == 27
+    assert state["schema"] == db.schema_version()
     assert state["pending"] == []
 
     # JSON-serializable without NaN/Infinity
@@ -134,17 +135,18 @@ def test_m5_fluid_review_transport_commands_declared(cmd_name, schema_name, requ
     assert "0" in spec["exit"] and "1" in spec["exit"]
 
 
-def test_m5_schema_26_to_27_upgrade_gate_and_readonly_stability(tmp_path):
+@pytest.mark.parametrize("old_schema", [26, 27])
+def test_m5_historical_schema_upgrade_gate_and_readonly_stability(tmp_path, old_schema):
     db_path = tmp_path / "data" / "opm.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     con = db.connect(db_path, upgrade=False, create=True)
     try:
         con.executescript(db.schema_sql())
-        for name, sql in db.MIGRATIONS[:-1]:
+        for name, sql in db.MIGRATIONS[:old_schema]:
             if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone():
                 for stmt in db._statements(sql):
                     con.execute(stmt)
-        con.execute("PRAGMA user_version = 26")
+        con.execute(f"PRAGMA user_version = {old_schema}")
         con.execute("INSERT OR REPLACE INTO arsnt_meta(key, value) VALUES ('schema_by', '1.2.0')")
         con.commit()
     finally:
@@ -153,21 +155,21 @@ def test_m5_schema_26_to_27_upgrade_gate_and_readonly_stability(tmp_path):
     pre_upgrade_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
     pre_state = contract.database_state(db_path)
     assert pre_state["state"] == "upgrade"
-    assert pre_state["schema"] == 26
-    assert "rock_lab_series" in pre_state["pending"] or len(pre_state["pending"]) >= 1
+    assert pre_state["schema"] == old_schema
+    assert pre_state["pending"] == [name for name, _ in db.MIGRATIONS[old_schema:]]
     assert hashlib.sha256(db_path.read_bytes()).hexdigest() == pre_upgrade_sha
 
-    # Explicit upgrade to schema 27
+    # Explicit upgrade to the current schema
     upgraded = db.connect(db_path, upgrade=True)
     try:
-        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 27
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == db.schema_version()
     finally:
         upgraded.close()
 
     post_upgrade_sha = hashlib.sha256(db_path.read_bytes()).hexdigest()
     post_state = contract.database_state(db_path)
     assert post_state["state"] == "current"
-    assert post_state["schema"] == 27
+    assert post_state["schema"] == db.schema_version()
     assert post_state["pending"] == []
     assert hashlib.sha256(db_path.read_bytes()).hexdigest() == post_upgrade_sha
 

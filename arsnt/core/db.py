@@ -577,6 +577,17 @@ MIGRATIONS = [
         FOREIGN KEY (version_id, series_id) REFERENCES rock_lab_series(version_id, series_id) ON DELETE CASCADE);
         CREATE INDEX res_lab_scal ON rock_lab_points(version_id, series_id, seq);
         """ + _res_locks("rock_lab_series", "rock_lab_points")),
+    # Internal fluid generation receipt (#695); committed together with the draft.
+    ("fluid_generation_outcomes", """CREATE TABLE fluid_generation_outcomes (
+        generation_id TEXT PRIMARY KEY NOT NULL,
+        workspace_sha256 TEXT NOT NULL,
+        binding_sha256 TEXT NOT NULL,
+        version_id INTEGER NOT NULL UNIQUE REFERENCES fluid_model_versions(id),
+        result_json TEXT NOT NULL);
+        CREATE TRIGGER fluid_generation_outcomes_no_update BEFORE UPDATE ON fluid_generation_outcomes
+        BEGIN SELECT RAISE(ABORT, 'fluid generation outcomes are append-only'); END;
+        CREATE TRIGGER fluid_generation_outcomes_no_delete BEFORE DELETE ON fluid_generation_outcomes
+        BEGIN SELECT RAISE(ABORT, 'fluid generation outcomes are append-only'); END;"""),
 ]
 
 
