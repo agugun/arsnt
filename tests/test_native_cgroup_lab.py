@@ -29,6 +29,9 @@ from arsnt.core.enrolled_worker_sequence import (
     HeldWorker, EnrolledSubmitUnconfirmed, run_enrolled_fluid_job, run_retained_enrolled_fluid_job,
 )
 from arsnt.core.supervisor_retention import SupervisorRetentionError
+from arsnt.core.deployment_layout import DeploymentLayoutError
+from arsnt.core.enrolled_core import EnrolledCoreSettings
+from arsnt.core.owner_fluid_dispatch import OwnerDispatchError, dispatch_owner_authorized_fluid_job
 from tests.test_native_enrolled_fixture import NativeEnrolledFixture, CORE_UID, MODELER_UID, _identity, _ENV
 from tests.test_atomic_fluid_draft import _tables, _HEADER
 from tests.native_blackoil_bootstrap import ENGINE_PRESSURE_REFUSAL
@@ -425,6 +428,94 @@ class NativeCgroupLabTests(unittest.TestCase):
             self.assertEqual(replay, {**result, "replayed": True})
             self.assertEqual(fixture.counts(), [1, 1, 1, 0])
             print("Native joined Core/modeler: one draft, zero approvals, exact replay, protected opens denied",
+                  flush=True)
+
+    def test_owner_pinned_dispatch_and_reconciliation(self):
+        with self.enrolled_fixture(retained=True) as fixture:
+            path = fixture.bundle.parent / "authorization.json"
+            record = {
+                "schema": "arsnt.owner-fluid-dispatch.v1", "operation": "run",
+                "manifest_sha256": fixture.settings["expected_manifest_sha256"],
+                "workspace_sha256": fixture.workspace_sha256,
+                "retention_path": str(fixture.journal_path),
+                "generation_id": "b"*32, "job_sha256": hashlib.sha256(fixture.job).hexdigest(),
+            }
+
+            def publish():
+                raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("ascii")
+                if path.exists():
+                    path.chmod(0o600)
+                path.write_bytes(raw)
+                path.chmod(0o400)
+                return hashlib.sha256(raw).hexdigest()
+
+            def dispatch(pin, *, run=True):
+                compute = {"trusted_job": fixture.job,
+                           "held_worker": lambda: self.enrolled_worker(fixture, "normal"),
+                           "limits": _LIMITS, "timeout_seconds": 10} if run else {}
+                return dispatch_owner_authorized_fluid_job(
+                    settings=EnrolledCoreSettings(**fixture.settings), authorization_path=str(path),
+                    expected_authorization_sha256=pin, core=fixture, **compute)
+
+            pin = publish()
+            # Actual modeler identity cannot read the policy or invoke the owner gate.
+            probe = r"""
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from arsnt.core.owner_fluid_dispatch import dispatch_owner_authorized_fluid_job
+from arsnt.core.deployment_layout import DeploymentLayoutError
+try:
+    with open(sys.argv[2], "rb") as f:
+        f.read()
+except PermissionError:
+    pass
+else:
+    raise SystemExit(3)
+try:
+    dispatch_owner_authorized_fluid_job(settings=None, authorization_path=sys.argv[2],
+                                       expected_authorization_sha256=sys.argv[3], core=None)
+except DeploymentLayoutError as exc:
+    if "wrong owner supervisor identity" in str(exc):
+        raise SystemExit(0)
+raise SystemExit(4)
+"""
+            for uid in (MODELER_UID, CORE_UID):
+                process = subprocess.run(
+                    [str(fixture.interpreter), "-I", "-S", "-B", "-c", probe,
+                     str(fixture.bundle), str(path), pin], cwd="/", env=_ENV, close_fds=True,
+                    capture_output=True, timeout=10, **_identity(uid))
+                self.assertEqual(process.returncode, 0, process.stderr)
+            with self.assertRaises(OwnerDispatchError):
+                dispatch("0"*64)
+            path.chmod(0o666)
+            with self.assertRaises(DeploymentLayoutError):
+                dispatch(pin)
+            path.chmod(0o400)
+            fixture.journal_path.chmod(0o755)
+            with self.assertRaises(DeploymentLayoutError):
+                dispatch(pin)
+            fixture.journal_path.chmod(0o700)
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            self.assertEqual((fixture.prepares, fixture.worker_starts, fixture.outputs), (0, 0, []))
+            receipt = dispatch(pin)
+            self.assertFalse(receipt["replayed"])
+            self.assertFalse(receipt["acceptance_enabled"])
+            with self.assertRaises(SupervisorRetentionError):
+                dispatch(pin)
+            record["operation"] = "reconcile"
+            recovery_pin = publish()
+            with self.assertRaises(OwnerDispatchError):
+                dispatch(pin, run=False)
+            with self.assertRaises(OwnerDispatchError):
+                dispatch(recovery_pin)
+            replay = dispatch(recovery_pin, run=False)
+            self.assertEqual(replay, {**receipt, "replayed": True})
+            self.assertEqual(fixture.prepares, 1)
+            self.assertEqual(fixture.worker_starts, 1)
+            self.assertEqual(len(fixture.outputs), 2)
+            self.assertEqual(fixture.outputs[0], fixture.outputs[1])
+            self.assertEqual(fixture.counts(), [1, 1, 1, 0])
+            print("Owner-pinned run/reconcile: one compute, one draft, zero approvals, nonowners refused",
                   flush=True)
 
     def test_joined_enrollment_wrong_pin_refuses_before_spawn(self):
