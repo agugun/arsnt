@@ -15,18 +15,10 @@ from .draft_generation_binding import (
 )
 
 
-def invoke_bound_fluid_once(con, store_fd: int, expected: GenerationArtifactBinding,
-                            stream: BinaryIO, *, workspace_sha256: str) -> dict:
-    """Consume one bounded EOF-terminated byte stream and return a small receipt.
-
-    The supervisor must enforce a deadline and close the pipe; a blocking
-    read has no internal timeout. A lost response is not proof of rollback.
-    Retry only with the identical independently retained binding and bytes.
-    """
-    if type(expected) is not GenerationArtifactBinding:
-        raise GenerationBindingError("invalid retained binding")
+def read_bounded_artifact_stream(stream: BinaryIO) -> bytes:
+    """Read one bounded EOF-terminated worker stream; supervisor owns deadline."""
     # Read to EOF even if a stream returns short chunks. Never allocate
-    # beyond the ingress bound in this code, and reject nonblocking/invalid
+    # beyond the ingress bound plus a sentinel byte in the buffer, and reject nonblocking/invalid
     # reads. No operation, paths, settings, or identity from input.
     data = bytearray()
     while len(data) <= MAX_ARTIFACT_BYTES:
@@ -39,7 +31,21 @@ def invoke_bound_fluid_once(con, store_fd: int, expected: GenerationArtifactBind
         data.extend(chunk)
     if not 1 <= len(data) <= MAX_ARTIFACT_BYTES:
         raise GenerationBindingError("artifact byte bound")
-    verified = verify_generation_artifact(expected, expected.context, bytes(data))
+    return bytes(data)
+
+
+def invoke_bound_fluid_once(con, store_fd: int, expected: GenerationArtifactBinding,
+                            stream: BinaryIO, *, workspace_sha256: str) -> dict:
+    """Consume one bounded EOF-terminated byte stream and return a small receipt.
+
+    The supervisor must enforce a deadline and close the pipe; a blocking
+    read has no internal timeout. A lost response is not proof of rollback.
+    Retry only with the identical independently retained binding and bytes.
+    """
+    if type(expected) is not GenerationArtifactBinding:
+        raise GenerationBindingError("invalid retained binding")
+    raw = read_bounded_artifact_stream(stream)
+    verified = verify_generation_artifact(expected, expected.context, raw)
     if type(workspace_sha256) is not str or workspace_sha256 != expected.context.workspace_sha256:
         raise GenerationBindingError("wrong protected workspace")
     admit_artifact_bytes(store_fd, verified, claimed_sha256=expected.artifact_sha256)

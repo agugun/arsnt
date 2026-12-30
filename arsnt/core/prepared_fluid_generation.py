@@ -6,16 +6,18 @@ records do not authenticate a caller or prove that a worker used the inputs.
 from __future__ import annotations
 
 from dataclasses import replace
+import hashlib
+from io import BytesIO
 from typing import BinaryIO
 
 from . import db
-from .artifact_admission import ArtifactReceipt, read_admitted_bytes
-from .bound_fluid_draft import _snapshot_locked
+from .artifact_admission import ArtifactReceipt, admit_artifact_bytes, read_admitted_bytes
+from .bound_fluid_draft import _decode, _snapshot_locked
 from .draft_generation_binding import (
     DraftGenerationContext, GenerationArtifactBinding, GenerationBindingError,
     _validate_context, bind_generation_artifact, verify_generation_artifact,
 )
-from .fixed_fluid_invocation import invoke_bound_fluid_once
+from .fixed_fluid_invocation import invoke_bound_fluid_once, read_bounded_artifact_stream
 
 
 def _row(con, generation_id):
@@ -136,3 +138,38 @@ def invoke_prepared_fluid_once(con, store_fd: int, stream: BinaryIO, *,
     expected = load_sealed_fluid_generation(con, store_fd, workspace_sha256=workspace_sha256,
                                             generation_id=generation_id)
     return invoke_bound_fluid_once(con, store_fd, expected, stream, workspace_sha256=workspace_sha256)
+
+
+def submit_prepared_fluid_once(con, store_fd: int, stream: BinaryIO, *,
+                               workspace_sha256: str, generation_id: str) -> dict:
+    """Internal bounded output intake, seal, and fixed draft invocation.
+
+    Supervisor selects the preparation independently and must confirm the
+    worker's successful completion. Only bytes come from its output stream.
+    Never hold a writer lock while waiting for EOF. The preparation/immutable
+    seal and final draft transaction survive independently: an interrupted
+    attempt can be retried with the exact original bytes and context.
+    """
+    raw = read_bounded_artifact_stream(stream)
+    with db.transaction(con):
+        row, ctx = _require(con, generation_id, workspace_sha256)
+        sealed = row["binding_sha256"] is not None
+        if sealed:
+            verify_generation_artifact(_sealed(row, ctx), ctx, raw)
+        else:
+            if _outcome_exists(con, generation_id):
+                raise GenerationBindingError("unsealed generation already has an outcome")
+            latest, snapshot = _snapshot_locked(con, ctx.model_name)
+            if (latest, snapshot) != (ctx.expected_latest_version_id, ctx.expected_latest_snapshot_sha256):
+                raise GenerationBindingError("stale generation preparation")
+            # Reject malformed envelopes before sealing. Full numerical/legacy
+            # validation remains in the final atomic draft transaction.
+            _decode(raw)
+    if not sealed:
+        receipt = admit_artifact_bytes(store_fd, raw, claimed_sha256=hashlib.sha256(raw).hexdigest())
+        seal_fluid_generation(con, store_fd, receipt, workspace_sha256=workspace_sha256,
+                              generation_id=generation_id)
+    # Re-check the retained seal, readback bytes and latest snapshot/outcome.
+    # Concurrent different submissions can leave orphan bytes but not two seals.
+    return invoke_prepared_fluid_once(con, store_fd, BytesIO(raw),
+                                     workspace_sha256=workspace_sha256, generation_id=generation_id)

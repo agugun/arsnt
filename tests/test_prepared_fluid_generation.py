@@ -19,7 +19,7 @@ from arsnt.core.draft_generation_binding import (
 )
 from arsnt.core.prepared_fluid_generation import (
     prepare_fluid_generation, seal_fluid_generation, load_sealed_fluid_generation,
-    invoke_prepared_fluid_once,
+    invoke_prepared_fluid_once, submit_prepared_fluid_once,
 )
 from tests.test_atomic_fluid_draft import _HEADER, _tables
 
@@ -231,6 +231,40 @@ class PreparedGenerationTests(unittest.TestCase):
         self.seal(receipt)
         with self.assertRaises(sqlite3.IntegrityError):
             self.con.execute("UPDATE fluid_generation_preparations SET binding_sha256='other'")
+
+    def test_submit_stale_preparation_refuses_before_artifact_publication(self):
+        self.prepare()
+        models.create_validated_fluid_draft(self.con, self.name, _HEADER, _tables(),
+                                            expected_latest_version_id=None)
+        raw = json.dumps({"schema": "arsnt.fluid-draft.v1", "header": _HEADER, "tables": _tables()}).encode()
+        with self.assertRaisesRegex(GenerationBindingError, "stale"):
+            submit_prepared_fluid_once(self.con, self.fd, io.BytesIO(raw),
+                                       workspace_sha256=self.workspace, generation_id=self.generation)
+        self.assertEqual(list(self.store.iterdir()), [])
+        self.assertEqual(self.counts(), [1, 0, 1, 0])
+
+    def test_submit_recovers_exactly_after_seal_and_final_commit_failure(self):
+        self.prepare()
+        raw = json.dumps({"schema": "arsnt.fluid-draft.v1", "header": _HEADER, "tables": _tables()}).encode()
+        self.con.executescript("""
+            CREATE TABLE final_commit_failure(id INTEGER REFERENCES fluid_model_versions(id)
+                DEFERRABLE INITIALLY DEFERRED);
+            CREATE TRIGGER fail_outcome_commit AFTER INSERT ON fluid_generation_outcomes
+            BEGIN INSERT INTO final_commit_failure VALUES(-1); END;
+        """)
+        def submit(data):
+            return submit_prepared_fluid_once(self.con, self.fd, io.BytesIO(data),
+                                              workspace_sha256=self.workspace, generation_id=self.generation)
+        with self.assertRaises(sqlite3.IntegrityError):
+            submit(raw)
+        self.assertEqual(self.counts(), [1, 0, 0, 0])
+        self.assertEqual(self.load().artifact_sha256, hashlib.sha256(raw).hexdigest())
+        with self.assertRaises(GenerationBindingError):
+            submit(raw + b" ")
+        self.con.execute("DROP TRIGGER fail_outcome_commit")
+        self.assertFalse(submit(raw)["replayed"])
+        self.assertTrue(submit(raw)["replayed"])
+        self.assertEqual(self.counts(), [1, 1, 1, 0])
 
     def test_upgrade_from_actual_schema_28(self):
         path = self.path.parent / "previous.db"
