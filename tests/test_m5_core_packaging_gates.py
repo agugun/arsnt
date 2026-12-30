@@ -11,6 +11,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 import arsnt
 from arsnt.core import db
 
@@ -66,56 +68,58 @@ def test_m5_core_packaging_metadata_scripts_and_package_data():
         assert matches, f"Declared package-data pattern {pattern!r} matched no files under arsnt/"
 
 
-def test_m5_core_cli_contract_subprocess_schema_27_and_26_readonly(tmp_path):
-    # 1. Fresh schema-27 workspace -> exit 0, valid strict JSON, unchanged SHA-256
-    ws27 = tmp_path / "ws27"
-    db27 = ws27 / "data" / "opm.db"
-    store27 = ws27 / "files"
-    store27.mkdir(parents=True)
-    cfg27 = ws27 / "arsnt.toml"
-    cfg27.write_text(f'[paths]\ndatabase = "{db27}"\nfile_store = "{store27}"\n', encoding="utf-8")
+@pytest.mark.parametrize("old_schema", [26, 27])
+def test_m5_core_cli_contract_subprocess_current_and_historical_readonly(tmp_path, old_schema):
+    # 1. Fresh current-schema workspace -> exit 0, valid strict JSON, unchanged SHA-256
+    ws_current = tmp_path / "ws_current"
+    db_current = ws_current / "data" / "opm.db"
+    store_current = ws_current / "files"
+    store_current.mkdir(parents=True)
+    cfg_current = ws_current / "arsnt.toml"
+    cfg_current.write_text(f'[paths]\ndatabase = "{db_current}"\nfile_store = "{store_current}"\n', encoding="utf-8")
 
-    db.init_db(db27)
-    sha27_before = hashlib.sha256(db27.read_bytes()).hexdigest()
+    db.init_db(db_current)
+    sha_current_before = hashlib.sha256(db_current.read_bytes()).hexdigest()
 
-    proc27 = _run_cli(cfg27, "contract", "--json")
-    assert proc27.returncode == 0, proc27.stderr
-    payload27 = json.loads(proc27.stdout)
-    json.dumps(payload27, allow_nan=False)
-    assert payload27["contract"] == 1
-    assert payload27["schema"] == 27
-    assert payload27["workspace"]["state"] == "current"
-    assert payload27["workspace"]["schema"] == 27
-    assert hashlib.sha256(db27.read_bytes()).hexdigest() == sha27_before
+    proc_current = _run_cli(cfg_current, "contract", "--json")
+    assert proc_current.returncode == 0, proc_current.stderr
+    payload_current = json.loads(proc_current.stdout)
+    json.dumps(payload_current, allow_nan=False)
+    assert payload_current["contract"] == 1
+    assert payload_current["schema"] == db.schema_version()
+    assert payload_current["workspace"]["state"] == "current"
+    assert payload_current["workspace"]["schema"] == db.schema_version()
+    assert hashlib.sha256(db_current.read_bytes()).hexdigest() == sha_current_before
 
-    # 2. Un-upgraded schema-26 workspace -> exit 2, state='upgrade', unchanged SHA-256
-    ws26 = tmp_path / "ws26"
-    db26 = ws26 / "data" / "opm.db"
-    db26.parent.mkdir(parents=True)
-    store26 = ws26 / "files"
-    store26.mkdir(parents=True)
-    cfg26 = ws26 / "arsnt.toml"
-    cfg26.write_text(f'[paths]\ndatabase = "{db26}"\nfile_store = "{store26}"\n', encoding="utf-8")
+    # 2. Un-upgraded historical-schema workspace -> exit 2, state='upgrade', unchanged SHA-256
+    ws_old = tmp_path / "ws_old"
+    db_old = ws_old / "data" / "opm.db"
+    db_old.parent.mkdir(parents=True)
+    store_old = ws_old / "files"
+    store_old.mkdir(parents=True)
+    cfg_old = ws_old / "arsnt.toml"
+    cfg_old.write_text(f'[paths]\ndatabase = "{db_old}"\nfile_store = "{store_old}"\n', encoding="utf-8")
 
-    con = db.connect(db26, upgrade=False, create=True)
+    con = db.connect(db_old, upgrade=False, create=True)
     try:
         con.executescript(db.schema_sql())
-        for name, sql in db.MIGRATIONS[:-1]:
+        for name, sql in db.MIGRATIONS[:old_schema]:
             if not con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone():
                 for stmt in db._statements(sql):
                     con.execute(stmt)
-        con.execute("PRAGMA user_version = 26")
+        con.execute(f"PRAGMA user_version = {old_schema}")
         con.execute("INSERT OR REPLACE INTO arsnt_meta(key, value) VALUES ('schema_by', '1.2.0')")
         con.commit()
     finally:
         con.close()
 
-    sha26_before = hashlib.sha256(db26.read_bytes()).hexdigest()
-    proc26 = _run_cli(cfg26, "contract", "--json")
-    assert proc26.returncode == 2, proc26.stderr
-    payload26 = json.loads(proc26.stdout)
-    assert payload26["contract"] == 1
-    assert payload26["schema"] == 27
-    assert payload26["workspace"]["state"] == "upgrade"
-    assert payload26["workspace"]["schema"] == 26
-    assert hashlib.sha256(db26.read_bytes()).hexdigest() == sha26_before
+    sha_old_before = hashlib.sha256(db_old.read_bytes()).hexdigest()
+    proc_old = _run_cli(cfg_old, "contract", "--json")
+    assert proc_old.returncode == 2, proc_old.stderr
+    payload_old = json.loads(proc_old.stdout)
+    assert payload_old["contract"] == 1
+    assert payload_old["schema"] == db.schema_version()
+    assert payload_old["workspace"]["state"] == "upgrade"
+    assert payload_old["workspace"]["schema"] == old_schema
+    assert payload_old["workspace"]["pending"] == [name for name, _ in db.MIGRATIONS[old_schema:]]
+    assert hashlib.sha256(db_old.read_bytes()).hexdigest() == sha_old_before
