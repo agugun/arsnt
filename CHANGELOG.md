@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
+
 - Require a v2 owner launch profile with an independently pinned managed runtime tree and fixed interpreter path before protected admission, dispatch or recovery, without installing privileges or enabling engineering acceptance (#755)
 
 - Admit exact owner-selected fluid input against its retained receipt, mint a protected generation, and require an independently pinned admission record for the launch profile without installing permissions or enabling engineering acceptance (#753)
