@@ -1,0 +1,51 @@
+# Disposable UID lab only: no actual deployment, no secrets or host privilege.
+name: ubuntu-uid-lab
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubuntu-uid-lab-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  disposable-ubuntu-uid:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build disposable Ubuntu Python image
+        run: |
+          docker build -t arsnt-uid-lab:local - <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update -q && \
+              DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends python3 && \
+              rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+      - name: Run opt-in distinct-UID fixture (skip is failure)
+        run: |
+          docker run --rm --network none --read-only \
+            --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add CHOWN \
+            --cap-add DAC_OVERRIDE --cap-add FOWNER \
+            --security-opt no-new-privileges \
+            --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            -v "$GITHUB_WORKSPACE:/src:ro" -w /src \
+            -e ARSNT_DISPOSABLE_UID_LAB=1 \
+            arsnt-uid-lab:local python3 -I -S -B -c '
+          import sys, unittest
+          sys.path.insert(0, "/src")
+          from tests.test_fixed_fluid_invocation import UbuntuDistinctUIDInvocationTests
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(UbuntuDistinctUIDInvocationTests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or not result.testsRun:
+              raise SystemExit(1)
+          '
