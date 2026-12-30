@@ -22,8 +22,10 @@ from arsnt.core.cgroup_scope import CgroupScopeError
 from arsnt.core.enrolled_core import EnrolledCoreSettings, prepare_enrolled_job, submit_enrolled_job
 from arsnt.core.enrolled_worker_sequence import (
     EnrolledWorkerError, EnrolledSubmitUnconfirmed, HeldWorker, run_enrolled_fluid_job,
+    run_retained_enrolled_fluid_job, reconcile_retained_fluid_job,
 )
 from arsnt.core.launcher_job import create_launcher_job
+from arsnt.core.supervisor_retention import SupervisorRetention, SupervisorRetentionError
 from arsnt.core.worker_io import WorkerIOError
 from arsnt.core.worker_scope import WorkerScopeError
 from tests.test_atomic_fluid_draft import _HEADER, _tables
@@ -64,6 +66,10 @@ class EnrolledWorkerSequenceTests(unittest.TestCase):
                                            generation_id="c"*32, model_name="enrolled worker fixture")
         finally:
             os.close(fd)
+        journal_tmp = TemporaryDirectory()
+        self.addCleanup(journal_tmp.cleanup)
+        self.journal_path = Path(journal_tmp.name)
+        self.journal_path.chmod(0o700)
         self.settings = EnrolledCoreSettings("b"*64, "/bundle", "/interpreter", str(self.root),
                                              os.geteuid(), os.getegid(), 65534)
         self.audit = self.enterContext(patch("arsnt.core.enrolled_core.audit_enrolled_workspace",
@@ -174,6 +180,20 @@ class EnrolledWorkerSequenceTests(unittest.TestCase):
                                       held_worker=self.worker, limits=self.limits,
                                       timeout_seconds=kwargs.get("timeout_seconds", 5))
 
+    @contextmanager
+    def journal(self):
+        fd = os.open(self.journal_path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with SupervisorRetention(fd, workspace_sha256="a"*64) as journal:
+                yield journal
+        finally:
+            os.close(fd)
+
+    def run_retained(self, journal):
+        return run_retained_enrolled_fluid_job(
+            self.job, journal=journal, core=self, held_worker=self.worker,
+            limits=self.limits, timeout_seconds=5)
+
     def assert_no_submission(self):
         self.assertEqual(self.submissions, [])
         self.assertEqual(self.counts()[1:], [0, 0, 0])
@@ -265,5 +285,92 @@ class EnrolledWorkerSequenceTests(unittest.TestCase):
     def test_invalid_timeout_precedes_prepare(self):
         with self.assertRaisesRegex(EnrolledWorkerError, "deadline"):
             self.run_job(timeout_seconds=0)
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.counts(), [0, 0, 0, 0])
+
+
+    def test_retained_lost_response_recovers_after_reopen_without_new_compute(self):
+        self.refusal = "lost_receipt"
+        with self.journal() as journal:
+            with self.assertRaises(EnrolledSubmitUnconfirmed):
+                self.run_retained(journal)
+        self.assertEqual(self.counts(), [1, 1, 1, 0])
+        self.assertEqual(self.events, ["prepare", "spawn", "configure", "verify", "owner cleanup", "submit"])
+        self.refusal = None
+        with self.journal() as journal:
+            with self.assertRaisesRegex(SupervisorRetentionError, "already retained"):
+                self.run_retained(journal)
+            replay = reconcile_retained_fluid_job("c"*32, journal=journal, core=self)
+        self.assertTrue(replay["replayed"])
+        self.assertFalse(replay["acceptance_enabled"])
+        self.assertEqual(self.events[-2:], ["submit", "submit"])
+        self.assertEqual(self.submissions[0], self.submissions[1])
+        self.assertEqual(self.counts(), [1, 1, 1, 0])
+
+    def test_retained_loss_before_core_commit_recovers_exactly_once(self):
+        def before_commit(job, output):
+            self.assertEqual(job, self.job)
+            self.assertEqual(self.counts(), [1, 0, 0, 0])
+            self.last_output = output
+            raise OSError("lost transport before Core")
+
+        with self.journal() as journal, patch.object(self, "submit", side_effect=before_commit):
+            with self.assertRaises(EnrolledSubmitUnconfirmed):
+                self.run_retained(journal)
+        self.assertEqual(self.counts(), [1, 0, 0, 0])
+        original = self.last_output
+        with self.journal() as journal:
+            result = reconcile_retained_fluid_job("c"*32, journal=journal, core=self)
+        self.assertFalse(result["replayed"])
+        self.assertEqual(self.submissions, [original])
+        self.assertEqual(self.counts(), [1, 1, 1, 0])
+
+    def test_retention_precedes_submit_and_recovery_rejects_corruption(self):
+        submit = self.submit
+        def check_ready(job, output):
+            with self.journal() as reopened:
+                self.assertEqual(reopened.load_ready("c"*32), (job, output))
+            return submit(job, output)
+
+        with self.journal() as journal, patch.object(self, "submit", side_effect=check_ready):
+            self.run_retained(journal)
+        artifact = self.journal_path / ("sha256-" + hashlib.sha256(self.submissions[0]).hexdigest())
+        artifact.chmod(0o600)
+        artifact.write_bytes(b"damaged")
+        artifact.chmod(0o400)
+        with self.journal() as journal, self.assertRaises(SupervisorRetentionError):
+            reconcile_retained_fluid_job("c"*32, journal=journal, core=self)
+        self.assertEqual(len(self.submissions), 1)
+        self.assertEqual(self.counts(), [1, 1, 1, 0])
+
+    def test_retention_failure_never_submits_and_no_new_compute(self):
+        with self.journal() as journal, patch.object(journal, "retain_completed",
+                                                    side_effect=SupervisorRetentionError("disk unavailable")):
+            with self.assertRaisesRegex(SupervisorRetentionError, "disk unavailable"):
+                self.run_retained(journal)
+        self.assert_no_submission()
+        self.assertEqual(self.counts(), [1, 0, 0, 0])
+        with self.journal() as journal:
+            with self.assertRaises(SupervisorRetentionError):
+                reconcile_retained_fluid_job("c"*32, journal=journal, core=self)
+            with self.assertRaisesRegex(SupervisorRetentionError, "already retained"):
+                self.run_retained(journal)
+        self.assertEqual(self.events, ["prepare", "spawn", "configure", "verify", "owner cleanup"])
+
+    def test_retained_cleanup_failure_never_marks_ready(self):
+        self.refusal = "cleanup"
+        with self.journal() as journal:
+            with self.assertRaisesRegex(EnrolledWorkerError, "owner recovery"):
+                self.run_retained(journal)
+        with self.journal() as journal, self.assertRaises(SupervisorRetentionError):
+            reconcile_retained_fluid_job("c"*32, journal=journal, core=self)
+        self.assert_no_submission()
+        self.assertEqual(self.counts(), [1, 0, 0, 0])
+
+    def test_reserve_sync_failure_precedes_prepare(self):
+        with self.journal() as journal, patch("arsnt.core.supervisor_retention.os.fsync",
+                                               side_effect=OSError("sync failed")):
+            with self.assertRaises(SupervisorRetentionError):
+                self.run_retained(journal)
         self.assertEqual(self.events, [])
         self.assertEqual(self.counts(), [0, 0, 0, 0])

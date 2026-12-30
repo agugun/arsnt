@@ -18,6 +18,7 @@ from .launcher_job import decode_launcher_job
 from .native_worker_start import start_resource_limited_held_worker
 from .worker_io import MAX_WORKER_SECONDS
 from .worker_scope import collect_scoped_worker_output
+from .supervisor_retention import SupervisorRetention
 
 
 class EnrolledWorkerError(ValueError):
@@ -76,12 +77,22 @@ def run_enrolled_fluid_job(
     A submission failure can be ambiguous: retain the exact job/output for
     reconciliation. This function does not provide durable supervisor storage.
     """
+    output = _compute_enrolled_output(trusted_job, core=core, held_worker=held_worker,
+                                      limits=limits, timeout_seconds=timeout_seconds)
+    return _submit_enrolled_output(core, trusted_job, output)
+
+
+def _validate_compute(trusted_job, timeout_seconds):
     job = decode_launcher_job(trusted_job)
     if (type(timeout_seconds) not in (int, float)
             or not 0 < timeout_seconds <= MAX_WORKER_SECONDS
             or not math.isfinite(timeout_seconds)):
         raise EnrolledWorkerError("invalid worker deadline")
+    return job
 
+
+def _compute_enrolled_output(trusted_job, *, core, held_worker, limits, timeout_seconds):
+    job = _validate_compute(trusted_job, timeout_seconds)
     raw_input = core.prepare(trusted_job)
     if (type(raw_input) is not bytes or len(raw_input) != job.input_size_bytes
             or hashlib.sha256(raw_input).hexdigest() != job.input_sha256):
@@ -102,6 +113,10 @@ def run_enrolled_fluid_job(
     if not eligible:
         raise EnrolledWorkerError("worker completion unconfirmed")
 
+    return output
+
+
+def _submit_enrolled_output(core, trusted_job, output):
     try:
         receipt = core.submit(trusted_job, output)
         if (type(receipt) is not dict
@@ -114,3 +129,43 @@ def run_enrolled_fluid_job(
         return receipt
     except Exception as exc:
         raise EnrolledSubmitUnconfirmed(trusted_job, output) from exc
+
+
+
+def run_retained_enrolled_fluid_job(
+    trusted_job: bytes, *, journal: SupervisorRetention, core: EnrolledFluidChannel,
+    held_worker: Callable[[], ContextManager[HeldWorker]],
+    limits: WorkerResourceLimits, timeout_seconds: float,
+) -> dict:
+    """New uninstalled retained sequence; no compute or submit without journal.
+
+    A durable reservation prevents automatic new computation on the same
+    generation. Only confirmed collection AND owner cleanup can mark ready.
+    Retention refusal does not attempt submission. Explicit recovery is the
+    only next action after an uncertain result.
+    """
+    job = _validate_compute(trusted_job, timeout_seconds)
+    if type(journal) is not SupervisorRetention:
+        raise EnrolledWorkerError("expected owner-selected retention journal")
+    journal.reserve(trusted_job)
+    output = _compute_enrolled_output(trusted_job, core=core, held_worker=held_worker,
+                                      limits=limits, timeout_seconds=timeout_seconds)
+    journal.retain_completed(trusted_job, output)
+    retained_job, retained_output = journal.load_ready(job.generation_id)
+    if retained_job != trusted_job or retained_output != output:
+        raise EnrolledWorkerError("retention differs from completed generation")
+    return _submit_enrolled_output(core, retained_job, retained_output)
+
+
+def reconcile_retained_fluid_job(
+    generation_id: str, *, journal: SupervisorRetention, core: EnrolledFluidChannel,
+) -> dict:
+    """Explicit owner-selected recovery only; no worker, prepare or refresh.
+
+    Core is the authoritative outcome ledger. Whether the previous response
+    was lost before or after commit, only the exact retained bytes are retried.
+    """
+    if type(journal) is not SupervisorRetention:
+        raise EnrolledWorkerError("expected owner-selected retention journal")
+    job, output = journal.load_ready(generation_id)
+    return _submit_enrolled_output(core, job, output)
