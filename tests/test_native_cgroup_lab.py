@@ -4,7 +4,7 @@ Never run this on a workstation, shared/self-hosted runner, or production.
 Root is fixture owner only; no installed launcher or permissions are created.
 """
 from contextlib import contextmanager, closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 import json
 import os
@@ -22,6 +22,7 @@ from arsnt.core.cgroup_scope import (
     _ControlFiles, _is_cgroup2_mount, _mount_id, _deadline as check_deadline,
     _read_file, _MAX_MOUNTINFO, parse_cgroup_population,
 )
+from arsnt.core.artifact_admission import ArtifactReceipt
 from arsnt.core.cgroup_resources import WorkerResourceLimits
 from arsnt.core.native_worker_start import start_resource_limited_held_worker
 from arsnt.core.worker_scope import WorkerScopeError, collect_scoped_worker_output
@@ -32,8 +33,10 @@ from arsnt.core.enrolled_worker_sequence import (
 from arsnt.core.supervisor_retention import SupervisorRetentionError
 from arsnt.core.deployment_layout import DeploymentLayoutError
 from arsnt.core.enrolled_core import EnrolledCoreSettings
+from arsnt.core.launcher_job import decode_launcher_job
 from arsnt.core.owner_launch_profile import (
-    OwnerLaunchProfileError, run_profile_fluid_job, reconcile_profile_fluid_job, revoke_launch_profile,
+    OwnerLaunchProfileError, admit_profile_fluid_job, run_profile_fluid_job,
+    reconcile_profile_fluid_job, revoke_launch_profile,
 )
 from arsnt.core.owner_fluid_dispatch import (
     OwnerDispatchError, dispatch_owner_authorized_fluid_job, dispatch_fixed_owner_fluid_job,
@@ -581,22 +584,32 @@ raise SystemExit(4)
             print("Fixed Core transport: real NeqSim draft, exact recovery, one compute, zero approvals",
                   flush=True)
 
+    def launch_profile(self, fixture):
+        directory = fixture.bundle.parent / "profile"
+        directory.mkdir(mode=0o700)
+        policy = {
+            "schema": "arsnt.owner-launch-profile.v1", "profile_id": "e"*64,
+            "settings": fixture.settings, "workspace_sha256": fixture.workspace_sha256,
+            "retention_path": str(fixture.journal_path), "operations": ["reconcile", "run"],
+            "limits": asdict(_LIMITS), "worker_timeout_seconds": 10, "core_timeout_seconds": 15,
+        }
+        raw = json.dumps(policy, sort_keys=True, separators=(",", ":")).encode("ascii")
+        path = directory / "profile.json"
+        path.write_bytes(raw)
+        path.chmod(0o400)
+        pin = hashlib.sha256(raw).hexdigest()
+        return directory, {"profile_directory": str(directory), "expected_profile_sha256": pin}
+
     def test_owner_launch_profile_issuance_recovery_and_revocation(self):
         with self.enrolled_fixture(retained=True) as fixture:
-            directory = fixture.bundle.parent / "profile"
-            directory.mkdir(mode=0o700)
-            policy = {
-                "schema": "arsnt.owner-launch-profile.v1", "profile_id": "e"*64,
-                "settings": fixture.settings, "workspace_sha256": fixture.workspace_sha256,
-                "retention_path": str(fixture.journal_path), "operations": ["reconcile", "run"],
-                "limits": asdict(_LIMITS), "worker_timeout_seconds": 10, "core_timeout_seconds": 15,
-            }
-            raw = json.dumps(policy, sort_keys=True, separators=(",", ":")).encode("ascii")
+            directory, profile = self.launch_profile(fixture)
             path = directory / "profile.json"
-            path.write_bytes(raw)
-            path.chmod(0o400)
-            pin = hashlib.sha256(raw).hexdigest()
-            profile = {"profile_directory": str(directory), "expected_profile_sha256": pin}
+            provisioned = decode_launcher_job(fixture.job)
+            receipt = ArtifactReceipt(provisioned.input_sha256, provisioned.input_size_bytes)
+            admission_args = {"model_name": "native enrolled fixture", "input_receipt": receipt,
+                              "input_bytes": fixture.input}
+            admitted = admit_profile_fluid_job(**profile, **admission_args)
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
             probe = r"""
 import os, sys
 try:
@@ -629,30 +642,84 @@ raise SystemExit(4)
 
             with self.assertRaisesRegex(OwnerLaunchProfileError, "differs from owner pin"):
                 run_profile_fluid_job(**{**profile, "expected_profile_sha256": "0"*64},
-                                      trusted_job=fixture.job, held_worker=held)
+                                      admitted_job=admitted, held_worker=held)
             self.assertEqual(fixture.counts(), [0, 0, 0, 0])
-            result = run_profile_fluid_job(**profile, trusted_job=fixture.job, held_worker=held)
+            result = run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=held)
             self.assertEqual(result["result"], "recorded_draft")
             self.assertFalse(result["replayed"])
             self.assertFalse(result["acceptance_enabled"])
-            replay = reconcile_profile_fluid_job(**profile, generation_id="b"*32)
+            with self.assertRaises(SupervisorRetentionError):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=held)
+            replay = reconcile_profile_fluid_job(**profile, generation_id=admitted.generation_id)
             self.assertEqual(replay, {**result, "replayed": True})
             records = [p for p in directory.iterdir() if p.name != "profile.json"]
-            self.assertEqual(len(records), 2)
-            self.assertEqual({json.loads(p.read_bytes())["operation"] for p in records},
+            auth_records = [p for p in records if not p.name.startswith("admission-")]
+            self.assertEqual(len(records), 3)
+            self.assertEqual({json.loads(p.read_bytes())["operation"] for p in auth_records},
                              {"run", "reconcile"})
             for record in records:
                 self.assertEqual(record.stat().st_mode & 0o777, 0o400)
             revoke_launch_profile(**profile)
             self.assertTrue((directory / "revoked").exists())
             with self.assertRaisesRegex(OwnerLaunchProfileError, "revoked"):
-                run_profile_fluid_job(**profile, trusted_job=fixture.job, held_worker=held)
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=held)
             with self.assertRaisesRegex(OwnerLaunchProfileError, "revoked"):
-                reconcile_profile_fluid_job(**profile, generation_id="b"*32)
+                reconcile_profile_fluid_job(**profile, generation_id=admitted.generation_id)
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "revoked"):
+                admit_profile_fluid_job(**profile, **admission_args)
             self.assertEqual(fixture.worker_starts, 1)
             self.assertEqual(fixture.counts(), [1, 1, 1, 0])
             print("Launch profile: private issuance, one compute/draft, exact replay, durable revocation",
                   flush=True)
+
+    def test_owner_profile_admission_exact_input_and_private_record(self):
+        with self.enrolled_fixture(retained=True) as fixture:
+            directory, profile = self.launch_profile(fixture)
+            provisioned = decode_launcher_job(fixture.job)
+            receipt = ArtifactReceipt(provisioned.input_sha256, provisioned.input_size_bytes)
+            args = {"model_name": "native enrolled fixture", "input_receipt": receipt,
+                    "input_bytes": fixture.input}
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "trusted receipt"):
+                admit_profile_fluid_job(**profile, **{**args, "input_bytes": b"substitute"})
+            self.assertEqual({p.name for p in directory.iterdir()}, {"profile.json"})
+            admitted = admit_profile_fluid_job(**profile, **args)
+            path = directory / ("admission-" + admitted.generation_id)
+            self.assertEqual(path.stat().st_uid, 0)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o400)
+            raw = path.read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), admitted.record_sha256)
+            probe = r"""
+import os, sys
+for path, flags in ((sys.argv[1], os.O_RDONLY), (sys.argv[1], os.O_WRONLY),
+                    (sys.argv[1] + '.other', os.O_WRONLY | os.O_CREAT | os.O_EXCL)):
+    try:
+        fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
+    except PermissionError:
+        continue
+    else:
+        os.close(fd)
+        raise SystemExit(3)
+"""
+            for uid in (CORE_UID, MODELER_UID):
+                process = subprocess.run([str(fixture.interpreter), "-I", "-S", "-B", "-c",
+                                          probe, str(path)], cwd="/", env=_ENV, close_fds=True,
+                                         capture_output=True, timeout=10, **_identity(uid))
+                self.assertEqual(process.returncode, 0, process.stderr)
+            def never_spawn():
+                self.fail("refused admission must not start a worker")
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "independent record pin"):
+                run_profile_fluid_job(**profile, admitted_job=replace(admitted, record_sha256="0"*64),
+                                      held_worker=never_spawn)
+            path.chmod(0o600)
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "read-only"):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=never_spawn)
+            path.write_bytes(raw + b" ")
+            path.chmod(0o400)
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "independent record pin"):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=never_spawn)
+            self.assertEqual(fixture.worker_starts, 0)
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            print("Admission: exact receipt, denied Core/modeler record access, substitution refused", flush=True)
 
     def test_joined_enrollment_wrong_pin_refuses_before_spawn(self):
         with self.enrolled_fixture() as fixture:

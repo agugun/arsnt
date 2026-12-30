@@ -1,6 +1,6 @@
 """Default contract tests with actual private records/locks, mocked root audit."""
 from contextlib import contextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import fcntl
 import hashlib
 import json
@@ -10,12 +10,14 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from arsnt.core.artifact_admission import ArtifactReceipt
 from arsnt.core.cgroup_resources import WorkerResourceLimits
 from arsnt.core.deployment_layout import DeploymentLayoutError
 from arsnt.core.enrolled_core import EnrolledCoreSettings
 from arsnt.core.launcher_job import LauncherJobContext, encode_launcher_job
 from arsnt.core.owner_launch_profile import (
-    OwnerLaunchProfileError, _canonical, parse_launch_profile, run_profile_fluid_job,
+    AdmittedProfileJob, OwnerLaunchProfileError, _canonical, admit_profile_fluid_job,
+    parse_launch_profile, run_profile_fluid_job,
     reconcile_profile_fluid_job, revoke_launch_profile,
 )
 from arsnt.core.supervisor_retention import SupervisorRetention
@@ -31,7 +33,9 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         for path in (self.directory, self.retention):
             path.mkdir(mode=0o700)
         self.settings = EnrolledCoreSettings("c"*64, "/bundle", "/interpreter", "/private", 1001, 1001, 1002)
-        self.job = encode_launcher_job(LauncherJobContext("a"*64, "b"*32, "fixture", "d"*64, 1))
+        self.input_bytes = b"x"
+        self.receipt = ArtifactReceipt(hashlib.sha256(self.input_bytes).hexdigest(), 1)
+        self.job = encode_launcher_job(LauncherJobContext("a"*64, "b"*32, "fixture", self.receipt.sha256, 1))
         self.limits = WorkerResourceLimits(64*1024*1024, 0, 8, 25000, 100000)
         self.policy = {"schema": "arsnt.owner-launch-profile.v1", "profile_id": "e"*64,
                        "settings": asdict(self.settings), "workspace_sha256": "a"*64,
@@ -48,6 +52,14 @@ class OwnerLaunchProfileTests(unittest.TestCase):
                           "acceptance_enabled": False}))
         self.dispatch = self.enterContext(patch("arsnt.core.owner_launch_profile.dispatch_fixed_owner_fluid_job",
                                                 return_value={"acceptance_enabled": False}))
+        with patch("arsnt.core.owner_launch_profile.secrets.token_hex", return_value="b"*32):
+            self.admission = self.admit()
+        self.audit.reset_mock()
+
+    def admit(self, **overrides):
+        args = {"profile_directory": str(self.directory), "expected_profile_sha256": self.pin,
+                "model_name": "fixture", "input_receipt": self.receipt, "input_bytes": self.input_bytes}
+        return admit_profile_fluid_job(**{**args, **overrides})
 
     def publish_profile(self):
         raw = _canonical(self.policy)
@@ -76,10 +88,10 @@ class OwnerLaunchProfileTests(unittest.TestCase):
             raise ValueError("too large")
         return {"sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}, raw
 
-    def run_job(self, pin=None, job=None):
+    def run_job(self, pin=None, admission=None):
         return run_profile_fluid_job(profile_directory=str(self.directory),
                     expected_profile_sha256=self.pin if pin is None else pin,
-                    trusted_job=self.job if job is None else job, held_worker=self.worker)
+                    admitted_job=self.admission if admission is None else admission, held_worker=self.worker)
 
     def reconcile(self):
         return reconcile_profile_fluid_job(profile_directory=str(self.directory),
@@ -96,6 +108,7 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         self.assertEqual(kwargs["expected_authorization_sha256"], hashlib.sha256(raw).hexdigest())
         auth = json.loads(raw)
         self.assertEqual(auth["job_sha256"], hashlib.sha256(self.job).hexdigest())
+        self.assertEqual(kwargs["trusted_job"], self.job)
         self.assertEqual(auth["operation"], "run")
         self.assertEqual(auth["retention_path"], str(self.retention))
         self.assertEqual(kwargs["settings"], self.settings)
@@ -133,6 +146,8 @@ class OwnerLaunchProfileTests(unittest.TestCase):
                 self.run_job()
             with self.assertRaisesRegex(OwnerLaunchProfileError, "busy"):
                 self.revoke()
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "busy"):
+                self.admit()
         finally:
             os.close(fd)
         self.revoke()
@@ -142,14 +157,15 @@ class OwnerLaunchProfileTests(unittest.TestCase):
             self.run_job()
         with self.assertRaisesRegex(OwnerLaunchProfileError, "revoked"):
             self.reconcile()
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "revoked"):
+            self.admit()
         self.dispatch.assert_not_called()
 
     def test_pin_scope_and_operation_refusal(self):
         with self.assertRaises(OwnerLaunchProfileError):
             self.run_job(pin="0"*64)
-        other = encode_launcher_job(LauncherJobContext("f"*64, "b"*32, "other", "d"*64, 1))
         with self.assertRaises(OwnerLaunchProfileError):
-            self.run_job(job=other)
+            self.run_job(admission=replace(self.admission, record_sha256="f"*64))
         self.audit.return_value["workspace_sha256"] = "0"*64
         with self.assertRaises(OwnerLaunchProfileError):
             self.run_job()
@@ -157,6 +173,8 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         self.pin = self.publish_profile()
         with self.assertRaisesRegex(OwnerLaunchProfileError, "not enabled"):
             self.run_job()
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "not enabled"):
+            self.admit()
         self.dispatch.assert_not_called()
 
     def test_canonical_bounds_and_nonowner(self):
@@ -182,7 +200,101 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         path.chmod(0o600)
         path.write_bytes(b"conflicting")
         path.chmod(0o400)
-        with self.assertRaisesRegex(OwnerLaunchProfileError, "existing authorization differs"):
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "existing launch record differs"):
             self.run_job()
         self.assertEqual(path.read_bytes(), b"conflicting")
+        self.dispatch.assert_not_called()
+
+    def test_admission_publishes_exact_profile_bound_job_before_dispatch(self):
+        self.dispatch.assert_not_called()
+        path = self.directory / ("admission-" + self.admission.generation_id)
+        raw = path.read_bytes()
+        self.assertEqual(self.admission.record_sha256, hashlib.sha256(raw).hexdigest())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o400)
+        record = json.loads(raw)
+        self.assertEqual(record["profile_sha256"], self.pin)
+        self.assertEqual(_canonical(record["job"]), self.job)
+        second = self.admit()
+        self.assertNotEqual(second.generation_id, self.admission.generation_id)
+        self.assertNotEqual(second.record_sha256, self.admission.record_sha256)
+        self.dispatch.assert_not_called()
+
+    def test_admission_refuses_input_mismatch_and_collision(self):
+        before = set(self.directory.iterdir())
+        for args in ({"input_bytes": b"y"}, {"input_bytes": b""},
+                     {"input_receipt": ArtifactReceipt(self.receipt.sha256, True)},
+                     {"input_receipt": ArtifactReceipt(self.receipt.sha256, 2)},
+                     {"input_bytes": bytearray(self.input_bytes)},
+                     {"model_name": "\n"}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.admit(**args)
+        with patch("arsnt.core.owner_launch_profile.secrets.token_hex", return_value=self.admission.generation_id):
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "already admitted"):
+                self.admit()
+        self.assertEqual(set(self.directory.iterdir()), before)
+        self.dispatch.assert_not_called()
+
+    def test_missing_wrong_record_and_cross_profile_refuse(self):
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "unavailable"):
+            self.run_job(admission=AdmittedProfileJob("f"*32, self.admission.record_sha256))
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "invalid independent"):
+            self.run_job(admission=self.job)
+        self.policy["profile_id"] = "f"*64
+        self.pin = self.publish_profile()
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "selected profile"):
+            self.run_job()
+        self.dispatch.assert_not_called()
+
+    def test_admission_record_substitution_refuses_before_dispatch(self):
+        path = self.directory / ("admission-" + self.admission.generation_id)
+        record = json.loads(path.read_bytes())
+        record["job"]["model_name"] = "changed"
+        path.chmod(0o600)
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "read-only"):
+            self.run_job()
+        path.write_bytes(_canonical(record))
+        path.chmod(0o400)
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "independent record pin"):
+            self.run_job()
+        self.dispatch.assert_not_called()
+
+    def test_admission_nonowner_or_wrong_enrollment_refused(self):
+        before = set(self.directory.iterdir())
+        self.audit.return_value["acceptance_enabled"] = True
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "measured enrollment"):
+            self.admit()
+        self.identity.side_effect = DeploymentLayoutError("wrong owner identity")
+        with self.assertRaises(DeploymentLayoutError):
+            self.admit()
+        self.assertEqual(set(self.directory.iterdir()), before)
+        self.dispatch.assert_not_called()
+
+    def test_admission_sync_uncertainty_leaves_record_and_refuses_reuse(self):
+        generation = "c"*32
+        real_sync = os.fsync
+        def fail_directory_sync(fd):
+            if os.fstat(fd).st_mode & 0o170000 == 0o040000:
+                raise OSError("unconfirmed directory sync")
+            real_sync(fd)
+        with patch("arsnt.core.owner_launch_profile.secrets.token_hex", return_value=generation):
+            with patch("arsnt.core.owner_launch_profile.os.fsync", side_effect=fail_directory_sync):
+                with self.assertRaisesRegex(OwnerLaunchProfileError, "publication unconfirmed"):
+                    self.admit()
+            path = self.directory / ("admission-" + generation)
+            raw = path.read_bytes()
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "already admitted"):
+                self.admit()
+            self.assertEqual(path.read_bytes(), raw)
+        self.dispatch.assert_not_called()
+
+    def test_admission_enforces_embedded_generation_even_with_matching_record_pin(self):
+        path = self.directory / ("admission-" + self.admission.generation_id)
+        record = json.loads(path.read_bytes())
+        for field, wrong in (("generation_id", "f"*32), ("workspace_sha256", "f"*64)):
+            changed = _canonical({**record, "job": {**record["job"], field: wrong}})
+            path.chmod(0o600)
+            path.write_bytes(changed)
+            path.chmod(0o400)
+            with self.assertRaisesRegex(OwnerLaunchProfileError, "selected generation/workspace"):
+                self.run_job(admission=replace(self.admission, record_sha256=hashlib.sha256(changed).hexdigest()))
         self.dispatch.assert_not_called()

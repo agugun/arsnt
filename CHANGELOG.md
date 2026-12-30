@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Admit exact owner-selected fluid input against its retained receipt, mint a protected generation, and require an independently pinned admission record for the launch profile without installing permissions or enabling engineering acceptance (#753)
+
 - Add an uninstalled owner-pinned launch profile with fixed workspace/resource scope, durable per-job authorization issuance, serialized draft dispatch/recovery and owner revocation without installing permissions or engineering acceptance (#749)
 
 - `arsnt deck init-state <deck_id> --json`: a deck's initial state from its initialization view, as `results state` gives a run's: the cell keywords Flow wrote, or one as a layer, row or column slice, within a region if asked, with the view's hash and whether it still describes the deck. Read-only (#747)
