@@ -1,0 +1,30 @@
+name: native-cgroup-lab
+
+# Explicit owner dispatch only, on reviewed main. No automatic root execution.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-native-ubuntu:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Qualify fixed scope on disposable native Ubuntu VM (skip is failure)
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo env ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" /usr/bin/python3 -I -S -B -c '
+          import sys, unittest
+          sys.path.insert(0, sys.argv[1])
+          from tests.test_native_cgroup_lab import NativeCgroupLabTests
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(NativeCgroupLabTests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or result.testsRun != 5:
+              raise SystemExit(1)
+          ' "$GITHUB_WORKSPACE"
