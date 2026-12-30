@@ -83,6 +83,14 @@ def prepare_fluid_generation(con, *, workspace_sha256: str, generation_id: str,
         return ctx
 
 
+def load_prepared_fluid_context(con, *, workspace_sha256: str,
+                                generation_id: str) -> DraftGenerationContext:
+    """Read existing retained context; never create or refresh preparation."""
+    with db.transaction(con):
+        _, ctx = _require(con, generation_id, workspace_sha256)
+        return ctx
+
+
 def _sealed(row, ctx):
     if row["binding_sha256"] is None:
         raise GenerationBindingError("generation is not sealed")
