@@ -9,17 +9,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-import time
 import unittest
 
 from arsnt.core import db
 from arsnt.core.artifact_admission import MAX_ARTIFACT_BYTES
+from arsnt.core.worker_io import collect_worker_output
 from tests.test_atomic_fluid_draft import _HEADER, _tables
 from tests.test_fixed_fluid_invocation import (
     _SOURCE, _WORKSPACE, _BACKUP_HOLDER, _PROBE, _hold_backup,
@@ -143,40 +142,11 @@ def _run(root, filename, data=b"", **identity):
 
 
 def _compute_output(root, raw_input, **identity):
-    """Fixture supervisor collects a bounded output and requires successful exit.
-
-    Known synthetic input is smaller than an ordinary pipe buffer. No
-    worker stderr is retained, no unrestricted output capture or shell.
-    """
-    if not 1 <= len(raw_input) <= 4096:
-        raise ValueError("fixture input bound")
+    """Fixture uses the bounded collector with fixed supervisor-selected child."""
     proc = subprocess.Popen(_command(root, "compute.py"), stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             cwd="/", env=_ENV, close_fds=True, **identity)
-    deadline = time.monotonic() + 10
-    try:
-        proc.stdin.write(raw_input)
-        proc.stdin.close()
-        data = bytearray()
-        while len(data) <= MAX_ARTIFACT_BYTES:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
-                raise TimeoutError("modeler output deadline")
-            chunk = os.read(proc.stdout.fileno(), min(65536, MAX_ARTIFACT_BYTES+1-len(data)))
-            if not chunk:
-                break
-            data.extend(chunk)
-        if not 1 <= len(data) <= MAX_ARTIFACT_BYTES:
-            raise ValueError("modeler output bound")
-        if proc.wait(timeout=max(0.01, deadline-time.monotonic())) != 0:
-            raise ValueError("modeler failed")
-        return bytes(data)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait(timeout=5)
-        proc.stdin.close()
-        proc.stdout.close()
+    return collect_worker_output(proc, raw_input, timeout_seconds=10)
 
 
 def _state(root):
