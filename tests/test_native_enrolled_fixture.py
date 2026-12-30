@@ -240,6 +240,7 @@ class NativeEnrolledFixture:
                 "fluid_model_versions", "approvals")]
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux native fixture assembly")
 class NativeEnrollmentAssemblyTests(unittest.TestCase):
     def test_fixture_gate_before_any_path_creation(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"ARSNT_DISPOSABLE_NATIVE_CGROUP_LAB": "0"}):
