@@ -282,6 +282,14 @@ def _audit_layout(*, bundle_path: str, interpreter_path: str, workspace_path: st
             or core_uid == modeler_uid or os.getresuid() != (core_uid,)*3
             or os.getresgid() != (core_gid,)*3 or os.getgroups()):
         raise DeploymentLayoutError("wrong Core identity or supplementary groups")
+    return _measure_layout(bundle_path=bundle_path, interpreter_path=interpreter_path,
+                           workspace_path=workspace_path, core_uid=core_uid, core_gid=core_gid,
+                           modeler_uid=modeler_uid, expected_manifest_sha256=expected_manifest_sha256)
+
+
+def _measure_layout(*, bundle_path, interpreter_path, workspace_path, core_uid, core_gid,
+                    modeler_uid, expected_manifest_sha256):
+    # Only the identity-gated Core and owner audit paths may call this.
     bundle = _parts(bundle_path, absolute=True)
     interpreter = _parts(interpreter_path, absolute=True)
     workspace = _parts(workspace_path, absolute=True)
@@ -339,6 +347,32 @@ def audit_enrolled_workspace(*, expected_manifest_sha256: str, bundle_path: str,
                            workspace_path=workspace_path, core_uid=core_uid,
                            core_gid=core_gid, modeler_uid=modeler_uid,
                            expected_manifest_sha256=expected_manifest_sha256)
+    if "workspace_sha256" not in result:
+        raise DeploymentLayoutError("workspace enrollment missing")
+    return result
+
+
+def _require_owner_supervisor():
+    """Candidate root fixture/bootstrap only, never a Core writer identity."""
+    if (not sys.platform.startswith("linux") or os.getresuid() != (0,)*3
+            or os.getresgid() != (0,)*3 or any(g != 0 for g in os.getgroups())):
+        raise DeploymentLayoutError("wrong owner supervisor identity")
+
+
+def audit_owner_enrolled_workspace(*, expected_manifest_sha256: str, bundle_path: str,
+                                   interpreter_path: str, workspace_path: str, core_uid: int,
+                                   core_gid: int, modeler_uid: int) -> dict:
+    """Owner-only read-only measurement before dispatch; Core rechecks as Core."""
+    _require_owner_supervisor()
+    if (type(expected_manifest_sha256) is not str or not _SHA.fullmatch(expected_manifest_sha256)
+            or any(type(v) is not int or not 1 <= v < 2**32-1
+                   for v in (core_uid, core_gid, modeler_uid))
+            or core_uid == modeler_uid):
+        raise DeploymentLayoutError("invalid owner enrollment settings")
+    result = _measure_layout(bundle_path=bundle_path, interpreter_path=interpreter_path,
+                             workspace_path=workspace_path, core_uid=core_uid, core_gid=core_gid,
+                             modeler_uid=modeler_uid,
+                             expected_manifest_sha256=expected_manifest_sha256)
     if "workspace_sha256" not in result:
         raise DeploymentLayoutError("workspace enrollment missing")
     return result

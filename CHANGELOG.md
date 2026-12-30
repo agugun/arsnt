@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bind the retained fluid supervisor candidate to an independently pinned exact owner run or reconciliation record, measured enrollment and private retention directory without installing a broker or enabling engineering acceptance (#741)
+
 - Extend the manual disposable Ubuntu lab to qualify retained real NeqSim generation with fresh-interpreter exact recovery before and after simulated response loss, protected journal access and unresolved engine failure, without enabling engineering acceptance (#739)
 
 - Add a private descriptor-bound supervisor retention candidate with one-shot durable job reservation, completed artifact readback before Core submission and explicit exact recovery without recomputation or acceptance (#737)
