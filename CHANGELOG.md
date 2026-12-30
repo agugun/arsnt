@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require a v2 owner launch profile with an independently pinned managed runtime tree and fixed interpreter path before protected admission, dispatch or recovery, without installing privileges or enabling engineering acceptance (#755)
+
 - Admit exact owner-selected fluid input against its retained receipt, mint a protected generation, and require an independently pinned admission record for the launch profile without installing permissions or enabling engineering acceptance (#753)
 
 - `arsnt deck qc-data` gives phase densities, bubble and dew point against depth, and per equilibration region a hydrostatic profile from the stored datum and contacts beside Flow's pressure, all from Flow's own densities; nothing is judged. A view made before says to make it again, which makes its acceptance stale (#751)

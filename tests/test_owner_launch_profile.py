@@ -32,13 +32,14 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         self.retention = base / "journal"
         for path in (self.directory, self.retention):
             path.mkdir(mode=0o700)
-        self.settings = EnrolledCoreSettings("c"*64, "/bundle", "/interpreter", "/private", 1001, 1001, 1002)
+        self.settings = EnrolledCoreSettings("c"*64, "/bundle", "/runtime/bin/python3", "/private", 1001, 1001, 1002)
         self.input_bytes = b"x"
         self.receipt = ArtifactReceipt(hashlib.sha256(self.input_bytes).hexdigest(), 1)
         self.job = encode_launcher_job(LauncherJobContext("a"*64, "b"*32, "fixture", self.receipt.sha256, 1))
         self.limits = WorkerResourceLimits(64*1024*1024, 0, 8, 25000, 100000)
-        self.policy = {"schema": "arsnt.owner-launch-profile.v1", "profile_id": "e"*64,
+        self.policy = {"schema": "arsnt.owner-launch-profile.v2", "profile_id": "e"*64,
                        "settings": asdict(self.settings), "workspace_sha256": "a"*64,
+                       "runtime_path": "/runtime", "runtime_manifest_sha256": "d"*64,
                        "retention_path": str(self.retention), "operations": ["reconcile", "run"],
                        "limits": asdict(self.limits), "worker_timeout_seconds": 10,
                        "core_timeout_seconds": 15}
@@ -47,6 +48,9 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         self.identity = self.enterContext(patch("arsnt.core.owner_launch_profile._require_owner_supervisor"))
         self.enterContext(patch("arsnt.core.owner_launch_profile._root_directory", self.open_directory))
         self.enterContext(patch("arsnt.core.owner_launch_profile._measure", self.measure))
+        self.runtime = self.enterContext(patch("arsnt.core.owner_launch_profile.audit_owner_managed_runtime",
+            return_value={"manifest_sha256": "d"*64, "interpreter_path": self.settings.interpreter_path,
+                          "acceptance_enabled": False}))
         self.audit = self.enterContext(patch("arsnt.core.owner_launch_profile.audit_owner_enrolled_workspace",
             return_value={"manifest_sha256": "c"*64, "workspace_sha256": "a"*64,
                           "acceptance_enabled": False}))
@@ -55,6 +59,7 @@ class OwnerLaunchProfileTests(unittest.TestCase):
         with patch("arsnt.core.owner_launch_profile.secrets.token_hex", return_value="b"*32):
             self.admission = self.admit()
         self.audit.reset_mock()
+        self.runtime.reset_mock()
 
     def admit(self, **overrides):
         args = {"profile_directory": str(self.directory), "expected_profile_sha256": self.pin,
@@ -102,6 +107,8 @@ class OwnerLaunchProfileTests(unittest.TestCase):
 
     def test_profile_issues_exact_record_and_fixed_limits(self):
         self.assertEqual(self.run_job(), {"acceptance_enabled": False})
+        self.runtime.assert_called_once_with(runtime_path="/runtime", expected_manifest_sha256="d"*64,
+                                            interpreter_path="/runtime/bin/python3")
         kwargs = self.dispatch.call_args.kwargs
         path = Path(kwargs["authorization_path"])
         raw = path.read_bytes()
@@ -297,4 +304,29 @@ class OwnerLaunchProfileTests(unittest.TestCase):
             path.chmod(0o400)
             with self.assertRaisesRegex(OwnerLaunchProfileError, "selected generation/workspace"):
                 self.run_job(admission=replace(self.admission, record_sha256=hashlib.sha256(changed).hexdigest()))
+        self.dispatch.assert_not_called()
+
+    def test_runtime_refusal_blocks_admission_run_recovery_but_not_revocation(self):
+        before = set(self.directory.iterdir())
+        self.runtime.side_effect = ValueError("runtime refused")
+        for op in (self.admit, self.run_job, self.reconcile):
+            with self.assertRaisesRegex(ValueError, "runtime refused"):
+                op()
+        self.dispatch.assert_not_called()
+        self.assertEqual(set(self.directory.iterdir()), before)
+        self.revoke()
+        self.assertTrue((self.directory / "revoked").exists())
+
+    def test_legacy_profile_and_runtime_path_or_pin_refused(self):
+        for update in ({"schema": "arsnt.owner-launch-profile.v1"},
+                       {"runtime_manifest_sha256": "not-a-pin"},
+                       {"runtime_path": "/somewhere"},
+                       {"settings": {**self.policy["settings"], "interpreter_path": "/runtime/other"}}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                parse_launch_profile(_canonical({**self.policy, **update}))
+        self.policy["runtime_path"] = "/bundle"
+        self.policy["settings"]["interpreter_path"] = "/bundle/bin/python3"
+        self.pin = self.publish_profile()
+        with self.assertRaisesRegex(OwnerLaunchProfileError, "runtime overlaps"):
+            self.admit()
         self.dispatch.assert_not_called()

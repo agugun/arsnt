@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import sqlite3
 from tempfile import TemporaryDirectory
 import subprocess
@@ -585,11 +586,30 @@ raise SystemExit(4)
                   flush=True)
 
     def launch_profile(self, fixture):
+        # Actual interpreter used by the profile's Core subprocess and held
+        # worker, copied into a fresh disposable owner-managed runtime tree.
+        # Host stdlib and dynamic libraries remain lab prerequisites.
+        runtime = fixture.bundle.parent / "runtime"
+        runtime.mkdir(mode=0o755)
+        (runtime / "bin").mkdir(mode=0o755)
+        interpreter = runtime / "bin/python3"
+        shutil.copyfile(fixture.interpreter, interpreter)
+        interpreter.chmod(0o555)
+        contents = interpreter.read_bytes()
+        manifest = json.dumps({"schema": "arsnt.owner-managed-runtime.v1", "files": {
+            "bin/python3": {"sha256": hashlib.sha256(contents).hexdigest(), "size_bytes": len(contents)}}},
+            sort_keys=True, separators=(",", ":")).encode("ascii")
+        (runtime / "manifest.json").write_bytes(manifest)
+        (runtime / "manifest.json").chmod(0o444)
+        # Bundle's interpreter identity is unchanged (exact byte copy).
+        fixture.interpreter = interpreter
+        fixture.settings["interpreter_path"] = str(interpreter)
         directory = fixture.bundle.parent / "profile"
         directory.mkdir(mode=0o700)
         policy = {
-            "schema": "arsnt.owner-launch-profile.v1", "profile_id": "e"*64,
+            "schema": "arsnt.owner-launch-profile.v2", "profile_id": "e"*64,
             "settings": fixture.settings, "workspace_sha256": fixture.workspace_sha256,
+            "runtime_path": str(runtime), "runtime_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
             "retention_path": str(fixture.journal_path), "operations": ["reconcile", "run"],
             "limits": asdict(_LIMITS), "worker_timeout_seconds": 10, "core_timeout_seconds": 15,
         }
@@ -720,6 +740,61 @@ for path, flags in ((sys.argv[1], os.O_RDONLY), (sys.argv[1], os.O_WRONLY),
             self.assertEqual(fixture.worker_starts, 0)
             self.assertEqual(fixture.counts(), [0, 0, 0, 0])
             print("Admission: exact receipt, denied Core/modeler record access, substitution refused", flush=True)
+
+    def test_owner_profile_runtime_drift_refuses_before_dispatch(self):
+        with self.enrolled_fixture(retained=True) as fixture:
+            directory, profile = self.launch_profile(fixture)
+            runtime = fixture.interpreter.parent.parent
+            self.assertEqual(fixture.interpreter, runtime / "bin/python3")
+            provisioned = decode_launcher_job(fixture.job)
+            args = {"model_name": "native enrolled fixture", "input_bytes": fixture.input,
+                    "input_receipt": ArtifactReceipt(provisioned.input_sha256, provisioned.input_size_bytes)}
+            admitted = admit_profile_fluid_job(**profile, **args)
+
+            probe = r"""
+import os, sys
+for path, flags in ((sys.argv[1], os.O_WRONLY), (sys.argv[2], os.O_WRONLY),
+                    (sys.argv[3], os.O_WRONLY | os.O_CREAT | os.O_EXCL)):
+    try:
+        fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
+    except PermissionError:
+        continue
+    else:
+        os.close(fd)
+        raise SystemExit(3)
+"""
+            for uid in (CORE_UID, MODELER_UID):
+                process = subprocess.run([str(fixture.interpreter), "-I", "-S", "-B", "-c", probe,
+                                          str(fixture.interpreter), str(runtime / "manifest.json"),
+                                          str(runtime / "untrusted.py")], cwd="/", env=_ENV,
+                                         close_fds=True, capture_output=True, timeout=10, **_identity(uid))
+                self.assertEqual(process.returncode, 0, process.stderr)
+
+            def never_spawn():
+                self.fail("runtime refusal must precede worker creation")
+            extra = runtime / "unlisted.py"
+            extra.write_bytes(b"unlisted fixture")
+            with self.assertRaisesRegex(ValueError, "unexpected installed path"):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=never_spawn)
+            with self.assertRaisesRegex(ValueError, "unexpected installed path"):
+                admit_profile_fluid_job(**profile, **args)
+            extra.unlink()
+            fixture.interpreter.chmod(0o444)
+            with self.assertRaisesRegex(ValueError, "not executable"):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=never_spawn)
+            fixture.interpreter.chmod(0o644)
+            with fixture.interpreter.open("r+b") as handle:
+                handle.write(b"X")
+            fixture.interpreter.chmod(0o555)
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                run_profile_fluid_job(**profile, admitted_job=admitted, held_worker=never_spawn)
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                reconcile_profile_fluid_job(**profile, generation_id=admitted.generation_id)
+            revoke_launch_profile(**profile)
+            self.assertTrue((directory / "revoked").exists())
+            self.assertEqual(fixture.worker_starts, 0)
+            self.assertEqual(fixture.counts(), [0, 0, 0, 0])
+            print("Managed runtime: actual fixed interpreter, denied writes, drift refused before compute", flush=True)
 
     def test_joined_enrollment_wrong_pin_refuses_before_spawn(self):
         with self.enrolled_fixture() as fixture:
