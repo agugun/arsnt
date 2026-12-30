@@ -588,6 +588,31 @@ MIGRATIONS = [
         BEGIN SELECT RAISE(ABORT, 'fluid generation outcomes are append-only'); END;
         CREATE TRIGGER fluid_generation_outcomes_no_delete BEFORE DELETE ON fluid_generation_outcomes
         BEGIN SELECT RAISE(ABORT, 'fluid generation outcomes are append-only'); END;"""),
+    # Durable preparation before computation, one seal after store readback (#701).
+    ("fluid_generation_preparations", """CREATE TABLE fluid_generation_preparations (
+        generation_id TEXT PRIMARY KEY NOT NULL,
+        workspace_sha256 TEXT NOT NULL,
+        model_name TEXT NOT NULL,
+        input_sha256 TEXT NOT NULL,
+        expected_latest_version_id INTEGER,
+        expected_latest_snapshot_sha256 TEXT,
+        artifact_sha256 TEXT,
+        size_bytes INTEGER,
+        binding_sha256 TEXT,
+        CHECK ((expected_latest_version_id IS NULL AND expected_latest_snapshot_sha256 IS NULL)
+            OR (expected_latest_version_id IS NOT NULL AND expected_latest_snapshot_sha256 IS NOT NULL)),
+        CHECK ((artifact_sha256 IS NULL AND size_bytes IS NULL AND binding_sha256 IS NULL)
+            OR (artifact_sha256 IS NOT NULL AND size_bytes IS NOT NULL AND binding_sha256 IS NOT NULL
+                AND size_bytes BETWEEN 1 AND 4194304)));
+        CREATE TRIGGER fluid_generation_preparations_seal_only BEFORE UPDATE ON fluid_generation_preparations
+        WHEN OLD.binding_sha256 IS NOT NULL OR NEW.binding_sha256 IS NULL
+          OR NEW.generation_id IS NOT OLD.generation_id OR NEW.workspace_sha256 IS NOT OLD.workspace_sha256
+          OR NEW.model_name IS NOT OLD.model_name OR NEW.input_sha256 IS NOT OLD.input_sha256
+          OR NEW.expected_latest_version_id IS NOT OLD.expected_latest_version_id
+          OR NEW.expected_latest_snapshot_sha256 IS NOT OLD.expected_latest_snapshot_sha256
+        BEGIN SELECT RAISE(ABORT, 'generation preparation allows one seal only'); END;
+        CREATE TRIGGER fluid_generation_preparations_no_delete BEFORE DELETE ON fluid_generation_preparations
+        BEGIN SELECT RAISE(ABORT, 'generation preparations cannot be deleted'); END;"""),
 ]
 
 
