@@ -5,9 +5,11 @@
 - A run that stopped partway is no longer recorded as done when its server restarted, or when `arsnt runs store` settles a run another session started: it is done only if its Flow log says the simulation ended, and otherwise failed, with a note saying how far it got. A reused process number is no longer taken for the run, and runs that ended unseen no longer count towards the limit on parallel runs (#798)
 
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
+- A well that never opens no longer needs a completion: its well model passes validation, and OPM Flow runs the deck. A well that opens at any time still needs one, since Flow would keep it shut and say so only in its log. So does every well of an imported model, whose deck can open wells with keywords ARSNT keeps as text (#810)
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
 - Storing a run's results refuses a summary whose time axis is empty, repeats or goes backward, a vector with more or fewer values than time steps, and infinite values, names them and stores nothing; before, it kept the last value of a repeated time, stored infinity and dropped what was missing without saying so. Vectors that can't be read are named (#799)
+- The classes the owner decided for the 185 rock, geological and well QC rules are recorded as a versioned, pinned rule set, `arsnt/validators/qc_rule_set.py`, and in the review register. It is inactive: no check, review or approval reads it, and no limit changes (#811)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
