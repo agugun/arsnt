@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- `arsnt runs stop <run_id>` stops a running simulation: Flow is asked to stop, then killed after `--grace` seconds, and only if the process is proven to be the run's. The run is recorded as failed, with a note saying who stopped it, when and how far it got; its files are kept (#800)
-
 - A run that stopped partway is no longer recorded as done when its server restarted, or when `arsnt runs store` settles a run another session started: it is done only if its Flow log says the simulation ended, and otherwise failed, with a note saying how far it got. A reused process number is no longer taken for the run, and runs that ended unseen no longer count towards the limit on parallel runs (#798)
 
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
@@ -17,6 +15,7 @@
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
+- `arsnt runs stop <run_id>` stops a running simulation: Flow is asked to stop, then killed after `--grace` seconds, and only if the process is proven to be the run's. The run is recorded as failed, with a note saying who stopped it, when and how far it got; its files are kept (#800)
 
 - Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)
 
@@ -112,6 +111,8 @@
 - Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
 
 - Rehearse atomic synthetic canonical challenge consumption, warning linkage and real legacy decision writes in a disposable Core test workspace, including exact microsecond submission identity, concurrent refusal and rollback; no production authorization (#786)
+
+- Rehearse native libfido2 signature verification of the exact canonical confirmation transcript and atomic synthetic proof, challenge, warning and actual legacy decision linkage in a disposable fixture; no production authority (#796)
 - Roll back owned SQLite transactions on body and COMMIT failure, preserve the original error, discard connections after failed cleanup, and regress linked approval persistence without fixture cleanup (#675)
 - Add internal atomic validated black-oil fluid draft creation with serialized expected-latest revision guard and rollback on row, validator or COMMIT failure; no submission, approval or adoption route (#689)
 - Document local Ubuntu engineer-authority candidate mechanisms and add disposable Linux same-UID negative-control and opt-in distinct-UID isolation probes; no provider activation or production authorization changes (#679)
