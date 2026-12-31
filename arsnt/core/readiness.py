@@ -160,7 +160,21 @@ def reservoir(cfg, con, study: str, deck_name: str | None, adopted: dict | None 
         out = _baseline(out, {"id": deck.get("deck_id")}, "deck", "id",
                         f"deck {deck.get('deck_id')}" + (f" and run {run['run_id']}" if run else "")
                         + " until this one is adopted")
+    old = _replaced(con, out["deck"], adopted) if out["status"] == "accepted" else []
+    if old:
+        out = {**out, "reason": f"deck {out['deck']['id']}'s initialization is accepted, but the study now uses "
+                                f"{', '.join(old)}, which this deck isn't built on",
+               "next_action": f"build the deck again once its models are ready: arsnt study build deck {study} "
+                              "--complete"}
     return out
+
+
+def _replaced(con, deck: dict, adopted: dict | None) -> list[str]:
+    """The study's adopted versions that `deck` isn't built on (#821), named."""
+    d = con.execute("SELECT fluid_version_id AS fluid, geo_version_id AS geo, res_version_id AS res, "
+                    "well_version_id AS well FROM decks WHERE id = ?", (deck["id"],)).fetchone()
+    return [f"{a['model']} v{a['version']}" for kind, _ in COMPONENTS
+            if (a := (adopted or {}).get(kind)) and a.get("version_id") is not None and a["version_id"] != d[kind]]
 
 
 def _reservoir(cfg, con, study: str, deck_name: str | None) -> dict:
