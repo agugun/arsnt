@@ -225,3 +225,35 @@ def test_numeric_sample_identifier_preserved_without_guessing_type():
     p = payload()
     p["sample"] = 123
     assert eval_payload(p).sample == StoredValue("integer", "123")
+
+
+def _checks(lab, model):
+    from collections import defaultdict
+    data = {"checks": {}, "lab": defaultdict(list, cce=lab), "model": defaultdict(list, cce=model)}
+    return {f["check"]: f for f in qc_lib.match_checks(data)}["CCE relative volume"]
+
+
+def test_the_report_compares_only_a_single_model_value_and_says_what_it_leaves_out():
+    """#826: a second model value at nearly the same pressure replaced the first, -0.8% becoming +22%."""
+    lab = [{"pressure": p, "v": v} for p, v in ((100.0, 1.23), (200.0, 1.0), (300.0, 0.0), (400.0, 0.9), (500.0, 0.8),
+                                                (500.0, 0.81), (600.0, None))]
+    model = [{"pressure": p, "v": v} for p, v in ((100.0, 1.22), (100.0001, 1.5), (300.0, 1.0), (400.0, 0.9),
+                                                  (400.0002, 0.9), (500.0, 0.8))]
+    df = qc_lib.match_frame(lab, model, "v", "v")
+    assert df["pressure"].tolist() == [400.0] and df["error_pct"].tolist() == [0.0]       # the same value twice is one
+    assert df.attrs["left_out"] == {"several model values at the pressure": 1, "no model value at the pressure": 1,
+                                    "the lab value is zero": 1, "the lab repeats the pressure": 2}
+    assert qc_lib.left_out(df).startswith("5 of 6 lab points not compared (")
+    clean = qc_lib.match_frame(lab[:1], model[:1], "v", "v")
+    assert clean["error_pct"].tolist() == pytest.approx([-0.8130081]) and qc_lib.left_out(clean) == ""
+
+
+def test_the_lab_comparison_findings_keep_their_limit_and_name_what_was_left_out():
+    row = lambda p, v: {"pressure": p, "relative_volume": v}  # noqa: E731
+    f = _checks([row(100.0, 1.0)], [row(100.0, 1.03)])
+    assert (f["status"], f["detail"]) == ("warn", "max error 3.00% (informational limit 2%)")
+    f = _checks([row(100.0, 1.0), row(200.0, 1.0)], [row(100.0, 1.01)])
+    assert f["status"] == "pass" and f["detail"].endswith("; 1 of 2 lab points not compared (no model value at the "
+                                                          "pressure: 1)")
+    f = _checks([row(100.0, 1.0)], [row(100.0, 1.0), row(100.0001, 1.5)])
+    assert f["status"] == "n/a" and "1 of 1 lab points not compared" in f["detail"]

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The fluid QC report compares a lab point only when the model has one value at its pressure, where a second value at nearly the same pressure replaced the first, and says how many lab points weren't compared and why; no limit changes (#826)
+
 - `arsnt runs stop` works on Python builds without `os.pidfd_open`, such as some standalone ones, where it crashed and left the simulation running (#823)
 
 - After `arsnt study adopt`, the study's deck can be built again: it is ready as soon as every model it needs is done, where it stayed waiting and the build was refused. After a new geological version, Rock and Well are ready to rebuild first, and the command says so. `arsnt study readiness` names the adopted model an accepted deck isn't built on, instead of calling the deck current (#821)
