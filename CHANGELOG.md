@@ -7,18 +7,22 @@
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
+- Storing a run's results refuses a summary whose time axis is empty, repeats or goes backward, a vector with more or fewer values than time steps, and infinite values, names them and stores nothing; before, it kept the last value of a repeated time, stored infinity and dropped what was missing without saying so. Vectors that can't be read are named (#799)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
 - Audit exact emitted legacy Well and notebook source records against independent captures without assigning policy classifications or engineering eligibility (#787)
+- `arsnt results qc-data` says whether the simulation reached its end (`execution_vs_qc.simulation_ended`, from the Flow log), with a scope gap when a run stopped partway, and fills the log's percent complete and simulation time, which were always empty (#801)
 
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
+- `arsnt runs stop <run_id>` stops a running simulation: Flow is asked to stop, then killed after `--grace` seconds, and only if the process is proven to be the run's. The run is recorded as failed, with a note saying who stopped it, when and how far it got; its files are kept (#800)
 
 - Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)
 
 - Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
+- Every deck ARSNT writes asks Flow for the gas and water in place and the aquifer influx (`FGIP`, `FWIP`, `FAQT`), so a run's gas and water material balance are evaluated; before, only oil's was. Decks already written are unchanged (#802)
 
 - Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
 

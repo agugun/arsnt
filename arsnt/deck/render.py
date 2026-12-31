@@ -21,11 +21,14 @@ DEFAULT_SUMMARY = ["FOPR", "FWPR", "FGPR", "FWIR", "FOPT", "FWPT", "FWIT", "FPR"
 # the field vectors ARSNT reads from a run: its reports, the forecast comparison, the summaries agents read. Every
 # deck asks for them, whatever its SUMMARY holds: a deck read from another keeps that deck's, which may lack them (#362)
 READ_VECTORS = ["FOPR", "FWPR", "FGPR", "FWIR", "FGIR", "FOPT", "FWPT", "FGPT", "FWIT", "FGIT", "FPR", "FWCT", "FOIP"]
+# with those, what the material balance of gas and water needs (#802): in place, and the aquifer influx, which Flow
+# leaves out of a run without an aquifer
+BALANCE_VECTORS = ["FGIP", "FWIP", "FAQT"]
 
 
 def summary_lines(spec: dict) -> list[str]:
     """The SUMMARY section's keywords: the source deck's as it had them (summary_passthrough), or spec's summary, or
-    DEFAULT_SUMMARY; then any of READ_VECTORS they don't ask for (#362)."""
+    DEFAULT_SUMMARY; then any of READ_VECTORS (#362) and BALANCE_VECTORS (#802) they don't ask for."""
     out = []
     if spec.get("summary_passthrough"):
         asked = {str(item["keyword"]).upper() for item in spec["summary_passthrough"]}
@@ -35,7 +38,7 @@ def summary_lines(spec: dict) -> list[str]:
         wanted = spec.get("summary") or DEFAULT_SUMMARY
         asked = {v.upper() for v in wanted}
         out += [v if v.startswith("F") else f"{v}\n/" for v in wanted]
-    missing = [v for v in READ_VECTORS if v not in asked]
+    missing = [v for v in (*READ_VECTORS, *BALANCE_VECTORS) if v not in asked]
     if missing:
         out.append("-- the field vectors ARSNT reads from a run (#362)")
         out += missing
