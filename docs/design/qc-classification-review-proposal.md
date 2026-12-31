@@ -1,10 +1,40 @@
 # Engineering QA/QC classification review proposal (#792)
 
-**Pending engineering review — not an approved catalog, executable profile,
-new validation criterion, or production acceptance gate.** The owner-approved
-hybrid policy in #439/#446 (mandatory, material, advisory) is binding; the
-classification of the individual source predicates below is not. No AI,
-caller, review CSV row or missing source finding grants eligibility.
+**Classified by the owner on 2026-12-31; not active.** The register below was the
+proposal. The owner decided all 185 rules in two comments on #439, and
+`arsnt/validators/qc_rule_set.py` (#811) records them as a versioned, pinned rule
+set that no validator, review or approval reads. Activating it needs the owner's
+separate approval of that version. The other 14 rows are availability or
+descriptive rows, not rules.
+
+## Owner's decision
+
+The register's last columns: `owner_review` (`decided_2026-12-31` or `not_a_rule`),
+`owner_disposition` (the class; by source outcome where one check was split) and
+`owner_decision` (`A1` to `A10`: the first comment's topics, `B1` to `B11`: the
+second's). `proposed_disposition` keeps what was proposed.
+
+| Class | Rules |
+| --- | ---: |
+| Mandatory | 129 |
+| Material | 51 |
+| Advisory | 7 |
+
+187 rules from 185 rows: `well.notebook.perforated_length` and
+`well.source.events.event_control_consistency` are two rules each.
+
+- **Limits** were not reviewed as engineering tolerances, and none changed.
+- **Not applicable:** the rule set holds only the reasons the decisions give: a
+  relative permeability table not normalized to 1, an imported grid (PERMY = PERMX
+  and fixed kv/kh), completions given by cell (trajectory), and a well that never
+  opens (completion, #810).
+- **A producer on `RATE` control** shares the source outcome of an open well with no
+  control, so it carries that class here. `well.legacy.control_type`, mandatory,
+  refuses it separately.
+- **A changed source definition** changes the set's digest: `pinned()` refuses it, and
+  the owner decides again for a new version.
+
+The rest of this document is the proposal as it was reviewed.
 
 ## Review register
 

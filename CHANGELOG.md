@@ -9,6 +9,7 @@
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
 - Storing a run's results refuses a summary whose time axis is empty, repeats or goes backward, a vector with more or fewer values than time steps, and infinite values, names them and stores nothing; before, it kept the last value of a repeated time, stored infinity and dropped what was missing without saying so. Vectors that can't be read are named (#799)
+- The classes the owner decided for the 185 rock, geological and well QC rules are recorded as a versioned, pinned rule set, `arsnt/validators/qc_rule_set.py`, and in the review register. It is inactive: no check, review or approval reads it, and no limit changes (#811)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
