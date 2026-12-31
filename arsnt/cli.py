@@ -666,7 +666,13 @@ def cmd_review_together(args):
         except ToolError as e:
             raise SystemExit(f"{e}. Nothing was recorded.")
         if not r["legacy_review"]["guard_passed"]:      # said before asking; checked again as they are recorded
-            raise SystemExit(f"{r['legacy_review']['message']}. None was approved.")
+<<<<<<< HEAD
+            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
+=======
+            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
+        versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
+                         "qc_ready_at": h["qc_ready_at"]})
+>>>>>>> feat/814-approve-together
         print(f"approve: {kind} {h['model_name']} v{h['version']} (QC report {h['qc_ready_at']}, "
               f"{(r['qc_report'] or {}).get('path')})")
         needed = _show_findings(r["qc_findings"])
@@ -675,13 +681,13 @@ def cmd_review_together(args):
                          "qc_ready_at": h["qc_ready_at"], "justifications": mine, "needed": needed, "shown": shown})
     if justify:
         raise SystemExit(f"--justify {', '.join(justify)}: not a material warning of these versions as they were "
-                         "submitted. None was approved.")
+                         "submitted. Nothing was recorded.")
     for v in versions:                  # what a program showed is given with its justifications, never asked for
         if v["shown"]:
             _justify(v["needed"], v["justifications"], ask=False)
     if not sys.stdin.isatty():
         raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
-    if input(f"Type 'approve' to approve all {len(versions)}: ").strip().lower() != "approve":
+    if input(f"All {len(versions)}, or none. Type 'approve' to confirm: ").strip().lower() != "approve":
         print("Cancelled.")
         return
     versions = [{**{k: v[k] for k in v if k not in ("needed", "shown")},
@@ -689,7 +695,7 @@ def cmd_review_together(args):
     try:
         r = rv.approve_together(versions, args.comment)
     except ToolError as e:
-        raise SystemExit(f"{e}. None was approved.")
+        raise SystemExit(f"{e}. Nothing was recorded.")
     print(r["spoken_summary"])
 
 
