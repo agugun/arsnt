@@ -7,7 +7,9 @@ from __future__ import annotations
 import math
 import os
 import re
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -153,6 +155,29 @@ def is_run(pid: int | None, out_dir: str | Path) -> bool:
     except OSError:
         return False
     return any(a == f"--output-dir={out}" or a.startswith(out + "/") for a in argv)
+
+
+def stop(pid: int, out_dir: str | Path, grace_s: float = 10.0) -> bool | None:
+    """Stop the run's process (#800): SIGTERM, then SIGKILL after grace_s. True once it has ended, False if it is
+    still there, None if `pid` isn't the run's. The signals go through a process handle taken before the check, so a
+    process number reused meanwhile can't redirect them."""
+    try:
+        fd = os.pidfd_open(int(pid))
+    except (OSError, TypeError):
+        return None
+    try:
+        if not is_run(pid, out_dir):
+            return None
+        for sig, wait_s in ((signal.SIGTERM, grace_s), (signal.SIGKILL, 10.0)):
+            try:
+                signal.pidfd_send_signal(fd, sig)
+            except ProcessLookupError:
+                return True
+            if select.select([fd], [], [], wait_s)[0]:       # readable once the process has ended
+                return True
+        return False
+    finally:
+        os.close(fd)
 
 
 def how_far(log_path: str | Path | None) -> str:
