@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Approval readiness retains the submitted geological notebook's built/imported rule provenance and reports availability-only findings without a classification crash; known conflicting source routes are refused rather than misclassified. Existing approved classes, mandatory refusals and warning justification rules are unchanged (#830)
+
 - The fluid QC report compares a lab point only when the model has one value at its pressure, where a second value at nearly the same pressure replaced the first, and says how many lab points weren't compared and why; no limit changes (#826)
 
 - Run QC reads OPM Flow's own wording on convergence: `arsnt results qc-data` counts the time steps Flow cut, where it reported 0 for every real run, and gives the totals of time steps, Newton iterations and linear iterations, which were empty (#825)

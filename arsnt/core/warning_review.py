@@ -54,27 +54,57 @@ def _validator_rule(kind: str, issue: dict) -> str | None:
                  if key == issue["rule"] and re.search(pattern, text)), None)
 
 
-def _notebook_rule(kind: str, area: str, check: str) -> str | None:
+def _matches_geo(row, area: str, check: str) -> bool:
+    return row.area == area and (re.fullmatch(row.label, check) if row.pattern else row.label == check)
+
+
+def _notebook_rule(kind: str, area: str, check: str, header: dict | None = None) -> str | None:
     if kind == "geo":
+        from ..notebooks.runner import qc_kind
         from ..validators.geo_policy_review import NOTEBOOKS
-        for family, rows in NOTEBOOKS.items():
-            for r in rows:
-                if r.area == area and (re.fullmatch(r.label, check) if r.pattern else r.label == check):
-                    return f"geo.{family}.{r.id}"
+        if header is None:
+            raise ToolError(INVALID_INPUT, "Geological QC findings require their submitted version's header")
+        # Use the exact selector used by the standard notebook runner, not the
+        # generic model origin (deck imports need not use the grid notebook).
+        family = "imported" if qc_kind(kind, header) == "geo_import" else "built"
+        matches = [r for r in NOTEBOOKS[family] if _matches_geo(r, area, check)]
+        if len(matches) == 1:
+            return f"geo.{family}.{matches[0].id}"
+        if matches or any(_matches_geo(r, area, check)
+                          for other, rows in NOTEBOOKS.items() if other != family for r in rows):
+            raise ToolError(INVALID_INPUT, f"Geological QC finding '{area}/{check}' does not uniquely match "
+                            f"the submitted {family} notebook; run QC again and resubmit")
     elif kind == "well":
         from ..validators.well_extended_policy_review import NOTEBOOK
         return next((f"well.notebook.{r.id}" for r in NOTEBOOK if (r.area, r.label) == (area, check)), None)
     elif kind == "res":
         from ..validators.rock_diagnostics import RULES
-        label = re.sub(r"^(SATNUM|region) \S+: ", "", check)
+        label = re.sub(r"^(SATNUM|region) \\S+: ", "", check)
         return next((r.rule_id for r in RULES if r.check == label and r.rule_id.split(".")[2] == area), None)
     return None
+
+
+def _unclassified_source(rule: str) -> bool:
+    # The owner explicitly excluded availability/descriptive source rows from
+    # the approved rule set. Keep their identity, but give them no severity.
+    from ..validators.geo_policy_review import NOTEBOOKS
+    from ..validators.well_extended_policy_review import NOTEBOOK
+    return (any(rule == f"geo.{family}.{r.id}" and r.kind != "predicate"
+                for family, rows in NOTEBOOKS.items() for r in rows)
+            or any(rule == f"well.notebook.{r.id}" and r.kind != "predicate" for r in NOTEBOOK))
 
 
 def _class(rule: str | None, status: str) -> str | None:
     if rule is None:
         return None
-    of = _decided()[rule]
+    of = _decided().get(rule)
+    if of is None:
+        if _unclassified_source(rule):
+            return None
+        # A missing classified predicate is a configuration/evidence error,
+        # not permission to downgrade the finding to unclassified.
+        raise ToolError(INVALID_INPUT, f"QC source rule '{rule}' has no approved classification; "
+                        "review the QC rule mapping before deciding")
     return of.get(status, of.get(None))
 
 
@@ -129,7 +159,7 @@ def findings(con, kind: str, h: dict) -> list[dict]:
         return []
     rows = [("validator", "warn", _validator_rule(kind, w), w["message"], w.get("where"), w["rule"])
             for w in ((h["qc_json"] or {}).get("validator") or {}).get("warnings") or []]
-    rows += [("notebook", x["status"], _notebook_rule(kind, x["area"], x["check"]),
+    rows += [("notebook", x["status"], _notebook_rule(kind, x["area"], x["check"], h),
               f"{x['check']}: {x['detail']}" if x["detail"] else x["check"], None, x["area"])
              for x in _summary(con, kind, h)]
     out = {}
