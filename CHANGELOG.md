@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
+
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
