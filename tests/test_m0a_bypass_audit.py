@@ -144,7 +144,8 @@ def test_stage_b_and_step_2_modules_are_isolated_from_production_runtime():
 
     allowed_importers = {
         "decision_request_prototype": {proto_path},
-        "approved_policy": {policy_path, bound_preflight_path},
+        # warning_review reads the rules' classes only (#818): test_mandatory_checks.py pins which names it uses
+        "approved_policy": {policy_path, bound_preflight_path, REPO_ROOT / "arsnt" / "core" / "warning_review.py"},
         "approved_policy_preflight": {bound_preflight_path, preflight_path},
     }
     forbidden_everywhere = (

@@ -3,6 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from arsnt.core.models import header
+from arsnt.core.warning_review import findings
 from arsnt.deck.build import build_deck
 from tests import spe1_models as hm
 from arsnt.servers.data_server import DataService
@@ -52,7 +54,8 @@ def write_inputs(d):
 def approve(cfg, kind, vid):
     rv = DataService("reviewer", cfg)
     rid = rv.get_qc_report(kind=kind, version_id=vid)["qc_report"]["id"]
-    assert rv.approve(kind=kind, version_id=vid, qc_report_file_id=rid)["ok"]
+    why = {f["finding"]: "test" for f in findings(rv.con, kind, header(rv.con, kind, vid)) if f["needs_justification"]}
+    assert rv.approve(kind=kind, version_id=vid, qc_report_file_id=rid, justifications=why)["ok"]
 
 
 @pytest.mark.skipif(pytest.importorskip("opm.io") is None, reason="needs opm")

@@ -29,6 +29,7 @@
 - Every deck ARSNT writes asks Flow for the gas and water in place and the aquifer influx (`FGIP`, `FWIP`, `FAQT`), so a run's gas and water material balance are evaluated; before, only oil's was. Decks already written are unchanged (#802)
 
 - Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
+- A version whose QC recorded a failed mandatory check can't be approved: at the terminal, in the workbench, together with others, or by `[study] auto_approve`, which leaves it waiting. Correct and resubmit it, or reject it. A fluid version's material warnings now need a justification too, by the approved fluid policy's classes (#818)
 
 - Add a test-only synthetic in-memory workspace-scoped engineer enrollment and exact canonical action challenge lifecycle, with no production authority or acceptance integration (#760)
 - Two sessions starting simulation runs at the same moment can no longer exceed the limit on parallel runs: the place is counted and taken in one step, and given back if the session ends before Flow starts (#808)

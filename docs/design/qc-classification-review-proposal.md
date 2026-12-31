@@ -4,8 +4,8 @@
 proposal. The owner decided all 185 rules in two comments on #439, and
 `arsnt/validators/qc_rule_set.py` (#811) records them as a versioned, pinned rule
 set. Its material class is in use: approving a version needs a justification of
-each material warning (#815). Its mandatory class blocks nothing yet: that needs
-the owner's separate approval of that version. The other 14 rows are availability or
+each material warning (#815). A failed mandatory check blocks the approval (#818,
+approved by the owner on 2026-12-31). The other 14 rows are availability or
 descriptive rows, not rules.
 
 ## Owner's decision
