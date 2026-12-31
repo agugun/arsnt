@@ -605,6 +605,44 @@ def cmd_review_readiness(args):
     print(json.dumps(out, indent=2))
 
 
+def cmd_review_together(args):
+    """Approve several versions with one confirmation, all or none (#814): `review approve`'s checks, for each."""
+    import sys
+    from .core.errors import ToolError
+    from .core.models import header, review_readiness
+    rv = _reviewer(cfgmod.load(args.config))
+    versions = []
+    for given in args.model:
+        if len(given) not in (2, 4) or given[0] not in MODEL_KINDS or not all(
+                g.isascii() and g.isdigit() for g in given[1:3]):
+            raise SystemExit(f"--model {' '.join(given)}: give a kind ({', '.join(MODEL_KINDS)}) and a version id, then, "
+                             "if you were shown them, its QC report's file id and when it was submitted")
+        kind, vid = given[0], int(given[1])
+        shown = {"qc_report_file_id": int(given[2]), "qc_ready_at": given[3]} if len(given) == 4 else {}
+        try:
+            h = header(rv.con, kind, vid)
+            r = review_readiness(rv.con, kind, vid, qc_report_file_id=shown.get("qc_report_file_id"),
+                                 qc_ready_at=shown.get("qc_ready_at"))
+        except ToolError as e:
+            raise SystemExit(f"{e}. Nothing was recorded.")
+        if not r["legacy_review"]["guard_passed"]:      # said before asking; checked again as they are recorded
+            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
+        versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
+                         "qc_ready_at": h["qc_ready_at"]})
+        print(f"approve: {kind} {h['model_name']} v{h['version']} (QC report {h['qc_ready_at']}, "
+              f"{(r['qc_report'] or {}).get('path')})")
+    if not sys.stdin.isatty():
+        raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
+    if input(f"All {len(versions)}, or none. Type 'approve' to confirm: ").strip().lower() != "approve":
+        print("Cancelled.")
+        return
+    try:
+        r = rv.approve_together(versions, args.comment)
+    except ToolError as e:
+        raise SystemExit(f"{e}. Nothing was recorded.")
+    print(r["spoken_summary"])
+
+
 def cmd_review(args):
     """Human review from the terminal (uses the reviewer profile)."""
     import json
@@ -2586,6 +2624,12 @@ def main(argv=None):
                        help="when the version you were shown was submitted (its qc_ready_at); refused if it was "
                             "resubmitted since (#339)")
         x.set_defaults(fn=cmd_review)
+    x = rv.add_parser("approve-together", help="approve several model versions with one confirmation, all or none")
+    x.add_argument("--model", action="append", nargs="+", required=True, metavar=("KIND", "ID"),
+                   help="a version to approve: its kind and id, then, if you were shown them, its QC report's file id "
+                        "and when it was submitted (refused if either changed); give --model for each version")
+    x.add_argument("--comment", help="recorded with each approval")
+    x.set_defaults(fn=cmd_review_together)
     x = rv.add_parser("open", help="open a model version in the review workbench: its QC report, comments with the "
                                    "modeler, and (from a terminal) approve or reject")
     x.add_argument("kind", choices=list(MODEL_KINDS))

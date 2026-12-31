@@ -897,6 +897,17 @@ class DataService:
                 "spoken_summary": f"Approved {kind} {h['model_name']} version {h['version']}."
                                   + studies.adoption_note(adoptions)}
 
+    def approve_together(self, versions: list[dict], comment: str | None = None) -> dict:
+        """Approve several qc_ready versions, all or none (#814). versions: kind, version_id, qc_report_file_id and
+        qc_ready_at of each, as for approve."""
+        done = models.approve_together(self.con, versions, self._reviewer(), comment)
+        from ..core import studies
+        adoptions = [a for h in done for a in studies.adopt_on_approval(self.con, h["kind"], h["id"],
+                                                                        self._reviewer())]
+        names = ", ".join(f"{h['kind']} {h['model_name']} version {h['version']}" for h in done)
+        return {"ok": True, "headers": done, "adoptions": adoptions,
+                "spoken_summary": f"Approved together: {names}." + studies.adoption_note(adoptions)}
+
     def reject(self, kind: str, version_id: int, qc_report_file_id: int, comment: str,
                qc_ready_at: str | None = None) -> dict:
         """Reject a qc_ready version with a comment explaining why. qc_report_file_id and qc_ready_at: as for

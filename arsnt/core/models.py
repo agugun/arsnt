@@ -493,6 +493,24 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
     return header(con, kind, version_id)
 
 
+def approve_together(con, versions: list[dict], reviewer: str, comment: str | None = None) -> list[dict]:
+    """Approve several versions, all or none (#814): each through decide, so by the same rules and with the same
+    record as approving it alone, in one transaction. versions: kind, version_id, qc_report_file_id and qc_ready_at
+    of each, as decide takes them. Returns their headers, geo first: res and well are built on it."""
+    order = ("geo", "fluid", "res", "well")
+    keys = [(v["kind"], int(v["version_id"])) for v in versions]
+    if len(keys) < 2:
+        raise ToolError(INVALID_INPUT, "name two or more versions to approve together")
+    if twice := sorted({k for k in keys if keys.count(k) > 1}):
+        raise ToolError(INVALID_INPUT, "named twice: " + ", ".join(f"{k} version {i}" for k, i in twice))
+    for kind, _ in keys:
+        _k(kind)
+    with atomic(con):
+        return [{"kind": v["kind"], **decide(con, v["kind"], int(v["version_id"]), "approved", reviewer,
+                                             v["qc_report_file_id"], comment, v.get("qc_ready_at"))}
+                for v in sorted(versions, key=lambda v: (order.index(v["kind"]), int(v["version_id"])))]
+
+
 # ----------------------------------------------------------------- spoken names
 _NUM = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
                                    "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}

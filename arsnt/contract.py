@@ -246,6 +246,9 @@ COMMANDS = {
     # --qc-report/--submitted and --view-sha256: what the engineer was shown; refused if it changed (#339)
     "review approve": {"args": "<kind> <version_id> [--comment TEXT] [--qc-report FILE_ID] [--submitted QC_READY_AT]",
                        "json": None, "exit": _DONE},
+    # each --model a version: REPORT SUBMITTED what the engineer was shown; one refused, none approved (#814)
+    "review approve-together": {"args": "--model KIND ID [REPORT SUBMITTED] --model ... [--comment TEXT]",
+                                "json": None, "exit": _DONE},
     "review reject": {"args": "<kind> <version_id> --comment TEXT [--qc-report FILE_ID] [--submitted QC_READY_AT]",
                       "json": None, "exit": _DONE},
     "review accept-init": {"args": "<deck_id> [--comment TEXT] [--view-sha256 SHA256]", "json": None, "exit": _DONE},
