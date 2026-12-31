@@ -137,12 +137,11 @@ def test_automatic_receipt_and_locked_preflight_reject_changed_external_source(c
     target = acceptance_preflight.ReviewedDecisionTarget(
         vid, receipt.review_id, receipt.inventory_sha256, reg.file_id, receipt.file_sha256,
         rid, files.sha256_of(report), ts)
-    with acceptance_preflight._locked_decision_preflight(cfg, target) as (_, checked):
-        assert not checked.acceptance_enabled
+    checked = acceptance_preflight.read_locked_decision_preflight(cfg, target)
+    assert not checked.acceptance_enabled
     changed.write_bytes(b"changed dependency")
     with pytest.raises(qc.PolicyError, match="inventory changed"):
-        with acceptance_preflight._locked_decision_preflight(cfg, target):
-            pytest.fail("stale review reached decision")
+        acceptance_preflight.read_locked_decision_preflight(cfg, target)
     state = auto_review_transport.read_auto_qc_status(cfg, vid)
     assert state["state"] == "stale"
     assert not state["retry_allowed"]

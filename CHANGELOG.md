@@ -8,9 +8,13 @@
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
+- Audit exact emitted legacy Well and notebook source records against independent captures without assigning policy classifications or engineering eligibility (#787)
+
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
+
+- Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)
 
 - Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
 
@@ -125,6 +129,8 @@
 - Add five mandatory draft fluid header and declared-usage observations to stored policy v2, including explicit unresolved alternate-family and noncandidate states; preserve raw evidence, historical receipts and locked production approval (#633)
 
 - Revalidate exact displayed fluid review receipt and legacy submission identities under a Core writer transaction for a future authorized decision; retain all draft blockers, existing read-only diagnostics and legacy approval behavior (#627)
+
+- Remove the writable connection escape from locked single-fluid preflight, preserving writer-serialized query-only diagnostic checks and legacy decision behavior without enabling engineering acceptance (#793)
 - Revalidate consolidated fluid selections and complete material-warning intents under one writer-serialized read-only transaction, preserving all draft blockers and legacy decisions (#663)
 - Bind the pinned approved fluid policy to the complete exact current review population, source route and material-warning intents under one serialized diagnostic transaction, without enabling engineering acceptance (#670)
 
@@ -315,6 +321,8 @@
 - Map existing RSVD/PBVD depth-profile exclusivity and global PVTO range comparisons to read-only revision-scoped evidence, preserving legacy severity and tolerances. (#459)
 
 - Add immutable versioned QA/QC policy and eligibility primitives for exact rule, profile, run, evidence and warning acknowledgment identities; no production approval or threshold changes. (#451)
+
+- Provide a source-pinned, owner-review-only classification and applicability register for 199 Rock/SCAL, Geological and Well source definitions without new criteria, rules, or acceptance activation (#792)
 
 - Map finite numeric validity and existing physical sign constraints across all stored fluid PVT numeric columns with revision-scoped cell evidence, without changing existing approval gates. (#455)
 

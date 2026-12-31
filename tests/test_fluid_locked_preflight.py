@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from arsnt.core import db, files, models, qc_policy as qc, review
+from arsnt.core.errors import ToolError
 from arsnt.fluid import acceptance_preflight as preflight, review_registry as registry
 from arsnt.fluid.review_inventory import read_workspace_fluid_review
 from tests.test_fluid_lab_policy_preview import raw_for
@@ -58,36 +59,58 @@ def test_exact_locked_revalidation_preserves_blockers_and_prevents_concurrent_wr
     expected = preflight.read_preflight(cfg, target.version_id, target.review_id,
                                        target.inventory_sha256, intents)
     calls = []
-    original = preflight._project
+    original = preflight._capture
 
-    def observed(*args):
-        # Even during the detached projection a second connection cannot begin a write.
+    def observed(cfg, con, *args):
+        assert con.in_transaction and con.execute("PRAGMA query_only").fetchone()[0] == 1
+        # An actual legacy approve on the diagnostic connection is refused,
+        # even with a valid current submission (legacy behavior elsewhere is unchanged).
+        with pytest.raises(ToolError, match="readonly"):
+            models.decide(con, "fluid", target.version_id, "approved", "test reviewer",
+                          target.report_file_id, qc_ready_at=target.submitted_at)
         with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
             with pytest.raises(sqlite3.OperationalError, match="locked"):
                 competitor.execute("BEGIN IMMEDIATE")
-        calls.append(True)
-        return original(*args)
+        calls.append(con)
+        return original(cfg, con, *args)
 
-    monkeypatch.setattr(preflight, "_project", observed)
+    monkeypatch.setattr(preflight, "_capture", observed)
     before = cfg.database.read_bytes(), _files(cfg)
-    with preflight._locked_decision_preflight(cfg, target, intents) as (con, result):
-        assert con.in_transaction
-        assert result == expected
-        assert result.legacy.guard_passed
-        assert not result.acceptance_enabled
-        assert result.engineering_acceptance == "not_evaluated"
-        assert {"approved_policy_unavailable", "complete_engineering_coverage_unverified",
-                "human_authorization_required", "mandatory_failed",
-                "material_warning_unacknowledged"} <= {b.code for b in result.blockers}
-        assert sum(b.draft_intent_supplied for b in result.blockers) == len(intents)
-        with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
-            with pytest.raises(sqlite3.OperationalError, match="locked"):
-                competitor.execute("BEGIN IMMEDIATE")
-    assert calls == [True]
+    result = preflight.read_locked_decision_preflight(cfg, target, intents)
+    assert isinstance(result, preflight.FluidAcceptancePreflight)
+    assert result == expected
+    assert result.legacy.guard_passed
+    assert not result.acceptance_enabled
+    assert result.engineering_acceptance == "not_evaluated"
+    assert {"approved_policy_unavailable", "complete_engineering_coverage_unverified",
+            "human_authorization_required", "mandatory_failed",
+            "material_warning_unacknowledged"} <= {b.code for b in result.blockers}
+    assert sum(b.draft_intent_supplied for b in result.blockers) == len(intents)
+    assert len(calls) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        calls[0].execute("SELECT 1")
+    assert not hasattr(preflight, "_locked_decision_preflight")
     _unchanged(cfg, before)
     with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
         competitor.execute("BEGIN IMMEDIATE")
         competitor.execute("ROLLBACK")
+
+
+def test_legacy_decision_stays_separate_and_not_engineering_acceptance(cfg, submitted):
+    target, _, _, _ = submitted
+    result = preflight.read_locked_decision_preflight(cfg, target)
+    assert result.legacy.guard_passed and not result.acceptance_enabled
+    # Existing legacy decision operation is intentionally separate. This is
+    # historical/operational provenance, not an authenticated engineer.
+    with closing(db.connect(cfg.database)) as con:
+        models.decide(con, "fluid", target.version_id, "approved", "legacy test reviewer",
+                      target.report_file_id, qc_ready_at=target.submitted_at)
+        readiness = models.review_readiness(con, "fluid", target.version_id)
+        assert readiness["status"] == "approved"
+        assert readiness["recorded_decision"]["provenance"] == "recorded_reviewer"
+        assert readiness["engineering_acceptance"]["state"] == "not_evaluated"
+    with pytest.raises(qc.PolicyError, match="submission changed"):
+        preflight.read_locked_decision_preflight(cfg, target)
 
 
 @pytest.mark.parametrize("field,value,why", [
@@ -102,8 +125,7 @@ def test_wrong_identity_refused(cfg, submitted, field, value, why):
     target, _, _, _ = submitted
     before = cfg.database.read_bytes(), _files(cfg)
     with pytest.raises(qc.PolicyError, match=why):
-        with preflight._locked_decision_preflight(cfg, replace(target, **{field:value})):
-            pytest.fail("refused target reached transaction body")
+        preflight.read_locked_decision_preflight(cfg, replace(target, **{field:value}))
     _unchanged(cfg, before)
 
 
@@ -131,29 +153,39 @@ def test_current_target_changes_refused(cfg, submitted, change, why):
             review.add_comment(con, "fluid", target.version_id, "check", "engineer")
     before = cfg.database.read_bytes(), _files(cfg)
     with pytest.raises(qc.PolicyError, match=why):
-        with preflight._locked_decision_preflight(cfg, target):
-            pytest.fail("refused target reached transaction body")
+        preflight.read_locked_decision_preflight(cfg, target)
     _unchanged(cfg, before)
 
 
-def test_transaction_rolls_back_if_future_caller_fails(cfg, submitted):
+def test_projection_failure_releases_lock_and_keeps_state(cfg, submitted, monkeypatch):
     target, _, _, _ = submitted
     before = cfg.database.read_bytes(), _files(cfg)
-    with pytest.raises(RuntimeError, match="simulated decision refusal"):
-        with preflight._locked_decision_preflight(cfg, target) as (con, result):
-            # A synthetic change in tests only, never a production decision.
-            models.return_to_draft(con, "fluid", target.version_id)
-            raise RuntimeError("simulated decision refusal")
+    observed = []
+
+    def refuse(cfg, con, *args):
+        assert con.in_transaction
+        assert con.execute("PRAGMA query_only").fetchone()[0] == 1
+        observed.append(con)
+        raise RuntimeError("simulated projection refusal")
+
+    monkeypatch.setattr(preflight, "_capture", refuse)
+    with pytest.raises(RuntimeError, match="simulated projection refusal"):
+        preflight.read_locked_decision_preflight(cfg, target)
+    assert len(observed) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        observed[0].execute("SELECT 1")
     _unchanged(cfg, before)
+    with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
+        competitor.execute("BEGIN IMMEDIATE")
+        competitor.execute("ROLLBACK")
 
 
-def test_invalid_warning_intent_refused_before_yield(cfg, submitted):
+def test_invalid_warning_intent_refused_without_writes(cfg, submitted):
     target, captured, _, _ = submitted
     invalid = replace(intent(*findings(captured, "material_warning")[0]), finding_sha256="f"*64)
     before = cfg.database.read_bytes(), _files(cfg)
     with pytest.raises(qc.PolicyError):
-        with preflight._locked_decision_preflight(cfg, target, (invalid,)):
-            pytest.fail("invalid intent reached transaction body")
+        preflight.read_locked_decision_preflight(cfg, target, (invalid,))
     _unchanged(cfg, before)
 
 
