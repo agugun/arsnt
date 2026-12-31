@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
+
 - Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
 
 - Add a test-only synthetic in-memory workspace-scoped engineer enrollment and exact canonical action challenge lifecycle, with no production authority or acceptance integration (#760)
