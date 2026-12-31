@@ -626,20 +626,20 @@ def cmd_review_together(args):
         except ToolError as e:
             raise SystemExit(f"{e}. Nothing was recorded.")
         if not r["legacy_review"]["guard_passed"]:      # said before asking; checked again as they are recorded
-            raise SystemExit(f"{r['legacy_review']['message']}. None was approved.")
+            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
         versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
                          "qc_ready_at": h["qc_ready_at"]})
         print(f"approve: {kind} {h['model_name']} v{h['version']} (QC report {h['qc_ready_at']}, "
               f"{(r['qc_report'] or {}).get('path')})")
     if not sys.stdin.isatty():
         raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
-    if input(f"Type 'approve' to approve all {len(versions)}: ").strip().lower() != "approve":
+    if input(f"All {len(versions)}, or none. Type 'approve' to confirm: ").strip().lower() != "approve":
         print("Cancelled.")
         return
     try:
         r = rv.approve_together(versions, args.comment)
     except ToolError as e:
-        raise SystemExit(f"{e}. None was approved.")
+        raise SystemExit(f"{e}. Nothing was recorded.")
     print(r["spoken_summary"])
 
 
