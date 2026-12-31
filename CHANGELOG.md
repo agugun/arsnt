@@ -73,6 +73,8 @@
 - Capture immutable, read-only parser-consumed root and nested INCLUDE source snapshots before direct fluid import, bind closure digests and external drift detection to fluid component dependencies, and fail closed on missing/cyclic/escaping/corrupt sources while preserving historical receipts and locked acceptance (#657)
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
+
+- Bind a complete offline engineer review presentation to an exact retained canonical request and one-time challenge without provider proof or authorization (#782)
 - Add internal exact-context draft generation artifact binding with deterministic digest and mismatch refusal; no protected persistence or approval integration (#693)
 
 - Bind owner-pinned launcher manifest and exact verified canonical workspace enrollment to an independent job workspace identity, without deployment or approval changes (#711)
