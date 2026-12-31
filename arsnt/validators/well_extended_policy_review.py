@@ -12,7 +12,7 @@ import json
 
 SCHEMA = "arsnt.well_extended_policy_review.v1"
 SOURCE_SHA256 = {
-    "arsnt/validators/well.py": "3b6a6d7967fb3e5d584630d0ab9b7474e1bab1391bc41078ff2530876c3815b4",
+    "arsnt/validators/well.py": "f0a7f1b24d925323d40a39dfeb240e4afbac592b1c691600acca6c8921257847",
     "arsnt/notebooks/well_qc_lib.py": "affe29ba746cbcabc409b119a0ce1a67b3c2fb4579f040757e2e062b32636d93",
 }
 
@@ -51,7 +51,8 @@ LEGACY = (
     _legacy("injection_rate", "control_value", "valid injector RATE prediction has non-None inj_rate; "
             "can also emit required_target"),
     _legacy("history_rates", "history_rates", "valid producer HISTORY control has at least one non-None oil/water/gas rate"),
-    _legacy("completion_required", "completions", "each stored well has at least one completion"),
+    _legacy("completion_required", "completions", "each stored well with an OPEN event, or in an imported version, "
+            "has at least one completion"),
     _legacy("event_required", "events", "stored well without any control events warns", "warning"),
     _legacy("group_control_ref", "group_controls", "group controls reference FIELD or stored group"),
 )

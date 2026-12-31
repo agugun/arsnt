@@ -103,8 +103,13 @@ def validate(con, vid: int) -> list[dict]:
             iss.error("control_value", "injector needs an injection rate", where)
         if e["mode"] == "HISTORY" and not inj and all(e[c] is None for c in ("oil_rate", "water_rate", "gas_rate")):
             iss.error("history_rates", "history row needs observed rates", where)
+    # a well that never opens needs no completion (#810); one that opens does, or Flow keeps it shut and only logs it.
+    # An imported deck can open a well with a keyword kept as text (WELOPEN), which these events don't show
+    opened = {e["well_name"] for e in events if e["status"] == "OPEN"}
+    imported = h.get("origin") == "imported"
     for name, w in wells.items():
-        if not any(c for c in rows(con, "SELECT 1 FROM well_completions WHERE version_id=? AND well_name=?", vid, name)):
+        if (imported or name in opened) and \
+                not rows(con, "SELECT 1 FROM well_completions WHERE version_id=? AND well_name=? LIMIT 1", vid, name):
             iss.error("completions", f"well {name} has no completions")
         if not any(e["well_name"] == name for e in events):
             iss.warn("events", f"well {name} has no control events")
