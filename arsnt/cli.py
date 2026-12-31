@@ -407,6 +407,33 @@ def cmd_deck_init_state(args):
     print(rendered)
 
 
+def cmd_deck_init_zones(args):
+    """Fluids in place and regions of a deck's initial state by zone and by layer (#757). Read-only."""
+    from .deck.init_zones import read_workspace_init_zones
+    _print_init(args, read_workspace_init_zones)
+
+
+def cmd_deck_init_mobile_water(args):
+    """Water that can flow above the OWC in a deck's initial state (#766). Read-only."""
+    from .deck.init_mobile_water import read_workspace_mobile_water
+    _print_init(args, read_workspace_mobile_water)
+
+
+def _print_init(args, read) -> None:
+    """What `read` gives of the deck's initialization view, as JSON; a refusal on stderr with exit 1."""
+    import json
+    import sqlite3
+
+    from .core.errors import ToolError
+
+    try:
+        rendered = json.dumps(read(cfgmod.load(args.config), args.deck_id), indent=2, allow_nan=False)
+    except (ToolError, sqlite3.Error, OSError, ValueError, LookupError, RuntimeError, TypeError, OverflowError) as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from None
+    print(rendered)
+
+
 def cmd_deck_qc_data(args):
     """Declared read-only initialization & FIP QA/QC dataset transport for Studio (#522 / #441)."""
     import json
@@ -2625,6 +2652,16 @@ def main(argv=None):
                                                       "cells outside it null, the stats over it only")
     x.add_argument("--json", action="store_true", required=True, help="emit the JSON answer")
     x.set_defaults(fn=cmd_deck_init_state)
+    x = dk.add_parser("init-zones", help="fluids in place and region numbers of a deck's initial state, by zone and by "
+                                         "layer, from its initialization view (read-only)")
+    x.add_argument("deck_id", type=int)
+    x.add_argument("--json", action="store_true", required=True, help="print one JSON document")
+    x.set_defaults(fn=cmd_deck_init_zones)
+    x = dk.add_parser("init-mobile-water", help="water above the critical saturation in cells above the OWC, per "
+                                                "equilibration region, from the initialization view (read-only)")
+    x.add_argument("deck_id", type=int)
+    x.add_argument("--json", action="store_true", required=True, help="print one JSON document")
+    x.set_defaults(fn=cmd_deck_init_mobile_water)
     x = dk.add_parser("compare", help="are two decks the same simulation deck? (parsed: grid, tables, arrays, schedule)")
     x.add_argument("original")
     x.add_argument("generated")
