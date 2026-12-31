@@ -178,6 +178,32 @@ class SimService:
                 say += f" No new log output for {runner._dur(prog['log_age_s'])}: it may be stuck."
         return {"ok": True, "run": r, "progress": prog, "log_tail": tail, "spoken_summary": say}
 
+    def stop_run(self, run_id: int, by: str, grace_s: float = 10.0) -> dict:
+        """Stop a running simulation (#800), for a person at a terminal: `arsnt runs stop`, not an agent's tool. It is
+        recorded as failed, with a note of who stopped it, when and how far it got; its output files are kept."""
+        r = self._refresh(run_id)
+        if r["status"] != "running":
+            raise ToolError(INVALID_INPUT, f"run {run_id} is {r['status']}, not running: there is nothing to stop")
+        try:
+            ended = runner.stop(r["pid"], r["out_dir"], grace_s)
+        except PermissionError as e:
+            raise ToolError(INVALID_INPUT, f"run {run_id} belongs to another user: it can't be stopped from "
+                                           "here") from e
+        if ended is False:
+            raise ToolError(INVALID_INPUT, f"run {run_id} (process {r['pid']}) didn't stop, and is still running")
+        log = Path(r["log_path"] or "")
+        if ended is None or (log.is_file() and runner.progress(log)["state"] == "finished"):
+            r = self._refresh(run_id)
+            return {"ok": True, "stopped": False, "run": r,
+                    "spoken_summary": f"Run {run_id} ended before it could be stopped: it is {r['status']}."}
+        note = "; ".join(x for x in (r["note"], f"stopped by {by} on {_now()}, at {runner.how_far(log)}") if x)
+        # whatever another session recorded when it saw the process end, this is why it did
+        self.con.execute("UPDATE runs SET status='failed', finished_at=COALESCE(finished_at, ?), note=? WHERE id=? AND "
+                         "status IN ('running', 'failed')", (_now(), note, run_id))
+        return {"ok": True, "stopped": True, "run": self._run(run_id),
+                "spoken_summary": f"Stopped run {run_id} at {runner.how_far(log)}. It is recorded as failed; its files "
+                                  f"are kept in {r['out_dir']}."}
+
     def wait(self, run_id: int, timeout_s: int = 600) -> dict:
         """Wait for a run to finish (up to timeout_s), then store its results."""
         p = self.procs.get(run_id)

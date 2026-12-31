@@ -835,7 +835,8 @@ def _flow_process(out_dir: Path) -> tuple[int | None, float]:
 
 
 def cmd_runs(args):
-    """List runs, store a finished one's results, or follow one live (a run id, a run folder or a run.log; default: the latest run)."""
+    """List runs, store a finished one's results, stop one, or follow one live (a run id, a run folder or a run.log;
+    default: the latest run)."""
     import os
     import sys
     import time
@@ -856,6 +857,13 @@ def cmd_runs(args):
         from .servers.sim_server import SimService
         from .servers.sim_server import wrap as swrap
         r = swrap(SimService(cfg), "store_results")(run_id=args.run)
+        print(r.get("spoken_summary") or r.get("message"))
+        raise SystemExit(0 if r.get("ok") else 2)
+    if args.rcmd == "stop":
+        import getpass
+        from .servers.sim_server import SimService
+        from .servers.sim_server import wrap as swrap
+        r = swrap(SimService(cfg), "stop_run")(run_id=args.run, by=getpass.getuser(), grace_s=args.grace)
         print(r.get("spoken_summary") or r.get("message"))
         raise SystemExit(0 if r.get("ok") else 2)
     target, pid, started, finished = args.run, None, None, None
@@ -2674,6 +2682,10 @@ def main(argv=None):
     rn.add_parser("list", help="runs started by the run agent").set_defaults(fn=cmd_runs)
     x = rn.add_parser("store", help="store a finished run's results (when storing them after the run failed)")
     x.add_argument("run", type=int, help="run id")
+    x.set_defaults(fn=cmd_runs)
+    x = rn.add_parser("stop", help="stop a running simulation; it is recorded as failed, with who stopped it")
+    x.add_argument("run", type=int, help="run id")
+    x.add_argument("--grace", type=float, default=10.0, help="seconds Flow gets to stop before it is killed")
     x.set_defaults(fn=cmd_runs)
     x = rn.add_parser("watch", help="follow a run: report step, date, %% done, elapsed, time left, stalls")
     x.add_argument("run", nargs="?", help="run id, a run folder or a run.log (default: the latest run)")
