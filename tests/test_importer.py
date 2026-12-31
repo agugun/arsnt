@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from arsnt.core.models import header
+from arsnt.core.warning_review import findings
 from arsnt.deck.import_pipeline import import_to_drafts, verify
 from arsnt.servers.data_server import DataService
 
@@ -15,7 +17,10 @@ def approve(cfg, name):
     for p in rv.list_pending_reviews()["pending"]:
         if p["model_name"].startswith(name + "_"):
             rid = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])["qc_report"]["id"]
-            assert rv.approve(kind=p["kind"], version_id=p["version_id"], qc_report_file_id=rid)["ok"]
+            why = {f["finding"]: "as the deck gives it" for f in
+                   findings(rv.con, p["kind"], header(rv.con, p["kind"], p["version_id"])) if f["needs_justification"]}
+            assert rv.approve(kind=p["kind"], version_id=p["version_id"], qc_report_file_id=rid,
+                              justifications=why)["ok"]
 
 
 def roundtrip(cfg, deck, name):

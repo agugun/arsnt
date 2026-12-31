@@ -1,4 +1,4 @@
-"""#811: the approved QC classification as a pinned rule set that nothing uses yet."""
+"""#811: the approved QC classification as a pinned rule set."""
 from collections import Counter
 from pathlib import Path
 
@@ -61,7 +61,8 @@ def test_a_changed_definition_or_decision_is_refused(monkeypatch):
         Q.pinned()
 
 
-def test_nothing_uses_it():
-    assert Q.STATUS == "inactive_pending_owner_approval"
-    users = [p for p in (ROOT / "arsnt").rglob("*.py") if p.name != "qc_rule_set.py" and "qc_rule_set" in p.read_text()]
-    assert users == []
+def test_only_the_justifications_use_it():
+    assert Q.STATUS == "material_in_use_mandatory_inactive"
+    users = [p.name for p in (ROOT / "arsnt").rglob("*.py")
+             if p.name != "qc_rule_set.py" and "qc_rule_set" in p.read_text()]
+    assert users == ["warning_review.py"]

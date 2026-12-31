@@ -605,13 +605,53 @@ def cmd_review_readiness(args):
     print(json.dumps(out, indent=2))
 
 
+def _given_justifications(args) -> dict[str, str]:
+    """--justify FINDING TEXT, given more than once: finding -> text."""
+    out = {}
+    for finding, text in getattr(args, "justify", None) or []:
+        if finding in out:
+            raise SystemExit(f"--justify {finding}: given twice. Nothing was recorded.")
+        out[finding] = text
+    return out
+
+
+def _show_findings(found: list[dict]) -> list[dict]:
+    """What QC found, printed before the decision; returns the material warnings, which need a justification (#815)."""
+    from .core.warning_review import describe
+    for f in found:
+        what = {"material": "material warning", "mandatory": "MANDATORY CHECK FAILED"}.get(f["class"], f["status"])
+        print(f"  {what}: {describe(f)}")
+    return [f for f in found if f["needs_justification"]]
+
+
+def _justify(needed: list[dict], given: dict[str, str], ask: bool) -> dict[str, str]:
+    """A justification for each material warning: the one given, or asked for (ask: at a person's terminal, when no
+    program named what it showed them)."""
+    from .core.warning_review import describe
+    out = dict(given)
+    missing = [f for f in needed if not (given.get(f["finding"]) or "").strip()]
+    if missing and not ask:
+        raise SystemExit("material warning(s) to justify before approving: " + "; ".join(
+            f"{describe(f)} [{f['finding']}]" for f in missing) + ". Give --justify FINDING TEXT for each, or approve "
+            "without --qc-report and --submitted to be asked. Nothing was recorded.")
+    for f in missing:
+        try:
+            text = input(f"Why is this acceptable? {describe(f)}\n> ").strip()
+        except EOFError:
+            text = ""
+        if not text:
+            raise SystemExit("A material warning needs a justification. Nothing was recorded.")
+        out[f["finding"]] = text
+    return out
+
+
 def cmd_review_together(args):
     """Approve several versions with one confirmation, all or none (#814): `review approve`'s checks, for each."""
     import sys
     from .core.errors import ToolError
     from .core.models import header, review_readiness
     rv = _reviewer(cfgmod.load(args.config))
-    versions = []
+    versions, justify = [], _given_justifications(args)
     for given in args.model:
         if len(given) not in (2, 4) or given[0] not in MODEL_KINDS or not all(
                 g.isascii() and g.isdigit() for g in given[1:3]):
@@ -627,15 +667,25 @@ def cmd_review_together(args):
             raise SystemExit(f"{e}. Nothing was recorded.")
         if not r["legacy_review"]["guard_passed"]:      # said before asking; checked again as they are recorded
             raise SystemExit(f"{r['legacy_review']['message']}. None was approved.")
-        versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
-                         "qc_ready_at": h["qc_ready_at"]})
         print(f"approve: {kind} {h['model_name']} v{h['version']} (QC report {h['qc_ready_at']}, "
               f"{(r['qc_report'] or {}).get('path')})")
+        needed = _show_findings(r["qc_findings"])
+        mine = {f["finding"]: justify.pop(f["finding"]) for f in needed if f["finding"] in justify}
+        versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
+                         "qc_ready_at": h["qc_ready_at"], "justifications": mine, "needed": needed, "shown": shown})
+    if justify:
+        raise SystemExit(f"--justify {', '.join(justify)}: not a material warning of these versions as they were "
+                         "submitted. None was approved.")
+    for v in versions:                  # what a program showed is given with its justifications, never asked for
+        if v["shown"]:
+            _justify(v["needed"], v["justifications"], ask=False)
     if not sys.stdin.isatty():
         raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
     if input(f"Type 'approve' to approve all {len(versions)}: ").strip().lower() != "approve":
         print("Cancelled.")
         return
+    versions = [{**{k: v[k] for k in v if k not in ("needed", "shown")},
+                 "justifications": _justify(v["needed"], v["justifications"], ask=True)} for v in versions]
     try:
         r = rv.approve_together(versions, args.comment)
     except ToolError as e:
@@ -727,6 +777,15 @@ def cmd_review(args):
             raise SystemExit(f"open change comment(s) on {args.kind} {q['model_name']} v{q['version']}: "
                              + ", ".join(f"#{i}" for i in blockers) + "; they are answered first (or reject the "
                              "version). See them with `arsnt review feedback`.")
+    given, needed = _given_justifications(args), []
+    if args.rcmd == "approve":
+        from .core.models import review_readiness
+        r = review_readiness(rv.con, args.kind, args.version_id)
+        if not r["legacy_review"]["guard_passed"]:
+            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
+        needed = _show_findings(r["qc_findings"])
+        if shown_report is not None or shown_at is not None:
+            _justify(needed, given, ask=False)
     import sys
     if not sys.stdin.isatty():
         raise SystemExit("Approvals need an interactive terminal (a person typing). Agents can't approve.")
@@ -734,10 +793,11 @@ def cmd_review(args):
     if input(f"Type '{word}' to confirm: ").strip().lower() != word:
         print("Cancelled.")
         return
-    decide = rv.reject if args.rcmd == "reject" else rv.approve
+    decide, more = (rv.reject, {}) if args.rcmd == "reject" else \
+        (rv.approve, {"justifications": _justify(needed, given, ask=True)})
     try:
         r = decide(kind=args.kind, version_id=args.version_id, qc_report_file_id=rid, comment=args.comment,
-                   qc_ready_at=q["qc_ready_at"])
+                   qc_ready_at=q["qc_ready_at"], **more)
     except ToolError as e:
         raise SystemExit(f"{e}. Nothing was recorded.")
     print(r["spoken_summary"])
@@ -2623,12 +2683,19 @@ def main(argv=None):
         x.add_argument("--submitted", metavar="QC_READY_AT", type=_given,
                        help="when the version you were shown was submitted (its qc_ready_at); refused if it was "
                             "resubmitted since (#339)")
+        if name == "approve":
+            x.add_argument("--justify", nargs=2, action="append", metavar=("FINDING", "TEXT"),
+                           help="why a material warning is acceptable; FINDING is its id in `review readiness --json` "
+                                "(asked for at the terminal when not given)")
         x.set_defaults(fn=cmd_review)
     x = rv.add_parser("approve-together", help="approve several model versions with one confirmation, all or none")
     x.add_argument("--model", action="append", nargs="+", required=True, metavar=("KIND", "ID"),
                    help="a version to approve: its kind and id, then, if you were shown them, its QC report's file id "
                         "and when it was submitted (refused if either changed); give --model for each version")
     x.add_argument("--comment", help="recorded with each approval")
+    x.add_argument("--justify", nargs=2, action="append", metavar=("FINDING", "TEXT"),
+                   help="why a material warning is acceptable; FINDING is its id in `review readiness --json` "
+                        "(asked for at the terminal when not given)")
     x.set_defaults(fn=cmd_review_together)
     x = rv.add_parser("open", help="open a model version in the review workbench: its QC report, comments with the "
                                    "modeler, and (from a terminal) approve or reject")

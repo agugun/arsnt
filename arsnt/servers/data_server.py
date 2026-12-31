@@ -173,7 +173,8 @@ class DataService:
             # Core's rules hold here too: a version with an open change comment stays waiting for a person (#336)
             try:
                 auto = models.decide(self.con, kind, version_id, "approved", AUTO_REVIEWER, qc_report_file_id,
-                                     "auto-approved: [study] auto_approve = true and the validator passed")
+                                     "auto-approved: [study] auto_approve = true and the validator passed",
+                                     automatic=True)
             except ToolError:
                 auto = None
         if auto:
@@ -885,12 +886,13 @@ class DataService:
         return {"ok": True, **r, "spoken_summary": say}
 
     def approve(self, kind: str, version_id: int, qc_report_file_id: int, comment: str | None = None,
-                qc_ready_at: str | None = None) -> dict:
+                qc_ready_at: str | None = None, justifications: dict[str, str] | None = None) -> dict:
         """Approve a qc_ready version. qc_report_file_id must be the report you reviewed (get_qc_report), and
         qc_ready_at its submission time from there: a version whose report changed or that was resubmitted since,
-        or with an open change comment, is refused."""
+        or with an open change comment, is refused. justifications: why each material warning is acceptable, by the
+        finding's id; a refusal lists those that need one."""
         h = models.decide(self.con, kind, version_id, "approved", self._reviewer(), qc_report_file_id, comment,
-                          qc_ready_at)
+                          qc_ready_at, justifications)
         from ..core import studies
         adoptions = studies.adopt_on_approval(self.con, kind, version_id, self._reviewer())   # first ones only (#680)
         return {"ok": True, "header": h, "adoptions": adoptions,
@@ -898,8 +900,8 @@ class DataService:
                                   + studies.adoption_note(adoptions)}
 
     def approve_together(self, versions: list[dict], comment: str | None = None) -> dict:
-        """Approve several qc_ready versions, all or none (#814). versions: kind, version_id, qc_report_file_id and
-        qc_ready_at of each, as for approve."""
+        """Approve several qc_ready versions, all or none (#814). versions: kind, version_id, qc_report_file_id,
+        qc_ready_at and justifications of each, as for approve."""
         done = models.approve_together(self.con, versions, self._reviewer(), comment)
         from ..core import studies
         adoptions = [a for h in done for a in studies.adopt_on_approval(self.con, h["kind"], h["id"],

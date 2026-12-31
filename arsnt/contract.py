@@ -239,15 +239,18 @@ COMMANDS = {
                                              "made again meanwhile), the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
-                                  "qc_report", "open_change_comments", "recorded_decision", "legacy_review",
+                                  "qc_report", "open_change_comments", "qc_findings", "recorded_decision",
+                                  "legacy_review",
                                   "engineering_acceptance"],
                          "exit": {"0": "readiness snapshot (including blocked versions)",
                                   "1": "refused or failed, the reason on stderr"}},
     # --qc-report/--submitted and --view-sha256: what the engineer was shown; refused if it changed (#339)
-    "review approve": {"args": "<kind> <version_id> [--comment TEXT] [--qc-report FILE_ID] [--submitted QC_READY_AT]",
+    "review approve": {"args": "<kind> <version_id> [--comment TEXT] [--qc-report FILE_ID] [--submitted QC_READY_AT] "
+                               "[--justify FINDING TEXT]...",
                        "json": None, "exit": _DONE},
     # each --model a version: REPORT SUBMITTED what the engineer was shown; one refused, none approved (#814)
-    "review approve-together": {"args": "--model KIND ID [REPORT SUBMITTED] --model ... [--comment TEXT]",
+    "review approve-together": {"args": "--model KIND ID [REPORT SUBMITTED] --model ... [--comment TEXT] "
+                                        "[--justify FINDING TEXT]...",
                                 "json": None, "exit": _DONE},
     "review reject": {"args": "<kind> <version_id> --comment TEXT [--qc-report FILE_ID] [--submitted QC_READY_AT]",
                       "json": None, "exit": _DONE},

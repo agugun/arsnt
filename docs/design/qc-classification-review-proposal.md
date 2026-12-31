@@ -1,10 +1,11 @@
 # Engineering QA/QC classification review proposal (#792)
 
-**Classified by the owner on 2026-12-31; not active.** The register below was the
+**Classified by the owner on 2026-12-31.** The register below was the
 proposal. The owner decided all 185 rules in two comments on #439, and
 `arsnt/validators/qc_rule_set.py` (#811) records them as a versioned, pinned rule
-set that no validator, review or approval reads. Activating it needs the owner's
-separate approval of that version. The other 14 rows are availability or
+set. Its material class is in use: approving a version needs a justification of
+each material warning (#815). Its mandatory class blocks nothing yet: that needs
+the owner's separate approval of that version. The other 14 rows are availability or
 descriptive rows, not rules.
 
 ## Owner's decision

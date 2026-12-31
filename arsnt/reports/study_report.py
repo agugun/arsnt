@@ -311,6 +311,7 @@ def build(cfg, con, study: str) -> Doc:
             doc.items([str(a) for a in assumptions])
 
     # 5. review decisions
+    from ..core.warning_review import describe, recorded
     doc.h(2, "5 Review decisions")
     dec = []
     names = {k: (versions[k] or {}).get("model_name") or (spec.get("models") or {}).get(k) for k in KINDS}
@@ -318,8 +319,10 @@ def build(cfg, con, study: str) -> Doc:
         for a in _rows(con, f"SELECT a.*, v.version FROM approvals a JOIN {k}_model_versions v ON v.id = a.version_id "
                             f"JOIN {k}_models m ON m.id = v.{k}_model_id WHERE a.model_kind = ? AND m.name = ? "
                             "ORDER BY a.id", k, names[k]):
+            why = [a["comment"]] if a["comment"] else []
+            why += [f"{describe(j)}: {j['justification']}" for j in recorded(con, a["id"])]       # #815
             dec.append([a["decided_at"], f"{k} {names[k]} v{a['version']}", a["decision"], a["reviewer"],
-                        a["comment"] or "-"])
+                        "; ".join(why) or "-"])
     decks = _study_decks(con, s, tasks, deck_id)
     for r in _rows(con, f"SELECT r.*, d.name FROM init_reviews r JOIN decks d ON d.id = r.deck_id WHERE r.deck_id IN "
                         f"({','.join('?' * len(decks)) or 'NULL'}) ORDER BY r.id", *decks):
