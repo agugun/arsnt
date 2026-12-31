@@ -64,7 +64,8 @@ def submission_id(model_id, version_id, report_id, full_timestamp):
                            model_id, version_id, report_id, full_timestamp]))
 
 
-class TestAtomicChallengeDecisionRehearsal(unittest.TestCase):
+class AtomicChallengeDecisionFixture:
+    """Shared test-only disposable fixture; no installed callers."""
     # Reuse the earlier actual legacy submission fixture, not its record path.
     _submit = prior.TestLinkedDecisionPersistenceRehearsal._submit
 
@@ -132,6 +133,14 @@ class TestAtomicChallengeDecisionRehearsal(unittest.TestCase):
     def save(con, state):
         con.execute("UPDATE atomic_lab_state SET snapshot=? WHERE id=1", (_encode(_snapshot(state)),))
 
+    def verify_fixture_assertion(self, con, state, raw, actor, now):
+        """Unsigned rehearsal deliberately does not verify a proof."""
+        return None
+
+    def record_fixture_assertion(self, con, challenge_id, verified):
+        """Unsigned rehearsal deliberately records no proof."""
+        assert verified is None
+
     def apply(self, con, raw=None, actor=ACTOR, now=NOW):
         """Only this test's temporary Core DB; no arbitrary workspace path."""
         raw = self.raw if raw is None else raw
@@ -149,6 +158,7 @@ class TestAtomicChallengeDecisionRehearsal(unittest.TestCase):
         # synthetic linkage and warnings are committed/rolled back together.
         with db.transaction(con):
             state = self.load(con)
+            assertion = self.verify_fixture_assertion(con, state, raw, actor, now)
             state.consume_synthetic(self.challenge.challenge_id, raw, principal_id=actor, now=now)
             request = parse_canonical_decision_request(raw)
             if request.purpose != "accept":
@@ -156,6 +166,7 @@ class TestAtomicChallengeDecisionRehearsal(unittest.TestCase):
             cid = self.challenge.challenge_id
             con.execute("INSERT INTO atomic_lab_batch VALUES (?,?,?,?,?)",
                         (cid, request.context.request_id, decision_request_digest(request), raw, actor))
+            self.record_fixture_assertion(con, cid, assertion)
             for pos, s in enumerate(request.selections):
                 h = models.header(con, "fluid", s.version_id)
                 stamp = h["qc_ready_at"]
@@ -215,6 +226,8 @@ class TestAtomicChallengeDecisionRehearsal(unittest.TestCase):
         self.assertEqual(con.execute("SELECT reviewer FROM approvals ORDER BY id").fetchone()[0], "historical fixture")
         self.assertEqual(con.execute("SELECT count(*) FROM decks").fetchone()[0], 0)
 
+
+class TestAtomicChallengeDecisionRehearsal(AtomicChallengeDecisionFixture, unittest.TestCase):
     def test_atomic_linkage_restart_and_replay(self):
         self.apply(self.con)
         con = db.connect(self.path)
