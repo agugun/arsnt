@@ -17,6 +17,7 @@
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
+- `arsnt review approve-together --model KIND ID --model KIND ID ...` approves several waiting model versions with one confirmation, all or none: each passes the checks `review approve` makes and gets the same record, and when one is refused, none is approved (#814)
 - `arsnt runs stop <run_id>` stops a running simulation: Flow is asked to stop, then killed after `--grace` seconds, and only if the process is proven to be the run's. The run is recorded as failed, with a note saying who stopped it, when and how far it got; its files are kept (#800)
 
 - Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)

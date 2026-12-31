@@ -769,6 +769,17 @@ Core adds no check, threshold or finding here. A pending or failed capture doesn
   - **exit 1:** with the reason on stderr, for a submission that isn't the current one (nothing is recorded), or
     QC that still isn't there (recorded as failed).
 
+## Approving several versions together (#814)
+
+`arsnt review approve-together --model <kind> <id> [<report> <submitted>] --model ... [--comment TEXT]`: a person
+approves two or more waiting versions with one confirmation (they type `approve`).
+- **All or none:** each version passes `review approve`'s checks, in one transaction. When one is refused, none is
+  recorded: exit 1, with the version and the reason on stderr.
+- **Records:** one approval per version, the same as approving it alone, and the same adoption afterwards.
+- **`<report>` and `<submitted>`:** the QC report's file ID and the submission time the engineer was shown, given
+  together. A version whose report or submission changed since is refused. Without them, the current ones are printed
+  before the confirmation.
+
 ## A study's adopted case (#680)
 
 The study uses the model versions, deck and run recorded as its tasks' results: its **adopted case**. M0A's rule:
