@@ -8,6 +8,8 @@
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
+- Audit exact emitted legacy Well and notebook source records against independent captures without assigning policy classifications or engineering eligibility (#787)
+
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
