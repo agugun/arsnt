@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
+
 - Add a test-only synthetic in-memory workspace-scoped engineer enrollment and exact canonical action challenge lifecycle, with no production authority or acceptance integration (#760)
 
 - `arsnt deck init-mobile-water <deck_id> --json`: the cells above the stored OWC whose water saturation is above critical, with their pore volume, height and depth bins, per equilibration region, from the initialization view as it is; nothing is judged. Read-only (#766)
