@@ -1,8 +1,9 @@
-"""The QC rule set for rock, geological and well checks, version 1 (#811): inactive.
+"""The QC rule set for rock, geological and well checks, version 1 (#811).
 
 The class of each rule the maintainer decided on 2026-12-31 (Core #439, two comments), on the source definitions of the
-#792 register. Nothing reads it: no validator, review, approval or limit changes, and every stricter existing check
-stays. Activating it needs the maintainer's approval of this version and code that turns findings into rule results.
+#792 register. Only its material class is in use: an approval needs a justification of each material warning (#815,
+core/warning_review.py). Its mandatory class blocks nothing yet: that needs the maintainer's approval of this version.
+No limit changes, and every stricter existing check stays.
 
 The fluid rules have their own approved set (arsnt/fluid/approved_policy.py).
 """
@@ -19,7 +20,7 @@ from . import well_policy_review as well
 SCHEMA = "arsnt.qc_rule_set.v1"
 RULE_SET_ID = "rock_geo_well.approved_classification"
 VERSION = 1
-STATUS = "inactive_pending_owner_approval"
+STATUS = "material_in_use_mandatory_inactive"
 DECISIONS = {"A": "agugun/arsnt#439, 2026-12-31T10:26:49Z", "B": "agugun/arsnt#439, 2026-12-31T12:50:10Z"}
 
 # (decision and topic, the topic in words, its class, its source definitions)

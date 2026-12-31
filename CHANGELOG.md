@@ -23,6 +23,7 @@
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
 - `arsnt review approve-together --model KIND ID --model KIND ID ...` approves several waiting model versions with one confirmation, all or none: each passes the checks `review approve` makes and gets the same record, and when one is refused, none is approved (#814)
 - `arsnt runs stop <run_id>` stops a running simulation: Flow is asked to stop, then killed after `--grace` seconds, and only if the process is proven to be the run's. The run is recorded as failed, with a note saying who stopped it, when and how far it got; its files are kept (#800)
+- Approving a geological, rock or well version needs a justification of each material warning QC recorded for it, at the terminal (asked for, or `--justify FINDING TEXT`), in the review workbench and in `approve-together`; it is recorded with the approval and shown in the study report. Material is what the owner classed so. `arsnt review readiness --json` lists the findings. `[study] auto_approve` is unchanged (#815)
 
 - Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)
 

@@ -429,6 +429,12 @@ def _check_review_guard(con, kind: str, h: dict, decision: str, qc_report_file_i
                                 f"you were shown the one submitted at {qc_ready_at}): look at it again, "
                                 "then decide; nothing was recorded")
     _still_as_submitted(con, name, h["qc_report_file_id"])
+    if decision == "approved":
+        from .warning_review import findings
+        try:
+            findings(con, kind, h)          # readable, and those submitted (#815)
+        except ToolError as e:
+            raise _ReviewGuardError(e.code, "qc_summary_changed", e.message) from e
     blockers = open_change_comments(con, kind, h["id"]) if decision == "approved" else []
     if blockers:
         raise _ReviewGuardError(INVALID_INPUT, "open_change_comments", f"open change comment(s) on {name}: "
@@ -443,13 +449,19 @@ def review_readiness(con, kind: str, version_id: int, *, qc_report_file_id: int 
     Omitted identities mean the current submission was queried, not that an engineer saw it.
     A successful legacy guard is neither engineering eligibility under #439 nor authorization.
     """
+    from . import warning_review
     h = header(con, kind, version_id)
+    try:
+        found = warning_review.findings(con, kind, h)
+    except ToolError:
+        found = None                                # the guard says why
     f = con.execute("SELECT id, path, sha256 FROM files WHERE id = ?", (h["qc_report_file_id"],)).fetchone()
     record = con.execute(
         "SELECT id, decision, reviewer, comment, qc_report_file_id, decided_at FROM approvals "
         "WHERE model_kind = ? AND version_id = ? ORDER BY id DESC LIMIT 1", (kind, version_id)).fetchone()
     history = dict(record) if record else None
     if history:
+        history["justifications"] = warning_review.recorded(con, history["id"])       # #815
         # A stored reviewer name is historical provenance, not proof of human identity.
         history["provenance"] = ("legacy_auto" if history["reviewer"] == "auto (approval disabled)"
                                  else "recorded_reviewer")
@@ -465,7 +477,7 @@ def review_readiness(con, kind: str, version_id: int, *, qc_report_file_id: int 
     return {
         "kind": kind, "version_id": version_id, "model_name": h["model_name"], "version": h["version"],
         "status": h["status"], "qc_ready_at": h["qc_ready_at"], "qc_report": dict(f) if f else None,
-        "open_change_comments": open_change_comments(con, kind, version_id),
+        "open_change_comments": open_change_comments(con, kind, version_id), "qc_findings": found,
         "recorded_decision": history, "legacy_review": legacy,
         "engineering_acceptance": {"state": "not_evaluated", "reason": "versioned_policy_unavailable",
                                    "message": "Versioned rule, evidence and dependency eligibility is not yet evaluated."},
@@ -473,13 +485,17 @@ def review_readiness(con, kind: str, version_id: int, *, qc_report_file_id: int 
 
 
 def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_report_file_id: int,
-           comment: str | None = None, qc_ready_at: str | None = None) -> dict:
+           comment: str | None = None, qc_ready_at: str | None = None, justifications: dict[str, str] | None = None,
+           automatic: bool = False) -> dict:
     """Record a person's decision on a qc_ready version. Every path (the terminal, the review workbench, the
     reviewer server) comes here, so the rules are kept once (#336), checked and recorded in one transaction:
     qc_report_file_id is the report the reviewer was shown, and must still be the version's; qc_ready_at, when
     given, is when the version they were shown was submitted (a version taken back to draft, changed and resubmitted
-    with the same report is another submission); approval needs no open change comment. The schema keeps every
-    qc_ready version with a report."""
+    with the same report is another submission); approval needs no open change comment, and a justification of each
+    material warning (justifications: finding -> text, warning_review.findings; #815), recorded with it. automatic:
+    [study] auto_approve, where no person decides, so none is justified. The schema keeps every qc_ready version with a
+    report."""
+    from . import warning_review
     if decision not in ("approved", "rejected"):
         raise ToolError(INVALID_INPUT, "decision must be 'approved' or 'rejected'")
     if decision == "rejected" and not (comment or "").strip():
@@ -487,16 +503,18 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
     with atomic(con):
         h = header(con, kind, version_id)
         _check_review_guard(con, kind, h, decision, qc_report_file_id, qc_ready_at)
-        _db(con.execute, "INSERT INTO approvals(model_kind, version_id, decision, reviewer, comment, "
-                         "qc_report_file_id) VALUES (?,?,?,?,?,?)",
-            (kind, version_id, decision, reviewer, comment, qc_report_file_id))
+        justified = [] if automatic or decision == "rejected" else warning_review.check(con, kind, h, justifications)
+        cur = _db(con.execute, "INSERT INTO approvals(model_kind, version_id, decision, reviewer, comment, "
+                               "qc_report_file_id) VALUES (?,?,?,?,?,?)",
+                  (kind, version_id, decision, reviewer, comment, qc_report_file_id))
+        warning_review.record(con, cur.lastrowid, kind, version_id, justified)
     return header(con, kind, version_id)
 
 
 def approve_together(con, versions: list[dict], reviewer: str, comment: str | None = None) -> list[dict]:
     """Approve several versions, all or none (#814): each through decide, so by the same rules and with the same
-    record as approving it alone, in one transaction. versions: kind, version_id, qc_report_file_id and qc_ready_at
-    of each, as decide takes them. Returns their headers, geo first: res and well are built on it."""
+    record as approving it alone, in one transaction. versions: kind, version_id, qc_report_file_id,
+    qc_ready_at and justifications of each, as decide takes them. Returns their headers, geo first: res and well are built on it."""
     order = ("geo", "fluid", "res", "well")
     keys = [(v["kind"], int(v["version_id"])) for v in versions]
     if len(keys) < 2:
@@ -507,7 +525,8 @@ def approve_together(con, versions: list[dict], reviewer: str, comment: str | No
         _k(kind)
     with atomic(con):
         return [{"kind": v["kind"], **decide(con, v["kind"], int(v["version_id"]), "approved", reviewer,
-                                             v["qc_report_file_id"], comment, v.get("qc_ready_at"))}
+                                             v["qc_report_file_id"], comment, v.get("qc_ready_at"),
+                                             v.get("justifications"))}
                 for v in sorted(versions, key=lambda v: (order.index(v["kind"]), int(v["version_id"])))]
 
 
