@@ -159,3 +159,66 @@ def test_spe1_adopts_its_models_on_approval_and_its_deck_on_acceptance(cfg, spe1
         res = readiness.study_readiness(cfg, c, "SPE1")["reservoir"]
         assert res["status"] == "accepted"
         assert res["adopted"] == {"deck_id": spe1["deck_id"], "run_id": None, "current": True}   # no run yet
+
+
+def _second_version(cfg, con, kind):
+    """Version 2 of SPE1's `kind`, built as `arsnt study build` does and approved by a person."""
+    from arsnt.cli import _study_build
+    r = _study_build(cfg, con, kind, "SPE1")
+    assert r["ok"], r
+    svc = DataService("reviewer", cfg)
+    with closing(svc.con):
+        rid = svc.get_qc_report(kind=kind, version_id=r["version_id"])["qc_report"]["id"]
+        assert svc.approve(kind=kind, version_id=r["version_id"], qc_report_file_id=rid)["ok"]
+    return r["version_id"]
+
+
+def _states(con, *tasks):
+    sid = studies._study(con, "SPE1")["id"]
+    return [studies._task(con, sid, t)["status"] for t in tasks]
+
+
+def _adopt_in_terminal(cfg, tmp_path, capsys, kind, vid):
+    code, out, err = _run(capsys, "--config", str(_toml(cfg, tmp_path)), "study", "adopt", "SPE1", kind, str(vid))
+    assert (code, err) == (0, "")
+    return out
+
+
+def test_the_deck_is_built_again_on_a_newly_adopted_version(cfg, spe1_deck, tmp_path, capsys):
+    """#821: the deck became waiting on adoption and nothing made it ready, so its rebuild was refused."""
+    from arsnt.cli import _study_build
+    from arsnt.deck import init_review
+    with closing(db.connect(cfg.database)) as c:
+        vid = _second_version(cfg, c, "fluid")
+        assert readiness.study_readiness(cfg, c, "SPE1")["reservoir"]["next_action"] is None      # not adopted yet
+        out = _adopt_in_terminal(cfg, tmp_path, capsys, "fluid", vid)
+        assert "build the deck again (arsnt study build deck SPE1 --complete)" in out and "build res" not in out
+        assert _states(c, "deck", "run") == ["ready", "waiting"]
+        t = studies._task(c, studies._study(c, "SPE1")["id"], "deck")
+        assert not t["note"] and t["result"]["deck_id"] == spe1_deck                    # the old deck: the baseline
+        res = readiness.study_readiness(cfg, c, "SPE1")["reservoir"]
+        assert res["status"] == "accepted" and res["adopted"]["current"] is False
+        assert "the study now uses SPE1_Oil v2, which this deck isn't built on" in res["reason"]
+        assert "current" not in res["reason"] and "arsnt study build deck SPE1" in res["next_action"]
+
+        studies.start_task(c, "SPE1", "deck", actor="eng", cfg=cfg)
+        d = _study_build(cfg, c, "deck", "SPE1")
+        assert d["ok"], d
+        assert c.execute("SELECT fluid_version_id FROM decks WHERE id = ?", (d["deck_id"],)).fetchone()[0] == vid
+        init_review.accept(cfg, c, d["deck_id"], "eng")
+        studies.complete_task(c, "SPE1", "deck", {"deck_id": d["deck_id"]}, actor="eng", cfg=cfg)
+        assert _states(c, "deck", "run") == ["done", "ready"]
+        res = readiness.study_readiness(cfg, c, "SPE1")["reservoir"]
+        assert res["next_action"] is None and "accepted and current" in res["reason"]
+
+
+def test_a_newly_adopted_geological_version_has_rock_and_well_built_again_first(cfg, spe1_deck, tmp_path, capsys):
+    with closing(db.connect(cfg.database)) as c:
+        out = _adopt_in_terminal(cfg, tmp_path, capsys, "geo", _second_version(cfg, c, "geo"))
+        assert out.index("arsnt study build res SPE1") < out.index("arsnt study build well SPE1") \
+            < out.index("arsnt study build deck SPE1")
+        assert _states(c, "res", "well", "deck", "run") == ["ready", "ready", "waiting", "waiting"]
+        for kind, deck in (("res", "waiting"), ("well", "ready")):
+            studies.start_task(c, "SPE1", kind, actor="eng")
+            studies.adopt(c, "SPE1", kind, _second_version(cfg, c, kind), actor="eng")
+            assert _states(c, kind, "deck") == ["done", deck]

@@ -1393,8 +1393,13 @@ def cmd_study(args):
                 print(json.dumps(out, default=str))
                 return
             a = st["adopted"]
+            first = [t for t in ("res", "well") if t in st["waiting_again"]]     # on geo's grid: before the deck (#821)
+            then = "; then " if first else ""
             print(f"Study {args.name} now uses {args.kind} {a.get('model')} v{a.get('version')} (version "
-                  f"{a.get('version_id')})" + (f"; waiting for it again: {', '.join(st['waiting_again'])}: build the "
+                  f"{a.get('version_id')})" + (f"; waiting for it again: {', '.join(st['waiting_again'])}: "
+                                                + ", ".join(f"build {t} again (arsnt study build {t} {args.name} "
+                                                            "--complete)" for t in first)
+                                                + f"{then}build the "
                                                 f"deck again (arsnt study build deck {args.name} --complete)"
                                                 if st["waiting_again"] else "") + ".")
             return

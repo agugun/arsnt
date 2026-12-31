@@ -817,7 +817,8 @@ an accepted case is kept until the engineer explicitly updates it, and every old
   `arsnt study adopt <study> <fluid|geo|res|well> <version_id> --json`:
   - **schema:** `arsnt.study_adoption` v1;
   - **fields:** `schema`, `study`, `kind`, `adopted` (`version_id`, `model`, `version`), `waiting_again` (the tasks
-    built on the old one, which wait for it again: the deck and run);
+    built on the old one, to do again: the deck and run, and for geo also res and well, which are on its grid). Those
+    that wait for nothing else are ready at once (#821): the deck, or res and well after geo;
   - **exit 1:** with the reason on stderr and nothing changed, for a version that isn't approved, one already
     adopted, or a task that can't take it (still waiting for another).
 - **The baseline:** a task that was reopened, or waits again after an adoption, keeps its result. That is the case
@@ -828,7 +829,8 @@ an accepted case is kept until the engineer explicitly updates it, and every old
   - the Reservoir case: `deck_id`, `run_id`, `current`.
 
   When the status is about another version or deck than the adopted one, its reason ends with what the study still
-  uses. The five statuses are unchanged.
+  uses. When the study has since adopted a model the accepted deck isn't built on, the Reservoir case's reason names
+  it and `next_action` is to build the deck again (#821). The five statuses are unchanged.
 
 ## Looking a view up without building it
 

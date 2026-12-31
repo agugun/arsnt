@@ -90,7 +90,7 @@ def _set(con, study_id, task, status, note=None, result=None, actor=None, event=
         args.append(json.dumps(result, default=str))
     con.execute(f"UPDATE study_tasks SET {', '.join(sets)} WHERE study_id = ? AND task = ?", (*args, study_id, task))
     con.execute("UPDATE studies SET updated_at = datetime('now') WHERE id = ?", (study_id,))
-    _event(con, study_id, task, event or status, result or note, actor)
+    _event(con, study_id, task, event or status, result or note or None, actor)
 
 
 def default_spec(name: str, requirement: str, **kw) -> dict:
@@ -475,6 +475,7 @@ def adopt(con, name: str, kind: str, version_id: int, actor: str | None = None) 
         res = _check_result(con, name, kind, {"version_id": version_id}, False)
         _set(con, s["id"], kind, "done", note="", result=res, actor=actor, event="adopted")
         after = _wait_again(con, s, kind, actor)
+        _unlock(con, s, kind, actor)          # what waited for this version alone can be rebuilt on it now (#821)
     out = status(con, name)
     out["adopted"], out["waiting_again"] = res, after
     return out
@@ -596,6 +597,17 @@ def _check_result(con, study: str, task: str, result: dict, auto_approve: bool, 
     return result
 
 
+def _unlock(con, s: dict, task: str, actor: str | None) -> list[str]:
+    """`task` is done: the tasks that waited for it, and for nothing else now, become ready."""
+    unlocked = []
+    for nxt, deps in DEPENDS.items():
+        if task in deps and _task(con, s["id"], nxt)["status"] == "waiting" and \
+                all(_task(con, s["id"], d)["status"] == "done" for d in deps):
+            _set(con, s["id"], nxt, "ready", note="", actor=actor, event="ready")    # "waits for ... again" is over
+            unlocked.append(nxt)
+    return unlocked
+
+
 def complete_task(con, name: str, task: str, result: dict | None = None, actor: str | None = None,
                   auto_approve: bool = False, cfg=None) -> dict:
     """Mark a task done with its result; tasks whose dependencies are now all done become ready."""
@@ -619,12 +631,7 @@ def complete_task(con, name: str, task: str, result: dict | None = None, actor: 
         raise ToolError(INVALID_INPUT, f"{task} still has {opened} open request(s) addressed to it: resolve them first")
     res = _check_result(con, name, task, result or {}, auto_approve, cfg)
     _set(con, s["id"], task, "done", note="", result=res, actor=actor, event="completed")    # a reopen's note is done
-    unlocked = []
-    for nxt, deps in DEPENDS.items():
-        if task in deps and _task(con, s["id"], nxt)["status"] == "waiting" and \
-                all(_task(con, s["id"], d)["status"] == "done" for d in deps):
-            _set(con, s["id"], nxt, "ready", actor=actor, event="ready")
-            unlocked.append(nxt)
+    unlocked = _unlock(con, s, task, actor)
     present = {r["task"]: r["status"] for r in con.execute("SELECT task, status FROM study_tasks WHERE study_id = ?",
                                                           (s["id"],))}
     untouched = ("waiting", "ready")
