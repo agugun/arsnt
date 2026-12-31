@@ -522,3 +522,47 @@ def test_results_qc_data_includes_operational_controls_and_history_alignment(cfg
     assert "history_alignment_not_evaluated" not in ds["scope_gaps"]
 
 
+
+
+FLOW_LOG = """
+Report step  0/120 at day 0/3650, date = 01-Jan-2015
+
+Problem: Solver convergence failure - Iteration limit reached
+Timestep chopped to 0.33 days
+
+
+Starting time step 0, stepsize 0.33 days, at day 0/31, date = 01-Jan-2015
+ Newton its= 2, linearizations= 3 (0.0sec), linear its=  1 (0.0sec)
+
+Problem: Solver convergence failure - Iteration limit reached
+Timestep chopped to 1.9219093524995225 days
+
+================    End of simulation     ===============
+
+Number of timesteps:           221
+  Linear solve time:             0.43 s (Wasted: 0.1 s; 28.2%)
+Overall Linearizations:        663      (Wasted:   138; 20.8%)
+Overall Newton Iterations:     488      (Wasted:   138; 28.3%)
+Overall Linear Iterations:     625      (Wasted:   176; 28.2%)
+"""
+
+
+def test_flow_s_own_wording_is_read(tmp_path):
+    """#825: lines of OPM Flow 2026.04's log of SPE1 with --newton-max-iterations=2; its cuts were reported as 0."""
+    from arsnt.validators.sim_qc_dataset import inspect_numerical_diagnostics
+    log = tmp_path / "run.log"
+    log.write_text(FLOW_LOG, encoding="utf-8")
+    nd = inspect_numerical_diagnostics(str(log))
+    assert (nd["total_time_steps"], nd["nonlinear_iterations"], nd["linear_iterations"]) == (221, 488, 625)
+    assert nd["timestep_cuts"] == 2 and len(nd["convergence_warnings"]) == 2 and nd["solver_time_s"] == 0.43
+    assert nd["failed_time_steps"] is None and nd["cnv_max"] is None and nd["mb_max"] is None    # not in Flow's log
+
+
+def test_a_real_run_s_totals_are_its_log_s(cfg, spe1_run):
+    from pathlib import Path
+    nd = read_workspace_sim_qc_data(cfg, spe1_run)["numerical_diagnostics"]
+    with db.connect(cfg.database) as con:
+        log = Path(con.execute("SELECT log_path FROM runs WHERE id = ?", (spe1_run,)).fetchone()[0]).read_text()
+    steps = log.count("Starting time step")
+    assert steps > 100 and nd["total_time_steps"] == steps and nd["nonlinear_iterations"] >= steps
+    assert nd["linear_iterations"] > 0 and nd["timestep_cuts"] == log.count("Timestep chopped")
