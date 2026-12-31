@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `arsnt results qc-data` says whether the simulation reached its end (`execution_vs_qc.simulation_ended`, from the Flow log), with a scope gap when a run stopped partway, and fills the log's percent complete and simulation time, which were always empty (#801)
+
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
