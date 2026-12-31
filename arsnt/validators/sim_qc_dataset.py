@@ -163,13 +163,16 @@ def inspect_numerical_diagnostics(log_path: str | None) -> dict:
         m = re.findall(pattern, text, flags=re.IGNORECASE | re.MULTILINE)
         return float(m[-1]) if m else None
 
-    total_steps = _last_int(r"^\s*Total\s+time\s+steps\s*:\s*(\d+)")
-    nl_iters = _last_int(r"^\s*(?:Total\s+)?nonlinear\s+iterations\s*:\s*(\d+)")
-    lin_iters = _last_int(r"^\s*(?:Total\s+)?linear\s+iterations\s*:\s*(\d+)")
+    # OPM Flow's closing summary: "Number of timesteps:", "Overall Newton Iterations:", "Overall Linear Iterations:"
+    # (#825); the other wordings are kept for logs read before
+    total_steps = _last_int(r"^\s*(?:Total\s+time\s+steps|Number\s+of\s+timesteps)\s*:\s*(\d+)")
+    nl_iters = _last_int(r"^\s*(?:(?:Total\s+)?nonlinear|Overall\s+Newton)\s+iterations\s*:\s*(\d+)")
+    lin_iters = _last_int(r"^\s*(?:Total\s+|Overall\s+)?linear\s+iterations\s*:\s*(\d+)")
     failed_steps = _last_int(r"^\s*(?:Number\s+of\s+)?failed\s+time\s+steps\s*:\s*(\d+)")
     solver_s = _last_float(r"^\s*(?:Solver|Linear\s+solve)\s+time\s*:\s*([\d.]+)\s*s")
 
-    cut_re = re.compile(r"chopping\s+time\s+step|reducing\s+time\s+step|time\s+step\s+failed", re.IGNORECASE)
+    # Flow's own: "Timestep chopped to 0.33 days"
+    cut_re = re.compile(r"time\s*step\s+chopped|chopping\s+time\s+step|reducing\s+time\s+step|time\s+step\s+failed", re.IGNORECASE)
     warn_re = re.compile(r"convergence\s+fail|material\s+balance|linear\s+solver\s+failed", re.IGNORECASE)
     step_re = re.compile(r"Report\s+step\s+(\d+)\s*/\s*\d+\s+at\s+day\s+([\d.]+)", re.IGNORECASE)
     cnv_re = re.compile(r"\bCNV\s*[:=]\s*([\d.eE+-]+)", re.IGNORECASE)
