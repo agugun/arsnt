@@ -4,6 +4,7 @@ Each run works on a copy of the deck in its own folder, so outputs never mix.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -217,6 +218,37 @@ def summary_values(smspec: str | Path, vectors: list[str]) -> dict:
     return out
 
 
+_TIME_KEYS = ("TIME", "YEARS", "DAY", "MONTH", "YEAR", "TIMESTEP")
+
+
+def unreadable(smspec: str | Path, vectors) -> list[str]:
+    """The summary's vectors that read_all left out of `vectors` because they couldn't be read (#799)."""
+    from opm.io.ecl import ESmry
+    return sorted({k for k in ESmry(str(smspec)).keys() if k not in _TIME_KEYS} - set(vectors))
+
+
+def summary_faults(t: list[float], vectors: dict[str, list[float]]) -> list[str]:
+    """What makes a summary unfit to store, in words; [] when nothing does (#799). Values are stored by vector and
+    time: a repeated time would overwrite one, and a vector of another length has no time for each value. NaN isn't
+    a fault: Flow writes it for what is undefined (#184)."""
+    if not t:
+        return ["it has no time steps"]
+    out = []
+    if not all(math.isfinite(x) for x in t):
+        out.append("a time isn't finite")
+    for word, bad in (("repeats", [b for a, b in zip(t, t[1:]) if b == a]),
+                      ("goes backward", [b for a, b in zip(t, t[1:]) if b < a])):
+        if bad:
+            out.append(f"its time {word} at day {bad[0]:g}" + (f" and {len(bad) - 1} more" if bad[1:] else ""))
+    for word, names in ((f"not {len(t)} values, one per time step",
+                         [k for k, v in vectors.items() if len(v) != len(t)]),
+                        ("infinite values", [k for k, v in vectors.items() if any(math.isinf(x) for x in v)])):
+        if names:
+            names = sorted(names)
+            out.append(f"{word}: {', '.join(names[:10])}" + (f" and {len(names) - 10} more" if names[10:] else ""))
+    return out
+
+
 def read_all(smspec: str | Path) -> tuple[list[float], dict[str, list[float]]]:
     """All summary vectors: (time in days, {vector: values})."""
     from opm.io.ecl import ESmry
@@ -224,7 +256,7 @@ def read_all(smspec: str | Path) -> tuple[list[float], dict[str, list[float]]]:
     t = [float(x) for x in s["TIME"]]
     out = {}
     for k in s.keys():
-        if k in ("TIME", "YEARS", "DAY", "MONTH", "YEAR", "TIMESTEP"):
+        if k in _TIME_KEYS:
             continue
         try:
             out[k] = [float(x) for x in s[k]]

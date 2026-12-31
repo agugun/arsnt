@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Storing a run's results refuses a summary whose time axis is empty, repeats or goes backward, a vector with more or fewer values than time steps, and infinite values, names them and stores nothing; before, it kept the last value of a repeated time, stored infinity and dropped what was missing without saying so. Vectors that can't be read are named (#799)
+
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
