@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `arsnt deck init-zones <deck_id> --json`: cells, pore volume, fluids in place and region numbers of a deck's initial state, by the geo version's stored zones and by layer, from the initialization view as it is; nothing is judged. Read-only (#757)
+
 - Require a v2 owner launch profile with an independently pinned managed runtime tree and fixed interpreter path before protected admission, dispatch or recovery, without installing privileges or enabling engineering acceptance (#755)
 
 - Admit exact owner-selected fluid input against its retained receipt, mint a protected generation, and require an independently pinned admission record for the launch profile without installing permissions or enabling engineering acceptance (#753)
