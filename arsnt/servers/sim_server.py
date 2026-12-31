@@ -11,7 +11,6 @@ import difflib
 import functools
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -64,27 +63,32 @@ class SimService:
         return dict(r)
 
     def _refresh(self, run_id: int) -> dict:
+        """The run, its status settled if its process has ended. For a run this process didn't start (another
+        session's, or the server restarted) the return code can't be known: it is done only if its log says the
+        simulation ended (#798)."""
         r = self._run(run_id)
         if r["status"] != "running":
             return r
         p = self.procs.get(run_id)
         rc = p.poll() if p else None
-        if p is None:  # server restarted: check the pid
-            alive = False
-            if r["pid"]:
-                try:
-                    os.kill(r["pid"], 0)
-                    alive = True
-                except OSError:
-                    alive = False
-            if alive:
+        note = r["note"]
+        if p is None:
+            if runner.is_run(r["pid"], r["out_dir"]):
                 return r
-            rc = -1 if not r["smspec_path"] or not Path(r["smspec_path"]).exists() else 0
-        if rc is None:
+            log, smspec = Path(r["log_path"] or ""), Path(r["smspec_path"] or "")
+            ended = log.is_file() and runner.progress(log)["state"] == "finished"
+            ok = ended and smspec.is_file()
+            if not ok:
+                why = ("its simulation ended without a summary file" if ended else
+                       f"it stopped before the end of its simulation, at {runner.how_far(log)}")
+                note = "; ".join(x for x in (note, why) if x)
+        elif rc is None:
             return r
-        ok = rc == 0 and Path(r["smspec_path"]).exists()
-        self.con.execute("UPDATE runs SET status=?, returncode=?, finished_at=? WHERE id=?",
-                         ("done" if ok else "failed", rc, _now(), run_id))
+        else:
+            ok = rc == 0 and Path(r["smspec_path"]).exists()
+        self.con.execute("UPDATE runs SET status=?, returncode=?, finished_at=?, note=? "
+                         "WHERE id=? AND status='running'",
+                         ("done" if ok else "failed", rc, _now(), note, run_id))
         self.procs.pop(run_id, None)
         return self._run(run_id)
 
@@ -124,7 +128,8 @@ class SimService:
         d = self._deck(deck_id)
         from ..deck.init_review import require
         require(self.cfg, self.con, deck_id)     # the initialisation gate: a person accepted its initial state
-        running = self.con.execute("SELECT COUNT(*) AS n FROM runs WHERE status='running'").fetchone()["n"]
+        active = [x["id"] for x in self.con.execute("SELECT id FROM runs WHERE status='running'").fetchall()]
+        running = sum(self._refresh(i)["status"] == "running" for i in active)    # one that ended unseen isn't (#798)
         if running >= self.cfg.max_parallel:
             raise ToolError(INVALID_INPUT, f"{running} runs already active (max_parallel {self.cfg.max_parallel}); try later")
         cur = self.con.execute("INSERT INTO runs(deck_id, out_dir, note) VALUES (?, '', ?)", (deck_id, note))

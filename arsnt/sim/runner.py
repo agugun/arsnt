@@ -142,6 +142,28 @@ def progress(log_path: str | Path, elapsed_s: float | None = None) -> dict:
     return p
 
 
+def is_run(pid: int | None, out_dir: str | Path) -> bool:
+    """Whether process `pid` is the one started for the run in `out_dir` (start): its command line names the folder.
+    Process numbers are reused, so one that is only alive proves nothing (#798). False for one that has ended."""
+    out = str(out_dir or "")
+    if not pid or not out:
+        return False
+    try:
+        argv = Path(f"/proc/{int(pid)}/cmdline").read_bytes().decode(errors="replace").split("\0")
+    except OSError:
+        return False
+    return any(a == f"--output-dir={out}" or a.startswith(out + "/") for a in argv)
+
+
+def how_far(log_path: str | Path | None) -> str:
+    """How far a run got, from its log, for a note: 'day 90 of 3650 (report step 3 of 120)'."""
+    p = progress(log_path) if log_path and Path(log_path).is_file() else {}
+    if "day" not in p:
+        return "before its first time step"
+    return (f"day {p['day']:g}" + (f" of {p['total_days']:g}" if p.get("total_days") else "")
+            + (f" (report step {p['report_step']} of {p['report_steps']})" if "report_step" in p else ""))
+
+
 def _dur(s: float) -> str:
     s = int(s)
     return f"{s // 3600}h{s % 3600 // 60:02d}m" if s >= 3600 else (f"{s // 60}m{s % 60:02d}s" if s >= 60 else f"{s}s")
