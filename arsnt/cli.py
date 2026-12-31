@@ -666,13 +666,7 @@ def cmd_review_together(args):
         except ToolError as e:
             raise SystemExit(f"{e}. Nothing was recorded.")
         if not r["legacy_review"]["guard_passed"]:      # said before asking; checked again as they are recorded
-<<<<<<< HEAD
             raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
-=======
-            raise SystemExit(f"{r['legacy_review']['message']}. Nothing was recorded.")
-        versions.append({"kind": kind, "version_id": vid, "qc_report_file_id": h["qc_report_file_id"],
-                         "qc_ready_at": h["qc_ready_at"]})
->>>>>>> feat/814-approve-together
         print(f"approve: {kind} {h['model_name']} v{h['version']} (QC report {h['qc_ready_at']}, "
               f"{(r['qc_report'] or {}).get('path')})")
         needed = _show_findings(r["qc_findings"])
