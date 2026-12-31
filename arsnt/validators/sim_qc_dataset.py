@@ -105,8 +105,8 @@ def inspect_log(log_path: str | None) -> dict:
         "date": raw.get("date"),
         "total_days": raw.get("total_days"),
         "day": raw.get("day"),
-        "pct": raw.get("pct"),
-        "sim_s": raw.get("sim_s"),
+        "pct": raw.get("percent"),
+        "sim_s": raw.get("simulation_seconds"),
         "errors": list(raw.get("errors") or []),
     }
 
@@ -603,6 +603,10 @@ def build(
         scope_gaps.append("no_summary_results")
     if log_diagnostics.get("status") != "available":
         scope_gaps.append("log_file_unavailable")
+    # what the log says, apart from the stored status: a run can be stored though it stopped partway (#801)
+    ended = log_diagnostics.get("state") == "finished" if log_diagnostics.get("status") == "available" else None
+    if ended is False and run["status"] not in ("queued", "running"):
+        scope_gaps.append("simulation_did_not_reach_its_end")
     if output_artifacts.get("status") != "available":
         scope_gaps.append("out_dir_unavailable")
     else:
@@ -674,6 +678,7 @@ def build(
         "execution_vs_qc": {
             "execution_status": run["status"],
             "returncode": run["returncode"],
+            "simulation_ended": ended,
             "qc_evaluated": False,
             "human_review_required": True,
         },
