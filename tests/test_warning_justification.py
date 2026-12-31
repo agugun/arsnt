@@ -206,6 +206,13 @@ def test_no_answer_records_nothing(geo, run, typed):
     assert approvals(geo) == 0
 
 
+def test_a_justification_may_start_with_a_dash(idle_well, run):
+    finding, = needed(idle_well)
+    run("approve", "well", idle_well.vid, "--justify", finding, " -2 m is fine")
+    r = models.review_readiness(idle_well.con, "well", idle_well.vid)["recorded_decision"]
+    assert r["justifications"][0]["justification"] == "-2 m is fine"
+
+
 def test_a_program_gives_them_and_is_never_asked(geo, run):
     shown = ("approve", "geo", geo.vid, "--qc-report", geo.rid, "--submitted", geo.at)
     with pytest.raises(SystemExit, match="Give --justify FINDING TEXT"):

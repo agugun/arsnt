@@ -150,7 +150,7 @@ def check(con, kind: str, h: dict, justifications: dict[str, str] | None) -> lis
         raise ToolError(INVALID_INPUT, f"{name} has {len(missing)} material warning(s) to justify before it is "
                         "approved: " + "; ".join(f"[{f['finding'][:12]}] {describe(f)}" for f in missing)
                         + f". See them with `arsnt review readiness {kind} {h['id']} --json`", {"findings": missing})
-    return [{**f, "justification": given[k]} for k, f in needed.items()]
+    return [{**f, "justification": given[k].strip()} for k, f in needed.items()]
 
 
 def _key(approval_id: int) -> str:
