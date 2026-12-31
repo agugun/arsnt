@@ -478,6 +478,14 @@ the view's files as they are, so a view needn't be remade and its acceptance sta
 - **Refused (exit 1, the reason on stderr):** what `deck init-state` refuses, and a view without RPORV (made before
   #608).
 
+## Whether a simulation reached its end (#801)
+
+`arsnt results qc-data` gives `execution_vs_qc.simulation_ended`, from the run's Flow log and apart from its stored
+status: true when the log says the simulation ended, false when it doesn't, null without a log. While it is false and
+the run is neither queued nor running, `scope_gaps` has `simulation_did_not_reach_its_end`: the run's results stop
+partway, also when its status is `stored`. It is no QC verdict. `log_diagnostics.pct` and `sim_s` (the percent of the
+simulated time and Flow's own seconds) were always null before.
+
 ## Mobile water above the OWC (#766)
 
 `arsnt deck init-mobile-water <deck_id> --json` counts, per EQLNUM region, the active cells whose centre is above the

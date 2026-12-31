@@ -12,6 +12,7 @@
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
 - Audit exact emitted legacy Well and notebook source records against independent captures without assigning policy classifications or engineering eligibility (#787)
+- `arsnt results qc-data` says whether the simulation reached its end (`execution_vs_qc.simulation_ended`, from the Flow log), with a scope gap when a run stopped partway, and fills the log's percent complete and simulation time, which were always empty (#801)
 
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
