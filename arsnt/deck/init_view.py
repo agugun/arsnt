@@ -443,7 +443,7 @@ def initial_state(folder: Path) -> dict:
     init = EclFile(str(folder / f"{stem}.INIT"))
     # PORV covers every cell; DEPTH, DZ and the region arrays only the active ones, as the restart arrays do
     static = {a[0]: np.asarray(init[a[0]], dtype=float) for a in init.arrays
-              if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM", "PVTNUM", "ROCKNUM")}
+              if a[0] in ("PORV", "DEPTH", "DZ", "EQLNUM", "FIPNUM", "SATNUM", "PVTNUM", "ROCKNUM", "SWCR")}
     init_names = [a[0] for a in init.arrays]
     logihead = [bool(x) for x in init["LOGIHEAD"]] if "LOGIHEAD" in init_names else None     # #638 D4
     endpoint_arrays = [k for k in ENDPOINT_ARRAYS if k in init_names]
@@ -634,6 +634,19 @@ def _hydrostatic(depth: np.ndarray, contact: dict | None, dens: dict, missing: d
             out + float(start) - float(np.interp(datum, z, p)) - float(level(np.asarray(datum))))
 
 
+def depth_bins(depth: np.ndarray, dz: np.ndarray | None) -> tuple[float, float, np.ndarray] | None:
+    """One region's bins (#609 D2): their thickness (its median DZ), the shallowest cell centre, where they start, and
+    each cell's bin; None without a positive thickness."""
+    step = float(np.median(dz)) if dz is not None and dz.size else None
+    if step is None or not np.isfinite(step) or step <= 0:
+        return None
+    top = float(depth.min())
+    return step, top, np.floor((depth - top) / step).astype(int)
+
+
+NO_THICKNESS = "no positive median cell thickness (INIT's DZ)"
+
+
 def depth_profiles(s: dict, contacts: list[dict]) -> dict:
     """Report step 0 per EQLNUM region, binned by cell-centre depth (#609 D1-D4). A bin is the region's median active
     cell thickness (INIT's DZ); the first starts at its shallowest cell centre. Bins without a cell are left out.
@@ -682,15 +695,12 @@ def depth_profiles(s: dict, contacts: list[dict]) -> dict:
                "contacts_reason": None if c else "the res model stores no contacts for this region"}
         row["hydrostatic"], ph = _hydrostatic(depth[sel], c, {k: (v[sel], sat[sel]) for k, (v, sat) in dens.items()},
                                               dens_missing, system)
-        thick = dz[sel] if dz is not None else None
-        step = float(np.median(thick)) if thick is not None and thick.size else None
-        if step is None or not np.isfinite(step) or step <= 0:
+        cut = depth_bins(depth[sel], dz[sel] if dz is not None else None)
+        if cut is None:
             regions.append({**row, "status": "not_available", "bin_thickness": None, "bins": [],
-                            "reason": "no positive median cell thickness (INIT's DZ)"})
+                            "reason": NO_THICKNESS})
             continue
-        d = depth[sel]
-        top = float(d.min())
-        idx = np.floor((d - top) / step).astype(int)
+        step, top, idx = cut
         bins = []
         for b in np.unique(idx):
             m = idx == b
@@ -909,8 +919,7 @@ def table_coverage(s: dict, stored: dict) -> dict:
     q = {k: st[k] for k in ("PRESSURE", "RS", "RV", "SWAT", "SGAS") if k in st and st[k].size == n}
     if "SWAT" in q or "SGAS" in q:
         q["SOIL"] = 1.0 - q.get("SWAT", np.zeros(n)) - q.get("SGAS", np.zeros(n))     # as #608 reads it
-    lh = s.get("logihead")
-    scaling = None if lh is None or len(lh) <= LOGIHEAD_ENDSCALE else bool(lh[LOGIHEAD_ENDSCALE])
+    scaling = endpoint_scaling(s)
     arrays = []
     for array in COVERAGE_TABLES:
         a = sta.get(array)
@@ -1177,14 +1186,13 @@ def _compare(core: float | None, flow: float | None) -> dict:
             "flow_zero": flow == 0}
 
 
-def independent_fip(s: dict) -> dict:
-    """Fluid in place summed from the initialized cells with Flow's FVFs and pore volume, beside Flow's own (#608)."""
-    st, sta, split = s["state"], s["static"], s.get("split") or {}
+def fip_cells(st: dict) -> tuple[dict, dict, set] | None:
+    """Each FIP_COMPONENTS value per active cell (None where an array it needs isn't written), the FVF arrays used and
+    the arrays there are; None without RPORV (#608, shared with #757)."""
     n = st["PRESSURE"].size if "PRESSURE" in st else 0
     have = {k for k, v in st.items() if v.size == n and n}
     if "RPORV" not in have:
-        return {"status": "not_available", "basis": FIP_BASIS,
-                "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+        return None
     inv, used = {}, {}                  # 1/B per phase: Flow's 1OVERB<x> where written, else 1/B<x>
     for b in ("BO", "BG", "BW"):
         if f"1OVER{b}" in have:
@@ -1214,18 +1222,36 @@ def independent_fip(s: dict) -> dict:
         cell["gas_total"] = cell["gas_free"] + (cell["gas_dissolved"] if cell["gas_dissolved"] is not None else 0)
     else:
         cell["gas_total"] = None
+    return cell, used, have
+
+
+def fip_missing(needs, values, have: set) -> tuple[list[str], str | None]:
+    """The arrays a component lacks, and why it isn't evaluated, or None."""
+    missing = [k for k in needs if k not in have]
+    if values is not None and np.isfinite(values).all():
+        return missing, None
+    return missing, f"not written: {', '.join(missing)}" if missing else "a cell's value isn't finite (a zero FVF)"
+
+
+def independent_fip(s: dict) -> dict:
+    """Fluid in place summed from the initialized cells with Flow's FVFs and pore volume, beside Flow's own (#608)."""
+    st, sta, split = s["state"], s["static"], s.get("split") or {}
+    found = fip_cells(st)
+    if found is None:
+        return {"status": "not_available", "basis": FIP_BASIS,
+                "reason": "the restart file has no RPORV at report step 0, so no pore volume at pressure"}
+    cell, used, have = found
+    n = st["PRESSURE"].size
     fip = sta.get("FIPNUM")
     fipnum = fip.astype(int) if fip is not None and fip.size == n else np.ones(n, dtype=int)
     region_ids = sorted(int(r) for r in np.unique(fipnum))
     units = split.get("units") or {}
     field, regions = [], {r: [] for r in region_ids}
     for name, fv, rv, needs, sums in FIP_COMPONENTS:
-        missing = [k for k in needs if k not in have]
         values = cell[name]
-        finite = values is not None and bool(np.isfinite(values).all())
+        missing, why = fip_missing(needs, values, have)
         row = {"component": name, "sums": sums, "flow_vector": fv, "unit": units.get(fv), "missing": missing}
-        if values is None or not finite:
-            why = (f"not written: {', '.join(missing)}" if missing else "a cell's value isn't finite (a zero FVF)")
+        if why:
             field.append({**row, "status": "not_evaluated", "reason": why,
                           **_compare(None, (split.get("field") or {}).get(fv))})
             for r in region_ids:
@@ -1240,6 +1266,12 @@ def independent_fip(s: dict) -> dict:
                                **_compare(core, (split.get("regions") or {}).get(r, {}).get(rv))})
     return {"status": "available", "basis": FIP_BASIS, "cells": n, "fvf_arrays": used,
             "field": field, "regions": [{"region": r, "components": regions[r]} for r in region_ids]}
+
+
+def endpoint_scaling(s: dict) -> bool | None:
+    """Whether end-point scaling (ENDSCALE) is on, from the INIT's LOGIHEAD; None where it can't be told."""
+    lh = s.get("logihead")
+    return None if lh is None or len(lh) <= LOGIHEAD_ENDSCALE else bool(lh[LOGIHEAD_ENDSCALE])
 
 
 def _table_ends(swof: list[dict]) -> dict[int, tuple[float, float]]:

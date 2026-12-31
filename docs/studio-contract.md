@@ -453,6 +453,52 @@ and one of `--layer K`, `--row J` or `--column I` (and `--region NAME=N`) the sa
 - **Refused (exit 1, the reason on stderr):** no initialization view, or one that can't be read; a keyword without a
   slice, or the reverse; and what `results state` refuses.
 
+## Fluids in place and regions by zone and by layer (#757)
+
+`arsnt deck init-zones <deck_id> --json` sums the initialization view's cells per stored zone and per K layer. It reads
+the view's files as they are, so a view needn't be remade and its acceptance stands. Nothing is judged.
+
+- **`deck`, `view_sha256`, `view_current` and `view_not_current_reason`** as `deck init-state` gives them (#747);
+  `grid`, `unit_system`, and the deck's `geo_version_id`.
+- **`components`:** #608's seven, each with `sums` (its formula), `unit`, `status`, `reason`, `missing` and `field`, the
+  sum over every active cell. A component that isn't evaluated is null in every row. `basis` is #608's, with the
+  `fvf_arrays` used.
+- **`region_arrays`:** PVTNUM, SATNUM, EQLNUM and FIPNUM, each with `written` and a `note`. One Flow didn't write counts
+  as region 1 everywhere.
+- **`zones` and `layers`:** `status`, `reason`, `rows` and `sum` (of `cells`, `pore_volume` and `fluids` over the rows).
+  - **Each row:** `first` and `last` (its K layers, 1-based), `cells` (active), `pore_volume` (RPORV), `fluids` (per
+    component), and `regions`: per array, each region number present with its `cells` and `pore_volume`. A zone's row
+    has its name in `zone`.
+  - **`layers`** has a row for each layer with an active cell. A layer is not a zone.
+  - **`zones`** are the geo version's stored ones, top first; one without an active cell has a row of zeros. They are
+    `not_available`, with a `reason`, where none are stored (an imported grid) or where their layers don't add up to
+    the grid's.
+- **Flow has no value per zone or layer**, so none is given beside Core's. `independent_fip` compares the field and the
+  FIPNUM regions with Flow's.
+- **Refused (exit 1, the reason on stderr):** what `deck init-state` refuses, and a view without RPORV (made before
+  #608).
+
+## Mobile water above the OWC (#766)
+
+`arsnt deck init-mobile-water <deck_id> --json` counts, per EQLNUM region, the active cells whose centre is above the
+stored OWC and whose SWAT is above the critical water saturation. It reads the initialization view's files as they are.
+
+- **`deck`, `view_sha256`, `view_current` and `view_not_current_reason`** as `deck init-state` gives them (#747);
+  `grid`, `unit_system`, `units.depth`, and `pore_volume`, the array summed (`RPORV`, else `PORV`).
+- **`swcr_source`:** `tables`, the res version's saturation tables as OPM derives SWCR from them (#477), by SATNUM; or
+  `init`, Flow's own SWCR per cell, where `endpoint_scaling` is true. Null where neither can be used.
+- **`saturation_tolerance`** (1e-6): SWAT counts as above SWCR beyond it, since the restart is single precision.
+- **Each region:** `eqlnum`, `status`, `reason`, `owc_depth`, `cells`, and where `status` is `available`:
+  - `above` (every cell above the OWC) and `mobile` (those with mobile water), each with `cells` and `pore_volume`;
+  - `unknown_cells`: above the OWC, with a SWAT or SWCR that isn't finite, so in `above` only;
+  - `shallowest_depth` and `height_above_owc` of the shallowest such cell, `max_excess` (the largest SWAT − SWCR), null
+    without one; `swcr`, the `min` and `max` over the cells above the OWC;
+  - `bin_thickness` and `bins`: #609's depth bins that have a cell above the OWC, each with `top`, `bottom`, `above`
+    and `mobile`; without DZ there are none, and `bins_reason` says so.
+- **`not_evaluated`, with a `reason`:** no stored OWC, no SWAT, a SATNUM without a water table, end-point scaling on
+  without SWCR in the INIT file, or no way to tell whether it is on.
+- **`judged`** is false: no pass, fail or warning. `note` says a capillary transition zone can explain mobile water.
+
 ## Whether the initialization view still describes the deck (#622)
 
 `arsnt deck qc-data <deck_id> --json` says whether its initialization view still describes the deck as it is now. It
