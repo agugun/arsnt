@@ -22,6 +22,7 @@
 - Audit exact built Geological notebook revision and zone source-emission scopes without assigning engineering eligibility (#788)
 
 - Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
+- Every deck ARSNT writes asks Flow for the gas and water in place and the aquifer influx (`FGIP`, `FWIP`, `FAQT`), so a run's gas and water material balance are evaluated; before, only oil's was. Decks already written are unchanged (#802)
 
 - Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
 

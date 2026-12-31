@@ -1,7 +1,7 @@
 """Every deck asks for the field vectors ARSNT reads from a run (#362): a deck read from another keeps that deck's
 SUMMARY, which may lack them (SPE1's asks for no FOPT), so the reports had nothing to show."""
 from arsnt.core import db
-from arsnt.deck.render import DEFAULT_SUMMARY, READ_VECTORS, summary_lines
+from arsnt.deck.render import BALANCE_VECTORS, DEFAULT_SUMMARY, READ_VECTORS, summary_lines
 
 
 def _asked(lines: list[str]) -> list[str]:
@@ -15,13 +15,14 @@ def test_a_source_summary_is_kept_and_completed():
     lines = summary_lines({"summary_passthrough": kept})
     assert lines[:3] == ["FOPR", "WGOR\n 'PROD' /", "fopt"]               # the source's, as it had them
     added = _asked(lines[3:])
-    assert added == [v for v in READ_VECTORS if v not in ("FOPR", "FOPT")]
+    assert added == [v for v in READ_VECTORS + BALANCE_VECTORS if v not in ("FOPR", "FOPT")]
     assert "-- the field vectors ARSNT reads from a run (#362)" in lines
 
 
 def test_a_summary_asking_for_them_all_gets_nothing_added():
-    lines = summary_lines({"summary": [*READ_VECTORS, "WBHP"]})
-    assert _asked(lines) == [*READ_VECTORS, "WBHP"] and not any(ln.startswith("--") for ln in lines)
+    wanted = [*READ_VECTORS, *BALANCE_VECTORS, "WBHP"]
+    lines = summary_lines({"summary": wanted})
+    assert _asked(lines) == wanted and not any(ln.startswith("--") for ln in lines)
 
 
 def test_the_default_summary_gets_what_it_lacks():
