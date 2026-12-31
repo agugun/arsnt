@@ -228,6 +228,15 @@ COMMANDS = {
                                       "the deck's, which it says)",
                                  "1": "refused or failed (no initialization view, one without Flow's pore volume, its "
                                       "files missing, view made again meanwhile), the reason on stderr"}},
+    # #766: cells above the stored OWC with SWAT above SWCR, per EQLNUM region and in #609's depth bins; not judged
+    "deck init-mobile-water": {"args": "<deck_id> --json",
+                               "json": ["deck", "view_sha256", "view_current", "view_not_current_reason", "grid",
+                                        "unit_system", "units", "pore_volume", "endpoint_scaling", "swcr_source",
+                                        "saturation_tolerance", "judged", "note", "regions"],
+                               "exit": {"0": "one row per region, evaluated or why not (also of a view no longer the "
+                                             "deck's, which it says)",
+                                        "1": "refused or failed (no initialization view, its files missing, view "
+                                             "made again meanwhile), the reason on stderr"}},
     "review readiness": {"args": "<kind> <version_id> [--qc-report FILE_ID] [--submitted QC_READY_AT] --json",
                          "json": ["kind", "version_id", "model_name", "version", "status", "qc_ready_at",
                                   "qc_report", "open_change_comments", "recorded_decision", "legacy_review",
