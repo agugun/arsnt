@@ -8,6 +8,8 @@
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
 
+- Audit exact emitted legacy Well and notebook source records against independent captures without assigning policy classifications or engineering eligibility (#787)
+
 - Rehearse durable synthetic engineer enrollment and one-time challenge state in an isolated test-only SQLite fixture without production authority (#771)
 
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
@@ -77,6 +79,8 @@
 - Capture immutable, read-only parser-consumed root and nested INCLUDE source snapshots before direct fluid import, bind closure digests and external drift detection to fluid component dependencies, and fail closed on missing/cyclic/escaping/corrupt sources while preserving historical receipts and locked acceptance (#657)
 
 - Add offline, standard-library-only prototype canonical UTF-8 JSON engineer decision request parser, deterministic serializer/digest, synthetic cross-version test vectors, and format documentation without production integration, provider selection, or acceptance behavior changes (#655)
+
+- Bind a complete offline engineer review presentation to an exact retained canonical request and one-time challenge without provider proof or authorization (#782)
 - Add internal exact-context draft generation artifact binding with deterministic digest and mismatch refusal; no protected persistence or approval integration (#693)
 
 - Bind owner-pinned launcher manifest and exact verified canonical workspace enrollment to an independent job workspace identity, without deployment or approval changes (#711)
@@ -102,9 +106,13 @@
 - Add internal owner-controlled launcher layout and bundle identity preflight with disposable Ubuntu UID tests, without installation or permission changes (#705)
 - Exercise atomic decision, warning and single-use request persistence in a synthetic test-only SQLite ledger, including commit rollback and retry, without a production schema or approval path (#665)
 - Rehearse atomic request-to-legacy-approval links, warning evidence and consumption with actual Core fluid state triggers in a disposable test workspace; no production persistence or authorization route (#672)
+
+- Rehearse atomic synthetic canonical challenge consumption, warning linkage and real legacy decision writes in a disposable Core test workspace, including exact microsecond submission identity, concurrent refusal and rollback; no production authorization (#786)
 - Roll back owned SQLite transactions on body and COMMIT failure, preserve the original error, discard connections after failed cleanup, and regress linked approval persistence without fixture cleanup (#675)
 - Add internal atomic validated black-oil fluid draft creation with serialized expected-latest revision guard and rollback on row, validator or COMMIT failure; no submission, approval or adoption route (#689)
 - Document local Ubuntu engineer-authority candidate mechanisms and add disposable Linux same-UID negative-control and opt-in distinct-UID isolation probes; no provider activation or production authorization changes (#679)
+
+- Exercise native libfido2 ES256 assertion verification against fixed synthetic positive and refusal vectors, including replay negative control, without provider selection or engineering acceptance (#784)
 - Audit protected local Core invocation feasibility and rehearse bounded canonical decision-byte ingress in a test-only subprocess, without provider, privilege, API or decision changes (#682)
 
 - `arsnt deck qc-data` gives `completions`: each well's connections, read from the deck by opm.io at the first report step where it has any, beside the initialized grid: the cell's activity, depth, EQLNUM, contacts and initial saturations. It flags an inactive cell (which OPM drops), a cell two COMPDAT records connect, a factor of zero or none, and a connection below the OWC or above the GOC. Reported, not judged (#642)
