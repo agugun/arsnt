@@ -58,6 +58,8 @@ def workspace(out: Path, parallel: int, verify: bool = False) -> Config:
 
 def base_deck_and_run(cfg, norne: Path) -> tuple[int, int]:
     """Import Norne, approve its four models, rebuild its deck, accept its initial state, run it (all reused)."""
+    from arsnt.core.models import header
+    from arsnt.core.warning_review import findings
     from arsnt.deck.build import build_deck
     from arsnt.deck.import_pipeline import _approved_import, import_to_drafts
     from arsnt.deck.init_review import accept, state
@@ -75,7 +77,10 @@ def base_deck_and_run(cfg, norne: Path) -> tuple[int, int]:
                 sys.exit(f"import failed: {r.get('spoken_summary')}")
             for p in rv.list_pending_reviews()["pending"]:
                 rid = rv.get_qc_report(kind=p["kind"], version_id=p["version_id"])["qc_report"]["id"]
-                rv.approve(kind=p["kind"], version_id=p["version_id"], qc_report_file_id=rid)
+                why = {f["finding"]: "verification run: Norne as its deck gives it, not an engineer's judgement"
+                       for f in findings(con, p["kind"], header(con, p["kind"], p["version_id"]))
+                       if f["needs_justification"]}                                                            # #815
+                rv.approve(kind=p["kind"], version_id=p["version_id"], qc_report_file_id=rid, justifications=why)
             say(f"imported and approved Norne's four models ({time.time() - t:.0f} s)")
         base, versions = _approved_import(cfg, "NORNE")
         spec = json.loads((base / "deck_spec.json").read_text())

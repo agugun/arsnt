@@ -769,6 +769,23 @@ Core adds no check, threshold or finding here. A pending or failed capture doesn
   - **exit 1:** with the reason on stderr, for a submission that isn't the current one (nothing is recorded), or
     QC that still isn't there (recorded as failed).
 
+## Warnings and their justification (#815)
+
+`review readiness` gives `qc_findings`: what QC recorded for the submission that isn't a pass, or null when it can't be
+read as it was submitted (the guard says why, reason `qc_summary_changed`). Each has:
+- `finding`: its id, a digest of the version, the submission and what it says. A resubmission's is another.
+- `source` (`validator` or `notebook`), `status` (`warn` or `fail`), `text` and `where` (or null);
+- `rule` and `class`: the rule it breaks and the maintainer's class of it (`mandatory`, `material`, `advisory`), or null
+  when nobody classed it, or for a fluid finding (the approved fluid policy isn't in use yet);
+- `needs_justification`: true for a material one.
+
+`review approve` and `approve-together` take `--justify <finding> <text>` for each finding that needs one.
+- Without all of them, nothing is recorded: exit 1, naming them. So is a blank text, or a finding of another submission.
+- A program that names what it showed (`--qc-report`, `--submitted`) is refused before the confirmation; a person who
+  doesn't is asked for each at the terminal.
+- `recorded_decision.justifications` lists what was recorded: the findings' fields and `justification`.
+- A `mandatory` failure from the QC notebook is shown, and doesn't block an approval yet.
+
 ## Approving several versions together (#814)
 
 `arsnt review approve-together --model <kind> <id> [<report> <submitted>] --model ... [--comment TEXT]`: a person

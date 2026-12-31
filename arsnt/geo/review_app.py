@@ -112,7 +112,14 @@ class ReviewApp:
     def decision_state(self, vid: int) -> dict:
         h = models.header(self.con, self.kind, vid)
         open_ = rv.list_feedback(self.con, kind=self.kind, version_id=vid, status="open")
-        return {"can_decide": self.can_decide, "status": h["status"], "confirm_text": f"{h['model_name']} v{h['version']}",
+        from ..core.warning_review import findings
+        found, unread = [], None
+        if h["status"] == "qc_ready":
+            try:
+                found = findings(self.con, self.kind, h)            # what QC found, and what needs a justification (#815)
+            except ToolError as e:
+                unread = e.message
+        return {"findings": found, "findings_error": unread, "can_decide": self.can_decide, "status": h["status"], "confirm_text": f"{h['model_name']} v{h['version']}",
                 "qc_report_file_id": h["qc_report_file_id"], "qc_ready_at": h["qc_ready_at"],
                 "blockers": [f["id"] for f in open_ if f["severity"] == "change"],
                 "open_other": [f["id"] for f in open_ if f["severity"] != "change"]}
@@ -134,9 +141,10 @@ class ReviewApp:
         # the report the page showed (#336); Core refuses if it's no longer the version's, or if a change comment
         # is open. A caller that sends none decides on the version's report as it is now.
         rid = body.get("qc_report_file_id") or st["qc_report_file_id"]
+        more = {"justifications": body.get("justifications") or None} if action == "approve" else {}
         r = self._write(action, kind=self.kind, version_id=vid, qc_report_file_id=rid,
                         qc_ready_at=body.get("qc_ready_at") or None,
-                        comment=(body.get("comment") or "").strip() or None)
+                        comment=(body.get("comment") or "").strip() or None, **more)
         return {"header": {k: r["header"][k] for k in ("status", "version")}, "spoken_summary": r["spoken_summary"]}
 
     def preview_data(self, pid: int) -> dict:

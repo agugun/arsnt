@@ -93,7 +93,7 @@ code { background: var(--chip); padding: 1px 4px; border-radius: 4px; font-size:
 .prop input { flex: 1; min-width: 120px; }
 .wait { font-size: 11px; font-weight: 600; }
 #decide { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; display: none; }
-#decide input { width: 100%; margin: 4px 0; }
+#decide input, #decide textarea { width: 100%; margin: 4px 0; }
 #decide .block { color: var(--fail); font-size: 12px; }
 #decide .warnq { color: var(--warn); font-size: 12px; }
 button.danger { border-color: var(--fail); color: var(--fail); background: transparent; cursor: pointer; }
@@ -741,6 +741,10 @@ function renderDecision(dec) {
   const sig = JSON.stringify(dec);
   if (sig === S.decSig) return;            // unchanged: keep what is being typed
   S.decSig = sig;
+  const said = Object.fromEntries([...el.querySelectorAll("textarea[data-f]")].map(t => [t.dataset.f, t.value]));
+  const material = (dec.findings || []).filter(f => f.needs_justification);      // (#815)
+  const failed = (dec.findings || []).filter(f => f.class === "mandatory");
+  const what = f => esc(f.text + (f.where ? ` (${f.where})` : ""));
   const typed = ($("dconfirm") || {}).value || "", why = ($("dwhy") || {}).value || "";
   const stale = dec.qc_report_file_id !== S.reportId || dec.qc_ready_at !== S.readyAt;    // (#336)
   el.style.display = "block";
@@ -748,14 +752,21 @@ function renderDecision(dec) {
     ${dec.blockers.length ? `<div class="block">Open change comment(s) ${dec.blockers.map(i => `<button class="link" data-c="${i}">#${i}</button>`).join(" ")}: answered first, or reject.</div>` : ""}
     ${dec.open_other.length ? `<div class="warnq">Still open (questions or notes): ${dec.open_other.map(i => `<button class="link" data-c="${i}">#${i}</button>`).join(" ")}</div>` : ""}
     ${stale ? `<div class="block">This version was resubmitted since the page loaded: reload the page to see what you decide on.</div>` : ""}
+    ${dec.findings_error ? `<div class="block">${esc(dec.findings_error)}</div>` : ""}
+    ${failed.map(f => `<div class="block">Mandatory check failed: ${what(f)}</div>`).join("")}
+    ${material.map(f => `<label class="warnq">Material warning: ${what(f)}
+      <textarea data-f="${f.finding}" rows="2" placeholder="Why is this acceptable? (needed to approve)">${esc(said[f.finding] || "")}</textarea></label>`).join("")}
     <div class="msg">Decided on this version's <button class="link" id="dqc">QC report</button>.</div>
     <input id="dconfirm" placeholder="Type ${esc(dec.confirm_text)} to confirm" autocomplete="off" value="${esc(typed)}">
     <input id="dwhy" placeholder="Comment (needed to reject)" value="${esc(why)}">
     <div class="row"><button class="primary" id="dapprove">Approve</button><button class="danger" id="dreject">Reject</button>
     <span class="msg" id="dmsg"></span></div>`;
+  const boxes = [...el.querySelectorAll("textarea[data-f]")];
+  boxes.forEach(t => t.oninput = () => sync());
   const sync = () => {
     const ok = $("dconfirm").value.trim() === dec.confirm_text;
-    $("dapprove").disabled = stale || !ok || dec.blockers.length > 0;
+    $("dapprove").disabled = stale || !ok || dec.blockers.length > 0 || !!dec.findings_error
+      || boxes.some(t => !t.value.trim());
     $("dreject").disabled = stale || !ok || !$("dwhy").value.trim();
   };
   $("dconfirm").oninput = sync; $("dwhy").oninput = sync; sync();
@@ -764,6 +775,7 @@ function renderDecision(dec) {
   const go = async action => {
     try {
       const r = await api("/api/decide", { version_id: S.vid, action, confirm: $("dconfirm").value, comment: $("dwhy").value,
+                                         justifications: action === "approve" ? Object.fromEntries(boxes.map(t => [t.dataset.f, t.value])) : null,
                                          qc_report_file_id: S.reportId, qc_ready_at: S.readyAt });
       $("dmsg").textContent = r.spoken_summary;
       S.decSig = "";
