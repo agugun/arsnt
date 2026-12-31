@@ -1,5 +1,6 @@
 """Offline exact-action review presentation binding (#782).
 
+Test-only candidate, excluded from the installed arsnt package.
 This is NOT a protected display, credential, provider protocol or decision
 route. The caller must independently obtain the challenge and request.
 A matching transcript establishes byte equality only, never human intent.
@@ -11,7 +12,7 @@ import hashlib
 import hmac
 import json
 
-from .decision_request_prototype import (
+from arsnt.core.decision_request_prototype import (
     DecisionRequestError, _check_opaque_id, _check_positive_int,
     _check_sha256, _check_utc_timestamp, decision_request_digest,
     parse_canonical_decision_request,

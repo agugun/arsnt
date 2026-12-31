@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from arsnt.core.decision_confirmation_prototype import (
+from tests.decision_confirmation_prototype import (
     MAX_PRESENTATION_BYTES, ReviewChallengeBinding, build_review_presentation,
     check_review_transcript,
 )
@@ -122,7 +122,7 @@ class ConfirmationTests(unittest.TestCase):
                 self.check(**{field: value})
 
     def test_bound_refuses_instead_of_truncating(self):
-        with patch("arsnt.core.decision_confirmation_prototype.MAX_PRESENTATION_BYTES", 50):
+        with patch("tests.decision_confirmation_prototype.MAX_PRESENTATION_BYTES", 50):
             with self.assertRaisesRegex(DecisionRequestError, "no truncation"):
                 build_review_presentation(self.raw, self.binding, now=self.now)
 
@@ -134,8 +134,8 @@ class ConfirmationTests(unittest.TestCase):
     def test_prototype_not_referenced_by_production(self):
         root = Path(__file__).resolve().parent.parent / "arsnt"
         for path in root.rglob("*.py"):
-            if path.name != "decision_confirmation_prototype.py":
-                self.assertNotIn("decision_confirmation_prototype", path.read_text(encoding="utf-8"))
+            self.assertNotIn("decision_confirmation_prototype", path.read_text(encoding="utf-8"))
+        self.assertFalse((root / "core" / "decision_confirmation_prototype.py").exists())
 
 
 class LifecycleBindingTests(unittest.TestCase):

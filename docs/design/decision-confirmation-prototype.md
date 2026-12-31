@@ -61,7 +61,9 @@ atomic proof consumption with actual decision persistence remain required.
 Run
 `python -m unittest -v tests.test_decision_confirmation_prototype tests.test_engineer_challenge_prototype tests.test_durable_engineer_challenge_rehearsal`.
 Standard-library-only; no device, GUI, provider or field model was used.
-No production module references this candidate.
+The candidate lives under `tests/decision_confirmation_prototype.py`,
+outside the installed package. No production module references it. This
+preserves the existing Stage B parser isolation guards without exceptions.
 
 Docs: Developer Guide (presentation/transcript boundary and contextual
 identity), Test Cases (negative binding and lifecycle regression) planned.
