@@ -3,6 +3,7 @@
 No provider, credential, persistence, Core operation or acceptance integration.
 The caller, clock and enrollment operations are synthetic test inputs, not a
 trusted boundary. Consuming a challenge demonstrates state transitions only.
+Kept under tests/ and excluded from the installed arsnt package.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from secrets import token_hex
 from threading import RLock
 
-from .decision_request_prototype import (
+from arsnt.core.decision_request_prototype import (
     COMPONENT_KINDS, DECISION_PURPOSES, MAX_PROTOTYPE_TTL_SECONDS,
     DecisionRequestError, _check_opaque_id, _check_utc_timestamp,
     decision_request_digest, parse_canonical_decision_request,

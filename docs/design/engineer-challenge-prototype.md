@@ -4,6 +4,10 @@ Parent #446. This is a non-authorizing, in-process lifecycle experiment on top
 of the canonical request (#655), not a qualified local identity provider.
 It does not connect to the legacy approval path, locked policy preflight,
 Core operation permissions, Studio, CLI, persistence, or PR #755 runtime work.
+The lifecycle helper lives exclusively in `tests/engineer_challenge_prototype.py`;
+it is not shipped in the installed package. Production prototype import guards
+remain unchanged, and the test suite also checks that production modules do
+not reference this helper.
 
 | State change | Synthetic invariant |
 | --- | --- |

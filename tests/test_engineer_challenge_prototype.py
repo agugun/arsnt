@@ -8,10 +8,16 @@ from pathlib import Path
 from arsnt.core.decision_request_prototype import (
     DecisionRequestError, parse_canonical_decision_request, serialize_canonical_request,
 )
-from arsnt.core.engineer_challenge_prototype import SyntheticChallengeLifecycle, SyntheticEnrollment
+from tests.engineer_challenge_prototype import SyntheticChallengeLifecycle, SyntheticEnrollment
 
 
 class ChallengeTests(unittest.TestCase):
+    def test_synthetic_helper_not_imported_by_production(self):
+        root = Path(__file__).resolve().parent.parent
+        for path in (root / "arsnt").rglob("*.py"):
+            self.assertNotIn("engineer_challenge_prototype", path.read_text(encoding="utf-8"),
+                             f"production module {path.relative_to(root)} references test helper")
+
     def setUp(self):
         vectors = json.loads((Path(__file__).parent / "fixtures"
                               / "prototype-decision-request-vectors-v1.json").read_text())["vectors"]
