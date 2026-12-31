@@ -218,7 +218,7 @@ class SimService:
         return {"ok": r["status"] != "failed", "run": r, "spoken_summary": f"Run {run_id} is {r['status']}."}
 
     def store_results(self, run_id: int) -> dict:
-        """Read the run's summary file into the results table."""
+        """Read the run's summary file into the results table: all of it, or nothing if it has a fault."""
         r = self._refresh(run_id)
         if r["status"] == "stored":
             n = self.con.execute("SELECT COUNT(DISTINCT vector) AS n FROM results WHERE run_id=?", (run_id,)).fetchone()["n"]
@@ -226,6 +226,11 @@ class SimService:
         if r["status"] != "done":
             raise ToolError(INVALID_INPUT, f"run {run_id} is {r['status']}; results can be stored once it is done")
         t, vecs = runner.read_all(r["smspec_path"])
+        faults = runner.summary_faults(t, vecs)
+        if faults:
+            raise ToolError(INVALID_INPUT, f"run {run_id}'s summary file can't be stored: {'; '.join(faults)}. Nothing "
+                                           "was stored")
+        unread = runner.unreadable(r["smspec_path"], vecs)
         # a value Flow leaves undefined (NaN, e.g. ROEW of a region with no oil) isn't stored; SQLite would make it
         # NULL. A vector with no defined value at all isn't stored, and is named.
         rows = [(run_id, k, ti, v) for k, vals in vecs.items() for ti, v in zip(t, vals) if not math.isnan(v)]
@@ -240,7 +245,10 @@ class SimService:
             say += " At the end: " + ", ".join(f"{k} {v:.3g}" for k, v in last.items()) + "."
         if undefined:
             say += f" Not stored, undefined throughout: {', '.join(undefined)}."
+        if unread:
+            say += f" Not stored, couldn't be read: {', '.join(unread)}."
         return {"ok": True, "vectors": len(vecs), "time_steps": len(t), "last": last, "undefined": undefined,
+                "unreadable": unread,
                 "spoken_summary": say}
 
     def query_results(self, run_id: int, vectors: list[str], max_points: int = 200) -> dict:

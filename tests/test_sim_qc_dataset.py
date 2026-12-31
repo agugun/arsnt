@@ -150,6 +150,8 @@ def test_read_sim_qc_dataset_done_run_with_log_and_artifacts(cfg, tmp_path):
     assert ds1["log_diagnostics"]["state"] == "finished"
     assert ds1["log_diagnostics"]["report_step"] == 2
     assert ds1["log_diagnostics"]["report_steps"] == 2
+    assert ds1["log_diagnostics"]["pct"] == 100.0 and ds1["log_diagnostics"]["sim_s"] == 1.25
+    assert "simulation_did_not_reach_its_end" not in ds1["scope_gaps"]
     assert ds1["log_diagnostics"]["errors"] == []
 
     art_names = [f["name"] for f in ds1["output_artifacts"]["files"]]
@@ -158,9 +160,30 @@ def test_read_sim_qc_dataset_done_run_with_log_and_artifacts(cfg, tmp_path):
     assert ds1["execution_vs_qc"] == {
         "execution_status": "done",
         "returncode": 0,
+        "simulation_ended": True,
         "qc_evaluated": False,
         "human_review_required": True,
     }
+
+
+@pytest.mark.parametrize("status, gap", [("stored", True), ("done", True), ("failed", True), ("running", False)])
+def test_a_log_without_an_end_is_said_whatever_the_status(cfg, tmp_path, status, gap):
+    log = tmp_path / "run.log"
+    log.write_text("Report step 1/10 at day 10.0/100.0, date = 2025-01-11\n", encoding="utf-8")
+    with db.connect(cfg.database) as con:
+        rid = _seed_run(con, _seed_deck(con), status=status, returncode=0, log_path=str(log))
+    ds = read_workspace_sim_qc_data(cfg, rid)
+    assert ds["execution_vs_qc"]["simulation_ended"] is False
+    assert ("simulation_did_not_reach_its_end" in ds["scope_gaps"]) is gap
+    assert ds["log_diagnostics"]["pct"] == 10.0
+
+
+def test_without_a_log_the_end_is_unknown(cfg):
+    with db.connect(cfg.database) as con:
+        rid = _seed_run(con, _seed_deck(con), status="stored")
+    ds = read_workspace_sim_qc_data(cfg, rid)
+    assert ds["execution_vs_qc"]["simulation_ended"] is None
+    assert "simulation_did_not_reach_its_end" not in ds["scope_gaps"] and "log_file_unavailable" in ds["scope_gaps"]
 
 
 def test_read_sim_qc_dataset_failed_run_and_missing_files(cfg, tmp_path):
