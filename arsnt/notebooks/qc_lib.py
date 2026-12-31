@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import json
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -226,15 +227,40 @@ def dl_model_rows(data: dict) -> list[dict]:
 
 
 def match_frame(lab_rows: list[dict], model_rows: list[dict], lab_key: str, model_key: str) -> pd.DataFrame:
-    model = {round(r["pressure"], 3): r for r in model_rows}
-    rows = []
-    for r in lab_rows:
-        m = model.get(round(float(r["pressure"]), 3))
-        if m is None or r.get(lab_key) in (None, 0) or m.get(model_key) is None:
+    """Lab and model values at the same pressure (to three decimals). A lab point is compared only when one model value
+    is at its pressure; attrs["left_out"] counts those that aren't, by reason (#826)."""
+    def key(r):
+        return round(float(r["pressure"]), 3)
+    model: dict[float, set] = {}
+    for r in model_rows:
+        if r.get(model_key) is not None:
+            model.setdefault(key(r), set()).add(r[model_key])
+    measured = [r for r in lab_rows if r.get(lab_key) is not None]
+    repeated = Counter(key(r) for r in measured)
+    rows, left_out = [], Counter()
+    for r in measured:
+        values = model.get(key(r), ())
+        why = ("the lab repeats the pressure" if repeated[key(r)] > 1 else
+               "no model value at the pressure" if not values else
+               "several model values at the pressure" if len(values) > 1 else
+               "the lab value is zero" if r[lab_key] == 0 else None)
+        if why:
+            left_out[why] += 1
             continue
-        rows.append({"pressure": r["pressure"], "lab": r[lab_key], "model": m[model_key],
-                     "error_pct": 100.0 * (m[model_key] - r[lab_key]) / r[lab_key]})
-    return pd.DataFrame(rows, columns=["pressure", "lab", "model", "error_pct"])
+        m = next(iter(values))
+        rows.append({"pressure": r["pressure"], "lab": r[lab_key], "model": m,
+                     "error_pct": 100.0 * (m - r[lab_key]) / r[lab_key]})
+    df = pd.DataFrame(rows, columns=["pressure", "lab", "model", "error_pct"])
+    df.attrs["left_out"] = dict(left_out)
+    return df
+
+
+def left_out(df: pd.DataFrame) -> str:
+    """'2 of 9 lab points not compared (...)' for a match_frame, or '' when all were."""
+    left = df.attrs["left_out"]
+    n = sum(left.values())
+    return (f"{n} of {n + len(df)} lab points not compared ({', '.join(f'{k}: {v}' for k, v in sorted(left.items()))})"
+            if n else "")
 
 
 def match_checks(data: dict) -> list[dict]:
@@ -251,12 +277,18 @@ def match_checks(data: dict) -> list[dict]:
     if len(cce):
         e = cce["error_pct"].abs().max()
         out.append(finding(area, "CCE relative volume", "pass" if e <= CCE_WARN * 100 else "warn",
-                           f"max error {e:.2f}% (informational limit {CCE_WARN*100:.0f}%)"))
+                           f"max error {e:.2f}% (informational limit {CCE_WARN*100:.0f}%)"
+                           + (f"; {left_out(cce)}" if left_out(cce) else "")))
+    elif left_out(cce):
+        out.append(finding(area, "CCE relative volume", "n/a", left_out(cce)))
     dl = match_frame(data["lab"].get("dl") or [], dl_model_rows(data), "oil_density", "oil_density")
     if len(dl):
         e = dl["error_pct"].abs().max()
         out.append(finding(area, "DL oil density", "pass" if e <= CCE_WARN * 100 else "warn",
-                           f"max error {e:.2f}% (informational limit {CCE_WARN*100:.0f}%)"))
+                           f"max error {e:.2f}% (informational limit {CCE_WARN*100:.0f}%)"
+                           + (f"; {left_out(dl)}" if left_out(dl) else "")))
+    elif left_out(dl):
+        out.append(finding(area, "DL oil density", "n/a", left_out(dl)))
     meas, sep = data["lab"].get("measured") or {}, data["model"].get("separator") or {}
     for mk, sk, label, ck in (("measured_gor_sm3_sm3", "gor_sm3_sm3", "Separator GOR", "gor"),
                               ("measured_api", "api", "Stock-tank API", None),

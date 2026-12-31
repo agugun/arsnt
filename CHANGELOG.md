@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The fluid QC report compares a lab point only when the model has one value at its pressure, where a second value at nearly the same pressure replaced the first, and says how many lab points weren't compared and why; no limit changes (#826)
+
 - Run QC reads OPM Flow's own wording on convergence: `arsnt results qc-data` counts the time steps Flow cut, where it reported 0 for every real run, and gives the totals of time steps, Newton iterations and linear iterations, which were empty (#825)
 
 - `arsnt runs stop` works on Python builds without `os.pidfd_open`, such as some standalone ones, where it crashed and left the simulation running (#823)
