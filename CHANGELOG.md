@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
+
 - Inventory legacy geological validator branches and built/imported notebook source findings for engineering policy review, preserving ambiguous legacy keys, availability and execution diagnostics without new policy (#767)
 
 - Inventory eight existing well consistency diagnostics for engineering policy review, preserving observed scopes and missing results without assigning eligibility or materiality (#764)
