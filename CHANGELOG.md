@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Every deck ARSNT writes asks Flow for the gas and water in place and the aquifer influx (`FGIP`, `FWIP`, `FAQT`), so a run's gas and water material balance are evaluated; before, only oil's was. Decks already written are unchanged (#802)
+
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
 
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
