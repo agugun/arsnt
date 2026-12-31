@@ -38,6 +38,34 @@ def read_workspace_init_state(cfg, deck_id: int, keyword: str | None = None, axi
     if region is not None and keyword is None:
         raise ST.StateError("a region narrows a slice: ask for a keyword and a layer, row or column too")
     reg = ST.parse_region(region)
+
+    def read(con, deck, view, folder, unrst, egrid) -> dict:
+        if keyword is not None:
+            body = ST.state_slice(unrst, egrid, STEP, keyword, axis, index, reg)
+            for k in ("connections", "connections_reason", "connections_note"):
+                body.pop(k, None)                           # the view opens no well (`completions` checks them)
+            return body
+        grid: dict = {}
+        body = ST.listing(unrst, egrid, grid)
+        body["steps"] = [s for s in body["steps"] if s["index"] == STEP]
+        body.update(currency(cfg, con, deck_id, view),
+                    geo=ST.geo_link(con, cfg.file_store, {"deck_id": deck_id}, grid["dims"], grid["actnum"]))
+        return body
+    return read_view(cfg, deck_id, read)
+
+
+def currency(cfg, con, deck_id: int, view: dict) -> dict:
+    """Whether the view still describes the deck, and why not."""
+    from .qc_data import _current
+    now = _current(cfg, con, deck_id, view)
+    return {"view_current": now["current"], "view_not_current_reason": now["not_current_reason"]}
+
+
+def read_view(cfg, deck_id: int, read) -> dict:
+    """The deck, its view's hash, and what `read(con, deck, view, folder, unrst, egrid)` gives from the view's files;
+    refused when there is no view to read, or it is made again meanwhile."""
+    if type(deck_id) is not int or deck_id < 1:
+        raise ValueError("deck ID must be a positive integer")
     with closing(ST._open(cfg)) as con:
         deck = con.execute("SELECT id, name, status FROM decks WHERE id = ?", (deck_id,)).fetchone()
         if deck is None:
@@ -57,23 +85,11 @@ def read_workspace_init_state(cfg, deck_id: int, keyword: str | None = None, axi
             why = not_time_zero(folder, unrst.stem)
             if why:
                 raise ST.StateError(f"the initialization view has no initial state: {why}; {again}")
-            head = {"deck": dict(deck), "view_sha256": view["view_sha256"]}
-            if keyword is not None:
-                body = ST.state_slice(unrst, egrid, STEP, keyword, axis, index, reg)
-                for k in ("connections", "connections_reason", "connections_note"):
-                    body.pop(k, None)                       # the view opens no well (`completions` checks them)
-            else:
-                from .qc_data import _current
-                grid: dict = {}
-                body = ST.listing(unrst, egrid, grid)
-                body["steps"] = [s for s in body["steps"] if s["index"] == STEP]
-                now = _current(cfg, con, deck_id, view)
-                body.update(view_current=now["current"], view_not_current_reason=now["not_current_reason"],
-                            geo=ST.geo_link(con, cfg.file_store, {"deck_id": deck_id}, grid["dims"], grid["actnum"]))
+            body = read(con, deck, view, folder, unrst, egrid)
         except Exception:
             if _view_sha(folder) != view["view_sha256"]:    # files gone or half written under the read
                 raise ST.StateError(REMADE) from None
             raise
         if _view_sha(folder) != view["view_sha256"]:
             raise ST.StateError(REMADE)
-        return {**head, **body}
+        return {"deck": dict(deck), "view_sha256": view["view_sha256"], **body}
