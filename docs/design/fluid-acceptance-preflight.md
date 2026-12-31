@@ -139,3 +139,36 @@ encountered an installed MCP 1.x dependency; installed the declared 2.x
 dependency, then ran the complete selected suite successfully. Compile and
 changed-file whitespace checks passed. Source subset from GitHub, not the
 whole release suite. CI, review and UAT remain outstanding.
+
+## #793 hardening — supersedes the yielding single-target helper
+
+The former private context manager exposed a writable transaction to its
+caller despite non-authorizing results. Source search at the pinned main
+identified test and documentation consumers only. It is removed; use
+`read_locked_decision_preflight(cfg, target, intents)` for the same exact
+single-target diagnostic. It obtains the writer lock, sets SQLite
+query_only, revalidates capture and legacy guard within the lock, and returns
+only detached data after transaction/connection cleanup. No callback or
+connection escapes, including on refusal. The complete-warning batch
+diagnostics retain their existing behavior.
+
+The updated tests attempt the real legacy models.decide against the
+diagnostic's read-only connection and check that the DB/registered files,
+approval rows, closed connection and released writer lock remain unchanged.
+All unconditional authority and coverage blockers remain. This closes an
+accidental internal write route, not a security boundary against a same-UID
+process able to open its own database or disable SQLite protections. Existing
+legacy operational approval routes are unchanged, not promoted to trusted
+engineering acceptance. Future protected writer needs a separately reviewed
+authority boundary, policy, immutable current evidence and atomic proof.
+
+Local #793 verification: 50 selected test bodies passed using a stdlib direct
+runner against pinned partial source, real SQLite, actual manual/automatic
+review receipts, the legacy decision writer and unchanged batch diagnostics.
+The local interpreter lacks pytest/Notebook packages: the runner supplied
+fixture/decorator/raises helpers and import-only notebook placeholders; no
+selected test executes those notebook functions. This is not a full pytest
+run. Compilation of changed Python files passed; full CI pending. The legacy
+separate decision regression checks recorded reviewer provenance remains
+historical and engineering acceptance stays not_evaluated. Developer Guide
+and Test Cases updates planned; no master edits.
