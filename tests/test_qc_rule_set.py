@@ -62,7 +62,7 @@ def test_a_changed_definition_or_decision_is_refused(monkeypatch):
 
 
 def test_only_the_justifications_use_it():
-    assert Q.STATUS == "material_in_use_mandatory_inactive"
+    assert Q.STATUS == "active_for_approvals"
     users = [p.name for p in (ROOT / "arsnt").rglob("*.py")
              if p.name != "qc_rule_set.py" and "qc_rule_set" in p.read_text()]
     assert users == ["warning_review.py"]

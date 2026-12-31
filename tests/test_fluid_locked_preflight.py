@@ -15,6 +15,13 @@ from tests.test_fluid_qc_dataset import populate
 from tests.test_fluid_warning_intents import findings, intent
 
 
+def justified(con, vid):
+    """A test justification of each material warning, which an approval needs (#815)."""
+    from arsnt.core.warning_review import findings as qc_findings
+    return {f["finding"]: "test" for f in qc_findings(con, "fluid", models.header(con, "fluid", vid))
+            if f["needs_justification"]}
+
+
 @pytest.fixture(params=["manual", "automatic"])
 def submitted(cfg, request):
     return _submitted(cfg, "review", request.param)
@@ -67,7 +74,8 @@ def test_exact_locked_revalidation_preserves_blockers_and_prevents_concurrent_wr
         # even with a valid current submission (legacy behavior elsewhere is unchanged).
         with pytest.raises(ToolError, match="readonly"):
             models.decide(con, "fluid", target.version_id, "approved", "test reviewer",
-                          target.report_file_id, qc_ready_at=target.submitted_at)
+                          target.report_file_id, qc_ready_at=target.submitted_at,
+                          justifications=justified(con, target.version_id))
         with closing(sqlite3.connect(cfg.database, timeout=0, isolation_level=None)) as competitor:
             with pytest.raises(sqlite3.OperationalError, match="locked"):
                 competitor.execute("BEGIN IMMEDIATE")
@@ -104,7 +112,8 @@ def test_legacy_decision_stays_separate_and_not_engineering_acceptance(cfg, subm
     # historical/operational provenance, not an authenticated engineer.
     with closing(db.connect(cfg.database)) as con:
         models.decide(con, "fluid", target.version_id, "approved", "legacy test reviewer",
-                      target.report_file_id, qc_ready_at=target.submitted_at)
+                      target.report_file_id, qc_ready_at=target.submitted_at,
+                          justifications=justified(con, target.version_id))
         readiness = models.review_readiness(con, "fluid", target.version_id)
         assert readiness["status"] == "approved"
         assert readiness["recorded_decision"]["provenance"] == "recorded_reviewer"

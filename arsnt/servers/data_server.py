@@ -170,7 +170,8 @@ class DataService:
         auto = None
         if self.cfg.auto_approve and not models.run_validator(self.con, kind, version_id)["errors"]:
             # [study] auto_approve: approval disabled; recorded as an approval by AUTO_REVIEWER, so it stays visible.
-            # Core's rules hold here too: a version with an open change comment stays waiting for a person (#336)
+            # Core's rules hold here too: a version with an open change comment (#336) or a failed
+            # mandatory QC check (#818) stays waiting for a person
             try:
                 auto = models.decide(self.con, kind, version_id, "approved", AUTO_REVIEWER, qc_report_file_id,
                                      "auto-approved: [study] auto_approve = true and the validator passed",

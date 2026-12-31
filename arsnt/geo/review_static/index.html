@@ -743,7 +743,7 @@ function renderDecision(dec) {
   S.decSig = sig;
   const said = Object.fromEntries([...el.querySelectorAll("textarea[data-f]")].map(t => [t.dataset.f, t.value]));
   const material = (dec.findings || []).filter(f => f.needs_justification);      // (#815)
-  const failed = (dec.findings || []).filter(f => f.class === "mandatory");
+  const failed = (dec.findings || []).filter(f => f.blocks_approval);
   const what = f => esc(f.text + (f.where ? ` (${f.where})` : ""));
   const typed = ($("dconfirm") || {}).value || "", why = ($("dwhy") || {}).value || "";
   const stale = dec.qc_report_file_id !== S.reportId || dec.qc_ready_at !== S.readyAt;    // (#336)
@@ -753,7 +753,7 @@ function renderDecision(dec) {
     ${dec.open_other.length ? `<div class="warnq">Still open (questions or notes): ${dec.open_other.map(i => `<button class="link" data-c="${i}">#${i}</button>`).join(" ")}</div>` : ""}
     ${stale ? `<div class="block">This version was resubmitted since the page loaded: reload the page to see what you decide on.</div>` : ""}
     ${dec.findings_error ? `<div class="block">${esc(dec.findings_error)}</div>` : ""}
-    ${failed.map(f => `<div class="block">Mandatory check failed: ${what(f)}</div>`).join("")}
+    ${failed.map(f => `<div class="block">Mandatory check failed, so this version can't be approved: ${what(f)}</div>`).join("")}
     ${material.map(f => `<label class="warnq">Material warning: ${what(f)}
       <textarea data-f="${f.finding}" rows="2" placeholder="Why is this acceptable? (needed to approve)">${esc(said[f.finding] || "")}</textarea></label>`).join("")}
     <div class="msg">Decided on this version's <button class="link" id="dqc">QC report</button>.</div>
@@ -765,7 +765,7 @@ function renderDecision(dec) {
   boxes.forEach(t => t.oninput = () => sync());
   const sync = () => {
     const ok = $("dconfirm").value.trim() === dec.confirm_text;
-    $("dapprove").disabled = stale || !ok || dec.blockers.length > 0 || !!dec.findings_error
+    $("dapprove").disabled = stale || !ok || dec.blockers.length > 0 || !!dec.findings_error || failed.length > 0
       || boxes.some(t => !t.value.trim());
     $("dreject").disabled = stale || !ok || !$("dwhy").value.trim();
   };

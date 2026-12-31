@@ -16,7 +16,6 @@ from tests.test_validators_geo_well import make_geo, make_well
 
 NOTEBOOK = [("surfaces", "Surfaces honour the well tops", "fail", "worst 12 m"),                      # material
             ("surfaces", "Zone A is not pinched to the minimum thickness", "warn", "3 cells"),        # material
-            ("properties", "NTG within 0-1", "fail", "1.2"),                                          # mandatory
             ("properties", "Model mean porosity close to the log mean", "warn", "0.03"),              # advisory
             ("properties", "check could run", "warn", "KeyError"),                                    # not classed
             ("files", "Grid and arrays are the registered files", "pass", "ok")]
@@ -74,7 +73,7 @@ def approvals(s):
 def test_each_finding_has_the_class_decided_on(geo, idle_well):
     assert [(f["rule"], f["class"], f["needs_justification"]) for f in found(geo)] == [
         ("geo.built.tops_misfit", "material", True), ("geo.built.zone_pinched", "material", True),
-        ("geo.built.ntg_range", "mandatory", False), ("geo.built.mean_phi", "advisory", False), (None, None, False)]
+        ("geo.built.mean_phi", "advisory", False), (None, None, False)]
     f, = found(idle_well)
     assert (f["source"], f["rule"], f["class"]) == ("validator", "well.legacy.event_required", "material")
 
@@ -91,8 +90,12 @@ def test_a_split_check_is_classed_by_its_outcome(status, severity):
     ("res", ("regions", "contacts for EQLNUM region(s) 2 that no cell uses: kept", None), None),
     ("res", ("endpoint_consistency", "krow and krog differ at the highest So", "x"), "rock.table.sof3.kro_last_equal"),
     ("res", ("datum_depth", "datum 1 is outside the grid", None), None),
-    # the approved fluid policy isn't in production use: shown, not classed
-    ("fluid", ("pvtw_bw", "Bw=1.3 is unusual (expected 0.9-1.2)", "PVTW region 1"), None)])
+    ("fluid", ("pvtw_bw", "Bw=1.3 is unusual (expected 0.9-1.2)", "PVTW region 1"), "fluid.plausibility.pvtw.bw"),
+    ("fluid", ("visc_increasing", "viscosity usually rises with pressure", "PVDG region 1"),
+     "fluid.curve.pvdg.viscosity_increasing"),
+    ("fluid", ("density_range", "water density 5 outside 9-10", "DENSITY region 1"),
+     "fluid.plausibility.density.water"),
+    ("fluid", ("rsvd_range", "Rs above the PVTO's highest", None), "fluid.depth.rsvd_range")])
 def test_validator_warnings_map_to_the_rules(kind, issue, rule):
     key, message, where = issue
     assert W._validator_rule(kind, {"rule": key, "message": message, "where": where}) == rule
@@ -194,7 +197,7 @@ def run(cfg, monkeypatch):
 def test_a_person_is_asked_for_each(geo, run, capsys):
     run("approve", "geo", geo.vid, typed=("approve", "bad pick in B", "thin by design"))
     out = capsys.readouterr().out
-    assert "MANDATORY CHECK FAILED: NTG within 0-1: 1.2" in out and "material warning: Surfaces honour" in out
+    assert "material warning: Surfaces honour" in out
     r = models.review_readiness(geo.con, "geo", geo.vid)["recorded_decision"]
     assert [j["justification"] for j in r["justifications"]] == ["bad pick in B", "thin by design"]
 

@@ -430,11 +430,15 @@ def _check_review_guard(con, kind: str, h: dict, decision: str, qc_report_file_i
                                 "then decide; nothing was recorded")
     _still_as_submitted(con, name, h["qc_report_file_id"])
     if decision == "approved":
-        from .warning_review import findings
+        from .warning_review import failed, findings
         try:
-            findings(con, kind, h)          # readable, and those submitted (#815)
+            found = findings(con, kind, h)          # readable, and those submitted (#815)
         except ToolError as e:
             raise _ReviewGuardError(e.code, "qc_summary_changed", e.message) from e
+        if why := failed(found):                    # nobody overrides one, [study] auto_approve included (#818)
+            raise _ReviewGuardError(INVALID_INPUT, "mandatory_check_failed",
+                                    f"{name} failed a mandatory QC check: {why}. Correct the version and resubmit it, "
+                                    "or reject it")
     blockers = open_change_comments(con, kind, h["id"]) if decision == "approved" else []
     if blockers:
         raise _ReviewGuardError(INVALID_INPUT, "open_change_comments", f"open change comment(s) on {name}: "
@@ -493,7 +497,8 @@ def decide(con, kind: str, version_id: int, decision: str, reviewer: str, qc_rep
     given, is when the version they were shown was submitted (a version taken back to draft, changed and resubmitted
     with the same report is another submission); approval needs no open change comment, and a justification of each
     material warning (justifications: finding -> text, warning_review.findings; #815), recorded with it. automatic:
-    [study] auto_approve, where no person decides, so none is justified. The schema keeps every qc_ready version with a
+    [study] auto_approve, where no person decides, so none is justified
+    (a failed mandatory check still blocks). The schema keeps every qc_ready version with a
     report."""
     from . import warning_review
     if decision not in ("approved", "rejected"):
