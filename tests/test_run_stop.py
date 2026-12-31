@@ -15,9 +15,17 @@ from tests.test_run_recovery import PARTWAY, run  # noqa: F401 - the fixture
 CODE = "import signal, time\n{}\nprint('up', flush=True)\ntime.sleep(60)"
 
 
-@pytest.fixture
-def flow(tmp_path):
+def _without_pidfd(monkeypatch):
+    """As a Python built without these functions, such as uv's 3.12.13 (#823)."""
+    monkeypatch.delattr("os.pidfd_open", raising=False)
+    monkeypatch.delattr("signal.pidfd_send_signal", raising=False)
+
+
+@pytest.fixture(params=["this Python", "a Python without pidfd_open"])
+def flow(request, tmp_path, monkeypatch):
     """flow(setup) -> a process that looks like the run's, in the folder the `run` fixture uses."""
+    if request.param != "this Python":
+        _without_pidfd(monkeypatch)
     started = []
 
     def go(setup=""):
@@ -68,6 +76,16 @@ def test_a_process_that_isn_t_the_run_s_is_never_signalled(run, tmp_path):  # no
     finally:
         p.kill()
         p.wait()
+
+
+def test_a_process_that_has_gone_is_not_the_run_s_on_any_python(tmp_path, monkeypatch):
+    p = subprocess.Popen([sys.executable, "-c", ""])
+    p.wait()
+    assert runner.stop(p.pid, tmp_path / "r") is None
+    _without_pidfd(monkeypatch)
+    with pytest.raises(ProcessLookupError):
+        runner._pidfd_open(p.pid)
+    assert runner.stop(p.pid, tmp_path / "r") is None
 
 
 def test_a_run_that_finishes_first_is_done(run, flow, monkeypatch):  # noqa: F811

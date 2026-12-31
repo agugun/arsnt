@@ -4,6 +4,7 @@ Each run works on a copy of the deck in its own folder, so outputs never mix.
 """
 from __future__ import annotations
 
+import ctypes
 import math
 import os
 import re
@@ -157,12 +158,36 @@ def is_run(pid: int | None, out_dir: str | Path) -> bool:
     return any(a == f"--output-dir={out}" or a.startswith(out + "/") for a in argv)
 
 
+def _syscall(number: int, *args) -> int:
+    """A Linux system call by its number, for a Python built without the function for it."""
+    got = ctypes.CDLL(None, use_errno=True).syscall(ctypes.c_long(number), *args)
+    if got < 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+    return got
+
+
+def _pidfd_open(pid: int) -> int:
+    """os.pidfd_open, which some standalone Python builds lack (#823). The number is the same on x86-64 and ARM."""
+    if hasattr(os, "pidfd_open"):
+        return os.pidfd_open(pid)
+    return _syscall(434, ctypes.c_int(pid), ctypes.c_uint(0))
+
+
+def _pidfd_send_signal(fd: int, sig: int) -> None:
+    """signal.pidfd_send_signal, which those builds lack too."""
+    if hasattr(signal, "pidfd_send_signal"):
+        signal.pidfd_send_signal(fd, sig)
+    else:
+        _syscall(424, ctypes.c_int(fd), ctypes.c_int(sig), None, ctypes.c_uint(0))
+
+
 def stop(pid: int, out_dir: str | Path, grace_s: float = 10.0) -> bool | None:
     """Stop the run's process (#800): SIGTERM, then SIGKILL after grace_s. True once it has ended, False if it is
     still there, None if `pid` isn't the run's. The signals go through a process handle taken before the check, so a
     process number reused meanwhile can't redirect them."""
     try:
-        fd = os.pidfd_open(int(pid))
+        fd = _pidfd_open(int(pid))
     except (OSError, TypeError):
         return None
     try:
@@ -170,7 +195,7 @@ def stop(pid: int, out_dir: str | Path, grace_s: float = 10.0) -> bool | None:
             return None
         for sig, wait_s in ((signal.SIGTERM, grace_s), (signal.SIGKILL, 10.0)):
             try:
-                signal.pidfd_send_signal(fd, sig)
+                _pidfd_send_signal(fd, sig)
             except ProcessLookupError:
                 return True
             if select.select([fd], [], [], wait_s)[0]:       # readable once the process has ended
