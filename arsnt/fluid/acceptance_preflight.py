@@ -5,7 +5,7 @@ verdict, authorization token, or substitute for the legacy decision gate.
 """
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import closing
 from dataclasses import dataclass, field
 import json
 
@@ -162,25 +162,25 @@ class ReviewedDecisionTarget:
         qc._text(self.submitted_at, "QC submission timestamp")
 
 
-@contextmanager
-def _locked_decision_preflight(cfg, target: ReviewedDecisionTarget,
-                               intents: tuple[warning_intents.WarningIntent, ...] = ()):
-    """Internal building block for a future authorized decision, not a decision API.
+def read_locked_decision_preflight(cfg, target: ReviewedDecisionTarget,
+                                   intents: tuple[warning_intents.WarningIntent, ...] = ()
+                                   ) -> FluidAcceptancePreflight:
+    """Revalidate a single exact review as a writer-serialized diagnostic.
 
-    Revalidate the exact displayed targets under BEGIN IMMEDIATE and retain
-    that same transaction through the caller's subsequent checks. Never
-    accept a previously computed preflight, a receipt supplied as evidence,
-    or caller-supplied authority. Currently there is no production caller.
-    The yielded preflight always remains non-eligible; callers must not
-    perform a decision on its basis. SQLite does not lock external file
-    bytes; a future decision service must also address file consistency.
+    The legacy guard and draft result are not engineering eligibility or
+    authorization. Keep the same lock for capture and projection, but make
+    the connection read-only and return only detached data after closing it.
+    No caller callback or writable connection escapes this diagnostic.
+    The SQLite lock does not protect external file bytes. Trusted decisions
+    require a separate protected Core transaction and independent proof.
     """
     if not isinstance(target, ReviewedDecisionTarget):
         raise qc.PolicyError("exact reviewed fluid decision target required")
     _check_request(target.version_id, target.review_id, target.inventory_sha256, intents)
     cfg = review_registry._pinned(cfg)
     with closing(review_registry._open(cfg, writable=True)) as con, db.transaction(con):
-        yield con, _revalidate_locked(cfg, con, target, intents)
+        con.execute("PRAGMA query_only=ON")
+        return _revalidate_locked(cfg, con, target, intents)
 
 
 def _revalidate_locked(cfg, con, target, intents):

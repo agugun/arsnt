@@ -185,8 +185,10 @@ Do not retroactively represent old approvals as authenticated.
 ## 4. Atomic verification, persistence and retry
 
 The Core decision implementation must not invoke a previously computed read
-preflight as authority. `_locked_decision_preflight` (#627) is an existing
-single-fluid building block and today intentionally cannot authorize a write.
+preflight as authority. The original `_locked_decision_preflight` (#627)
+yielded a write-capable connection; #793 supersedes it with
+`read_locked_decision_preflight`, a serialized query-only diagnostic returning
+detached data, never a writable connection or approval token.
 Refactor/reuse capture and guard helpers in a shared Core transaction for
 individual/consolidated requests; do not take one writer transaction per
 batch member. No externally accessible helper may bypass the stronger gate.
