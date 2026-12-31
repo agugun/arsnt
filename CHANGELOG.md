@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
+
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
@@ -186,6 +188,8 @@
 
 - Extend `well qc-data` `well_checks` (`evaluate_well_checks`) with positive completion diameter (`completion_diameter_positive`) and `(event_date, mode)` schedule uniqueness (`event_date_uniqueness`) checks under the existing v1 schema (#556)
 
+- Audit exact deterministic Well dataset outcome instances without assigning engineering eligibility (#778)
+
 - Results: a restart state slice (`arsnt results state <run_id> --json --step N --kw NAME --layer|--row|--column`) also gives `connections`, the report step's well connections that lie in the slice, read from the restart file's ZWEL, IWEL and ICON at opm-common's positions: each well, I, J, K, ICON's `status` as written and opm-common's `status_label` (open above 0, shut otherwise). `[]` with no wells; null with `connections_reason` where the arrays are missing or don't match INTEHEAD; local grids' connections not read, with `connections_note`. Only that step's well arrays are read (#558)
 
 - Add an internal scoped fluid policy preview mapping 6 existing table-presence and 26 numeric-validity rules to exact captured source/evidence identities, with explicit empty-table applicability and no new engineering gate or full-fluid eligibility claim (#554)
@@ -221,6 +225,8 @@
 - Add deterministic regional-vs-field Fluids-in-Place closure check (`reconcile_regional_fip`: `ROIP`/`RGIP`/`RWIP` region sums vs `FOIP`/`FGIP`/`FWIP` with `abs_delta`, `rel_delta`, `relative_tolerance`, and `all_closed`) as additive `fip_reconciliation` on `arsnt deck qc-data <deck_id> --json` (`arsnt.init_qc_dataset` v1), flagging `regional_fip_closure_mismatch` in `scope_gaps` when unclosed (#531)
 
 - Geo QC findings: each check's observed value, the limits it applies and where they are set (`observed`, `limits`, `evidence`), from what the check already compares, with statuses and wording unchanged (#529)
+
+- Audit exact imported geological notebook source-emission scopes without assigning engineering eligibility (#779)
 
 - Parse OPM Flow numerical convergence and timestep-cut diagnostics (`total_time_steps`, `nonlinear_iterations`, `linear_iterations`, `failed_time_steps`, `timestep_cuts`, `solver_time_s`, bounded `convergence_warnings`) from `run.log` into additive `numerical_diagnostics` on `arsnt results qc-data <run_id> --json` (`arsnt.sim_qc_dataset` v1), reporting `available`/`partial`/`not_available` and clearing `numerical_convergence_not_evaluated` from `scope_gaps` only when numerical summary lines are present (#528)
 
