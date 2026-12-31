@@ -776,15 +776,18 @@ read as it was submitted (the guard says why, reason `qc_summary_changed`). Each
 - `finding`: its id, a digest of the version, the submission and what it says. A resubmission's is another.
 - `source` (`validator` or `notebook`), `status` (`warn` or `fail`), `text` and `where` (or null);
 - `rule` and `class`: the rule it breaks and the maintainer's class of it (`mandatory`, `material`, `advisory`), or null
-  when nobody classed it, or for a fluid finding (the approved fluid policy isn't in use yet);
-- `needs_justification`: true for a material one.
+  when nobody classed it;
+- `needs_justification`: true for a material one;
+- `blocks_approval`: true for a mandatory one (#818).
 
 `review approve` and `approve-together` take `--justify <finding> <text>` for each finding that needs one.
 - Without all of them, nothing is recorded: exit 1, naming them. So is a blank text, or a finding of another submission.
 - A program that names what it showed (`--qc-report`, `--submitted`) is refused before the confirmation; a person who
   doesn't is asked for each at the terminal.
 - `recorded_decision.justifications` lists what was recorded: the findings' fields and `justification`.
-- A `mandatory` failure from the QC notebook is shown, and doesn't block an approval yet.
+- While a finding has `blocks_approval`, every approval is refused, `[study] auto_approve` included (guard reason
+  `mandatory_check_failed`, #818). Nothing overrides it; rejecting stays possible. A check that didn't run isn't listed
+  and doesn't block.
 
 ## Approving several versions together (#814)
 

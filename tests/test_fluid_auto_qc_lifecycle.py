@@ -13,6 +13,13 @@ from tests.test_fluid_auto_qc import imported, submit  # noqa: F401
 from tests.test_fluid_qc_contract import _run, _toml
 
 
+def justified(con, vid):
+    """A test justification of each material warning, which an approval needs (#815)."""
+    from arsnt.core.warning_review import findings as qc_findings
+    return {f["finding"]: "test" for f in qc_findings(con, "fluid", models.header(con, "fluid", vid))
+            if f["needs_justification"]}
+
+
 def _pending(cfg, imported):
     vid, rid = imported
     with closing(db.connect(cfg.database)) as con:
@@ -130,7 +137,7 @@ def test_approved_submission_cannot_be_retried(cfg, imported):
     identity = _pending(cfg, imported)
     vid, rid, stamp = identity
     with closing(db.connect(cfg.database)) as con:
-        models.decide(con, "fluid", vid, "approved", "engineer", rid, "reviewed")
+        models.decide(con, "fluid", vid, "approved", "engineer", rid, "reviewed", justifications=justified(con, vid))
     before = cfg.database.read_bytes(), _files(cfg)
     status = read_auto_qc_status(cfg, vid)
     assert status["state"] == "pending" and not status["retry_allowed"]

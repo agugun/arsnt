@@ -2,12 +2,13 @@
 
 M0A's approved rule (#446, point 3): a material warning is accepted only with the engineer's justification, tied to
 the exact finding. Here a finding is one the submission recorded: a validator warning, or a warning or failure of the
-QC notebook's qc_summary.json for geological, rock and well models. Its class is the maintainer's, for the
-rock, geological and well rules (validators/qc_rule_set.py, #811). A fluid finding has none here: the approved fluid
-policy (#667) stays out of production code until the maintainer approves its use.
+QC notebook's qc_summary.json for geological, rock and well models. Its class is the maintainer's: for the
+rock, geological and well rules, validators/qc_rule_set.py (#811); for a fluid warning, the approved fluid policy
+(#667), of which only the classes are used (#818): its evaluation and acceptance stay out of production code.
 
 - material: a person approving the version justifies it, or nothing is recorded;
-- mandatory: shown. It doesn't block the approval yet: the rule set isn't active;
+- mandatory: it blocks the approval (#818), and nothing overrides it: the version is corrected and resubmitted, or
+  rejected. A check that didn't run isn't a finding, so it doesn't block;
 - advisory, or a check nobody classed (None): shown, and needs nothing.
 
 The justifications are recorded in audit_log, which is append-only, in the approval's transaction.
@@ -24,7 +25,8 @@ from .errors import INVALID_INPUT, ToolError
 
 SCHEMA = "arsnt.warning_justification.v1"
 TOOL, PROFILE = "review_warning_justification_v1", "core"
-FIELDS = ("finding", "source", "status", "rule", "class", "text", "where", "needs_justification")
+FIELDS = ("finding", "source", "status", "rule", "class", "text", "where", "needs_justification",
+          "blocks_approval")
 
 # validator warnings: (rule key, what tells two uses of a key apart) -> the source definition decided on
 _VALIDATOR = {
@@ -37,12 +39,18 @@ _VALIDATOR = {
             *(("regions", rf"{t} tables .* are not used by SATNUM", f"rock.region.satnum.tables_used.{t.lower()}")
               for t in ("SWOF", "SGOF", "SWFN", "SGFN", "SOF3"))),
     "well": (("events", "has no control events", "well.legacy.event_required"),),
+    "fluid": (("pvto_under_mu", "", "fluid.curve.pvto.undersaturated_mu"),
+              ("visc_increasing", "PVDO", "fluid.curve.pvdo.viscosity_increasing"),
+              ("visc_increasing", "PVDG", "fluid.curve.pvdg.viscosity_increasing"),
+              ("pvtw_bw", "", "fluid.plausibility.pvtw.bw"), ("pvtw_mu", "", "fluid.plausibility.pvtw.mu_w"),
+              *(("density_range", f"^{p} density", f"fluid.plausibility.density.{p}") for p in ("oil", "water", "gas")),
+              ("rsvd_range", "", "fluid.depth.rsvd_range")),
 }
 
 
 def _validator_rule(kind: str, issue: dict) -> str | None:
     text = f"{issue['message']} {issue.get('where') or ''}"
-    return next((rule for key, pattern, rule in _VALIDATOR.get(kind, ())
+    return next((rule for key, pattern, rule in _VALIDATOR[kind]
                  if key == issue["rule"] and re.search(pattern, text)), None)
 
 
@@ -77,6 +85,9 @@ def _decided() -> dict[str, dict]:
     out = {}
     for r in pinned()["rules"]:
         out.setdefault(r["source_id"], {})[r["on"]] = r["severity"]
+    from ..fluid.approved_policy import APPROVED_POLICY_ID, APPROVED_POLICY_VERSION, get_approved_policy
+    for r in get_approved_policy(APPROVED_POLICY_ID, APPROVED_POLICY_VERSION).rules:
+        out[r.rule_id] = {None: r.severity}
     return out
 
 
@@ -128,12 +139,18 @@ def findings(con, kind: str, h: dict) -> list[dict]:
                     "where": where}
         digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         severity = _class(rule, status)
-        out[digest] = dict(zip(FIELDS, (digest, source, status, rule, severity, text, where, severity == "material")))
+        out[digest] = dict(zip(FIELDS, (digest, source, status, rule, severity, text, where, severity == "material",
+                                       severity == "mandatory")))
     return list(out.values())
 
 
 def describe(f: dict) -> str:
     return f"{f['text']}{' (' + f['where'] + ')' if f['where'] else ''}"
+
+
+def failed(found: list[dict]) -> str:
+    """The mandatory failures that block an approval, in words, or ''."""
+    return "; ".join(describe(f) for f in found if f["blocks_approval"])
 
 
 def check(con, kind: str, h: dict, justifications: dict[str, str] | None) -> list[dict]:
