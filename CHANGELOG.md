@@ -27,6 +27,7 @@
 - Pin the 86 existing Rock/SCAL source definitions for engineering policy review, mapping observed outcomes and gaps without assigning materiality or eligibility (#759)
 
 - Add a test-only synthetic in-memory workspace-scoped engineer enrollment and exact canonical action challenge lifecycle, with no production authority or acceptance integration (#760)
+- Two sessions starting simulation runs at the same moment can no longer exceed the limit on parallel runs: the place is counted and taken in one step, and given back if the session ends before Flow starts (#808)
 
 - `arsnt deck init-mobile-water <deck_id> --json`: the cells above the stored OWC whose water saturation is above critical, with their pore volume, height and depth bins, per equilibration region, from the initialization view as it is; nothing is judged. Read-only (#766)
 
