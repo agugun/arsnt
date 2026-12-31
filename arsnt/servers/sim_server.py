@@ -11,6 +11,7 @@ import difflib
 import functools
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -123,17 +124,34 @@ class SimService:
         r = self._refresh(rid)
         return {"ok": True, "run": r, "spoken_summary": f"Run {rid} of deck {r['deck_name']} is {r['status']}."}
 
+    def _reserve(self, deck_id: int, note: str | None) -> int:
+        """A queued run for the deck, if the limit on parallel runs leaves a place: counted and taken in one
+        transaction, so two sessions can't both take the last one. While it is prepared it holds this session's
+        process number, and gives the place back if this session ends before Flow starts."""
+        for x in self.con.execute("SELECT id FROM runs WHERE status='running'").fetchall():
+            self._refresh(x["id"])                           # one that ended unseen holds no place (#798)
+        with db.transaction(self.con):
+            queued = self.con.execute("SELECT id, pid, note FROM runs WHERE status='queued' AND pid IS NOT NULL"
+                                      ).fetchall()
+            for q in queued:
+                if not Path(f"/proc/{q['pid']}").exists():
+                    why = "the session starting it ended before Flow started"
+                    self.con.execute("UPDATE runs SET status='failed', pid=NULL, finished_at=?, note=? WHERE id=?",
+                                     (_now(), "; ".join(t for t in (q["note"], why) if t), q["id"]))
+            active = self.con.execute("SELECT COUNT(*) AS n FROM runs WHERE status='running' OR (status='queued' AND "
+                                      "pid IS NOT NULL)").fetchone()["n"]
+            if active >= self.cfg.max_parallel:
+                raise ToolError(INVALID_INPUT, f"{active} runs already active (max_parallel {self.cfg.max_parallel}); "
+                                               "try later")
+            return self.con.execute("INSERT INTO runs(deck_id, out_dir, note, pid) VALUES (?, '', ?, ?)",
+                                    (deck_id, note, os.getpid())).lastrowid
+
     def run_simulation(self, deck_id: int, note: str | None = None) -> dict:
         """Start a validated deck in OPM Flow in the background. Returns a run id."""
         d = self._deck(deck_id)
         from ..deck.init_review import require
         require(self.cfg, self.con, deck_id)     # the initialisation gate: a person accepted its initial state
-        active = [x["id"] for x in self.con.execute("SELECT id FROM runs WHERE status='running'").fetchall()]
-        running = sum(self._refresh(i)["status"] == "running" for i in active)    # one that ended unseen isn't (#798)
-        if running >= self.cfg.max_parallel:
-            raise ToolError(INVALID_INPUT, f"{running} runs already active (max_parallel {self.cfg.max_parallel}); try later")
-        cur = self.con.execute("INSERT INTO runs(deck_id, out_dir, note) VALUES (?, '', ?)", (deck_id, note))
-        rid = cur.lastrowid
+        rid = self._reserve(deck_id, note)
         out = self.cfg.file_store / "runs" / f"run{rid}_{d['name']}"
         try:
             from ..core.studies import deck_flow_options
@@ -142,13 +160,14 @@ class SimService:
                                              options=deck_flow_options(self.con, deck_id),
                                              check=lambda deck, copy, opts: given(self.cfg, self.con, deck_id, deck, copy, opts))
         except RuntimeError as e:
-            self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (str(e), rid))
+            self.con.execute("UPDATE runs SET status='failed', pid=NULL, note=? WHERE id=?", (str(e), rid))
             raise ToolError(INVALID_INPUT, str(e)) from e
         except ToolError as e:           # what the run was given isn't what was accepted (#343): nothing started
-            self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (e.message, rid))
+            self.con.execute("UPDATE runs SET status='failed', pid=NULL, note=? WHERE id=?", (e.message, rid))
             raise
         except Exception as e:           # anything else before Flow started: the run isn't left queued (#343 review)
-            self.con.execute("UPDATE runs SET status='failed', note=? WHERE id=?", (f"{type(e).__name__}: {e}", rid))
+            self.con.execute("UPDATE runs SET status='failed', pid=NULL, note=? WHERE id=?",
+                             (f"{type(e).__name__}: {e}", rid))
             raise
         smspec = out / (Path(d["data_path"]).stem + ".SMSPEC")
         self.con.execute("UPDATE runs SET status='running', engine=?, out_dir=?, pid=?, log_path=?, smspec_path=?, "

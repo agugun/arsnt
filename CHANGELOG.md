@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Two sessions starting simulation runs at the same moment can no longer exceed the limit on parallel runs: the place is counted and taken in one step, and given back if the session ends before Flow starts (#808)
+
 - A run that stopped partway is no longer recorded as done when its server restarted, or when `arsnt runs store` settles a run another session started: it is done only if its Flow log says the simulation ended, and otherwise failed, with a note saying how far it got. A reused process number is no longer taken for the run, and runs that ended unseen no longer count towards the limit on parallel runs (#798)
 
 - Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
