@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend exact Rock/SCAL source-emission scope audit to all 86 pinned definitions, including region and notebook scopes, without engineering eligibility (#776)
+
 - Audit exact stored Rock/SCAL source outcome instances against independently captured table groups without assigning eligibility or materiality (#774)
 
 - Inventory 21 legacy Well validator branches and 28 notebook finding families for engineering policy review without new thresholds or acceptance (#770)
@@ -183,6 +185,8 @@
 - Add an internal scoped PVT curve policy preview of 13 existing PVTO/PVDO/PVDG rules, with independently checked region/branch instance coverage, exact warning identity and captured source evidence; proposed severities only, no new tolerances or approval gate (#559)
 
 - Extend `well qc-data` `well_checks` (`evaluate_well_checks`) with positive completion diameter (`completion_diameter_positive`) and `(event_date, mode)` schedule uniqueness (`event_date_uniqueness`) checks under the existing v1 schema (#556)
+
+- Audit exact deterministic Well dataset outcome instances without assigning engineering eligibility (#778)
 
 - Results: a restart state slice (`arsnt results state <run_id> --json --step N --kw NAME --layer|--row|--column`) also gives `connections`, the report step's well connections that lie in the slice, read from the restart file's ZWEL, IWEL and ICON at opm-common's positions: each well, I, J, K, ICON's `status` as written and opm-common's `status_label` (open above 0, shut otherwise). `[]` with no wells; null with `connections_reason` where the arrays are missing or don't match INTEHEAD; local grids' connections not read, with `connections_note`. Only that step's well arrays are read (#558)
 
