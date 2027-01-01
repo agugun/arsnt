@@ -79,7 +79,7 @@ def _notebook_rule(kind: str, area: str, check: str, header: dict | None = None)
         return next((f"well.notebook.{r.id}" for r in NOTEBOOK if (r.area, r.label) == (area, check)), None)
     elif kind == "res":
         from ..validators.rock_diagnostics import RULES
-        label = re.sub(r"^(SATNUM|region) \\S+: ", "", check)
+        label = re.sub(r"^(SATNUM|region) \S+: ", "", check)
         return next((r.rule_id for r in RULES if r.check == label and r.rule_id.split(".")[2] == area), None)
     return None
 
