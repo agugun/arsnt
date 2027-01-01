@@ -84,10 +84,12 @@ COMMANDS = {
     "study run": {"args": "<study>", "json": None, "exit": _DONE},
     "study report": {"args": "<study>", "json": None, "exit": _DONE},
     "study task": {"args": "<study> <task> reopen", "json": None, "exit": _DONE},
-    "study adopt": {"args": "<study> <fluid|geo|res|well> <version_id> --json", "json": list(ADOPTION_FIELDS),
+    "study adopt": {"args": "<study> <fluid|geo|res|well> <version_id> --json "
+                             "[--expected-study-id ID --expected-adopted-version ID --expected-task-status STATUS]",
+                    "json": list(ADOPTION_FIELDS),
                     "dataset_schema": {"name": ADOPTION_SCHEMA, "version": 1},
                     "exit": {"0": "adopted: the study uses the version; its deck and run wait for it again",
-                             "1": "not adopted (not approved, already adopted, or its task can't take it now); the "
+                             "1": "not adopted (not approved, already adopted, its task can't take it now, or expected values conflict); the "
                                   "reason on stderr, nothing changed"}},
     "review comment": {"args": "<kind> <version_id> <text> [--item ITEM] [--severity change|question|note]",
                        "json": None, "exit": _DONE},

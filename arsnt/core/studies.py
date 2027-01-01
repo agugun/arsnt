@@ -433,6 +433,7 @@ def _wait_again(con, s: dict, task: str, actor: str | None) -> list[str]:
 ADOPTED = ("fluid", "geo", "res", "well", "deck", "run")     # the tasks whose result is the study's case (#680)
 ADOPTION_SCHEMA = "arsnt.study_adoption"
 ADOPTION_FIELDS = ("schema", "study", "kind", "adopted", "waiting_again")
+ADOPTION_EXPECTED_STATES = ("done", "ready", "in_progress")
 
 
 def adopted(con, name: str) -> dict:
@@ -453,16 +454,38 @@ def adopted(con, name: str) -> dict:
     return out
 
 
-def adopt(con, name: str, kind: str, version_id: int, actor: str | None = None) -> dict:
-    """An engineer adopts an approved version as the study's case (#680 D3): the explicit step that replaces the
+def adopt(con, name: str, kind: str, version_id: int, actor: str | None = None, *,
+          expected_study_id: int | None = None, expected_adopted_version: int | None = None,
+          expected_task_status: str | None = None) -> dict:
+    """An engineer adopts an approved version as the study's case (#680 D3): the explicit step replaces the
     adopted one (approval adopts only a first version, D1). The deck and run built on the old one wait for it
-    again, as after a reopen; the old deck and run stay, readable and reproducible."""
+    again, as after a reopen; the old deck and run stay, readable and reproducible.
+
+    All three expected values or none (#832). A guarded replacement checks the current study, adopted model
+    version and task status inside the write transaction, before changing any task or event. The guard compares
+    current state, not an event-generation token; it does not change legacy unguarded calls or approval policy.
+    """
     from .db import atomic
     if kind not in MODEL_TASKS:
         raise ToolError(INVALID_INPUT, f"adopt a model version: kind must be one of {sorted(MODEL_TASKS)}")
+    guarded = any(v is not None for v in (expected_study_id, expected_adopted_version, expected_task_status))
+    if guarded and (type(expected_study_id) is not int or expected_study_id <= 0
+                    or type(expected_adopted_version) is not int or expected_adopted_version <= 0
+                    or expected_task_status not in ADOPTION_EXPECTED_STATES):
+        raise ToolError(INVALID_INPUT, "guarded adoption needs all three expected values: positive study and adopted "
+                        "version IDs and task status done, ready or in_progress")
     with atomic(con):
         s = _study(con, name)
+        if guarded and s["id"] != expected_study_id:
+            raise ToolError(INVALID_INPUT, f"study {name} changed (expected ID {expected_study_id}, found {s['id']}): "
+                            "refresh the study before adopting")
         t = _task(con, s["id"], kind)
+        if guarded:
+            current_version = (t["result"] or {}).get("version_id")
+            if current_version != expected_adopted_version or t["status"] != expected_task_status:
+                raise ToolError(INVALID_INPUT, f"{kind} baseline changed in study {name} (expected version "
+                                f"{expected_adopted_version}, task {expected_task_status}; found version "
+                                f"{current_version}, task {t['status']}): refresh the study before adopting")
         if t["status"] in ("ready", "in_progress"):      # reopened, or nothing adopted yet: completing it adopts
             out = complete_task(con, name, kind, {"version_id": version_id}, actor=actor)
             out["adopted"], out["waiting_again"] = _task(con, s["id"], kind)["result"], []

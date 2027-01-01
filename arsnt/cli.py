@@ -1383,7 +1383,10 @@ def cmd_study(args):
             raise SystemExit(0 if r["ok"] else 2)
         if args.scmd == "adopt":                      # the engineer's explicit step to a new revision (#680 D3)
             try:
-                st = studies.adopt(con, args.name, args.kind, args.version_id, actor=getpass.getuser())
+                st = studies.adopt(con, args.name, args.kind, args.version_id, actor=getpass.getuser(),
+                                   expected_study_id=args.expected_study_id,
+                                   expected_adopted_version=args.expected_adopted_version,
+                                   expected_task_status=args.expected_task_status)
             except ToolError as e:                    # exit 1, the reason on stderr; nothing changed
                 print(e.message, file=sys.stderr)
                 raise SystemExit(1) from None
@@ -2915,6 +2918,10 @@ def main(argv=None):
     x.add_argument("name")
     x.add_argument("kind", choices=["fluid", "geo", "res", "well"])
     x.add_argument("version_id", type=int)
+    x.add_argument("--expected-study-id", type=int,
+                   help="guard: study ID shown before deciding (all three expected options required)")
+    x.add_argument("--expected-adopted-version", type=int, help="guard: adopted version ID shown before deciding")
+    x.add_argument("--expected-task-status", help="guard: task status shown before deciding (done, ready, in_progress)")
     x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_study)
     x = sd.add_parser("run", help="run the study's deck in Flow, store the results, complete the run task")

@@ -111,6 +111,29 @@ def test_adopt_refuses_what_it_cant_adopt_and_changes_nothing(cfg, con, qc_file,
     assert code == 1 and "waits for" in err
 
 
+def test_guarded_adopt_cli_refuses_a_stale_baseline(cfg, con, qc_file, tmp_path, capsys):
+    v1, _ = _approve(cfg, con, qc_file)
+    v2, _ = _approve(cfg, con, qc_file)
+    v3, _ = _approve(cfg, con, qc_file)
+    sid = studies._study(con, STUDY)["id"]
+    toml = str(_toml(cfg, tmp_path))
+    args = ("--config", toml, "study", "adopt", STUDY, "fluid")
+    expected = ("--expected-study-id", str(sid), "--expected-adopted-version", str(v1),
+                "--expected-task-status", "done")
+    code, out, err = _run(capsys, *args, str(v3), "--json", *expected)
+    data = json.loads(out)
+    assert (code, err) == (0, "") and data["adopted"]["version_id"] == v3
+    assert data["schema"] == contract.COMMANDS["study adopt"]["dataset_schema"]
+    assert set(data) == set(contract.COMMANDS["study adopt"]["json"])
+    before = tuple(con.iterdump())
+    code, out, err = _run(capsys, *args, str(v2), "--json", *expected)
+    assert code == 1 and not out and "baseline changed" in err and "refresh" in err
+    assert tuple(con.iterdump()) == before
+    code, out, err = _run(capsys, *args, str(v2), "--json", "--expected-study-id", str(sid))
+    assert code == 1 and not out and "all three expected" in err
+    assert tuple(con.iterdump()) == before
+
+
 def test_a_reopened_task_keeps_its_version_as_the_baseline(cfg, con, qc_file):
     v1, _ = _approve(cfg, con, qc_file)
     studies.reopen_task(con, STUDY, "fluid", actor="eng")
