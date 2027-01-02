@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2027-01-02)
+
+**Upgrade:** **schema 29** (from 25): a workspace's database is upgraded when ARSNT 1.3.0 first opens it, backed up
+first (`res_rock_selector`, `res_lab_scal`, `fluid_generation_outcomes`, `fluid_generation_preparations`), and
+ARSNT 1.2.x then refuses it. Nothing else to do.
 
 - Guarded study adoption optionally checks the expected study ID, adopted version and task state together in the write transaction; conflicting replacements refuse without changing the study, and existing unguarded CLI calls remain compatible (#832)
 
