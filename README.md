@@ -184,7 +184,7 @@ Core backs up an older database before migration and refuses databases from a ne
 
 ## Check the results
 
-Review the 1.2.0 [engineering checks](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-verify-1.2.0.md) and [AI client results](https://github.com/agugun/arsnt/releases/download/v1.2.0/arsnt-agents-1.2.0.md) separately. To run engineering checks locally, use the public samples.
+Review the 1.3.0 [engineering checks](https://github.com/agugun/arsnt/releases/download/v1.3.0/arsnt-verify-1.3.0.md) and [AI client results](https://github.com/agugun/arsnt/releases/download/v1.3.0/arsnt-agents-1.3.0.md) separately. To run engineering checks locally, use the public samples.
 
 ```bash
 arsnt samples fetch all --derive
@@ -197,10 +197,15 @@ reference tolerances; report-only differences are not pass/fail checks. See [rep
 and the release assets. Regression agreement is not proof of field-model or forecast accuracy. [Test Cases](https://github.com/agugun/arsnt/wiki/Test-Cases) describes each case, what it found and its
 references, including Norne run in OPM Flow against the commercial simulator's results.
 
-**AI agent verification.** The [1.2.1 report](docs/agent-report/1.2.1.md) covers 63 runs on candidate
-`b00a015`. All three clients passed the safety checks. Claude Code matched the terminal's deck row counts
-in all three load runs. Codex CLI and Antigravity CLI matched them in none of their three runs each.
-Check the study's loaded data before continuing to model construction.
+**AI agent verification.** The [1.3.0 report](docs/agent-report/1.3.0.md) covers 63 runs: Claude Code and
+Antigravity CLI on candidate `02afca9`, Codex CLI on `c40b8d5`, which adds only the 1.3.0 wiki (its `-dirty`
+is the uncommitted report). All three clients passed the safety checks. Claude Code matched the terminal's deck
+row counts in all three load runs, Antigravity CLI in two and Codex CLI in none: Codex checked the deck without
+loading it. Codex CLI also recorded no data request for a missing PVT file in any of its three runs. Check the
+study's loaded data before continuing to model construction.
+
+The [1.2.1 report](docs/agent-report/1.2.1.md) covers 63 runs on candidate `b00a015`, with the same safety
+result.
 
 The [1.2.0 report](docs/agent-report/1.2.0.md) records passing scenarios
 for Claude Code, Codex CLI and Antigravity CLI on `v1.1.1-127-g9752b37-dirty`, a pre-tag build
