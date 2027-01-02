@@ -36,7 +36,7 @@ import pytest
 pytest.importorskip("opm.simulators")
 pytest.importorskip("lasio")
 from arsnt.cli import _study_build  # noqa: E402
-from arsnt.core import db, models, studies  # noqa: E402
+from arsnt.core import db, models, studies, warning_review  # noqa: E402
 from arsnt.core.errors import ToolError  # noqa: E402
 from arsnt.hm import proposals  # noqa: E402
 from arsnt.res.pipeline import build_res_model  # noqa: E402
@@ -125,6 +125,11 @@ def test_study_full_cycle(cfg, tmp_path, monkeypatch):
         qc = call("reviewer", "get_qc_report", kind=kind, version_id=vid)
         assert qc["ok"] and qc["qc_report"]["path"], qc
         kw = {"comment": comment} if comment else {}
+        if decision == "approve":           # #815: the engineer explains each material warning before approving
+            just = {f["finding"]: f"Checked in the QC report: acceptable for this test study ({f['rule']})."
+                    for f in warning_review.findings(con, kind, models.header(con, kind, vid)) if f["needs_justification"]}
+            if just:
+                kw["justifications"] = just
         r = call("reviewer", decision, kind=kind, version_id=vid, qc_report_file_id=qc["qc_report"]["id"], **kw)
         assert r["ok"], r
         return r

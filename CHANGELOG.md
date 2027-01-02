@@ -6,6 +6,8 @@
 first (`res_rock_selector`, `res_lab_scal`, `fluid_generation_outcomes`, `fluid_generation_preparations`), and
 ARSNT 1.2.x then refuses it. Nothing else to do.
 
+- The end-to-end study test justifies each material warning before approving, as #815 requires, so the release workflow makes this release's upgrade workspace again; it refused v1.3.0 (#837)
+
 - Guarded study adoption optionally checks the expected study ID, adopted version and task state together in the write transaction; conflicting replacements refuse without changing the study, and existing unguarded CLI calls remain compatible (#832)
 
 - Approval readiness retains the submitted geological notebook's built/imported rule provenance and reports availability-only findings without a classification crash; known conflicting source routes are refused rather than misclassified. Existing approved classes, mandatory refusals and warning justification rules are unchanged (#830)
