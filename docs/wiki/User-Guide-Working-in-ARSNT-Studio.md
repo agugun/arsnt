@@ -2,7 +2,7 @@ Use this walkthrough to find the next task in a Study, inspect its evidence and 
 
 ## Open a workspace and select a project
 
-Studio is optional and has its own release schedule. It uses an existing Core workspace. For the examples below, use a disposable workspace and a compatible Core. In the shell that starts Studio, run command -v arsnt to check which executable is on PATH. In the workspace, run arsnt contract --json. For Core and Studio 1.2.0, expect contract 1, schema 25 and workspace.state = current. Upgrade Core first if you have version 1.1.1 or earlier.
+Studio is optional and has its own release schedule. It uses an existing Core workspace. For the examples below, use a disposable workspace and a compatible Core. In the shell that starts Studio, run command -v arsnt to check which executable is on PATH. In the workspace, run arsnt contract --json. For Core and Studio 1.2.0, expect contract 1, schema 25 and workspace.state = current. Upgrade Core first if you have version 1.1.1 or earlier. For the 1.3.0 candidate, check for contract 1, schema 29 and a current workspace. If Core reports a pending migration, back up the workspace and follow its upgrade instructions before opening it in Studio.
 
 If you have already created MyFirstStudy with the Core README, open that Study and skip the two sample commands. Otherwise, fetch SPE1 and create StudioSPE1 below. The download needs internet access.
 
@@ -28,6 +28,8 @@ For a source installation, use Python 3.11 or later. Start outside the workspace
 
 Use Open Config… (Ctrl+O) to change workspaces. Choose StudioSPE1 or MyFirstStudy in the Study selector. Check the name and board state in Property Editor. Use Refresh (F5) after a change. If the board says STALE, restore the connection and refresh before acting.
 
+A study opens on Readiness. Read the reason and next action for each component. The In use column identifies the revision the study uses. A baseline can remain in use while you work on a replacement. Follow the task in Workflow to build the model. You can complete this path without an AI client.
+
 ![User Guide illustration 2](images/user-guide-002-bb58d703a1b2.png)
 
 *Figure S1. A new SPE1 Study. The overview shows zero of ten applicable tasks complete. Data is ready to start. The other rows explain what each task is waiting for.*
@@ -48,7 +50,7 @@ Under Data Readiness, choose Raw Inbox and Check raw inbox… to inspect files o
 
 ## Review a model and record a decision
 
-Open Collaboration → Reviews, select the pending version and choose Open QC & Visualization. Verify the model name and version ID against the submission you want to review. Select a view, inspect the axes and units, and compare the plotted values with the QC findings. A message that no findings were recorded does not establish that QC passed. SPE1 video previews cover the [<u>fluid model</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03), [<u>grid layers</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04), [<u>rock and fluid contacts</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05), and [<u>well completions</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06).
+After a build, select its Workflow row and choose Open Fluid QA/QC, Open Geological QA/QC, Open Rock QA/QC or Open Well QA/QC. If several revisions are waiting, choose the intended name and version ID. Fluid opens the stored PVT evidence. The other three open a live review session. For a list of pending submissions, use Collaboration → Reviews. Verify the model name and version ID against the submission you want to review. Select a view, inspect the axes and units, and compare the plotted values with the QC findings. A message that no findings were recorded does not establish that QC passed. SPE1 video previews cover the [<u>fluid model</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#03), [<u>grid layers</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#04), [<u>rock and fluid contacts</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#05), and [<u>well completions</u>](https://htmlpreview.github.io/?https://raw.githubusercontent.com/agugun/arsnt/fca87671f3cccbcd565219fcded1ed890c367ae2/docs/videos/1.2.0/player/index.html#06).
 
 Click a finding or a plot point to pin it. Use Post Review Comment to describe the concern. Use a change comment when a correction is required. Open change comments block approval. After the modeler responds, reload the evidence and check the Human decision bar again.
 
@@ -57,6 +59,14 @@ Click a finding or a plot point to pin it. Use Post Review Comment to describe t
 *Figure S3. A fluid review with an open change comment. The decision bar identifies the version and explains why approval is disabled. The example also shows the separate workspace status at the bottom.*
 
 When eligible, verify the target again, enter the confirmation shown and choose Approve or Reject. If Core refuses a changed submission, refresh and inspect the new report before trying again. Accepting a deck’s initial state is a separate human decision.
+
+Use Approve… in the stored Fluid view or the decision bar in a live review. Explain each material warning against the evidence shown. A blocking finding requires correction and new QC. To review several eligible submissions together, choose Approve together… on Readiness. Check every selected revision. If one changes, refresh the entire selection before trying again.
+
+The first eligible approval can complete the component task. Approving a replacement leaves the current baseline in use. On Readiness, select the component, choose Update study baseline…, compare the two revision IDs and check which downstream results need rebuilding. Confirm only if you intend to switch. Earlier runs retain their original inputs.
+
+After building the deck, select its Workflow row and choose Inspect Init & FIP QA/QC. If several decks are waiting, choose the exact deck ID. Check step 0 at day 0, average pressure, fluid inventories, contacts and any failed checks. Choose Accept initial state… only when the evidence supports it. If acceptance is already current, check its recorded origin before proceeding.
+
+When the run task is ready, choose Run Simulation (Flow) and confirm the launch. Studio shows progress in the background. After completion, check the final report step, timestep cuts, summary checks and material balance. Use Export to save available tables. Open Run in ResInsight for spatial inspection when the viewer is installed.
 
 ## Ask an AI client about a specific observation
 

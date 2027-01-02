@@ -558,6 +558,16 @@ Tasks, open requests and what is next.
 
 **Ask your AI tool:** "Where is FieldA_WF?"
 
+arsnt study readiness FieldA_WF
+
+Check each component and the reservoir case for blockers, reasons and next actions. Add --json for structured output. Readiness alone does not establish engineering acceptance.
+
+arsnt study adopt FieldA_WF fluid 2
+
+Use the approved version ID for fluid, geo, res or well. Approval can adopt the first version automatically. Approving a replacement leaves the current baseline in place until you adopt it. Rebuild the deck and rerun the case after replacement. Earlier decks and runs remain available.
+
+To guard against changes since your review, supply all three options together with the values you saw before deciding. Use --expected-study-id ID, --expected-adopted-version ID and --expected-task-status STATUS. If any value has changed, check the study again before retrying.
+
 #### arsnt study events
 
 The study's history.
@@ -1444,6 +1454,16 @@ Approve a model version against its QC report; the approval is tied to the repor
 
 **In your review session:** "Approve fluid FieldB_Oil version 1." (reviewer tools; never the workspace session)
 
+arsnt review readiness fluid 2 --json
+
+Inspect the submission, QC report and findings before deciding. Use --qc-report FILE_ID and --submitted QC_READY_AT to check against the submission you saw. The --json flag is required.
+
+arsnt review approve-together --model fluid 2 --model geo 7
+
+Review each report, then type approve in an interactive terminal to approve all listed versions together. If any check fails, none are approved. Repeat --model KIND VERSION_ID for each version. To guard against a changed submission, append its report file ID and quoted submission timestamp to that version’s --model arguments.
+
+Give a reason for each material warning. Repeat --justify FINDING "reason" using the finding IDs from review readiness. Supply these reasons up front for guarded submissions. Otherwise the terminal prompts for missing reasons. An optional --comment applies to every approval.
+
 #### arsnt review reject
 
 Reject a model version; the comment becomes feedback the modeler answers in its next version.
@@ -1761,6 +1781,10 @@ Stores a finished run's results, for a run whose results weren't stored when it 
 
 **Ask your AI tool:** "How is run 12 doing?"
 
+arsnt runs stop 12 --grace 10
+
+Check the run ID before stopping Flow. Ctrl-C in runs watch only ends monitoring. The stop command gives Flow 10 seconds by default before forcing it to exit. A stopped run is marked failed, with a record of who stopped it and how far it got. Output files are kept.
+
 #### arsnt results open
 
 Open a run, a geo static view or a deck's initialisation view in ResInsight.
@@ -1793,6 +1817,10 @@ Open a run, a geo static view or a deck's initialisation view in ResInsight.
 `Nothing to open: study FieldA_WF has no finished run yet.`
 
 **Ask your AI tool:** "Show FieldA_WF's run in ResInsight."
+
+arsnt results qc-data 12 --json
+
+Read the versioned QC dataset for run 12, including material balance and numerical diagnostics where available. Check for missing evidence before drawing conclusions. The command requires --json and does not start Flow or change the workspace.
 
 ### History matching
 
